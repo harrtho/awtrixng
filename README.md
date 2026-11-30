@@ -11,12 +11,31 @@ apps.
 ## Requirements
 
 - Python 3.11 or newer
-- [uv](https://docs.astral.sh/uv/)
+
+## Development
+
+The project uses [uv](https://docs.astral.sh/uv/). Set up the environment with:
 
 ```sh
 uv sync
+```
+
+These checks must pass before a change is complete:
+
+```sh
+uv run ruff check
+uv run ruff format --check
+uv run mypy
+uv run pytest
 uv build
 ```
+
+Some tests are skipped unless an environment variable is set:
+
+| Marker | Runs when set |
+| --- | --- |
+| `integration` | `AWTRIX_LINUX_URL` |
+| `hardware` | `AWTRIX_TC001_URL` or `AWTRIX_TC002_URL` |
 
 ## License
 
