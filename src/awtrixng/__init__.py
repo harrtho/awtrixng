@@ -32,6 +32,7 @@ from awtrixng.models.base import (
     Unset,
 )
 from awtrixng.models.colors import Color, ColorValue, Hsv
+from awtrixng.models.types import DurationValue
 
 __all__ = [
     "UNSET",
@@ -45,6 +46,7 @@ __all__ = [
     "ConflictError",
     "ConnectionFailed",
     "DeviceBusyError",
+    "DurationValue",
     "ForbiddenError",
     "Hsv",
     "InsufficientStorageError",
