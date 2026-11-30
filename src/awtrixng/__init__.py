@@ -32,11 +32,13 @@ from awtrixng.models.base import (
     Unset,
 )
 from awtrixng.models.colors import Color, ColorValue, Hsv
+from awtrixng.models.names import AppName, MelodyName, Mp3Name
 from awtrixng.models.types import DurationValue
 
 __all__ = [
     "UNSET",
     "ApiError",
+    "AppName",
     "AuthenticationError",
     "AwtrixError",
     "BadRequestError",
@@ -52,6 +54,8 @@ __all__ = [
     "InsufficientStorageError",
     "InvalidResponseError",
     "InvalidValueError",
+    "MelodyName",
+    "Mp3Name",
     "NotFoundError",
     "NotPersistedError",
     "PayloadTooLargeError",
