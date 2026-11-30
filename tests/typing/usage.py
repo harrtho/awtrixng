@@ -13,6 +13,7 @@ from pydantic import SecretStr, TypeAdapter
 
 from awtrixng import (
     AppName,
+    AsyncAwtrixClient,
     AwtrixClient,
     Color,
     ColorValue,
@@ -78,6 +79,30 @@ def open_clock_with_all_options(transport: httpx.BaseTransport) -> None:
         transport=transport,
     )
     clock.close()
+
+
+async def open_async_clock() -> None:
+    async with AsyncAwtrixClient(
+        "awtrix.local", username="admin", password="secret"
+    ) as clock:
+        assert_type(clock, AsyncAwtrixClient)
+
+
+async def open_async_clock_with_all_options(
+    transport: httpx.AsyncBaseTransport,
+) -> None:
+    clock = AsyncAwtrixClient(
+        "http://awtrix.local",
+        port=8080,
+        username="admin",
+        password=SecretStr("secret"),
+        timeout=5,
+        upload_timeout=60.0,
+        max_retries=0,
+        allow_web_ui_routes=True,
+        transport=transport,
+    )
+    await clock.aclose()
 
 
 def doorbell() -> Notification:

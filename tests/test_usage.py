@@ -21,6 +21,16 @@ def test_client_takes_all_options() -> None:
     usage.open_clock_with_all_options(transport)
 
 
+async def test_async_client_can_be_opened() -> None:
+    await usage.open_async_clock()
+
+
+async def test_async_client_takes_all_options() -> None:
+    transport = httpx.MockTransport(lambda request: httpx.Response(200))
+
+    await usage.open_async_clock_with_all_options(transport)
+
+
 def test_notification_of_the_example_is_sent() -> None:
     assert _wire_dump(usage.doorbell()) == {
         "text": "Doorbell",
