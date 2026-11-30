@@ -2,6 +2,51 @@
 
 from importlib.metadata import version as _distribution_version
 
-__all__ = ["__version__"]
+from awtrixng.exceptions import (
+    ApiError,
+    AuthenticationError,
+    AwtrixError,
+    BadRequestError,
+    ConfirmationRequiredError,
+    ConflictError,
+    ConnectionFailed,
+    DeviceBusyError,
+    ForbiddenError,
+    InsufficientStorageError,
+    InvalidResponseError,
+    InvalidValueError,
+    NotFoundError,
+    NotPersistedError,
+    PayloadTooLargeError,
+    RequestTimeout,
+    ScriptError,
+    UnavailableError,
+    UnsupportedFeatureError,
+    WebUiRoutesDisabledError,
+)
+
+__all__ = [
+    "ApiError",
+    "AuthenticationError",
+    "AwtrixError",
+    "BadRequestError",
+    "ConfirmationRequiredError",
+    "ConflictError",
+    "ConnectionFailed",
+    "DeviceBusyError",
+    "ForbiddenError",
+    "InsufficientStorageError",
+    "InvalidResponseError",
+    "InvalidValueError",
+    "NotFoundError",
+    "NotPersistedError",
+    "PayloadTooLargeError",
+    "RequestTimeout",
+    "ScriptError",
+    "UnavailableError",
+    "UnsupportedFeatureError",
+    "WebUiRoutesDisabledError",
+    "__version__",
+]
 
 __version__ = _distribution_version("awtrixng")
