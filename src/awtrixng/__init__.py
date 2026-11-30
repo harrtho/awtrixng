@@ -24,6 +24,7 @@ from awtrixng.exceptions import (
     UnsupportedFeatureError,
     WebUiRoutesDisabledError,
 )
+from awtrixng.models.base import RequestModel, ResponseModel
 
 __all__ = [
     "ApiError",
@@ -41,7 +42,9 @@ __all__ = [
     "NotFoundError",
     "NotPersistedError",
     "PayloadTooLargeError",
+    "RequestModel",
     "RequestTimeout",
+    "ResponseModel",
     "ScriptError",
     "UnavailableError",
     "UnsupportedFeatureError",

@@ -1,0 +1,128 @@
+"""Base classes and helpers shared by all models."""
+
+from collections.abc import Mapping, Sequence
+from contextlib import suppress
+from typing import Any, Final, Self
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+)
+from pydantic.alias_generators import to_camel
+from pydantic_core import PydanticSerializationError
+
+
+class _NullableMarker:
+    """Type of ``_NULLABLE``."""
+
+
+# Marks a request field that can be set to None, which is sent as null:
+# ``color: Annotated[str | None, _NULLABLE] = None``
+_NULLABLE: Final = _NullableMarker()
+
+
+class RequestModel(BaseModel):
+    """Base class of the data that is sent to the clock.
+
+    Values are not converted from other types and unknown fields are errors.
+    The constructor, assignments and ``model_copy(update=...)`` validate their
+    values, while ``model_construct()`` checks nothing. A list or dict that is
+    changed in place is not validated at once either. Building the request
+    validates all fields that are set again, also those of nested models.
+
+    A field that is not set is not sent. Only some fields can be set to
+    ``None``, which is then sent as ``null``. For this reason a dump can only be
+    validated again if it was made with ``exclude_unset=True``.
+    """
+
+    model_config = ConfigDict(
+        strict=True,
+        extra="forbid",
+        validate_assignment=True,
+        alias_generator=to_camel,
+        validate_by_name=True,
+        hide_input_in_errors=True,
+    )
+
+    # Defaults are not validated, so this sees only values that were given.
+    @field_validator("*")
+    @classmethod
+    def _reject_none(cls, value: object, info: ValidationInfo) -> object:
+        if value is None:
+            assert info.field_name is not None
+            if _NULLABLE not in cls.model_fields[info.field_name].metadata:
+                raise ValueError("None is not allowed, leave the field unset")
+        return value
+
+    def model_copy(
+        self, *, update: Mapping[str, Any] | None = None, deep: bool = False
+    ) -> Self:
+        """Return a copy, with the fields in ``update`` set to new values.
+
+        Unlike in pydantic, the new values are validated. The keys are field
+        names.
+        """
+        copied = super().model_copy(deep=deep)
+        if update is None:
+            return copied
+        values = {name: getattr(copied, name) for name in copied.model_fields_set}
+        return type(self).model_validate(
+            {**values, **update}, by_alias=False, by_name=True
+        )
+
+
+class ResponseModel(BaseModel):
+    """Base class of the data that is read from the clock.
+
+    Unknown fields are kept in ``model_extra``, so that newer firmware does not
+    break parsing.
+    """
+
+    model_config = ConfigDict(
+        extra="allow",
+        alias_generator=to_camel,
+        validate_by_name=True,
+        # Answers can hold passwords and keys.
+        hide_input_in_errors=True,
+    )
+
+
+def _revalidate(value: object) -> None:
+    """Validate every request model that is, or is held by, ``value`` again."""
+    if isinstance(value, RequestModel):
+        # This validates the set fields, but trusts model instances in them.
+        value.model_copy(update={})
+        for name in value.model_fields_set:
+            _revalidate(getattr(value, name))
+    elif isinstance(value, Mapping):
+        for item in value.values():
+            _revalidate(item)
+    elif isinstance(value, Sequence) and not isinstance(value, str | bytes):
+        for item in value:
+            _revalidate(item)
+
+
+def _wire_dump(model: RequestModel) -> dict[str, Any]:
+    """Return the JSON object that is sent for a request model.
+
+    The model and the models in it are validated again. A model that holds an
+    invalid value raises ``ValueError``.
+    """
+    # A list or dict that contains itself ends in a RecursionError.
+    with suppress(ValidationError, PydanticSerializationError, RecursionError):
+        _revalidate(model)
+        return model.model_dump(
+            mode="json",
+            by_alias=True,
+            exclude_unset=True,
+            warnings="error",
+        )
+    # A suppressed error can show values, also secret ones. Raising here keeps
+    # it out of the context of the new error.
+    raise ValueError(
+        f"{type(model).__name__} holds an invalid value, "
+        "perhaps in a list or dict that was changed in place"
+    )
