@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from contextlib import suppress
+from enum import Enum
 from typing import Annotated, Any, Final, Self, TypeAlias
 
 from pydantic import (
@@ -26,6 +27,19 @@ class _NullableMarker:
 # Marks a request field that can be set to None, which is sent as null:
 # ``color: Annotated[str | None, _NULLABLE] = None``
 _NULLABLE: Final = _NullableMarker()
+
+
+class Unset(Enum):
+    """Type of ``UNSET``."""
+
+    UNSET = "UNSET"
+
+    def __repr__(self) -> str:
+        return "UNSET"
+
+
+# Default of a method argument for which None has a meaning of its own.
+UNSET: Final = Unset.UNSET
 
 # Serialization context key under which secrets are written as plain text.
 _REVEAL_SECRETS: Final = "reveal_secrets"
