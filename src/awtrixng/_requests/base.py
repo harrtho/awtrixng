@@ -1,0 +1,202 @@
+"""What a request consists of and how its answer is read.
+
+Nothing here does I/O, so both clients use it.
+"""
+
+import json
+import re
+from collections.abc import Callable, Mapping
+from contextlib import suppress
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Final, Generic, TypeAlias, TypeVar
+from urllib.parse import quote
+
+from pydantic import SecretStr, TypeAdapter
+
+from awtrixng._requests.errors import error_from_answer
+from awtrixng.exceptions import AwtrixError, InvalidResponseError
+from awtrixng.models.base import UNSET, ResponseModel
+
+_T = TypeVar("_T")
+# An operation only returns its result, so Operation[str] is an Operation[object].
+_T_co = TypeVar("_T_co", covariant=True)
+_ModelT = TypeVar("_ModelT", bound=ResponseModel)
+
+# Reads the status, headers and body of a successful answer. It raises
+# ValueError if they are not as expected.
+Parser: TypeAlias = Callable[[int, Mapping[str, str], bytes], _T]
+# Reads an error answer that needs more than the usual mapping. It returns None
+# to leave the answer to that mapping.
+ErrorHook: TypeAlias = Callable[[int, Mapping[str, str], bytes], AwtrixError | None]
+
+
+class BodyLimit(Enum):
+    """The size limit of a JSON body, if it is not a number of bytes."""
+
+    # The limit that depends on the platform of the clock.
+    PLATFORM = "PLATFORM"
+    NONE = "NONE"
+
+
+_SUCCESS: Final = frozenset({200})
+# A slash, then visible ASCII characters without those that start a query or a
+# fragment.
+_PATH: Final = re.compile(r"/(?:(?![?#])[!-~])*")
+
+
+@dataclass(frozen=True)
+class BasicAuth:
+    """A user name and password for HTTP Basic authentication."""
+
+    username: str
+    password: SecretStr
+
+
+@dataclass(frozen=True)
+class RawContent:
+    """A request body that is sent as it is."""
+
+    data: bytes = field(repr=False)
+    content_type: str
+
+
+@dataclass(frozen=True)
+class FilePart:
+    """A file in a multipart request body."""
+
+    field_name: str
+    filename: str
+    content: bytes = field(repr=False)
+    content_type: str = "application/octet-stream"
+
+
+@dataclass(frozen=True)
+class Requirement:
+    """What a clock must offer for a feature: a platform and capability flags.
+
+    An empty set asks for nothing.
+    """
+
+    feature: str
+    platforms: frozenset[str] = frozenset()
+    flags: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True, kw_only=True)
+class Operation(Generic[_T_co]):
+    """A request to the clock and the way to read its answer.
+
+    ``path`` is already encoded, see ``quote_segment``. It starts with ``/``, has
+    no query and no ``.`` or ``..`` segments. At most one of ``json_body``,
+    ``content`` and ``files`` gives the body. Values that can hold secrets are
+    left out of ``repr``.
+    """
+
+    method: str
+    path: str
+    parse: Parser[_T_co]
+    query: Mapping[str, str] = field(default_factory=dict, repr=False)
+    # Any value that can be written as JSON, also None and a bare bool.
+    json_body: object = field(default=UNSET, repr=False)
+    content: RawContent | None = None
+    files: tuple[FilePart, ...] = ()
+    headers: Mapping[str, str] = field(default_factory=dict, repr=False)
+    # Used instead of the credentials of the client.
+    auth: BasicAuth | None = None
+    success: frozenset[int] = _SUCCESS
+    map_error: ErrorHook | None = None
+    requires: Requirement | None = None
+    body_limit: BodyLimit | int = BodyLimit.PLATFORM
+    # Used instead of the timeout of the client, in seconds.
+    timeout: float | None = None
+    # The header of the web UI that the route needs, if it needs one.
+    web_ui_header: str | None = None
+
+    def __post_init__(self) -> None:
+        # The path is put behind the host in a URL. Without a slash it can name
+        # another host, which would get the credentials, and httpx resolves
+        # "." and ".." segments.
+        if _PATH.fullmatch(self.path) is None or {".", ".."} & set(
+            self.path.split("/")
+        ):
+            raise ValueError(
+                "a path must start with / and be encoded, "
+                "without a query and without . or .. segments"
+            )
+
+
+def quote_segment(segment: str) -> str:
+    """Return a text encoded as one segment of a path.
+
+    ``.`` and ``..`` stay as they are. An ``Operation`` rejects them.
+    """
+    return quote(segment, safe="")
+
+
+def encode_json(value: object) -> bytes:
+    """Return a request body as compact UTF-8 JSON."""
+    with suppress(TypeError, ValueError, RecursionError):
+        text = json.dumps(
+            value, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+        )
+        return text.encode()
+    # The suppressed error can hold the whole body, secrets included.
+    raise ValueError("the request body cannot be written as JSON")
+
+
+def read_answer(
+    operation: Operation[_T], status: int, headers: Mapping[str, str], content: bytes
+) -> _T:
+    """Return the result of an operation, or raise the error of its answer.
+
+    A successful answer that cannot be read raises ``InvalidResponseError``.
+    """
+    if status not in operation.success:
+        error: AwtrixError | None = None
+        if operation.map_error is not None:
+            with suppress(ValueError, RecursionError):
+                error = operation.map_error(status, headers, content)
+        if error is None:
+            error = error_from_answer(status, content)
+        raise error
+    with suppress(ValueError, RecursionError):
+        return operation.parse(status, headers, content)
+    # Raised outside of a handler, because errors of pydantic and of the decoders
+    # hold the answer, which can contain secrets.
+    raise InvalidResponseError(
+        f"{operation.method} {operation.path}: "
+        f"the answer with status {status} is not valid"
+    )
+
+
+def parse_ok(status: int, headers: Mapping[str, str], content: bytes) -> None:
+    """Check an answer that only reports success with ``{"ok": true}``."""
+    answer = json.loads(content)
+    if not isinstance(answer, dict) or answer.get("ok") is not True:
+        raise ValueError("expected an object in which ok is true")
+
+
+def parse_text(status: int, headers: Mapping[str, str], content: bytes) -> str:
+    """Return a plain text answer, which is UTF-8."""
+    return content.decode()
+
+
+def model_parser(model: type[_ModelT]) -> Parser[_ModelT]:
+    """Return the parser of a JSON object."""
+
+    def parse(status: int, headers: Mapping[str, str], content: bytes) -> _ModelT:
+        return model.model_validate_json(content)
+
+    return parse
+
+
+def list_parser(model: type[_ModelT]) -> Parser[list[_ModelT]]:
+    """Return the parser of a JSON array of objects."""
+    # mypy does not see that model is a type at runtime.
+    adapter = TypeAdapter(list[model])  # type: ignore[valid-type]
+
+    def parse(status: int, headers: Mapping[str, str], content: bytes) -> list[_ModelT]:
+        return adapter.validate_json(content)
+
+    return parse
