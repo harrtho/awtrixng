@@ -31,6 +31,7 @@ from awtrixng.models.base import (
     SecretValue,
     Unset,
 )
+from awtrixng.models.colors import Color, ColorValue, Hsv
 
 __all__ = [
     "UNSET",
@@ -38,11 +39,14 @@ __all__ = [
     "AuthenticationError",
     "AwtrixError",
     "BadRequestError",
+    "Color",
+    "ColorValue",
     "ConfirmationRequiredError",
     "ConflictError",
     "ConnectionFailed",
     "DeviceBusyError",
     "ForbiddenError",
+    "Hsv",
     "InsufficientStorageError",
     "InvalidResponseError",
     "InvalidValueError",
