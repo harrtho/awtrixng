@@ -2,6 +2,7 @@
 
 from importlib.metadata import version as _distribution_version
 
+from awtrixng.aio import AsyncAwtrixClient
 from awtrixng.client import AwtrixClient
 from awtrixng.exceptions import (
     ApiError,
@@ -40,6 +41,7 @@ __all__ = [
     "UNSET",
     "ApiError",
     "AppName",
+    "AsyncAwtrixClient",
     "AuthenticationError",
     "AwtrixClient",
     "AwtrixError",

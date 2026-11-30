@@ -1,0 +1,193 @@
+"""The asynchronous client."""
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from typing import Final, Self, TypeVar
+
+import httpx
+from pydantic import SecretStr
+
+from awtrixng._requests.base import Operation, read_answer
+from awtrixng._transport import (
+    RequestArguments,
+    client_config,
+    drop_location,
+    log_answer,
+    no_cookies,
+    request_arguments,
+    request_failure,
+    retry_delay,
+)
+from awtrixng.exceptions import ConnectionFailed
+
+_T = TypeVar("_T")
+
+# Seconds that a request waits before it starts, so that a cancellation which is
+# already due stops it. See AsyncAwtrixClient._start.
+_DELIVERY_DELAY: Final = 0.001
+# A cancelled caller leaves the task of its request behind. The event loop only
+# keeps weak references to tasks, so each one is kept here until it ends.
+_RUNNING_REQUESTS: Final[set["asyncio.Task[httpx.Response]"]] = set()
+
+
+async def _drop_location(response: httpx.Response) -> None:
+    drop_location(response)
+
+
+class AsyncAwtrixClient:
+    """A client of one clock for use with ``asyncio``.
+
+    It takes the same arguments as ``AwtrixClient`` and behaves like it.
+    ``transport`` replaces the network transport of httpx, for example in tests.
+
+    Redirects are not followed, cookies are ignored and proxy settings of the
+    environment are not used. Only one request at a time is sent, also if several
+    tasks use the client; waiting for the others has no time limit. Close the
+    client after use, or use it in an ``async with`` statement.
+
+    A task can be cancelled at any time without harm to the client, and stops at
+    once. A request that is already under way is not cancelled with it: it still
+    reaches the clock, which may carry it out, and the next request waits until
+    it has ended. Closing the client or the event loop aborts it. As the timeouts
+    limit each network phase and not a whole request, such a request can keep the
+    next one waiting for longer than ``timeout``.
+    """
+
+    def __init__(
+        self,
+        host: str,
+        *,
+        port: int | None = None,
+        username: str | None = None,
+        password: str | SecretStr | None = None,
+        timeout: float = 10.0,
+        upload_timeout: float = 120.0,
+        max_retries: int = 3,
+        allow_web_ui_routes: bool = False,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self._config = client_config(
+            host,
+            port=port,
+            username=username,
+            password=password,
+            timeout=timeout,
+            upload_timeout=upload_timeout,
+            max_retries=max_retries,
+            allow_web_ui_routes=allow_web_ui_routes,
+        )
+        self._http = httpx.AsyncClient(
+            cookies=no_cookies(),
+            event_hooks={"response": [_drop_location]},
+            follow_redirects=False,
+            trust_env=False,
+            transport=transport,
+        )
+        # Held while a request is under way, also if its caller was cancelled.
+        self._lock = asyncio.Lock()
+        self._running: asyncio.Task[httpx.Response] | None = None
+        self._closed = False
+        self._sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *exc_info: object) -> None:
+        await self.aclose()
+
+    async def aclose(self) -> None:
+        """Close the connections. The client cannot send requests afterwards.
+
+        A request that is under way is aborted.
+        """
+        self._closed = True
+        running = self._running
+        try:
+            if running is not None:
+                # What cancelling leaves behind in the pool of httpx is
+                # discarded together with the pool.
+                running.cancel()
+                await asyncio.wait((running,))
+        finally:
+            await self._http.aclose()
+
+    async def _send(self, operation: Operation[_T]) -> _T:
+        arguments = request_arguments(self._config, operation)
+        retries = 0
+        while True:
+            response = await self._exchange(operation, arguments)
+            answer = response.status_code, response.headers, response.content
+            delay = retry_delay(self._config, retries, *answer)
+            if delay is None:
+                return read_answer(operation, *answer)
+            # Without the lock, so that other requests are not held up.
+            await self._sleep(delay)
+            retries += 1
+
+    async def _exchange(
+        self, operation: Operation[object], arguments: RequestArguments
+    ) -> httpx.Response:
+        """Send a request once and return the answer.
+
+        A cancellation must not reach httpx, whose connection pool can lose a
+        connection with each one until none is left. So the request runs in a
+        task of its own, which goes on if the caller is cancelled.
+        """
+        request = await self._start(operation, arguments)
+        # Unlike awaiting the task, this does not cancel it with the caller.
+        await asyncio.wait((request,))
+        if request.cancelled():
+            # By aclose, or by someone who cancels all tasks of the loop.
+            raise ConnectionFailed(
+                f"{operation.method} {operation.path} was aborted "
+                "before it was answered"
+            )
+        response = request.result()
+        log_answer(operation, response.status_code)
+        return response
+
+    async def _start(
+        self, operation: Operation[object], arguments: RequestArguments
+    ) -> "asyncio.Task[httpx.Response]":
+        """Wait for the turn of a request and return the task that sends it.
+
+        The lock is held until that task ends. A caller that is cancelled here
+        has sent nothing.
+        """
+        await self._lock.acquire()
+        try:
+            # Taking a free lock does not yield, so a cancellation that is
+            # pending, or whose deadline has passed, has not arrived yet. While
+            # waiting for a timer, every deadline that has passed fires, and what
+            # it sets off runs, before this task goes on.
+            await asyncio.sleep(_DELIVERY_DELAY)
+            if self._closed:
+                raise RuntimeError("cannot send a request, the client has been closed")
+            request = asyncio.create_task(self._request(operation, arguments))
+        except BaseException:
+            self._lock.release()
+            raise
+        self._running = request
+        _RUNNING_REQUESTS.add(request)
+        # Releases the lock, also if the task is cancelled before it starts.
+        request.add_done_callback(self._end_request)
+        return request
+
+    async def _request(
+        self, operation: Operation[object], arguments: RequestArguments
+    ) -> httpx.Response:
+        try:
+            return await self._http.request(**arguments)
+        except httpx.RequestError as error:
+            failure = request_failure(operation, error)
+        # Raised outside of the handler, so that the error of httpx, which holds
+        # the request, does not become the context.
+        raise failure
+
+    def _end_request(self, request: "asyncio.Task[httpx.Response]") -> None:
+        _RUNNING_REQUESTS.discard(request)
+        self._running = None
+        if not request.cancelled():
+            # Nobody may be left to see the error, which asyncio would report.
+            request.exception()
+        self._lock.release()
