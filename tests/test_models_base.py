@@ -3,10 +3,10 @@
 from typing import Annotated, Any, Literal
 
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 import awtrixng
-from awtrixng import RequestModel, ResponseModel
+from awtrixng import RequestModel, ResponseModel, SecretValue
 from awtrixng.models.base import _NULLABLE, _wire_dump
 
 
@@ -61,6 +61,20 @@ class _Anything(RequestModel):
     any_map: dict[str, Any] | None = None
 
 
+class _Login(RequestModel):
+    user_name: str | None = None
+    pass_word: SecretValue | None = None
+    api_key: Annotated[SecretValue | None, _NULLABLE] = None
+
+
+class _Account(RequestModel):
+    login_list: list[_Login] | None = None
+
+
+class _Keyring(RequestModel):
+    key_map: dict[str, SecretValue] | None = None
+
+
 class _Entry(ResponseModel):
     entry_name: str
 
@@ -71,8 +85,8 @@ class _Response(ResponseModel):
     entry_list: list[_Entry] | None = None
 
 
-@pytest.mark.parametrize("name", ["RequestModel", "ResponseModel"])
-def test_base_class_is_exported(name: str) -> None:
+@pytest.mark.parametrize("name", ["RequestModel", "ResponseModel", "SecretValue"])
+def test_base_name_is_exported(name: str) -> None:
     assert name in awtrixng.__all__
 
 
@@ -482,3 +496,156 @@ def test_list_that_contains_itself_is_not_sent() -> None:
 
     with pytest.raises(ValueError, match="_Anything holds an invalid value"):
         _wire_dump(_Anything(any_map={"a": loop}))
+
+
+@pytest.mark.parametrize("secret", ["hunter2", SecretStr("hunter2")])
+def test_secret_is_stored_as_secret_str(secret: str | SecretStr) -> None:
+    constructed = _Login(pass_word=secret)
+    assigned = _Login()
+    assigned.pass_word = secret
+
+    assert constructed.pass_word == SecretStr("hunter2")
+    assert assigned.pass_word == SecretStr("hunter2")
+
+
+def test_secret_is_masked_in_repr() -> None:
+    account = _Account(login_list=[_Login(pass_word="hunter2")])
+
+    assert "hunter2" not in repr(account)
+    assert "hunter2" not in str(account)
+
+
+def test_secret_is_masked_in_dumps() -> None:
+    account = _Account(login_list=[_Login(pass_word="hunter2")])
+
+    assert "hunter2" not in str(account.model_dump())
+    assert "hunter2" not in str(account.model_dump(mode="json"))
+    assert "hunter2" not in account.model_dump_json()
+    assert _wire_dump(account) == {"loginList": [{"passWord": "**********"}]}
+
+
+def test_secret_is_revealed_for_a_request() -> None:
+    account = _Account(login_list=[_Login(pass_word="hunter2", api_key=None)])
+
+    assert _wire_dump(account, reveal_secrets=True) == {
+        "loginList": [{"passWord": "hunter2", "apiKey": None}]
+    }
+
+
+def test_empty_secret_is_sent_as_an_empty_string() -> None:
+    login = _Login(api_key="")
+
+    assert _wire_dump(login, reveal_secrets=True) == {"apiKey": ""}
+
+
+@pytest.mark.parametrize("value", [8472, b"8472", ["8472"]])
+def test_secret_of_wrong_type_is_rejected(value: object) -> None:
+    with pytest.raises(ValidationError, match="expected a str or SecretStr") as caught:
+        _Login.model_validate({"pass_word": value})
+
+    assert "8472" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"pass_wrd": "hunter2"},
+        {"user_name": 1, "pass_word": "hunter2"},
+        {"pass_word": "hunter2", "api_key": 1},
+    ],
+)
+def test_secret_is_not_in_validation_error_text(values: dict[str, object]) -> None:
+    with pytest.raises(ValidationError) as caught:
+        _Login.model_validate(values)
+
+    assert "hunter2" not in str(caught.value)
+    assert "hunter2" not in repr(caught.value)
+
+
+def test_failed_assignment_does_not_show_the_secret() -> None:
+    login = _Login(pass_word="hunter2")
+
+    with pytest.raises(ValidationError) as caught:
+        login.user_name = 1  # type: ignore[assignment]
+
+    assert "hunter2" not in str(caught.value)
+
+
+def test_secret_cannot_be_none_unless_nullable() -> None:
+    with pytest.raises(ValidationError, match="None is not allowed"):
+        _Login(pass_word=None)
+
+
+def test_secret_set_by_a_copy_is_masked() -> None:
+    login = _Login().model_copy(update={"pass_word": "hunter2"})
+
+    assert login.pass_word == SecretStr("hunter2")
+    assert "hunter2" not in repr(login)
+    assert "hunter2" not in login.model_dump_json()
+    assert _wire_dump(login, reveal_secrets=True) == {"passWord": "hunter2"}
+
+
+@pytest.mark.parametrize("secret", ["hunter2", SecretStr("hunter2")])
+def test_secret_added_in_place_is_masked_in_dumps(secret: str | SecretStr) -> None:
+    keyring = _Keyring(key_map={})
+    assert keyring.key_map is not None
+
+    keyring.key_map["name"] = secret
+
+    assert "hunter2" not in str(keyring.model_dump())
+    assert "hunter2" not in str(keyring.model_dump(mode="json"))
+    assert "hunter2" not in keyring.model_dump_json()
+    assert _wire_dump(keyring) == {"keyMap": {"name": "**********"}}
+    assert _wire_dump(keyring, reveal_secrets=True) == {"keyMap": {"name": "hunter2"}}
+
+
+@pytest.mark.parametrize("value", [8472, "**********"])
+def test_invalid_secret_added_in_place_is_not_sent(value: object) -> None:
+    keyring = _Keyring(key_map={"good": "hunter2"})
+    assert keyring.key_map is not None
+    keyring.key_map["bad"] = value  # type: ignore[assignment]
+
+    with pytest.raises(ValueError, match="_Keyring holds an invalid value") as caught:
+        _wire_dump(keyring, reveal_secrets=True)
+
+    assert "hunter2" not in str(caught.value)
+    assert "8472" not in str(caught.value)
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+
+
+@pytest.mark.parametrize("mask", ["**********", SecretStr("**********")])
+def test_mask_is_not_accepted_as_a_secret(mask: str | SecretStr) -> None:
+    with pytest.raises(ValidationError, match="mask of a secret"):
+        _Login(pass_word=mask)
+    with pytest.raises(ValidationError, match="mask of a secret"):
+        _Login().model_copy(update={"pass_word": mask})
+
+
+@pytest.mark.parametrize("secret", ["*********", "***********", "********** "])
+def test_other_asterisks_are_a_secret(secret: str) -> None:
+    login = _Login(pass_word=secret)
+
+    assert _wire_dump(login, reveal_secrets=True) == {"passWord": secret}
+
+
+def test_json_dump_of_a_secret_cannot_be_read_again() -> None:
+    dumped = _Login(pass_word="hunter2").model_dump(mode="json", exclude_unset=True)
+
+    with pytest.raises(ValidationError, match="mask of a secret"):
+        _Login.model_validate(dumped)
+
+
+def test_python_dump_of_a_secret_can_be_read_again() -> None:
+    login = _Login(pass_word="hunter2")
+
+    copied = _Login.model_validate(login.model_dump(exclude_unset=True))
+
+    assert copied == login
+
+
+@pytest.mark.parametrize("mode", ["validation", "serialization"])
+def test_secret_has_a_json_schema(mode: Literal["validation", "serialization"]) -> None:
+    schema = _Login.model_json_schema(mode=mode)
+
+    assert set(schema["properties"]) == {"userName", "passWord", "apiKey"}
