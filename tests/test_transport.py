@@ -1,0 +1,684 @@
+"""Tests for the rules that both clients follow."""
+
+import json
+import math
+from collections.abc import Mapping
+from threading import TIMEOUT_MAX
+from typing import Any
+
+import httpx
+import pytest
+from pydantic import SecretStr
+
+from awtrixng import (
+    AwtrixError,
+    ConnectionFailed,
+    InvalidResponseError,
+    RequestTimeout,
+)
+from awtrixng._requests.base import (
+    BasicAuth,
+    FilePart,
+    Operation,
+    RawContent,
+    Requirement,
+    parse_ok,
+)
+from awtrixng._transport import (
+    ClientConfig,
+    base_url,
+    client_config,
+    drop_location,
+    no_cookies,
+    request_arguments,
+    request_failure,
+    retry_delay,
+)
+
+_BUSY = json.dumps({"error": {"code": "serviceBusy", "message": "busy"}}).encode()
+
+
+def _config(
+    username: str | None = None,
+    password: str | SecretStr | None = None,
+    max_retries: int = 3,
+) -> ClientConfig:
+    return client_config(
+        "clock.invalid",
+        port=None,
+        username=username,
+        password=password,
+        timeout=10.0,
+        upload_timeout=120.0,
+        max_retries=max_retries,
+        allow_web_ui_routes=False,
+    )
+
+
+@pytest.mark.parametrize(
+    ("host", "url"),
+    [
+        ("awtrix", "http://awtrix:80"),
+        ("awtrix.local", "http://awtrix.local:80"),
+        ("awtrix.local.", "http://awtrix.local.:80"),
+        ("awtrix_a1b2-c3", "http://awtrix_a1b2-c3:80"),
+        ("uhr-küche.local", "http://uhr-küche.local:80"),
+        ("awtrix.local:8080", "http://awtrix.local:8080"),
+        ("192.168.1.20", "http://192.168.1.20:80"),
+        ("192.168.1.20:1", "http://192.168.1.20:1"),
+        ("192.168.1.20:65535", "http://192.168.1.20:65535"),
+        ("http://awtrix.local", "http://awtrix.local:80"),
+        ("HTTP://awtrix.local:8080", "http://awtrix.local:8080"),
+        ("[::1]", "http://[::1]:80"),
+        ("[fe80::1%en0]", "http://[fe80::1%en0]:80"),
+        ("[2001:db8::1]:8080", "http://[2001:db8::1]:8080"),
+        ("http://[2001:db8::1]", "http://[2001:db8::1]:80"),
+        ("http://[::ffff:192.168.1.20]:81", "http://[::ffff:192.168.1.20]:81"),
+        ("awtrix/", "http://awtrix:80"),
+        ("http://awtrix/", "http://awtrix:80"),
+        ("awtrix:8080/", "http://awtrix:8080"),
+        ("[::1]/", "http://[::1]:80"),
+        ("a" * 63, f"http://{'a' * 63}:80"),
+        (f"{'a' * 63}.local.", f"http://{'a' * 63}.local.:80"),
+    ],
+)
+def test_host_becomes_the_start_of_urls(host: str, url: str) -> None:
+    assert base_url(host) == url
+
+
+@pytest.mark.parametrize(
+    ("host", "url"),
+    [
+        ("awtrix.local", "http://awtrix.local:8080"),
+        ("http://awtrix.local", "http://awtrix.local:8080"),
+        ("[::1]", "http://[::1]:8080"),
+    ],
+)
+def test_port_can_be_given_on_its_own(host: str, url: str) -> None:
+    assert base_url(host, 8080) == url
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "",
+        " ",
+        " awtrix",
+        "awtrix ",
+        "awtrix\n",
+        "aw trix",
+        "aw\u00a0trix",
+        "aw%41trix",
+        "https://awtrix",
+        "ftp://awtrix",
+        "//awtrix",
+        "http:/awtrix",
+        "http://",
+        "http://http://awtrix",
+        "awtrix//",
+        "awtrix/api",
+        "awtrix/api/",
+        "/awtrix",
+        "http://awtrix//",
+        "http://awtrix/api/v1",
+        "awtrix/:80",
+        ".",
+        "..",
+        ".awtrix",
+        "a..b",
+        "a..",
+        "a。。b",
+        "a" * 64,
+        "a" * 64 + ".local",
+        "awtrix." + "a" * 64,
+        "ü" * 60,
+        "[fe80::1%" + "a" * 64 + "]",
+        "awtrix?a=1",
+        "awtrix#a",
+        "awtrix\\a",
+        "admin@awtrix",
+        "admin:hunter2@awtrix",
+        "http://admin:hunter2@awtrix:80",
+        "awtrix:",
+        "awtrix:a",
+        "awtrix:-1",
+        "awtrix:80:80",
+        "awtrix:123456",
+        "::1",
+        "fe80::1",
+        "[]",
+        "[::1",
+        "::1]",
+        "[awtrix]",
+        "[192.168.1.20]",
+        "[::1]a",
+        "[::1%]",
+        "[::1%/a]",
+        "[1::2::3]",
+        "256.1.1.1",
+        "xn--",
+        "xn--zz",
+    ],
+)
+def test_invalid_host_is_rejected_without_showing_it(host: str) -> None:
+    with pytest.raises(ValueError, match="host must be a name") as caught:
+        base_url(host)
+
+    assert "hunter2" not in str(caught.value)
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+
+
+@pytest.mark.parametrize(
+    ("host", "port"),
+    [("awtrix:0", None), ("awtrix:65536", None), ("awtrix", 0), ("awtrix", 65536)],
+)
+def test_port_out_of_range_is_rejected(host: str, port: int | None) -> None:
+    with pytest.raises(ValueError, match="from 1 to 65535"):
+        base_url(host, port)
+
+
+@pytest.mark.parametrize("host", ["awtrix", "awtrix:80", "awtrix/api"])
+@pytest.mark.parametrize("port", ["80", b"80", 80.0, True])
+def test_port_of_a_wrong_type_is_rejected(host: str, port: Any) -> None:
+    with pytest.raises(TypeError, match="port must be an int"):
+        base_url(host, port)
+
+
+@pytest.mark.parametrize("host", ["awtrix:80", "http://awtrix:8080", "[::1]:80"])
+@pytest.mark.parametrize("port", [80, 8080])
+def test_port_given_twice_is_rejected(host: str, port: int) -> None:
+    with pytest.raises(ValueError, match="not in both"):
+        base_url(host, port)
+
+
+@pytest.mark.parametrize(("username", "password"), [("admin", None), (None, "hunter2")])
+def test_username_and_password_go_together(
+    username: str | None, password: str | None
+) -> None:
+    with pytest.raises(ValueError, match="both username and password"):
+        _config(username, password)
+
+
+@pytest.mark.parametrize(
+    ("username", "password"), [("admin", "hunter2\ud800"), ("\ud800", "hunter2")]
+)
+def test_credentials_that_cannot_be_encoded_are_not_shown(
+    username: str, password: str
+) -> None:
+    with pytest.raises(ValueError, match="cannot be encoded") as caught:
+        _config(username, password)
+
+    assert "hunter2" not in str(caught.value)
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+
+
+def _config_with(**arguments: Any) -> ClientConfig:
+    defaults: dict[str, Any] = {
+        "port": None,
+        "username": None,
+        "password": None,
+        "timeout": 10.0,
+        "upload_timeout": 120.0,
+        "max_retries": 3,
+        "allow_web_ui_routes": False,
+    }
+    return client_config("clock.invalid", **{**defaults, **arguments})
+
+
+@pytest.mark.parametrize("name", ["timeout", "upload_timeout"])
+@pytest.mark.parametrize("seconds", [1, 0.001, TIMEOUT_MAX])
+def test_timeout_is_accepted(name: str, seconds: float) -> None:
+    assert getattr(_config_with(**{name: seconds}), name) == seconds
+
+
+@pytest.mark.parametrize("name", ["timeout", "upload_timeout"])
+@pytest.mark.parametrize(
+    ("seconds", "error"),
+    [
+        (0, ValueError),
+        (-1, ValueError),
+        (-0.5, ValueError),
+        (math.nan, ValueError),
+        (math.inf, ValueError),
+        (-math.inf, ValueError),
+        (TIMEOUT_MAX * 2, ValueError),
+        (10**400, ValueError),
+        (None, TypeError),
+        ("1", TypeError),
+        (True, TypeError),
+    ],
+)
+def test_invalid_timeout_is_rejected(
+    name: str, seconds: object, error: type[Exception]
+) -> None:
+    with pytest.raises(error, match=f"^{name} must be"):
+        _config_with(**{name: seconds})
+
+
+@pytest.mark.parametrize(
+    ("max_retries", "error"),
+    [
+        (-1, ValueError),
+        (1.0, TypeError),
+        (None, TypeError),
+        ("1", TypeError),
+        (True, TypeError),
+    ],
+)
+def test_invalid_number_of_retries_is_rejected(
+    max_retries: object, error: type[Exception]
+) -> None:
+    with pytest.raises(error, match=r"^max_retries must"):
+        _config_with(max_retries=max_retries)
+
+
+@pytest.mark.parametrize("username", ["a:b", ":", "admin:"])
+def test_username_with_a_colon_is_rejected(username: str) -> None:
+    with pytest.raises(ValueError, match="must not contain a colon") as caught:
+        _config(username, "hunter2")
+
+    assert "hunter2" not in str(caught.value)
+
+
+def test_password_can_contain_a_colon() -> None:
+    assert _config("admin", "a:b").auth is not None
+
+
+@pytest.mark.parametrize(
+    ("username", "password"),
+    [
+        (1, "hunter2"),
+        (b"admin", "hunter2"),
+        (SecretStr("admin"), "hunter2"),
+        ("admin", 8472),
+        ("admin", b"hunter2"),
+        ("admin", SecretStr(b"hunter2")),  # type: ignore[arg-type]
+    ],
+)
+def test_credentials_of_a_wrong_type_are_rejected(
+    username: object, password: object
+) -> None:
+    with pytest.raises(TypeError, match="must be a str") as caught:
+        _config_with(username=username, password=password)
+
+    assert "hunter2" not in str(caught.value)
+    assert "8472" not in str(caught.value)
+
+
+def test_configuration_does_not_show_the_password() -> None:
+    config = _config("admin", "hunter2")
+
+    assert config.auth is not None
+    assert "hunter2" not in repr(config)
+
+
+def test_arguments_of_a_request_without_a_body() -> None:
+    operation = Operation(method="GET", path="/api/v1/device", parse=parse_ok)
+
+    assert request_arguments(_config(), operation) == {
+        "method": "GET",
+        "url": "http://clock.invalid:80/api/v1/device",
+        "params": None,
+        "content": None,
+        "headers": {},
+        "auth": None,
+        "timeout": 10.0,
+    }
+
+
+def test_arguments_of_a_json_request() -> None:
+    operation = Operation(
+        method="PUT",
+        path="/a",
+        parse=parse_ok,
+        query={"dir": "/ICONS"},
+        json_body={"text": "ä"},
+        headers={"X-Extra": "1"},
+        timeout=2.5,
+    )
+
+    arguments = request_arguments(_config(), operation)
+
+    assert arguments["params"] == {"dir": "/ICONS"}
+    assert arguments["content"] == b'{"text":"\xc3\xa4"}'
+    assert arguments["headers"] == {
+        "X-Extra": "1",
+        "Content-Type": "application/json",
+    }
+    assert arguments["timeout"] == 2.5
+    assert operation.headers == {"X-Extra": "1"}
+
+
+@pytest.mark.parametrize("body", [None, False, 0, "", [], {}])
+def test_every_json_value_can_be_a_body(body: object) -> None:
+    operation = Operation(method="PUT", path="/a", parse=parse_ok, json_body=body)
+
+    arguments = request_arguments(_config(), operation)
+
+    assert arguments["content"] == json.dumps(body).encode()
+
+
+def test_arguments_of_a_raw_request() -> None:
+    content = RawContent(b"\x00source", "text/plain; charset=utf-8")
+    operation = Operation(method="PUT", path="/a", parse=parse_ok, content=content)
+
+    arguments = request_arguments(_config(), operation)
+
+    assert arguments["content"] == b"\x00source"
+    assert arguments["headers"] == {"Content-Type": "text/plain; charset=utf-8"}
+
+
+def test_operation_can_replace_the_credentials() -> None:
+    config = _config("admin", "hunter2")
+    plain = Operation(method="GET", path="/a", parse=parse_ok)
+    other = Operation(
+        method="GET",
+        path="/a",
+        parse=parse_ok,
+        auth=BasicAuth("other", SecretStr("secret")),
+    )
+
+    assert request_arguments(config, plain)["auth"] is config.auth
+    assert request_arguments(config, other)["auth"] is not config.auth
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"X-Key": ""},
+        {"X-Key": "a b\tc"},
+        {"!#$%&'*+.^_`|~09AZaz-": "!~"},
+    ],
+)
+def test_valid_header_is_sent(headers: dict[str, str]) -> None:
+    operation = Operation(method="GET", path="/a", parse=parse_ok, headers=headers)
+
+    assert request_arguments(_config(), operation)["headers"] == headers
+
+
+def _assert_cannot_be_built(operation: Operation[object], match: str) -> None:
+    with pytest.raises(ValueError, match=match) as caught:
+        request_arguments(_config(), operation)
+
+    assert type(caught.value) is ValueError
+    assert "hunter2" not in str(caught.value)
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"X-Key": "hunter2-ü"},
+        {"X-Key": "hunter2\ud800"},
+        {"X-Key": "hunter2\r\nX-Other: 1"},
+        {"X-Key": "hunter2\n"},
+        {"X-Key": "hunter2\x00"},
+        {"X-Key": " hunter2"},
+        {"X-Key": "hunter2 "},
+        {"X-hunter2-ü": "a"},
+        {"X hunter2": "a"},
+        {"hunter2:": "a"},
+        {"": "hunter2"},
+    ],
+)
+def test_invalid_header_is_rejected_without_showing_it(
+    headers: dict[str, str],
+) -> None:
+    operation = Operation(method="GET", path="/a", parse=parse_ok, headers=headers)
+
+    _assert_cannot_be_built(operation, "header has an invalid name or value")
+
+
+def test_content_type_is_checked_like_other_headers() -> None:
+    content = RawContent(b"", "text/hunter2-ü")
+    operation = Operation(method="PUT", path="/a", parse=parse_ok, content=content)
+
+    _assert_cannot_be_built(operation, "header has an invalid name or value")
+
+
+@pytest.mark.parametrize("query", [{"name": "hunter2\ud800"}, {"hunter2\ud800": "a"}])
+def test_query_that_cannot_be_encoded_is_not_shown(
+    query: Mapping[str, str],
+) -> None:
+    operation = Operation(method="GET", path="/a", parse=parse_ok, query=query)
+
+    _assert_cannot_be_built(operation, "query cannot be encoded")
+
+
+@pytest.mark.parametrize(
+    ("name", "operation"),
+    [
+        (
+            "files",
+            Operation(
+                method="POST",
+                path="/a",
+                parse=parse_ok,
+                files=(FilePart("file", "a.bin", b"a"),),
+            ),
+        ),
+        (
+            "requires",
+            Operation(
+                method="GET",
+                path="/a",
+                parse=parse_ok,
+                requires=Requirement("a feature"),
+            ),
+        ),
+        (
+            "web_ui_header",
+            Operation(
+                method="POST", path="/a", parse=parse_ok, web_ui_header="X-Header"
+            ),
+        ),
+    ],
+)
+def test_operation_that_cannot_be_sent_yet_is_refused(
+    name: str, operation: Operation[object]
+) -> None:
+    with pytest.raises(NotImplementedError, match=f"with {name} cannot be sent"):
+        request_arguments(_config(), operation)
+
+
+@pytest.mark.parametrize(
+    ("header", "delay"),
+    [
+        (None, 2.0),
+        ("2", 2.0),
+        ("0", 0.0),
+        ("1", 1.0),
+        (" 7 ", 7.0),
+        ("30", 30.0),
+        ("31", 30.0),
+        ("9" * 5000, 30.0),
+        ("", 2.0),
+        ("-1", 2.0),
+        ("1.5", 2.0),
+        ("soon", 2.0),
+        ("²", 2.0),
+        ("٣", 2.0),
+        ("Fri, 31 Dec 1999 23:59:59 GMT", 2.0),
+    ],
+)
+def test_busy_clock_is_asked_again(header: str | None, delay: float) -> None:
+    headers = {} if header is None else {"Retry-After": header}
+
+    assert retry_delay(_config(), 0, 503, headers, _BUSY) == delay
+
+
+@pytest.mark.parametrize(
+    ("max_retries", "retries", "again"),
+    [(3, 0, True), (3, 2, True), (3, 3, False), (3, 4, False), (0, 0, False)],
+)
+def test_number_of_retries_is_limited(
+    max_retries: int, retries: int, again: bool
+) -> None:
+    config = _config(max_retries=max_retries)
+
+    delay = retry_delay(config, retries, 503, {}, _BUSY)
+
+    assert (delay is not None) is again
+
+
+@pytest.mark.parametrize(
+    ("status", "content"),
+    [
+        (200, _BUSY),
+        (409, _BUSY),
+        (429, _BUSY),
+        (500, _BUSY),
+        (507, _BUSY),
+        (503, b""),
+        (503, b"<html></html>"),
+        (503, b'{"error":{"code":"unavailable"}}'),
+        (503, b'{"error":{"message":"serviceBusy"}}'),
+    ],
+)
+def test_other_answers_are_final(status: int, content: bytes) -> None:
+    headers = {"Retry-After": "1"}
+
+    assert retry_delay(_config(), 0, status, headers, content) is None
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (httpx.ConnectTimeout, RequestTimeout),
+        (httpx.ReadTimeout, RequestTimeout),
+        (httpx.WriteTimeout, RequestTimeout),
+        (httpx.PoolTimeout, RequestTimeout),
+        (httpx.ConnectError, ConnectionFailed),
+        (httpx.ReadError, ConnectionFailed),
+        (httpx.WriteError, ConnectionFailed),
+        (httpx.CloseError, ConnectionFailed),
+        (httpx.RemoteProtocolError, ConnectionFailed),
+        (httpx.LocalProtocolError, ConnectionFailed),
+        (httpx.ProxyError, ConnectionFailed),
+        (httpx.UnsupportedProtocol, ConnectionFailed),
+        (httpx.TooManyRedirects, ConnectionFailed),
+        (httpx.DecodingError, InvalidResponseError),
+    ],
+)
+def test_failed_request_is_mapped(
+    error: type[httpx.RequestError], expected: type[AwtrixError]
+) -> None:
+    operation = Operation(method="GET", path="/a", parse=parse_ok)
+    request = httpx.Request("GET", "http://clock.invalid/a")
+
+    failure = request_failure(operation, error("some reason", request=request))
+
+    assert type(failure) is expected
+    assert str(failure).startswith(f"GET /a failed ({error.__name__}): ")
+    cause = failure.__cause__
+    assert type(cause) is error
+    assert cause.__cause__ is None
+    assert cause.__context__ is None
+    with pytest.raises(RuntimeError, match="request property has not been set"):
+        _ = cause.request
+
+
+class _OwnError(httpx.ConnectError):
+    """An error of a transport that cannot be created from a text alone."""
+
+    def __init__(self, message: str, *, attempt: int, request: httpx.Request) -> None:
+        super().__init__(message, request=request)
+
+
+class _OwnSubError(_OwnError):
+    pass
+
+
+class _OwnCopyableError(httpx.ReadTimeout):
+    pass
+
+
+@pytest.mark.parametrize(
+    ("error", "cause", "expected"),
+    [
+        (_OwnError, httpx.ConnectError, ConnectionFailed),
+        (_OwnSubError, httpx.ConnectError, ConnectionFailed),
+        (_OwnCopyableError, _OwnCopyableError, RequestTimeout),
+    ],
+)
+def test_error_of_another_transport_is_copied(
+    error: type[httpx.RequestError],
+    cause: type[httpx.RequestError],
+    expected: type[AwtrixError],
+) -> None:
+    operation = Operation(method="GET", path="/a", parse=parse_ok)
+    request = httpx.Request("GET", "http://clock.invalid/a")
+    if issubclass(error, _OwnError):
+        original: httpx.RequestError = error("refused", attempt=1, request=request)
+    else:
+        original = error("refused", request=request)
+
+    failure = request_failure(operation, original)
+
+    assert type(failure) is expected
+    assert str(failure) == f"GET /a failed ({error.__name__}): refused"
+    assert type(failure.__cause__) is cause
+    assert failure.__cause__.__context__ is None
+    with pytest.raises(RuntimeError, match="request property has not been set"):
+        _ = failure.__cause__.request
+
+
+def test_cookie_jar_stays_empty() -> None:
+    jar = no_cookies()
+    request = httpx.Request("GET", "http://clock.invalid/a")
+    response = httpx.Response(200, headers={"Set-Cookie": "a=b"}, request=request)
+
+    httpx.Cookies(jar).extract_cookies(response)
+
+    assert list(jar) == []
+
+
+@pytest.mark.parametrize("name", ["Location", "location", "LOCATION"])
+def test_target_of_a_redirect_is_removed(name: str) -> None:
+    response = httpx.Response(302, headers={name: "http://xn--zz/", "X-Other": "1"})
+
+    drop_location(response)
+
+    assert not response.has_redirect_location
+    assert response.headers == {"X-Other": "1"}
+
+
+def test_answer_without_a_redirect_target_is_left_alone() -> None:
+    response = httpx.Response(200, headers={"X-Other": "1"})
+
+    drop_location(response)
+
+    assert response.headers == {"X-Other": "1"}
+
+
+def test_failure_without_a_reason() -> None:
+    operation = Operation(method="GET", path="/a", parse=parse_ok)
+
+    failure = request_failure(operation, httpx.ReadError(""))
+
+    assert str(failure) == "GET /a failed (ReadError)"
+
+
+def test_reason_of_a_failed_request_is_kept() -> None:
+    operation = Operation(method="GET", path="/a", parse=parse_ok)
+
+    failure = request_failure(operation, httpx.ConnectError("connection refused"))
+
+    assert str(failure) == "GET /a failed (ConnectError): connection refused"
+    assert str(failure.__cause__) == "connection refused"
+
+
+@pytest.mark.parametrize("error", [httpx.RemoteProtocolError, httpx.LocalProtocolError])
+def test_text_of_a_protocol_error_is_dropped(
+    error: type[httpx.RequestError],
+) -> None:
+    operation = Operation(method="GET", path="/a", parse=parse_ok)
+
+    failure = request_failure(operation, error("illegal line: b'hunter2'"))
+
+    assert "hunter2" not in str(failure)
+    assert "hunter2" not in str(failure.__cause__)
+    assert "not valid HTTP" in str(failure)
