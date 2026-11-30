@@ -1,12 +1,12 @@
 """Tests for the base classes of the models."""
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, assert_type
 
 import pytest
 from pydantic import SecretStr, ValidationError
 
 import awtrixng
-from awtrixng import RequestModel, ResponseModel, SecretValue
+from awtrixng import UNSET, RequestModel, ResponseModel, SecretValue, Unset
 from awtrixng.models.base import _NULLABLE, _wire_dump
 
 
@@ -85,7 +85,9 @@ class _Response(ResponseModel):
     entry_list: list[_Entry] | None = None
 
 
-@pytest.mark.parametrize("name", ["RequestModel", "ResponseModel", "SecretValue"])
+@pytest.mark.parametrize(
+    "name", ["RequestModel", "ResponseModel", "SecretValue", "UNSET", "Unset"]
+)
 def test_base_name_is_exported(name: str) -> None:
     assert name in awtrixng.__all__
 
@@ -649,3 +651,22 @@ def test_secret_has_a_json_schema(mode: Literal["validation", "serialization"]) 
     schema = _Login.model_json_schema(mode=mode)
 
     assert set(schema["properties"]) == {"userName", "passWord", "apiKey"}
+
+
+def _describe(color: str | Unset | None = UNSET) -> str:
+    if color is UNSET:
+        return "omitted"
+    # The type checker rules out UNSET from here on.
+    assert_type(color, str | None)
+    return "null" if color is None else color
+
+
+def test_unset_differs_from_none() -> None:
+    assert _describe() == "omitted"
+    assert _describe(UNSET) == "omitted"
+    assert _describe(None) == "null"
+    assert _describe("#000000") == "#000000"
+
+
+def test_unset_has_a_short_repr() -> None:
+    assert repr(UNSET) == "UNSET"
