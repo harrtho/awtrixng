@@ -1,0 +1,123 @@
+"""The synchronous client."""
+
+import threading
+import time
+from collections.abc import Callable
+from typing import Self, TypeVar
+
+import httpx
+from pydantic import SecretStr
+
+from awtrixng._requests.base import Operation, read_answer
+from awtrixng._transport import (
+    RequestArguments,
+    client_config,
+    drop_location,
+    log_answer,
+    no_cookies,
+    request_arguments,
+    request_failure,
+    retry_delay,
+)
+
+_T = TypeVar("_T")
+
+
+class AwtrixClient:
+    """A client of one clock.
+
+    ``host`` is a name or an address, such as ``"awtrix.local"``,
+    ``"192.168.1.20:8080"``, ``"http://awtrix.local"`` or ``"[fe80::1]"``. The
+    port is 80 unless it is given in ``host`` or as ``port``. ``username`` and
+    ``password`` are needed if the login of the clock is on. They are sent with
+    HTTP Basic authentication, which does not encrypt them.
+
+    ``timeout`` and ``upload_timeout``, for requests and for file uploads, are
+    seconds. They limit each network phase of a request, such as connecting or
+    waiting for the next part of the answer, not the request as a whole. A busy
+    clock is asked again up to ``max_retries`` times; nothing else is retried.
+    ``allow_web_ui_routes`` permits the operations that act like the web UI of
+    the clock. ``transport`` replaces the network transport of httpx, for
+    example in tests.
+
+    Redirects are not followed, cookies are ignored and proxy settings of the
+    environment are not used. Only one request at a time is sent, also if several
+    threads use the client; waiting for the others has no time limit. Close the
+    client after use, or use it in a ``with`` statement.
+    """
+
+    def __init__(
+        self,
+        host: str,
+        *,
+        port: int | None = None,
+        username: str | None = None,
+        password: str | SecretStr | None = None,
+        timeout: float = 10.0,
+        upload_timeout: float = 120.0,
+        max_retries: int = 3,
+        allow_web_ui_routes: bool = False,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self._config = client_config(
+            host,
+            port=port,
+            username=username,
+            password=password,
+            timeout=timeout,
+            upload_timeout=upload_timeout,
+            max_retries=max_retries,
+            allow_web_ui_routes=allow_web_ui_routes,
+        )
+        self._http = httpx.Client(
+            cookies=no_cookies(),
+            event_hooks={"response": [drop_location]},
+            follow_redirects=False,
+            trust_env=False,
+            transport=transport,
+        )
+        self._lock = threading.Lock()
+        self._sleep: Callable[[float], None] = time.sleep
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """Close the connections. The client cannot send requests afterwards."""
+        self._http.close()
+
+    def _send(self, operation: Operation[_T]) -> _T:
+        arguments = request_arguments(self._config, operation)
+        retries = 0
+        while True:
+            response = self._exchange(operation, arguments)
+            answer = response.status_code, response.headers, response.content
+            delay = retry_delay(self._config, retries, *answer)
+            if delay is None:
+                return read_answer(operation, *answer)
+            # Without the lock, so that other requests are not held up.
+            self._sleep(delay)
+            retries += 1
+
+    def _exchange(
+        self, operation: Operation[object], arguments: RequestArguments
+    ) -> httpx.Response:
+        """Send a request once and return the answer."""
+        with self._lock:
+            response = self._request(operation, arguments)
+        log_answer(operation, response.status_code)
+        return response
+
+    def _request(
+        self, operation: Operation[object], arguments: RequestArguments
+    ) -> httpx.Response:
+        try:
+            return self._http.request(**arguments)
+        except httpx.RequestError as error:
+            failure = request_failure(operation, error)
+        # Raised outside of the handler, so that the error of httpx, which holds
+        # the request, does not become the context.
+        raise failure
