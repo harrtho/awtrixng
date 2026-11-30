@@ -6,12 +6,14 @@ its fields takes its place. The tests also run this code.
 """
 
 from datetime import timedelta
-from typing import Literal
+from typing import Literal, assert_type
 
+import httpx
 from pydantic import SecretStr, TypeAdapter
 
 from awtrixng import (
     AppName,
+    AwtrixClient,
     Color,
     ColorValue,
     DurationValue,
@@ -56,6 +58,26 @@ class Selection(RequestModel):
     app: AppName | None = None
     melody: MelodyName | None = None
     mp3: Mp3Name | None = None
+
+
+def open_clock() -> None:
+    with AwtrixClient("awtrix.local", username="admin", password="secret") as clock:
+        assert_type(clock, AwtrixClient)
+
+
+def open_clock_with_all_options(transport: httpx.BaseTransport) -> None:
+    clock = AwtrixClient(
+        "http://awtrix.local",
+        port=8080,
+        username="admin",
+        password=SecretStr("secret"),
+        timeout=5,
+        upload_timeout=60.0,
+        max_retries=0,
+        allow_web_ui_routes=True,
+        transport=transport,
+    )
+    clock.close()
 
 
 def doorbell() -> Notification:

@@ -1,5 +1,6 @@
 """Tests that the code checked by mypy also does what it says."""
 
+import httpx
 import pytest
 from pydantic import ValidationError
 
@@ -8,6 +9,16 @@ from tests.typing import usage
 
 _RED = "#FF0000"
 _HSV_RED = ["HSV", 0, 100, 100]
+
+
+def test_client_can_be_opened() -> None:
+    usage.open_clock()
+
+
+def test_client_takes_all_options() -> None:
+    transport = httpx.MockTransport(lambda request: httpx.Response(200))
+
+    usage.open_clock_with_all_options(transport)
 
 
 def test_notification_of_the_example_is_sent() -> None:
