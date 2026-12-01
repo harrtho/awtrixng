@@ -51,6 +51,7 @@ from awtrixng.models.capabilities import (
 from awtrixng.models.colors import Color, ColorValue, Hsv
 from awtrixng.models.display import DisplayState, MoodlightState, OverlaySettings
 from awtrixng.models.names import AppName, MelodyName, Mp3Name
+from awtrixng.models.palette import PaletteValue
 from awtrixng.models.state import (
     ConnectionStatus,
     DeviceState,
@@ -105,6 +106,7 @@ __all__ = [
     "NotFoundError",
     "NotPersistedError",
     "OverlaySettings",
+    "PaletteValue",
     "PayloadTooLargeError",
     "PlatformInfo",
     "RequestModel",

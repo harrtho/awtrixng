@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from awtrixng._requests.display import get_display, update_overlay, update_power
 from awtrixng.models.base import UNSET, Unset
 from awtrixng.models.display import DisplayState
+from awtrixng.models.palette import PaletteValue
 
 if TYPE_CHECKING:
     # The clients import this module.
@@ -42,25 +43,26 @@ class DisplayResource:
         overlay: str | Unset | None = UNSET,
         *,
         speed: float | Unset = UNSET,
+        palette: PaletteValue | Unset | None = UNSET,
         blend: bool | Unset = UNSET,
     ) -> None:
         """Set or remove the global weather overlay, which all apps share.
 
-        What you leave out is not sent. At least one of ``overlay``, ``speed``
-        and ``blend`` is required.
+        What you leave out is not sent. At least one of ``overlay``, ``speed``,
+        ``palette`` and ``blend`` is required.
 
         ``overlay`` is a name from ``device.capabilities().overlays``, also with
         capital letters. The clock checks it and raises ``InvalidValueError``,
         with the field ``overlay``, for a name that it does not know. ``None``
         and ``""`` remove the overlay.
 
-        ``speed`` and ``blend`` are the settings of the overlay, and a call that
-        passes any of them replaces them all: omitted values go back to their
-        defaults, which are a speed of 1, no palette and ``blend`` on. A call
-        with only an overlay name keeps the settings, also for another overlay.
-        A call that removes the overlay without passing a setting resets them.
-        Settings can also be passed while removing the overlay, or while there is
-        none; the clock keeps them for the next one.
+        ``speed``, ``palette`` and ``blend`` are the settings of the overlay,
+        and a call that passes any of them replaces them all: omitted values go
+        back to their defaults, which are a speed of 1, no palette and ``blend``
+        on. A call with only an overlay name keeps the settings, also for
+        another overlay. A call that removes the overlay without passing a
+        setting resets them. Settings can also be passed while removing the
+        overlay, or while there is none; the clock keeps them for the next one.
 
         The behavior of the settings in the paragraph above was observed on
         ``awtrix-linux``; no other platform has been checked.
@@ -70,10 +72,27 @@ class DisplayResource:
         0.1 or 10. ``blend`` is about smooth changes between the colors of a
         palette, and is not refused without one.
 
+        ``palette`` takes a name, either one from
+        ``device.capabilities().palettes`` or that of a file that was uploaded as
+        a palette, or a list or tuple of colors in the forms that a color
+        argument takes. Every str is a name, also ``"fff"``, and each item is one
+        color: ``(255, 0, 0)`` stands for three packed colors, while
+        ``[(255, 0, 0)]`` is red. ``None`` and ``""`` leave the overlay without a
+        palette. The clock refuses an unknown name with ``InvalidValueError`` and
+        the field ``overlaySettings.palette``. ``awtrix-linux`` refused an empty
+        list and more than 16 colors in the same way; no other platform has been
+        checked. A palette that ``awtrix-linux`` reports in ``state()`` can be
+        passed back.
+
         ``ValueError`` is raised, and nothing is sent, for a call with none of
-        the three and for an invalid value.
+        the four, an ``overlay`` of another type than str or ``None``, a
+        ``speed`` other than a number from 0.1 to 10, a ``blend`` other than a
+        bool, and a ``palette`` other than ``None``, a str or a list or tuple of
+        valid colors.
         """
-        self._client._send(update_overlay(overlay, speed=speed, blend=blend))
+        self._client._send(
+            update_overlay(overlay, speed=speed, palette=palette, blend=blend)
+        )
 
 
 class AsyncDisplayResource:
@@ -106,25 +125,26 @@ class AsyncDisplayResource:
         overlay: str | Unset | None = UNSET,
         *,
         speed: float | Unset = UNSET,
+        palette: PaletteValue | Unset | None = UNSET,
         blend: bool | Unset = UNSET,
     ) -> None:
         """Set or remove the global weather overlay, which all apps share.
 
-        What you leave out is not sent. At least one of ``overlay``, ``speed``
-        and ``blend`` is required.
+        What you leave out is not sent. At least one of ``overlay``, ``speed``,
+        ``palette`` and ``blend`` is required.
 
         ``overlay`` is a name from ``device.capabilities().overlays``, also with
         capital letters. The clock checks it and raises ``InvalidValueError``,
         with the field ``overlay``, for a name that it does not know. ``None``
         and ``""`` remove the overlay.
 
-        ``speed`` and ``blend`` are the settings of the overlay, and a call that
-        passes any of them replaces them all: omitted values go back to their
-        defaults, which are a speed of 1, no palette and ``blend`` on. A call
-        with only an overlay name keeps the settings, also for another overlay.
-        A call that removes the overlay without passing a setting resets them.
-        Settings can also be passed while removing the overlay, or while there is
-        none; the clock keeps them for the next one.
+        ``speed``, ``palette`` and ``blend`` are the settings of the overlay,
+        and a call that passes any of them replaces them all: omitted values go
+        back to their defaults, which are a speed of 1, no palette and ``blend``
+        on. A call with only an overlay name keeps the settings, also for
+        another overlay. A call that removes the overlay without passing a
+        setting resets them. Settings can also be passed while removing the
+        overlay, or while there is none; the clock keeps them for the next one.
 
         The behavior of the settings in the paragraph above was observed on
         ``awtrix-linux``; no other platform has been checked.
@@ -134,7 +154,24 @@ class AsyncDisplayResource:
         0.1 or 10. ``blend`` is about smooth changes between the colors of a
         palette, and is not refused without one.
 
+        ``palette`` takes a name, either one from
+        ``device.capabilities().palettes`` or that of a file that was uploaded as
+        a palette, or a list or tuple of colors in the forms that a color
+        argument takes. Every str is a name, also ``"fff"``, and each item is one
+        color: ``(255, 0, 0)`` stands for three packed colors, while
+        ``[(255, 0, 0)]`` is red. ``None`` and ``""`` leave the overlay without a
+        palette. The clock refuses an unknown name with ``InvalidValueError`` and
+        the field ``overlaySettings.palette``. ``awtrix-linux`` refused an empty
+        list and more than 16 colors in the same way; no other platform has been
+        checked. A palette that ``awtrix-linux`` reports in ``state()`` can be
+        passed back.
+
         ``ValueError`` is raised, and nothing is sent, for a call with none of
-        the three and for an invalid value.
+        the four, an ``overlay`` of another type than str or ``None``, a
+        ``speed`` other than a number from 0.1 to 10, a ``blend`` other than a
+        bool, and a ``palette`` other than ``None``, a str or a list or tuple of
+        valid colors.
         """
-        await self._client._send(update_overlay(overlay, speed=speed, blend=blend))
+        await self._client._send(
+            update_overlay(overlay, speed=speed, palette=palette, blend=blend)
+        )
