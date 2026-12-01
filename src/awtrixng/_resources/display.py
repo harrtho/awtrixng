@@ -2,7 +2,12 @@
 
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.display import get_display, update_overlay, update_power
+from awtrixng._requests.display import (
+    delete_moodlight,
+    get_display,
+    update_overlay,
+    update_power,
+)
 from awtrixng.models.base import UNSET, Unset
 from awtrixng.models.display import DisplayState
 from awtrixng.models.palette import PaletteValue
@@ -94,6 +99,16 @@ class DisplayResource:
             update_overlay(overlay, speed=speed, palette=palette, blend=blend)
         )
 
+    def clear_moodlight(self) -> None:
+        """Switch the mood light off.
+
+        The call also succeeds while the light is off. It does not reset the color
+        and the brightness of the light: switched on again, the light takes them
+        for whatever is not given. This was observed on ``awtrix-linux``; no
+        other platform has been checked.
+        """
+        self._client._send(delete_moodlight())
+
 
 class AsyncDisplayResource:
     """The display of the clock. Use it as ``client.display``."""
@@ -175,3 +190,13 @@ class AsyncDisplayResource:
         await self._client._send(
             update_overlay(overlay, speed=speed, palette=palette, blend=blend)
         )
+
+    async def clear_moodlight(self) -> None:
+        """Switch the mood light off.
+
+        The call also succeeds while the light is off. It does not reset the color
+        and the brightness of the light: switched on again, the light takes them
+        for whatever is not given. This was observed on ``awtrix-linux``; no
+        other platform has been checked.
+        """
+        await self._client._send(delete_moodlight())

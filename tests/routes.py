@@ -12,7 +12,12 @@ from typing import Final
 from awtrixng._requests.base import Operation
 from awtrixng._requests.capabilities import get_capabilities
 from awtrixng._requests.device import get_plain_version, get_state, get_version
-from awtrixng._requests.display import get_display, update_overlay, update_power
+from awtrixng._requests.display import (
+    delete_moodlight,
+    get_display,
+    update_overlay,
+    update_power,
+)
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 
 
@@ -37,6 +42,7 @@ ROUTES: Final = (
     Route("F09", "GET", "/api/v1/display", get_display),
     Route("F10", "PATCH", "/api/v1/display", update_power, {"power": True}),
     Route("F10", "PATCH", "/api/v1/display", update_overlay, {"overlay": None}),
+    Route("F12", "DELETE", "/api/v1/display/moodlight", delete_moodlight),
     Route(
         "F14",
         "PUT",

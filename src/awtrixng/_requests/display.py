@@ -9,6 +9,7 @@ from awtrixng.models.palette import PaletteValue
 from awtrixng.models.types import _SpeedFactor
 
 _PATH: Final = "/api/v1/display"
+_MOODLIGHT_PATH: Final = "/api/v1/display/moodlight"
 
 
 class _OverlaySettingsUpdate(RequestModel):
@@ -62,3 +63,8 @@ def update_overlay(
     return Operation(
         method="PATCH", path=_PATH, json_body=_wire_dump(update), parse=parse_ok
     )
+
+
+def delete_moodlight() -> Operation[None]:
+    """Switch the mood light off."""
+    return Operation(method="DELETE", path=_MOODLIGHT_PATH, parse=parse_ok)
