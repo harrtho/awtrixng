@@ -3,7 +3,7 @@
 They change the power switch and the global overlay. Each test starts with the
 display on and without an overlay, and puts back what it found afterwards. What
 a request does is read from the state of the clock; the display itself is not
-looked at. No test switches the mood light on.
+looked at. The mood light has tests of its own, in ``test_moodlight.py``.
 """
 
 from collections.abc import AsyncIterator
