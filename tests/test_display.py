@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 import awtrixng
-from awtrixng import DisplayState, InvalidResponseError
+from awtrixng import UNSET, DisplayState, InvalidResponseError
 from tests.answers import DISPLAY_STATE, PLAIN_DISPLAY_STATE
 from tests.clients import Connect, Driver, error_answer, ok_answer, resolve
 
@@ -41,6 +41,10 @@ async def _on(clock: Driver) -> None:
 
 async def _off(clock: Driver) -> None:
     await resolve(clock.client.display.off())
+
+
+async def _set_overlay(clock: Driver, *arguments: Any, **keywords: Any) -> None:
+    await resolve(clock.client.display.set_overlay(*arguments, **keywords))
 
 
 # Each method that switches the display, with the body that it sends.
@@ -159,4 +163,103 @@ async def test_switching_is_retried_while_the_clock_is_busy(
         for request in handler.requests
     ]
     assert sent == [("PATCH", "application/json", body)] * 2
+    assert len(clock.sleeps) == 1
+
+
+@pytest.mark.parametrize(
+    ("overlay", "body"),
+    [
+        ("drizzle", b'{"overlay":"drizzle"}'),
+        (None, b'{"overlay":null}'),
+        ("", b'{"overlay":""}'),
+        # The clock checks the name, whose case is sent unchanged.
+        ("ThunDer", b'{"overlay":"ThunDer"}'),
+        ("a new one", b'{"overlay":"a new one"}'),
+    ],
+)
+async def test_overlay_is_sent(
+    connect: Connect, overlay: str | None, body: bytes
+) -> None:
+    handler = _Clock()
+    clock = connect(handler, **_LOGIN)
+
+    # mypy objects to using the result, which is checked here.
+    result = await resolve(
+        clock.client.display.set_overlay(overlay)  # type: ignore[func-returns-value]
+    )
+
+    assert result is None
+    (request,) = handler.requests
+    assert request.method == "PATCH"
+    assert request.url.raw_path == b"/api/v1/display"
+    assert request.url.query == b""
+    assert request.read() == body
+    assert request.headers["Content-Type"] == "application/json"
+    assert request.headers["Authorization"] == f"Basic {_BASIC}"
+
+
+async def test_overlay_can_be_given_by_name(connect: Connect) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    await _set_overlay(clock, overlay="rain")
+
+    (request,) = handler.requests
+    assert request.read() == b'{"overlay":"rain"}'
+
+
+@pytest.mark.parametrize("overlay", [0, 5, True, False, b"rain", ["rain"]])
+async def test_overlay_that_is_no_text_is_refused(
+    connect: Connect, overlay: object
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(ValueError, match="overlay"):
+        await _set_overlay(clock, overlay)
+
+    assert handler.requests == []
+
+
+@pytest.mark.parametrize(
+    ("arguments", "keywords"),
+    [((), {}), ((UNSET,), {}), ((), {"overlay": UNSET})],
+    ids=["nothing", "positional", "keyword"],
+)
+async def test_setting_no_overlay_argument_is_refused(
+    connect: Connect, arguments: tuple[object, ...], keywords: dict[str, object]
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(ValueError, match="overlay"):
+        await _set_overlay(clock, *arguments, **keywords)
+
+    assert handler.requests == []
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"", b"<html></html>", b"[]", b"{}", b'{"ok":false}', b'{"ok":1}'],
+)
+async def test_invalid_answer_to_setting_raises(
+    connect: Connect, content: bytes
+) -> None:
+    clock = connect(_Clock(httpx.Response(200, content=content)))
+
+    with pytest.raises(InvalidResponseError):
+        await _set_overlay(clock, "rain")
+
+
+async def test_busy_clock_gets_the_same_overlay_again(connect: Connect) -> None:
+    handler = _Clock(error_answer(503, "serviceBusy"), ok_answer())
+    clock = connect(handler)
+
+    await _set_overlay(clock, "storm")
+
+    sent = [
+        (request.method, request.headers["Content-Type"], request.read())
+        for request in handler.requests
+    ]
+    assert sent == [("PATCH", "application/json", b'{"overlay":"storm"}')] * 2
     assert len(clock.sleeps) == 1
