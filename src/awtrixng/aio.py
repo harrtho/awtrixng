@@ -8,6 +8,7 @@ import httpx
 from pydantic import SecretStr
 
 from awtrixng._requests.base import Operation, read_answer
+from awtrixng._resources.device import AsyncDeviceResource
 from awtrixng._transport import (
     RequestArguments,
     client_config,
@@ -88,6 +89,7 @@ class AsyncAwtrixClient:
         self._running: asyncio.Task[httpx.Response] | None = None
         self._closed = False
         self._sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
+        self.device = AsyncDeviceResource(self)
 
     async def __aenter__(self) -> Self:
         return self

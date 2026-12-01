@@ -2,6 +2,7 @@
 
 from importlib.metadata import version as _distribution_version
 
+from awtrixng._resources.device import AsyncDeviceResource, DeviceResource
 from awtrixng.aio import AsyncAwtrixClient
 from awtrixng.client import AwtrixClient
 from awtrixng.exceptions import (
@@ -49,6 +50,7 @@ __all__ = [
     "ApiError",
     "AppName",
     "AsyncAwtrixClient",
+    "AsyncDeviceResource",
     "AuthenticationError",
     "AwtrixClient",
     "AwtrixError",
@@ -60,6 +62,7 @@ __all__ = [
     "ConnectionFailed",
     "ConnectionStatus",
     "DeviceBusyError",
+    "DeviceResource",
     "DeviceState",
     "DurationValue",
     "ForbiddenError",

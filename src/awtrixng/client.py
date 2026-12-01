@@ -9,6 +9,7 @@ import httpx
 from pydantic import SecretStr
 
 from awtrixng._requests.base import Operation, read_answer
+from awtrixng._resources.device import DeviceResource
 from awtrixng._transport import (
     RequestArguments,
     client_config,
@@ -78,6 +79,7 @@ class AwtrixClient:
         )
         self._lock = threading.Lock()
         self._sleep: Callable[[float], None] = time.sleep
+        self.device = DeviceResource(self)
 
     def __enter__(self) -> Self:
         return self
