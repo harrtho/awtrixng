@@ -7,8 +7,9 @@ from typing import Final, Self, TypeVar
 import httpx
 from pydantic import SecretStr
 
-from awtrixng._requests.base import Operation, read_answer
+from awtrixng._requests.base import Operation, Requirement, read_answer
 from awtrixng._requests.capabilities import CapabilityCache, get_capabilities
+from awtrixng._requests.requirements import is_met, unsupported
 from awtrixng._resources.device import AsyncDeviceResource
 from awtrixng._transport import (
     RequestArguments,
@@ -117,6 +118,9 @@ class AsyncAwtrixClient:
             await self._http.aclose()
 
     async def _send(self, operation: Operation[_T]) -> _T:
+        # No lock is held here, as the check can send a request of its own.
+        if operation.requires is not None:
+            await self._require(operation.requires)
         arguments = request_arguments(self._config, operation)
         retries = 0
         while True:
@@ -141,6 +145,15 @@ class AsyncAwtrixClient:
         capabilities = await self._send(get_capabilities())
         keep(capabilities)
         return capabilities
+
+    async def _require(self, requirement: Requirement) -> None:
+        """Raise ``UnsupportedFeatureError`` unless the clock meets a requirement."""
+        capabilities = self._capability_cache.value
+        if capabilities is None or not is_met(requirement, capabilities):
+            # Nothing is cached, or what is cached may be out of date.
+            capabilities = await self._capabilities(refresh=True)
+            if not is_met(requirement, capabilities):
+                raise unsupported(requirement, capabilities)
 
     async def _exchange(
         self, operation: Operation[object], arguments: RequestArguments

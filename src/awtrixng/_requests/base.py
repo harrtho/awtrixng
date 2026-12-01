@@ -75,7 +75,9 @@ class FilePart:
 class Requirement:
     """What a clock must offer for a feature: a platform and capability flags.
 
-    An empty set asks for nothing.
+    The clock needs one of the platforms and all of the flags. An empty set asks
+    for nothing. Flags are named as in the answer of the clock, with a dot before
+    a flag in a nested object, such as ``"audio.clip"``.
     """
 
     feature: str

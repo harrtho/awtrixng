@@ -192,7 +192,6 @@ def _check_supported(operation: Operation[object]) -> None:
     # Refused, because sending the request without them would do something else.
     unsupported = {
         "files": bool(operation.files),
-        "requires": operation.requires is not None,
         "web_ui_header": operation.web_ui_header is not None,
     }
     for name, is_set in unsupported.items():
