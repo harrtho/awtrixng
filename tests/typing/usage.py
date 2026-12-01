@@ -12,6 +12,7 @@ import httpx
 from pydantic import SecretStr, TypeAdapter
 
 from awtrixng import (
+    UNSET,
     AppName,
     AsyncAwtrixClient,
     AwtrixClient,
@@ -25,6 +26,7 @@ from awtrixng import (
     RequestModel,
     ResponseModel,
     SecretValue,
+    Unset,
 )
 
 
@@ -118,6 +120,54 @@ async def current_app_of_async_clock(clock: AsyncAwtrixClient) -> str | None:
     assert_type(state, DeviceState)
     assert_type(await clock.device.version(), str)
     return state.current_app
+
+
+def set_indicators(clock: AwtrixClient) -> None:
+    clock.indicators.set(1, color="#FF0000", blink_ms=500)
+    clock.indicators.set(2, color=Hsv(120, 100, 100), fade_ms=timedelta(seconds=1))
+    clock.indicators.set(3, color=(0, 0, 255), blink_ms=timedelta(0), fade_ms=900)
+    clock.indicators.set(3, color=None)
+
+
+async def set_indicators_of_async_clock(clock: AsyncAwtrixClient) -> None:
+    await clock.indicators.set(1, color="#FF0000", blink_ms=500)
+    await clock.indicators.set(
+        2, color=Hsv(120, 100, 100), fade_ms=timedelta(seconds=1)
+    )
+    await clock.indicators.set(3, color=(0, 0, 255), blink_ms=timedelta(0), fade_ms=900)
+    await clock.indicators.set(3, color=None)
+
+
+def clear_indicators(clock: AwtrixClient) -> None:
+    for indicator in range(1, 4):
+        clock.indicators.clear(indicator)
+
+
+async def clear_indicators_of_async_clock(clock: AsyncAwtrixClient) -> None:
+    for indicator in range(1, 4):
+        await clock.indicators.clear(indicator)
+
+
+def blink(clock: AwtrixClient, color: ColorValue | Unset | None = UNSET) -> None:
+    clock.indicators.set(1, color=color, blink_ms=500)
+
+
+async def blink_on_async_clock(
+    clock: AsyncAwtrixClient, color: ColorValue | Unset | None = UNSET
+) -> None:
+    await clock.indicators.set(1, color=color, blink_ms=500)
+
+
+def copy_indicator_color(clock: AwtrixClient) -> None:
+    indicators = clock.device.state().indicators
+    if indicators and indicators[0].color is not None:
+        clock.indicators.set(2, color=indicators[0].color)
+
+
+async def copy_indicator_color_of_async_clock(clock: AsyncAwtrixClient) -> None:
+    indicators = (await clock.device.state()).indicators
+    if indicators and indicators[0].color is not None:
+        await clock.indicators.set(2, color=indicators[0].color)
 
 
 def doorbell() -> Notification:
