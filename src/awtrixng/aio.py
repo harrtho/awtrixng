@@ -11,6 +11,7 @@ from awtrixng._requests.base import Operation, Requirement, read_answer
 from awtrixng._requests.capabilities import CapabilityCache, get_capabilities
 from awtrixng._requests.requirements import is_met, unsupported
 from awtrixng._resources.device import AsyncDeviceResource
+from awtrixng._resources.indicators import AsyncIndicatorsResource
 from awtrixng._transport import (
     RequestArguments,
     client_config,
@@ -94,6 +95,7 @@ class AsyncAwtrixClient:
         self._sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
         self._capability_cache = CapabilityCache()
         self.device = AsyncDeviceResource(self)
+        self.indicators = AsyncIndicatorsResource(self)
 
     async def __aenter__(self) -> Self:
         return self

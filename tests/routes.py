@@ -12,6 +12,7 @@ from typing import Final
 from awtrixng._requests.base import Operation
 from awtrixng._requests.capabilities import get_capabilities
 from awtrixng._requests.device import get_plain_version, get_state, get_version
+from awtrixng._requests.indicators import clear_indicator
 
 
 @dataclass(frozen=True)
@@ -32,4 +33,7 @@ ROUTES: Final = (
     Route("F02", "GET", "/api/v1/version", get_version),
     Route("F03", "GET", "/version", get_plain_version),
     Route("F04", "GET", "/api/v1/capabilities", get_capabilities),
+    Route(
+        "F15", "DELETE", "/api/v1/indicators/{id}", clear_indicator, {"indicator": 1}
+    ),
 )
