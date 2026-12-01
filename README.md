@@ -120,6 +120,48 @@ Some tests are skipped unless an environment variable is set:
 | `integration` | `AWTRIX_LINUX_URL` |
 | `hardware` | `AWTRIX_TC001_URL` or `AWTRIX_TC002_URL` |
 
+Only the tests in `tests/integration` have the `integration` marker. The folder
+gives it to them, so they need none of their own. pytest stops with an error if a
+test elsewhere has it, as that test would not be checked before it runs (see
+below).
+
+### Integration tests
+
+The integration tests run against `awtrix-linux`, which is the firmware as a Linux
+program. With Docker, `curl` and uv installed, this script runs them:
+
+```sh
+tests/integration/run.sh
+```
+
+It builds an image of firmware release 1.3.0, which takes a few minutes the first
+time, starts a container that only your computer can reach, runs the tests and
+removes the container. The image is kept, so that later runs start quickly.
+Arguments of the script are passed to pytest. To use an image that exists already
+instead of building one, set `AWTRIX_LINUX_IMAGE` to its name.
+
+The firmware has its own license, the PolyForm Noncommercial License 1.0.0. It is
+downloaded while the image is built. Do not publish the image or anything from it.
+
+`AWTRIX_LINUX_URL`, which the script sets, is the address that the tests use. They
+expect a new clock of that release, and they may change it, so do not set the
+variable to a clock that you use.
+
+Before the first of these tests, the address is checked, and all of them fail if
+it is refused:
+
+- Its host must be `localhost` or a loopback address, such as `127.0.0.1`.
+  Nothing is sent to another host. To use a program on another computer, set
+  `AWTRIX_LINUX_ALLOW_REMOTE` to `1`.
+- The platform of the clock must be `linux`. No real clock passes this check, also
+  not a TC002, which runs `awtrix-linux` but names the platform `tc002`. The
+  variable above does not change this.
+
+What the tests and other checks have shown about the platforms is listed in the
+file `docs/platforms.md` of the repository.
+
+### Routes
+
 Requests are built only by the public functions of `awtrixng._requests` that are
 annotated to return an `Operation`. Each route that such a builder can request
 needs a row in `tests/routes.py`, with the feature ID, method and path of
