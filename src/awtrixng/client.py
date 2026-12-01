@@ -12,6 +12,7 @@ from awtrixng._requests.base import Operation, Requirement, read_answer
 from awtrixng._requests.capabilities import CapabilityCache, get_capabilities
 from awtrixng._requests.requirements import is_met, unsupported
 from awtrixng._resources.device import DeviceResource
+from awtrixng._resources.display import DisplayResource
 from awtrixng._resources.indicators import IndicatorsResource
 from awtrixng._transport import (
     RequestArguments,
@@ -86,6 +87,7 @@ class AwtrixClient:
         self._sleep: Callable[[float], None] = time.sleep
         self._capability_cache = CapabilityCache()
         self.device = DeviceResource(self)
+        self.display = DisplayResource(self)
         self.indicators = IndicatorsResource(self)
 
     def __enter__(self) -> Self:

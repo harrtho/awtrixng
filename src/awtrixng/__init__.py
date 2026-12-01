@@ -3,6 +3,7 @@
 from importlib.metadata import version as _distribution_version
 
 from awtrixng._resources.device import AsyncDeviceResource, DeviceResource
+from awtrixng._resources.display import AsyncDisplayResource, DisplayResource
 from awtrixng._resources.indicators import AsyncIndicatorsResource, IndicatorsResource
 from awtrixng.aio import AsyncAwtrixClient
 from awtrixng.client import AwtrixClient
@@ -48,6 +49,7 @@ from awtrixng.models.capabilities import (
     SensorCapabilities,
 )
 from awtrixng.models.colors import Color, ColorValue, Hsv
+from awtrixng.models.display import DisplayState, MoodlightState, OverlaySettings
 from awtrixng.models.names import AppName, MelodyName, Mp3Name
 from awtrixng.models.state import (
     ConnectionStatus,
@@ -64,6 +66,7 @@ __all__ = [
     "AppName",
     "AsyncAwtrixClient",
     "AsyncDeviceResource",
+    "AsyncDisplayResource",
     "AsyncIndicatorsResource",
     "AudioCapabilities",
     "AuthenticationError",
@@ -81,6 +84,8 @@ __all__ = [
     "DeviceResource",
     "DeviceState",
     "DisplayCapabilities",
+    "DisplayResource",
+    "DisplayState",
     "DurationValue",
     "FontMetrics",
     "ForbiddenError",
@@ -95,9 +100,11 @@ __all__ = [
     "LayoutLimits",
     "MelodyName",
     "MirrorStatus",
+    "MoodlightState",
     "Mp3Name",
     "NotFoundError",
     "NotPersistedError",
+    "OverlaySettings",
     "PayloadTooLargeError",
     "PlatformInfo",
     "RequestModel",
