@@ -238,3 +238,25 @@ LINUX_CAPABILITIES: dict[str, Any] = {
     "platform": {"id": "linux"},
     "scriptUpdates": True,
 }
+
+# A display that is switched off, with an overlay and the mood light.
+DISPLAY_STATE: dict[str, Any] = {
+    "power": False,
+    "brightness": 33,
+    "overlay": "thunder",
+    "overlaySettings": {
+        "speed": 1.75,
+        "palette": ["#0A5C36", "#C8A21E", "#5B1E8F"],
+        "blend": False,
+    },
+    "moodlight": {"color": "#1E90C8", "brightness": 45},
+}
+
+# A display that is switched on and has neither an overlay nor the mood light.
+PLAIN_DISPLAY_STATE: dict[str, Any] = {
+    "power": True,
+    "brightness": 201,
+    "overlay": None,
+    "overlaySettings": {"speed": 1, "palette": None, "blend": True},
+    "moodlight": None,
+}
