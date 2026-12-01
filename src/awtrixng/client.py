@@ -9,6 +9,7 @@ import httpx
 from pydantic import SecretStr
 
 from awtrixng._requests.base import Operation, read_answer
+from awtrixng._requests.capabilities import CapabilityCache, get_capabilities
 from awtrixng._resources.device import DeviceResource
 from awtrixng._transport import (
     RequestArguments,
@@ -20,6 +21,7 @@ from awtrixng._transport import (
     request_failure,
     retry_delay,
 )
+from awtrixng.models.capabilities import Capabilities
 
 _T = TypeVar("_T")
 
@@ -79,6 +81,7 @@ class AwtrixClient:
         )
         self._lock = threading.Lock()
         self._sleep: Callable[[float], None] = time.sleep
+        self._capability_cache = CapabilityCache()
         self.device = DeviceResource(self)
 
     def __enter__(self) -> Self:
@@ -103,6 +106,19 @@ class AwtrixClient:
             # Without the lock, so that other requests are not held up.
             self._sleep(delay)
             retries += 1
+
+    def _capabilities(self, *, refresh: bool = False) -> Capabilities:
+        """Return what the clock offers.
+
+        The cached answer is returned if there is one and ``refresh`` is false.
+        """
+        cached = self._capability_cache.value
+        if cached is not None and not refresh:
+            return cached
+        keep = self._capability_cache.keeper()
+        capabilities = self._send(get_capabilities())
+        keep(capabilities)
+        return capabilities
 
     def _exchange(
         self, operation: Operation[object], arguments: RequestArguments
