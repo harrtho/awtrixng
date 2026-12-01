@@ -3,7 +3,7 @@
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Annotated, Any, Self, TypeAlias
+from typing import Annotated, Any, Final, Self, TypeAlias
 
 from pydantic import (
     GetCoreSchemaHandler,
@@ -15,6 +15,10 @@ from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema, core_schema
 
 _HEX_COLOR = re.compile(r"#?([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})")
+# The ends of a signed 32-bit number. For the first hue beyond either end,
+# awtrix-linux showed the color of another angle.
+_LOWEST_HUE: Final = -(2**31)
+_HIGHEST_HUE: Final = 2**31 - 1
 
 
 def _is_whole_number(value: object) -> bool:
@@ -22,9 +26,9 @@ def _is_whole_number(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def _check_range(name: str, value: int, maximum: int) -> None:
-    if not _is_whole_number(value) or not 0 <= value <= maximum:
-        raise ValueError(f"{name} must be an int from 0 to {maximum}")
+def _check_range(name: str, value: int, maximum: int, *, minimum: int = 0) -> None:
+    if not _is_whole_number(value) or not minimum <= value <= maximum:
+        raise ValueError(f"{name} must be an int from {minimum} to {maximum}")
 
 
 @dataclass(frozen=True)
@@ -94,8 +98,9 @@ class Color:
 class Hsv:
     """A color as hue, saturation and value, converted by the clock.
 
-    The hue is an angle in degrees and can be any whole number. Saturation and
-    value are percentages from 0 to 100.
+    The hue is an angle in degrees, a whole number from -2147483648 to
+    2147483647, so it can be negative or above 360. It is sent as it is.
+    Saturation and value are percentages from 0 to 100.
     """
 
     h: int
@@ -103,8 +108,7 @@ class Hsv:
     v: int
 
     def __post_init__(self) -> None:
-        if not _is_whole_number(self.h):
-            raise ValueError("h must be an int")
+        _check_range("h", self.h, minimum=_LOWEST_HUE, maximum=_HIGHEST_HUE)
         _check_range("s", self.s, 100)
         _check_range("v", self.v, 100)
 
