@@ -11,8 +11,9 @@ apps.
 ## Status
 
 The package is in development and has not been released yet. So far it reads the
-state, the firmware version and the capabilities of a clock, and it sets and
-clears its indicators.
+state, the firmware version and the capabilities of a clock, sets and clears its
+indicators, and reads and switches its display, including the weather overlay
+that all apps share.
 
 ## Requirements
 
@@ -83,6 +84,73 @@ color nor whether the indicator is lit.
 take milliseconds or a `timedelta` from 0 to 65535 ms, and 0 turns the effect
 off.
 
+### Display
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    state = clock.display.state()
+    print(state.power, state.brightness, state.overlay)
+
+    clock.display.off()
+    clock.display.on()
+
+    clock.display.set_overlay("frost", speed=0.5, palette=["#203060", "#80C0FF"])
+    # No overlay any more, and its settings are back at their defaults.
+    clock.display.set_overlay(None)
+```
+
+`state` tells whether the display is on, the brightness in use, the global
+weather overlay with its settings and the mood light. `on` and `off` switch the
+display; the clock still takes requests while it is off.
+
+`set_overlay` takes the name of an overlay and the settings `speed`, `palette`
+and `blend`. Pass at least one of the four; what you leave out is not sent. The
+names that a clock knows are in `clock.device.capabilities().overlays`. Capital
+letters are accepted too, and the clock refuses an unknown name with
+`InvalidValueError`. `None` and `""` remove the overlay. According to the
+documentation of the firmware, the global overlay gives way while an app or a
+notification that brings an overlay itself is on the display.
+
+What follows about replacing, keeping and resetting the settings was observed on
+`awtrix-linux` only; no other platform has been checked. **A call that passes any
+setting replaces all of them: omitted values go back to their defaults**, which
+are a speed of 1, no palette and `blend` on. A call with only an overlay name
+keeps the settings, also when it picks another overlay. Removing the overlay
+without passing a setting resets them. Settings that you pass while removing the
+overlay, or while there is none, are kept for the next one.
+
+So to change one setting and keep the others, pass all three: the new value, and
+the others as `state` reports them. In an answer, `speed` and `blend` can be
+`None`, which `set_overlay` does not accept for them, so check those that you
+pass on:
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    settings = clock.display.state().overlay_settings
+    if settings is not None and settings.blend is not None:
+        # A new speed. The palette and blend stay as they are.
+        clock.display.set_overlay(
+            speed=2, palette=settings.palette, blend=settings.blend
+        )
+```
+
+- `speed` is a factor from 0.1 to 10 of the usual speed of an overlay.
+- `palette` is a name or a list or tuple of colors. A name is one from
+  `clock.device.capabilities().palettes` or that of a file that was uploaded as a
+  palette. Every `str` is a name, also `"fff"`. Each item of a list or tuple is
+  one color, in any form that a color argument takes, so `(255, 0, 0)` means
+  three packed colors, and red alone is `[(255, 0, 0)]`. `None` and `""` mean no
+  palette. The clock refuses an unknown name with `InvalidValueError`.
+  `awtrix-linux` refused an empty list and more than 16 colors in the same way;
+  no other platform has been checked. It reports palettes as 16 hex colors, which
+  you can pass back.
+- `blend` is about smooth changes between the colors of a palette. It is stored
+  also without one.
+
 ### Connections
 
 A client sends one request at a time. A busy clock is asked again a few times;
@@ -106,10 +174,16 @@ Errors from talking to the clock derive from `AwtrixError`:
 Mistakes in the calling code raise other errors. Wrong arguments of a client
 raise `ValueError` or `TypeError`. The indicator methods raise `ValueError`, and
 send nothing, for a wrong value of an argument, such as the indicator number 4,
-and `set` also for a call with none of `color`, `blink_ms` and `fade_ms`. A
-request with a closed client raises `RuntimeError`, and a value that a model or a
-name type rejects raises `pydantic.ValidationError`, which is a subclass of
-`ValueError`.
+and `set` also for a call with none of `color`, `blink_ms` and `fade_ms`.
+`display.set_overlay` raises `ValueError`, and sends nothing, for a call without
+an argument, an overlay of another type than `str` or `None`, a speed other than
+a number from 0.1 to 10, a `blend` other than a `bool`, and a palette other than
+`None`, a `str` or a list or tuple of valid colors. It does not check overlay and
+palette names: the clock refuses an unknown one with
+`InvalidValueError`, which is no `ValueError`, and `awtrix-linux` does the same
+with an empty palette and one of more than 16 colors. A request with a closed
+client raises `RuntimeError`, and a value that a model or a name type rejects
+raises `pydantic.ValidationError`, which is a subclass of `ValueError`.
 
 ## Security
 
