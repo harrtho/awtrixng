@@ -9,7 +9,13 @@ import httpx
 import pytest
 
 import awtrixng
-from awtrixng import UNSET, DisplayState, InvalidResponseError
+from awtrixng import (
+    UNSET,
+    Color,
+    DisplayState,
+    Hsv,
+    InvalidResponseError,
+)
 from tests.answers import DISPLAY_STATE, PLAIN_DISPLAY_STATE
 from tests.clients import Connect, Driver, error_answer, ok_answer, resolve
 
@@ -228,7 +234,10 @@ async def test_overlay_that_is_no_text_is_refused(
         ((), {}),
         ((UNSET,), {}),
         ((), {"overlay": UNSET}),
-        ((), {"overlay": UNSET, "speed": UNSET, "blend": UNSET}),
+        (
+            (),
+            {"overlay": UNSET, "speed": UNSET, "palette": UNSET, "blend": UNSET},
+        ),
     ],
     ids=["nothing", "positional", "keyword", "all-unset"],
 )
@@ -238,7 +247,7 @@ async def test_setting_no_overlay_argument_is_refused(
     handler = _Clock()
     clock = connect(handler)
 
-    with pytest.raises(ValueError, match="at least one of overlay"):
+    with pytest.raises(ValueError, match="overlay, speed, palette and blend"):
         await _set_overlay(clock, *arguments, **keywords)
 
     assert handler.requests == []
@@ -390,6 +399,12 @@ async def test_only_given_settings_are_sent(
         ({"speed": 2}, b'{"speed":2.0}'),
         ({"blend": False}, b'{"blend":false}'),
         ({"speed": 2, "blend": True}, b'{"speed":2.0,"blend":true}'),
+        ({"palette": None}, b'{"palette":null}'),
+        ({"palette": "Ocean"}, b'{"palette":"Ocean"}'),
+        (
+            {"speed": 2, "palette": ["#123"], "blend": False},
+            b'{"speed":2.0,"palette":["#112233"],"blend":false}',
+        ),
     ],
 )
 async def test_settings_can_come_with_a_removal(
@@ -408,3 +423,64 @@ async def test_settings_can_come_with_a_removal(
     assert request.read() == (
         b'{"overlay":' + sent + b',"overlaySettings":' + sent_settings + b"}"
     )
+
+
+@pytest.mark.parametrize(
+    ("palette", "sent"),
+    [
+        ("Ocean", b'"Ocean"'),
+        ("fff", b'"fff"'),
+        ("", b'""'),
+        (None, b"null"),
+        ([Color(1, 2, 3), "#abc"], b'["#010203","#AABBCC"]'),
+        ((Hsv(10, 20, 30), 0x102030), b'[["HSV",10,20,30],"#102030"]'),
+        ([(255, 0, 0)], b'["#FF0000"]'),
+        # Three packed colors, not one red color.
+        ((255, 0, 0), b'["#0000FF","#000000","#000000"]'),
+        ([], b"[]"),
+        (["#000"] * 17, b"[" + b",".join([b'"#000000"'] * 17) + b"]"),
+    ],
+)
+async def test_palette_is_sent(connect: Connect, palette: object, sent: bytes) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    await _set_overlay(clock, palette=palette)
+
+    (request,) = handler.requests
+    assert request.read() == b'{"overlaySettings":{"palette":' + sent + b"}}"
+
+
+async def test_all_four_arguments_are_sent_together(connect: Connect) -> None:
+    handler = _Clock()
+    clock = connect(handler, **_LOGIN)
+
+    await _set_overlay(
+        clock,
+        "storm",
+        blend=False,
+        palette=["#FF0000", Hsv(120, 100, 100)],
+        speed=2.5,
+    )
+
+    (request,) = handler.requests
+    assert request.method == "PATCH"
+    assert request.url.raw_path == b"/api/v1/display"
+    assert request.read() == (
+        b'{"overlay":"storm","overlaySettings":{"speed":2.5,'
+        b'"palette":["#FF0000",["HSV",120,100,100]],"blend":false}}'
+    )
+
+
+@pytest.mark.parametrize(
+    "palette",
+    [b"Ocean", 5, {"#102030"}, Color(1, 2, 3), ["red"], ["HSV", 0, 100, 100]],
+)
+async def test_invalid_palette_is_refused(connect: Connect, palette: object) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(ValueError, match="palette"):
+        await _set_overlay(clock, "rain", palette=palette)
+
+    assert handler.requests == []
