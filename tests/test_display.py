@@ -1,6 +1,7 @@
 """Tests for the display methods of both clients."""
 
 import base64
+import math
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -223,8 +224,13 @@ async def test_overlay_that_is_no_text_is_refused(
 
 @pytest.mark.parametrize(
     ("arguments", "keywords"),
-    [((), {}), ((UNSET,), {}), ((), {"overlay": UNSET})],
-    ids=["nothing", "positional", "keyword"],
+    [
+        ((), {}),
+        ((UNSET,), {}),
+        ((), {"overlay": UNSET}),
+        ((), {"overlay": UNSET, "speed": UNSET, "blend": UNSET}),
+    ],
+    ids=["nothing", "positional", "keyword", "all-unset"],
 )
 async def test_setting_no_overlay_argument_is_refused(
     connect: Connect, arguments: tuple[object, ...], keywords: dict[str, object]
@@ -232,7 +238,7 @@ async def test_setting_no_overlay_argument_is_refused(
     handler = _Clock()
     clock = connect(handler)
 
-    with pytest.raises(ValueError, match="overlay"):
+    with pytest.raises(ValueError, match="at least one of overlay"):
         await _set_overlay(clock, *arguments, **keywords)
 
     assert handler.requests == []
@@ -263,3 +269,142 @@ async def test_busy_clock_gets_the_same_overlay_again(connect: Connect) -> None:
     ]
     assert sent == [("PATCH", "application/json", b'{"overlay":"storm"}')] * 2
     assert len(clock.sleeps) == 1
+
+
+@pytest.mark.parametrize(
+    ("speed", "sent"),
+    [(0.1, b"0.1"), (1, b"1.0"), (2.5, b"2.5"), (10, b"10.0"), (10.0, b"10.0")],
+)
+async def test_speed_is_sent(connect: Connect, speed: float, sent: bytes) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    await _set_overlay(clock, speed=speed)
+
+    (request,) = handler.requests
+    assert request.read() == b'{"overlaySettings":{"speed":' + sent + b"}}"
+
+
+@pytest.mark.parametrize(
+    "speed",
+    [
+        0,
+        0.099,
+        10.01,
+        # The closest numbers outside the limits.
+        math.nextafter(0.1, 0),
+        math.nextafter(10, math.inf),
+        -1,
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        True,
+        False,
+        "2",
+        None,
+    ],
+)
+async def test_invalid_speed_is_refused(connect: Connect, speed: object) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    # The error names the argument.
+    with pytest.raises(ValueError, match="speed"):
+        await _set_overlay(clock, "rain", speed=speed)
+
+    assert handler.requests == []
+
+
+@pytest.mark.parametrize(
+    ("blend", "body"),
+    [
+        (True, b'{"overlaySettings":{"blend":true}}'),
+        (False, b'{"overlaySettings":{"blend":false}}'),
+    ],
+)
+async def test_blend_is_sent(connect: Connect, blend: bool, body: bytes) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    await _set_overlay(clock, blend=blend)
+
+    (request,) = handler.requests
+    assert request.read() == body
+
+
+@pytest.mark.parametrize("blend", [0, 1, "false", None])
+async def test_invalid_blend_is_refused(connect: Connect, blend: object) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(ValueError, match="blend"):
+        await _set_overlay(clock, "rain", blend=blend)
+
+    assert handler.requests == []
+
+
+@pytest.mark.parametrize(
+    ("arguments", "body"),
+    [
+        ({"overlay": "rain"}, b'{"overlay":"rain"}'),
+        (
+            {"overlay": "rain", "speed": 3},
+            b'{"overlay":"rain","overlaySettings":{"speed":3.0}}',
+        ),
+        (
+            {"overlay": "rain", "blend": False},
+            b'{"overlay":"rain","overlaySettings":{"blend":false}}',
+        ),
+        # The order of the keys does not follow that of the arguments.
+        (
+            {"blend": True, "speed": 4.5, "overlay": "frost"},
+            b'{"overlay":"frost","overlaySettings":{"speed":4.5,"blend":true}}',
+        ),
+        (
+            {"overlay": UNSET, "speed": 4.5, "blend": UNSET},
+            b'{"overlaySettings":{"speed":4.5}}',
+        ),
+        (
+            {"overlay": "snow", "speed": UNSET, "blend": UNSET},
+            b'{"overlay":"snow"}',
+        ),
+    ],
+)
+async def test_only_given_settings_are_sent(
+    connect: Connect, arguments: dict[str, Any], body: bytes
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    await _set_overlay(clock, **arguments)
+
+    (request,) = handler.requests
+    assert request.read() == body
+
+
+# The clock applies settings that come with a removal, so none are refused.
+@pytest.mark.parametrize(("overlay", "sent"), [(None, b"null"), ("", b'""')])
+@pytest.mark.parametrize(
+    ("settings", "sent_settings"),
+    [
+        ({"speed": 2}, b'{"speed":2.0}'),
+        ({"blend": False}, b'{"blend":false}'),
+        ({"speed": 2, "blend": True}, b'{"speed":2.0,"blend":true}'),
+    ],
+)
+async def test_settings_can_come_with_a_removal(
+    connect: Connect,
+    overlay: str | None,
+    sent: bytes,
+    settings: dict[str, Any],
+    sent_settings: bytes,
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    await _set_overlay(clock, overlay, **settings)
+
+    (request,) = handler.requests
+    assert request.read() == (
+        b'{"overlay":' + sent + b',"overlaySettings":' + sent_settings + b"}"
+    )
