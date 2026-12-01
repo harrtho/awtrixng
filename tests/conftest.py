@@ -2,6 +2,7 @@
 
 import os
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -13,10 +14,31 @@ _REQUIRED_VARIABLES = {
     "integration": ("AWTRIX_LINUX_URL",),
     "hardware": ("AWTRIX_TC001_URL", "AWTRIX_TC002_URL"),
 }
+# Only the tests in this folder are checked before they talk to a server.
+_INTEGRATION_FOLDER = Path(__file__).parent / "integration"
+
+
+def _refuse_misplaced_integration_tests(items: list[pytest.Item]) -> None:
+    """Stop the run if a test outside of the integration folder is marked as one."""
+    misplaced = [
+        item.nodeid
+        for item in items
+        if item.get_closest_marker("integration")
+        and not item.path.is_relative_to(_INTEGRATION_FOLDER)
+    ]
+    if misplaced:
+        raise pytest.UsageError(
+            "only tests in tests/integration may have the integration marker, "
+            f"as only they are checked before they run: {', '.join(misplaced)}"
+        )
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Skip marked tests whose environment variables are not set."""
+    """Check where integration tests are, and skip marked tests.
+
+    A marked test is skipped if its environment variables are not set.
+    """
+    _refuse_misplaced_integration_tests(items)
     for marker, variables in _REQUIRED_VARIABLES.items():
         if any(os.environ.get(variable) for variable in variables):
             continue
