@@ -13,7 +13,7 @@ apps.
 The package is in development and has not been released yet. So far it reads the
 state, the firmware version and the capabilities of a clock, sets and clears its
 indicators, and reads and switches its display, including the weather overlay
-that all apps share.
+that all apps share and the mood light.
 
 ## Requirements
 
@@ -165,6 +165,51 @@ with AwtrixClient("awtrix.local") as clock:
 - `blend` is about smooth changes between the colors of a palette. It is stored
   also without one.
 
+#### Mood light
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    clock.display.set_moodlight(color="#A05010", brightness=70)
+    # Dimmer, in the same color.
+    clock.display.set_moodlight(brightness=25)
+    # A color temperature instead of a color.
+    clock.display.set_moodlight(kelvin=3500)
+    # Off again.
+    clock.display.clear_moodlight()
+```
+
+`set_moodlight` switches the mood light on or changes it, and `clear_moodlight`
+switches it off. `set_moodlight` takes `color`, `kelvin` and `brightness`. Pass
+at least one of them, but not `color` together with `kelvin`. `kelvin` is a color
+temperature, an `int` from 1000 to 40000, and `brightness` an `int` from 0 to
+255. An argument that you leave out, or pass as `None`, is not sent.
+
+What follows was observed on `awtrix-linux` only; no other platform has been
+checked.
+
+- While the light and the display were on, every pixel of the display had the
+  color of the light, so that apps, notifications and indicators were not seen.
+  The light does not stop the time of a notification: one whose duration ends
+  while the light is on is not shown afterwards. After `clear_moodlight`, `state`
+  reported `moodlight` as `None`.
+- The clock remembers the color and the brightness, also while the light is off,
+  and uses them for whatever you leave out. A color that was never given is
+  white, and a brightness that was never given is 120. A restart of the program
+  switched the light off and brought back these defaults.
+- The clock turns `kelvin` into a color, which replaces the remembered one.
+  `state` reports that color, and later calls without `color` and `kelvin` keep
+  it.
+- Neither a brightness of 0 nor black switches the light off.
+- Given both a color and `kelvin`, the clock ignores the color. It does not
+  refuse numbers outside the two ranges either, but uses other ones. The library
+  refuses all of these.
+- The light changes neither the power switch nor the overlay. While the display
+  is off, the clock takes `set_moodlight` and `clear_moodlight` too, and a light
+  that is set then is seen once the display is on. The overlay was not drawn over
+  the light.
+
 ### Connections
 
 A client sends one request at a time. A busy clock is asked again a few times;
@@ -195,9 +240,13 @@ a number from 0.1 to 10, a `blend` other than a `bool`, and a palette other than
 `None`, a `str` or a list or tuple of valid colors. It does not check overlay and
 palette names: the clock refuses an unknown one with
 `InvalidValueError`, which is no `ValueError`, and `awtrix-linux` does the same
-with an empty palette and one of more than 16 colors. A request with a closed
-client raises `RuntimeError`, and a value that a model or a name type rejects
-raises `pydantic.ValidationError`, which is a subclass of `ValueError`.
+with an empty palette and one of more than 16 colors. `display.set_moodlight`
+raises `ValueError`, and sends nothing, for a call with none of `color`, `kelvin`
+and `brightness`, `color` together with `kelvin`, an invalid color, a `kelvin`
+other than an `int` from 1000 to 40000 and a `brightness` other than an `int`
+from 0 to 255. A request with a closed client raises `RuntimeError`, and a value
+that a model or a name type rejects raises `pydantic.ValidationError`, which is a
+subclass of `ValueError`.
 
 ## Security
 

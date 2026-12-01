@@ -37,3 +37,16 @@ All notable changes to this package are listed here. The format follows
   - a palette color that is invalid, such as a channel above 255, which the clock
     would change to another color;
   - an overlay or palette of another type, as the library converts no types.
+- `display.set_moodlight()` and `display.clear_moodlight()` for the mood light.
+  `set_moodlight()` raises `ValueError` without sending anything for the
+  following, with reasons that were observed on `awtrix-linux`:
+  - a call without a value, as the clock refuses an empty body;
+  - a color together with kelvin, as the clock would ignore the color;
+  - a kelvin outside 1000 to 40000, in whose place the clock would use one of
+    these two;
+  - a brightness outside 0 to 255, which the clock does not refuse but stores as
+    another number, such as 0 for 256;
+  - a kelvin or brightness of another type, such as a `str` or `bool`, which the
+    clock would convert;
+  - an invalid color: the clock refuses some, such as a color name, and changes
+    others, such as a channel above 255.
