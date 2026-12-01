@@ -17,6 +17,7 @@ from awtrixng import (
     AwtrixClient,
     Color,
     ColorValue,
+    DeviceState,
     DurationValue,
     Hsv,
     MelodyName,
@@ -103,6 +104,20 @@ async def open_async_clock_with_all_options(
         transport=transport,
     )
     await clock.aclose()
+
+
+def current_app(clock: AwtrixClient) -> str | None:
+    state = clock.device.state()
+    assert_type(state, DeviceState)
+    assert_type(clock.device.version(), str)
+    return state.current_app
+
+
+async def current_app_of_async_clock(clock: AsyncAwtrixClient) -> str | None:
+    state = await clock.device.state()
+    assert_type(state, DeviceState)
+    assert_type(await clock.device.version(), str)
+    return state.current_app
 
 
 def doorbell() -> Notification:
