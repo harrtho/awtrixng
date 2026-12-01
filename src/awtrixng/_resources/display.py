@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.display import get_display
+from awtrixng._requests.display import get_display, update_power
 from awtrixng.models.display import DisplayState
 
 if TYPE_CHECKING:
@@ -25,6 +25,17 @@ class DisplayResource:
         """
         return self._client._send(get_display())
 
+    def on(self) -> None:
+        """Switch the display on."""
+        self._client._send(update_power(True))
+
+    def off(self) -> None:
+        """Switch the display off.
+
+        The clock still takes requests while its display is off.
+        """
+        self._client._send(update_power(False))
+
 
 class AsyncDisplayResource:
     """The display of the clock. Use it as ``client.display``."""
@@ -39,3 +50,14 @@ class AsyncDisplayResource:
         its settings and the mood light.
         """
         return await self._client._send(get_display())
+
+    async def on(self) -> None:
+        """Switch the display on."""
+        await self._client._send(update_power(True))
+
+    async def off(self) -> None:
+        """Switch the display off.
+
+        The clock still takes requests while its display is off.
+        """
+        await self._client._send(update_power(False))
