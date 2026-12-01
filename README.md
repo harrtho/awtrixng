@@ -129,6 +129,18 @@ row, or if a row differs from the specification or from what its builder request
 They cannot tell whether a builder that can request several routes has a row for
 each.
 
+To compare the table with a firmware release, run this script from the root of
+the repository, with `docs/api/openapi.yaml` from the firmware repository. Keep
+that file outside of this repository.
+
+```sh
+uv run python -m scripts.check_upstream_routes path/to/openapi.yaml
+```
+
+It lists the routes that only the file has and those that only the table has. Its
+exit status is 0 if there are no differences, 1 if there are some and 2 if the
+file cannot be used. Differences are expected until the package has all routes.
+
 ## License
 
 This package is released under the [MIT License](LICENSE). The license covers
