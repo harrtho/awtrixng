@@ -18,7 +18,7 @@ What is said here holds for a new clock in that setup.
 
 The tests check what this section says, apart from what it quotes from the
 documentation of the firmware. They use these routes with both clients, to read
-from the clock and to change its indicators:
+from the clock and to change its indicators and its display:
 
 | Feature | Route | Observed |
 | --- | --- | --- |
@@ -26,6 +26,8 @@ from the clock and to change its indicators:
 | F02 | `GET /api/v1/version` | answers |
 | F03 | `GET /version` | answers with plain text |
 | F04 | `GET /api/v1/capabilities` | answers |
+| F09 | `GET /api/v1/display` | answers |
+| F10 | `PATCH /api/v1/display` | switches the display and changes the overlay |
 | F14 | `PUT /api/v1/indicators/{id}` | changes an indicator |
 | F15 | `DELETE /api/v1/indicators/{id}` | clears an indicator |
 
@@ -79,10 +81,70 @@ not checked.
 - The indicator number 4 led to the status 404 and the code `notFound`, with
   `PUT` as with `DELETE`.
 
+#### Display
+
+The values below were read from the state of the clock. The picture on the
+display was not looked at, and the mood light stayed off.
+
+- The answer held `power`, `brightness`, `overlay`, `overlaySettings` with
+  `speed`, `palette` and `blend`, and `moodlight`.
+- While the display was switched off, `power` and `matrixPower` of the device
+  state were false. `brightness` stayed what it had been in both answers. The
+  overlay and its settings could still be changed.
+- Every name in `capabilities.overlays` could be set. A name in capital letters
+  was accepted and read back as the capabilities spell it.
+- `null` and `""` removed the overlay, which then read as `null`. Sent without
+  `overlaySettings`, they put the settings back to their defaults: a speed of 1,
+  no palette and `blend` true. They did so also when no overlay was set.
+- An unknown overlay name led to the status 422 and the code `validationFailed`,
+  with the field `overlay`, and an unknown palette name to the same with the
+  field `overlaySettings.palette`. Such a request changed nothing, also if it
+  held valid values besides.
+- `overlaySettings` in a request replaced all settings: those that it did not
+  have read as their defaults afterwards, and `{}` reset all three.
+- A request with only an overlay name kept the settings, also if the name was
+  another one. So the settings outlived a change of the overlay, although the
+  documentation of the firmware links them to the overlay that they were chosen
+  for.
+- Settings that were sent while there was no overlay were reported, and the
+  overlay that was set next had them.
+- Settings that came in the same request as `null` or `""` were applied, and the
+  overlay that was set next had them.
+- A speed of 100 read back as 10, and speeds of 0 and -1 as 0.1. The clock keeps
+  a speed with limited precision, so 0.1 did not read back as exactly 0.1.
+- A palette was reported as 16 colors of the form `#RRGGBB` after it had been
+  set as a list of colors, as colors with positions or by a built-in name, in
+  capitals or not. Each built-in name gave other colors.
+- A single color filled all 16 places. Of a red, a green and a blue color, the
+  red and the blue one were at the two ends, and the places in between held
+  mixtures: each of them had some green, the more the closer it was to the
+  middle. Of two colors with the positions 0 and 100, each was at one end.
+- An HSV color with the hue 120 and full saturation and value read as `#00FF00`.
+  16 reported colors could be sent back and read the same.
+- `null` and `""` as the palette removed it.
+- `blend` was stored also without a palette.
+- A palette of no colors and one of 17 colors were refused with the status 422
+  and the field `overlaySettings.palette`. The documentation of the firmware does
+  not agree with itself here: one page says that colors beyond the 16th are
+  dropped.
+- `{}` as the body succeeded and changed nothing. `overlaySettings` as `null` led
+  to the status 422 with the field `overlaySettings`.
+
 ### Observed by hand
 
 No test checks the following.
 
+- A new clock had its display on, with neither an overlay nor the mood light,
+  and the default overlay settings.
+- After the container was restarted, the display was on again, without an overlay
+  and with the default settings, although it had been off with an overlay and
+  other settings before.
+- A palette file that was uploaded to `/PALETTES` could be named without
+  `.txt`, in small letters too, and was reported as 16 colors. A file named like
+  a built-in palette took its place. The colors stayed set after the files had
+  been deleted.
+- The clock accepted a speed of `null`, which read as 0.1 afterwards, and a
+  `blend` of `null`, which read as false. The library sends neither.
 - `soc` names the processor, which was `aarch64`.
 - `uid` stayed the same when the container was restarted.
 - `uptimeSeconds` is the uptime of the kernel that the program runs on, which in a
