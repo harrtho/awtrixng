@@ -3,7 +3,7 @@
 from datetime import timedelta
 from typing import Annotated, TypeAlias
 
-from pydantic import PlainSerializer, PlainValidator
+from pydantic import Field, PlainSerializer, PlainValidator
 
 _MILLISECOND = timedelta(milliseconds=1)
 
@@ -27,3 +27,8 @@ DurationValue: TypeAlias = Annotated[
     # A list that was changed in place can hold a timedelta.
     PlainSerializer(_parse_duration),
 ]
+
+# A request field for the speed of an overlay or effect, as a factor of its usual
+# speed. The clock silently changes a value outside the range to one of its ends.
+# Only request builders use it, which ruff does not see.
+_SpeedFactor: TypeAlias = Annotated[float, Field(ge=0.1, le=10, allow_inf_nan=False)]  # noqa: PYI047

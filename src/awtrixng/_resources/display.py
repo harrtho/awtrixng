@@ -37,19 +37,43 @@ class DisplayResource:
         """
         self._client._send(update_power(False))
 
-    def set_overlay(self, overlay: str | Unset | None = UNSET) -> None:
+    def set_overlay(
+        self,
+        overlay: str | Unset | None = UNSET,
+        *,
+        speed: float | Unset = UNSET,
+        blend: bool | Unset = UNSET,
+    ) -> None:
         """Set or remove the global weather overlay, which all apps share.
+
+        What you leave out is not sent. At least one of ``overlay``, ``speed``
+        and ``blend`` is required.
 
         ``overlay`` is a name from ``device.capabilities().overlays``, also with
         capital letters. The clock checks it and raises ``InvalidValueError``,
-        with the field ``overlay``, for a name that it does not know. Another
-        overlay takes over the speed and the colors that are set. ``None`` and
-        ``""`` remove the overlay and set both back to their defaults.
+        with the field ``overlay``, for a name that it does not know. ``None``
+        and ``""`` remove the overlay.
 
-        ``ValueError`` is raised, and nothing is sent, for a call without an
-        overlay and for a value that is neither a str nor ``None``.
+        ``speed`` and ``blend`` are the settings of the overlay, and a call that
+        passes any of them replaces them all: omitted values go back to their
+        defaults, which are a speed of 1, no palette and ``blend`` on. A call
+        with only an overlay name keeps the settings, also for another overlay.
+        A call that removes the overlay without passing a setting resets them.
+        Settings can also be passed while removing the overlay, or while there is
+        none; the clock keeps them for the next one.
+
+        The behavior of the settings in the paragraph above was observed on
+        ``awtrix-linux``; no other platform has been checked.
+
+        ``speed`` is a factor from 0.1 to 10 of the usual speed of an overlay.
+        Other values are refused here, as the clock would silently change them to
+        0.1 or 10. ``blend`` is about smooth changes between the colors of a
+        palette, and is not refused without one.
+
+        ``ValueError`` is raised, and nothing is sent, for a call with none of
+        the three and for an invalid value.
         """
-        self._client._send(update_overlay(overlay))
+        self._client._send(update_overlay(overlay, speed=speed, blend=blend))
 
 
 class AsyncDisplayResource:
@@ -77,16 +101,40 @@ class AsyncDisplayResource:
         """
         await self._client._send(update_power(False))
 
-    async def set_overlay(self, overlay: str | Unset | None = UNSET) -> None:
+    async def set_overlay(
+        self,
+        overlay: str | Unset | None = UNSET,
+        *,
+        speed: float | Unset = UNSET,
+        blend: bool | Unset = UNSET,
+    ) -> None:
         """Set or remove the global weather overlay, which all apps share.
+
+        What you leave out is not sent. At least one of ``overlay``, ``speed``
+        and ``blend`` is required.
 
         ``overlay`` is a name from ``device.capabilities().overlays``, also with
         capital letters. The clock checks it and raises ``InvalidValueError``,
-        with the field ``overlay``, for a name that it does not know. Another
-        overlay takes over the speed and the colors that are set. ``None`` and
-        ``""`` remove the overlay and set both back to their defaults.
+        with the field ``overlay``, for a name that it does not know. ``None``
+        and ``""`` remove the overlay.
 
-        ``ValueError`` is raised, and nothing is sent, for a call without an
-        overlay and for a value that is neither a str nor ``None``.
+        ``speed`` and ``blend`` are the settings of the overlay, and a call that
+        passes any of them replaces them all: omitted values go back to their
+        defaults, which are a speed of 1, no palette and ``blend`` on. A call
+        with only an overlay name keeps the settings, also for another overlay.
+        A call that removes the overlay without passing a setting resets them.
+        Settings can also be passed while removing the overlay, or while there is
+        none; the clock keeps them for the next one.
+
+        The behavior of the settings in the paragraph above was observed on
+        ``awtrix-linux``; no other platform has been checked.
+
+        ``speed`` is a factor from 0.1 to 10 of the usual speed of an overlay.
+        Other values are refused here, as the clock would silently change them to
+        0.1 or 10. ``blend`` is about smooth changes between the colors of a
+        palette, and is not refused without one.
+
+        ``ValueError`` is raised, and nothing is sent, for a call with none of
+        the three and for an invalid value.
         """
-        await self._client._send(update_overlay(overlay))
+        await self._client._send(update_overlay(overlay, speed=speed, blend=blend))
