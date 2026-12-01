@@ -1,0 +1,110 @@
+"""Tests that both clients offer the same methods."""
+
+import importlib
+import inspect
+import pkgutil
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+
+from awtrixng import AsyncAwtrixClient, AwtrixClient, _resources
+
+_PREFIX = "Async"
+# Methods that the asynchronous client calls differently.
+_OTHER_NAMES = {"aclose": "close"}
+
+
+def _resource_classes() -> dict[str, type]:
+    """Return all resource classes by name."""
+    classes: dict[str, type] = {}
+    for info in pkgutil.iter_modules(_resources.__path__):
+        module = importlib.import_module(f"{_resources.__name__}.{info.name}")
+        for name, value in vars(module).items():
+            if inspect.isclass(value) and value.__module__ == module.__name__:
+                assert name.endswith("Resource"), f"{name} is not named as one"
+                assert name not in classes, f"{name} is defined twice"
+                classes[name] = value
+    return classes
+
+
+_CLASSES = _resource_classes()
+_SYNC_NAMES = sorted(name for name in _CLASSES if not name.startswith(_PREFIX))
+
+
+def _public_members(cls: type) -> dict[str, Any]:
+    return {
+        name: value
+        for name, value in inspect.getmembers_static(cls)
+        if not name.startswith("_")
+    }
+
+
+def _signature(method: Callable[..., Any]) -> inspect.Signature:
+    # With the annotations evaluated, so that their spelling does not matter.
+    return inspect.signature(method, eval_str=True)
+
+
+def _resource_tree(owner: object) -> dict[str, str]:
+    """Return the class of every group of methods, by attribute path."""
+    tree: dict[str, str] = {}
+    for name, value in vars(owner).items():
+        if name.startswith("_") or type(value).__name__ not in _CLASSES:
+            continue
+        tree[name] = type(value).__name__
+        for path, class_name in _resource_tree(value).items():
+            tree[f"{name}.{path}"] = class_name
+    return tree
+
+
+def test_every_resource_has_a_counterpart() -> None:
+    asynchronous = sorted(name for name in _CLASSES if name.startswith(_PREFIX))
+
+    assert _SYNC_NAMES
+    assert asynchronous == [f"{_PREFIX}{name}" for name in _SYNC_NAMES]
+
+
+@pytest.mark.parametrize("name", _SYNC_NAMES)
+def test_methods_of_a_pair_are_alike(name: str) -> None:
+    synchronous = _public_members(_CLASSES[name])
+    asynchronous = _public_members(_CLASSES[f"{_PREFIX}{name}"])
+
+    assert synchronous
+    assert sorted(synchronous) == sorted(asynchronous)
+    for method_name, method in synchronous.items():
+        counterpart = asynchronous[method_name]
+        assert inspect.isfunction(method), method_name
+        assert inspect.isfunction(counterpart), method_name
+        assert not inspect.iscoroutinefunction(method), method_name
+        assert inspect.iscoroutinefunction(counterpart), method_name
+        assert _signature(method) == _signature(counterpart), method_name
+
+
+def test_clients_have_the_same_groups() -> None:
+    # No request is sent, so the connections need no closing.
+    synchronous = _resource_tree(AwtrixClient("clock.invalid"))
+    asynchronous = _resource_tree(AsyncAwtrixClient("clock.invalid"))
+
+    assert synchronous
+    assert asynchronous == {
+        path: f"{_PREFIX}{name}" for path, name in synchronous.items()
+    }
+    # Every group can be reached from the clients.
+    assert sorted(synchronous.values()) == _SYNC_NAMES
+
+
+def test_clients_offer_the_same_methods() -> None:
+    synchronous = _public_members(AwtrixClient)
+    asynchronous = _public_members(AsyncAwtrixClient)
+
+    assert synchronous
+    assert sorted(_OTHER_NAMES.get(name, name) for name in asynchronous) == sorted(
+        synchronous
+    )
+    for name, counterpart in asynchronous.items():
+        method = synchronous[_OTHER_NAMES.get(name, name)]
+        assert inspect.isfunction(method), name
+        assert inspect.isfunction(counterpart), name
+        assert not inspect.iscoroutinefunction(method), name
+        assert inspect.iscoroutinefunction(counterpart), name
+        assert _signature(method) == _signature(counterpart), name
