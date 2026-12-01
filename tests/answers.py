@@ -134,3 +134,107 @@ TC002_STATE: dict[str, Any] = {
     },
     "wifiRssi": -41,
 }
+
+# The pin rules of a chip that does not exist.
+_GPIO: dict[str, Any] = {
+    "adc1": [[9, 12]],
+    "defaults": {"pinBuzzer": 22, "pinLdr": -1, "pinMatrix": 14},
+    "inputOnly": [[17, 19]],
+    "label": "Chip of this test",
+    "matrix": [14, 2],
+    "max": 23,
+    "missing": [[20, 21]],
+    "reserved": [{"hi": 4, "lo": 3, "why": "taken in this test"}],
+    "rtc": [[5, 5], [15, 16]],
+    "soc": "testchip",
+    "strapping": [[1, 1], [22, 23]],
+}
+_NO_AUDIO: dict[str, Any] = dict.fromkeys(
+    ("clip", "effect", "mp3", "radio", "rtttl", "song", "speech", "track", "url"),
+    False,
+)
+
+# A clock with a wider display than it was started with, a buzzer and a player
+# for tracks.
+ESP32_CAPABILITIES: dict[str, Any] = {
+    "audio": {**_NO_AUDIO, "rtttl": True, "track": True},
+    "display": {
+        "configurable": True,
+        "estimatedWireTimeUs": 1234,
+        "height": 10,
+        "maxHeight": 12,
+        "maxPixels": 960,
+        "maxWidth": 80,
+        "minHeight": 6,
+        "minWidth": 24,
+        "ready": True,
+        "requestedHeight": 10,
+        "requestedWidth": 48,
+        "restartRequired": True,
+        "width": 40,
+        "wireTimeIsEstimate": True,
+    },
+    "effects": ["EffectOne", "EffectTwo"],
+    "fonts": [{"ascent": 5, "descent": 1, "lineHeight": 6, "name": "tiny"}],
+    "gpio": _GPIO,
+    "microphone": False,
+    "overlays": ["overlayOne"],
+    "paletteEffects": ["EffectTwo"],
+    "palettes": ["PaletteOne"],
+    "platform": {"id": "esp32"},
+    "scriptUpdates": True,
+    "sensors": {"light": True},
+    "transitions": ["TransitionOne", "TransitionTwo"],
+}
+
+# A TC002 with scripts switched on, which offers every feature.
+TC002_CAPABILITIES: dict[str, Any] = {
+    "activation": True,
+    "audio": {**dict.fromkeys(_NO_AUDIO, True), "speech": False, "track": False},
+    "ble": True,
+    "bootSound": True,
+    "clockFaces": ["faceOne", "faceTwo"],
+    "crypto": True,
+    "display": {"configurable": False, "height": 20, "width": 60},
+    "effects": ["EffectOne"],
+    "enlargeApps": True,
+    "fonts": [],
+    "gamepad": True,
+    "gamepadRemote": True,
+    "gpio": None,
+    "layout": True,
+    "layouts": {
+        "limits": {
+            "assets": 6,
+            "chartPoints": 40,
+            "preparedBytes": 100000,
+            "regions": 12,
+            "scriptHandles": 6,
+            "scriptHandlesPerScript": 3,
+            "scrollers": 5,
+            "textBytes": 900,
+        },
+        "version": 3,
+    },
+    "microphone": True,
+    "mqttTls": True,
+    "oauth": True,
+    "overlays": [],
+    "paletteEffects": [],
+    "palettes": [],
+    "platform": {"id": "tc002"},
+    "scriptUpdates": True,
+    "secret": True,
+    "sensors": {"light": False},
+    "tcp": True,
+    "transitions": ["TransitionOne"],
+    "voice": True,
+}
+
+# The Linux build without a board, which leaves out what it does not have.
+LINUX_CAPABILITIES: dict[str, Any] = {
+    "audio": _NO_AUDIO,
+    "display": {"height": 10, "width": 44},
+    "platform": {"id": "linux"},
+    "scriptUpdates": True,
+}
