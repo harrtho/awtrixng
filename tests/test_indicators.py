@@ -27,6 +27,7 @@ from awtrixng import (
     UnavailableError,
 )
 from tests.clients import Connect, Driver, error_answer, ok_answer, resolve
+from tests.hues import BEYOND_BOUNDS, BOUNDS, HSV_FORMS, HUE_ERROR, HsvForm
 
 _LOGIN = {"username": "admin", "password": "pass-word"}
 _BASIC = base64.b64encode(b"admin:pass-word").decode()
@@ -349,6 +350,35 @@ async def test_invalid_color_is_refused(connect: Connect, color: object) -> None
 
     with pytest.raises(ValueError, match="color"):
         await _set(clock, 1, color=color)
+
+    assert handler.requests == []
+
+
+@pytest.mark.parametrize("form", HSV_FORMS)
+@pytest.mark.parametrize("hue", BOUNDS)
+async def test_hue_at_a_bound_is_sent(
+    connect: Connect, form: HsvForm, hue: int
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    await _set(clock, 1, color=form(hue))
+
+    (request,) = handler.requests
+    assert request.read() == f'{{"color":["HSV",{hue},100,100]}}'.encode()
+
+
+@pytest.mark.parametrize("form", HSV_FORMS)
+@pytest.mark.parametrize("hue", BEYOND_BOUNDS)
+async def test_hue_beyond_a_bound_is_refused(
+    connect: Connect, form: HsvForm, hue: int
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    # The Hsv form raises when it is made, the list form when the method gets it.
+    with pytest.raises(ValueError, match=HUE_ERROR):
+        await _set(clock, 1, color=form(hue))
 
     assert handler.requests == []
 

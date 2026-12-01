@@ -31,6 +31,7 @@ from awtrixng import (
 from awtrixng._requests.display import _DisplayUpdate, _OverlaySettingsUpdate
 from tests.answers import DISPLAY_STATE, PLAIN_DISPLAY_STATE
 from tests.clients import Connect, Driver, error_answer, ok_answer, resolve
+from tests.hues import BEYOND_BOUNDS, BOUNDS, HSV_FORMS, HUE_ERROR, HsvForm
 
 _LOGIN = {"username": "admin", "password": "pass-word"}
 _BASIC = base64.b64encode(b"admin:pass-word").decode()
@@ -543,6 +544,39 @@ async def test_invalid_palette_is_refused(connect: Connect, palette: object) -> 
 
     with pytest.raises(ValueError, match="palette"):
         await _set_overlay(clock, "rain", palette=palette)
+
+    assert handler.requests == []
+
+
+@pytest.mark.parametrize("form", HSV_FORMS)
+@pytest.mark.parametrize("hue", BOUNDS)
+async def test_palette_hue_at_a_bound_is_sent(
+    connect: Connect, form: HsvForm, hue: int
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    await _set_overlay(clock, palette=["#000", form(hue)])
+
+    (request,) = handler.requests
+    assert request.read() == (
+        b'{"overlaySettings":{"palette":["#000000",'
+        + f'["HSV",{hue},100,100]'.encode()
+        + b"]}}"
+    )
+
+
+@pytest.mark.parametrize("form", HSV_FORMS)
+@pytest.mark.parametrize("hue", BEYOND_BOUNDS)
+async def test_palette_hue_beyond_a_bound_is_refused(
+    connect: Connect, form: HsvForm, hue: int
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    # The Hsv form raises when it is made, the list form when the method gets it.
+    with pytest.raises(ValueError, match=HUE_ERROR):
+        await _set_overlay(clock, "rain", palette=["#000", form(hue)])
 
     assert handler.requests == []
 

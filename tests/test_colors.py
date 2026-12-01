@@ -9,6 +9,7 @@ from pydantic import ValidationError
 import awtrixng
 from awtrixng import Color, ColorValue, Hsv, RequestModel, ResponseModel
 from awtrixng.models.base import _NULLABLE, _wire_dump
+from tests.hues import BEYOND_BOUNDS, BOUNDS, HSV_FORMS, HUE_ERROR, HsvForm
 
 _ORANGE = Color(255, 136, 0)
 
@@ -320,7 +321,10 @@ def test_color_with_invalid_channel_is_rejected(
 @pytest.mark.parametrize(
     ("values", "message"),
     [
-        ((True, 0, 0), "h must be an int"),
+        ((True, 0, 0), HUE_ERROR),
+        ((1.0, 0, 0), HUE_ERROR),
+        ((-2147483649, 0, 0), HUE_ERROR),
+        ((2147483648, 0, 0), HUE_ERROR),
         ((0, 101, 0), "s must be an int from 0 to 100"),
         ((0, 0, -1), "v must be an int from 0 to 100"),
     ],
@@ -328,6 +332,22 @@ def test_color_with_invalid_channel_is_rejected(
 def test_invalid_hsv_is_rejected(values: tuple[int, int, int], message: str) -> None:
     with pytest.raises(ValueError, match=message):
         Hsv(*values)
+
+
+@pytest.mark.parametrize("form", HSV_FORMS)
+@pytest.mark.parametrize("hue", BOUNDS)
+def test_hue_at_a_bound_is_sent_unchanged(form: HsvForm, hue: int) -> None:
+    request = _Request(fill_color=form(hue))
+
+    assert request.fill_color == Hsv(hue, 100, 100)
+    assert _wire_dump(request) == {"fillColor": ["HSV", hue, 100, 100]}
+
+
+@pytest.mark.parametrize("form", HSV_FORMS)
+@pytest.mark.parametrize("hue", BEYOND_BOUNDS)
+def test_hue_beyond_a_bound_is_rejected(form: HsvForm, hue: int) -> None:
+    with pytest.raises(ValueError, match=HUE_ERROR):
+        _Request(fill_color=form(hue))
 
 
 @pytest.mark.parametrize("color", [_ORANGE, Hsv(1, 2, 3)])
@@ -357,6 +377,8 @@ def test_invalid_color_set_by_a_copy_is_rejected() -> None:
         (255, "#0000FF"),
         ([1, 2, 3], "#010203"),
         (["HSV", 1, 2, 3], ["HSV", 1, 2, 3]),
+        (["HSV", -2147483648, 2, 3], ["HSV", -2147483648, 2, 3]),
+        (["HSV", 2147483647, 2, 3], ["HSV", 2147483647, 2, 3]),
     ],
 )
 def test_color_added_in_place_is_sent_in_its_wire_form(
@@ -377,7 +399,17 @@ def test_color_added_in_place_is_sent_in_its_wire_form(
 
 
 @pytest.mark.parametrize("field", ["color_list", "name_or_colors"])
-@pytest.mark.parametrize("value", ["red", "palette", None, 1.5, [1, 2]])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "red",
+        "palette",
+        None,
+        1.5,
+        [1, 2],
+        *(["HSV", hue, 100, 100] for hue in BEYOND_BOUNDS),
+    ],
+)
 def test_invalid_color_added_in_place_is_not_sent(field: str, value: object) -> None:
     request = _Request.model_validate({field: []})
     getattr(request, field).append(value)

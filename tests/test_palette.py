@@ -67,6 +67,10 @@ def test_name_of_a_str_subclass_becomes_a_plain_str() -> None:
         (0, "#000000"),
         (Hsv(200, 50, 60), ["HSV", 200, 50, 60]),
         (["HSV", 200, 50, 60], ["HSV", 200, 50, 60]),
+        (Hsv(-2147483648, 50, 60), ["HSV", -2147483648, 50, 60]),
+        (["HSV", -2147483648, 50, 60], ["HSV", -2147483648, 50, 60]),
+        (Hsv(2147483647, 50, 60), ["HSV", 2147483647, 50, 60]),
+        (["HSV", 2147483647, 50, 60], ["HSV", 2147483647, 50, 60]),
     ],
 )
 def test_every_form_of_a_color_can_be_an_item(color: object, sent: object) -> None:
@@ -140,6 +144,8 @@ def test_other_types_are_rejected(palette: object) -> None:
         [[1, 2]],
         [[256, 0, 0]],
         [["HSV", 1, 101, 1]],
+        [["HSV", -2147483649, 1, 1]],
+        [["HSV", 2147483648, 1, 1]],
         [["hsv", 1, 2, 3]],
         [["#102030"]],
         [{"color": "#102030", "pos": 0}],
@@ -170,7 +176,17 @@ def test_color_added_in_place_is_sent() -> None:
     assert _wire_dump(painting) == {"palette": ["#102030", "#AABBCC"]}
 
 
-@pytest.mark.parametrize("item", ["not a color", None, [1, 2], 0x1000000])
+@pytest.mark.parametrize(
+    "item",
+    [
+        "not a color",
+        None,
+        [1, 2],
+        0x1000000,
+        ["HSV", -2147483649, 1, 1],
+        ["HSV", 2147483648, 1, 1],
+    ],
+)
 def test_invalid_color_added_in_place_is_not_sent(item: object) -> None:
     painting = _Painting(palette=["#102030"])
     assert isinstance(painting.palette, list)
