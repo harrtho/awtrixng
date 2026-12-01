@@ -103,6 +103,37 @@ _NONE_ARGUMENTS: list[tuple[dict[str, Any], bytes]] = [
         b'{"overlay":null,"overlaySettings":{"palette":null}}',
     ),
 ]
+
+
+def _put_moodlight(body: bytes) -> tuple[str, str, bytes]:
+    return ("PUT", "/api/v1/display/moodlight", body)
+
+
+_MOODLIGHT_CLEARED = ("DELETE", "/api/v1/display/moodlight", b"")
+_MOODLIGHTS_SET: _Sent = [
+    _put_moodlight(b'{"color":"#2468AC"}'),
+    _put_moodlight(b'{"color":"#A05010","brightness":70}'),
+    _put_moodlight(b'{"color":["HSV",200,80,100]}'),
+    _put_moodlight(b'{"color":"#10C040","brightness":0}'),
+    _put_moodlight(b'{"color":"#123456"}'),
+    _put_moodlight(b'{"kelvin":3500}'),
+    _put_moodlight(b'{"kelvin":5200,"brightness":15}'),
+    _put_moodlight(b'{"brightness":70}'),
+    _MOODLIGHT_CLEARED,
+]
+# Forwarded arguments of set_moodlight, and the body that they send.
+_MOODLIGHT_ARGUMENTS: list[tuple[dict[str, Any], bytes]] = [
+    ({"color": "#abc"}, b'{"color":"#AABBCC"}'),
+    ({"kelvin": 6100}, b'{"kelvin":6100}'),
+    ({"brightness": 0}, b'{"brightness":0}'),
+    ({"color": 0, "brightness": 15}, b'{"color":"#000000","brightness":15}'),
+    ({"kelvin": 6100, "brightness": 15}, b'{"kelvin":6100,"brightness":15}'),
+]
+# A state that was read, and what restoring its mood light sends.
+_MOODLIGHTS_RESTORED: list[tuple[dict[str, Any], tuple[str, str, bytes]]] = [
+    (DISPLAY_STATE, _put_moodlight(b'{"color":"#1E90C8","brightness":45}')),
+    (PLAIN_DISPLAY_STATE, _MOODLIGHT_CLEARED),
+]
 _BLINKING: list[tuple[ColorValue | Unset | None, bytes]] = [
     (UNSET, b'{"blinkMs":500}'),
     (None, b'{"color":null,"blinkMs":500}'),
@@ -323,6 +354,7 @@ def _chosen(names: tuple[str, ...]) -> dict[str, Any]:
         (usage.switch_display, _DISPLAY_SWITCHED),
         (usage.set_overlays, _OVERLAYS_SET),
         (usage.set_palettes, _PALETTES_SET),
+        (usage.set_moodlights, _MOODLIGHTS_SET),
     ],
 )
 def test_display_is_used(function: Callable[[AwtrixClient], None], sent: _Sent) -> None:
@@ -342,6 +374,7 @@ def test_display_is_used(function: Callable[[AwtrixClient], None], sent: _Sent) 
         (usage.switch_display_of_async_clock, _DISPLAY_SWITCHED),
         (usage.set_overlays_of_async_clock, _OVERLAYS_SET),
         (usage.set_palettes_of_async_clock, _PALETTES_SET),
+        (usage.set_moodlights_of_async_clock, _MOODLIGHTS_SET),
     ],
 )
 async def test_display_is_used_with_the_async_client(
@@ -460,3 +493,83 @@ async def test_forwarding_no_overlay_argument_is_refused_by_the_async_client() -
             await usage.change_overlay_of_async_clock(clock)
 
     assert handler.sent == []
+
+
+@pytest.mark.parametrize(("arguments", "body"), _MOODLIGHT_ARGUMENTS)
+def test_forwarded_moodlight_arguments_are_sent(
+    arguments: dict[str, Any], body: bytes
+) -> None:
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    with AwtrixClient("clock.invalid", transport=transport) as clock:
+        usage.change_moodlight(clock, **arguments)
+
+    assert handler.sent == [_put_moodlight(body)]
+
+
+@pytest.mark.parametrize(("arguments", "body"), _MOODLIGHT_ARGUMENTS)
+async def test_forwarded_moodlight_arguments_are_sent_with_the_async_client(
+    arguments: dict[str, Any], body: bytes
+) -> None:
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        await usage.change_moodlight_of_async_clock(clock, **arguments)
+
+    assert handler.sent == [_put_moodlight(body)]
+
+
+def test_forwarding_no_moodlight_argument_is_refused() -> None:
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    with (
+        AwtrixClient("clock.invalid", transport=transport) as clock,
+        pytest.raises(ValueError, match="at least one"),
+    ):
+        usage.change_moodlight(clock)
+
+    assert handler.sent == []
+
+
+async def test_forwarding_no_moodlight_argument_is_refused_by_the_async_client() -> (
+    None
+):
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        with pytest.raises(ValueError, match="at least one"):
+            await usage.change_moodlight_of_async_clock(clock)
+
+    assert handler.sent == []
+
+
+@pytest.mark.parametrize(("state", "sent"), _MOODLIGHTS_RESTORED)
+def test_read_moodlight_is_passed_back(
+    state: dict[str, Any], sent: tuple[str, str, bytes]
+) -> None:
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    with AwtrixClient("clock.invalid", transport=transport) as clock:
+        usage.restore_moodlight(clock, DisplayState.model_validate(state))
+
+    assert handler.sent == [sent]
+
+
+@pytest.mark.parametrize(("state", "sent"), _MOODLIGHTS_RESTORED)
+async def test_read_moodlight_is_passed_back_with_the_async_client(
+    state: dict[str, Any], sent: tuple[str, str, bytes]
+) -> None:
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        await usage.restore_moodlight_of_async_clock(
+            clock, DisplayState.model_validate(state)
+        )
+
+    assert handler.sent == [sent]

@@ -272,6 +272,68 @@ async def restore_overlay_of_async_clock(
     )
 
 
+def set_moodlights(clock: AwtrixClient) -> None:
+    clock.display.set_moodlight(color="#2468AC")
+    clock.display.set_moodlight(color=Color(160, 80, 16), brightness=70)
+    clock.display.set_moodlight(color=Hsv(200, 80, 100))
+    clock.display.set_moodlight(color=(16, 192, 64), brightness=0)
+    clock.display.set_moodlight(color=0x123456)
+    clock.display.set_moodlight(kelvin=3500)
+    clock.display.set_moodlight(kelvin=5200, brightness=15)
+    clock.display.set_moodlight(brightness=70)
+    clock.display.clear_moodlight()
+
+
+async def set_moodlights_of_async_clock(clock: AsyncAwtrixClient) -> None:
+    await clock.display.set_moodlight(color="#2468AC")
+    await clock.display.set_moodlight(color=Color(160, 80, 16), brightness=70)
+    await clock.display.set_moodlight(color=Hsv(200, 80, 100))
+    await clock.display.set_moodlight(color=(16, 192, 64), brightness=0)
+    await clock.display.set_moodlight(color=0x123456)
+    await clock.display.set_moodlight(kelvin=3500)
+    await clock.display.set_moodlight(kelvin=5200, brightness=15)
+    await clock.display.set_moodlight(brightness=70)
+    await clock.display.clear_moodlight()
+
+
+def change_moodlight(
+    clock: AwtrixClient,
+    color: ColorValue | None = None,
+    kelvin: int | None = None,
+    brightness: int | None = None,
+) -> None:
+    clock.display.set_moodlight(color=color, kelvin=kelvin, brightness=brightness)
+
+
+async def change_moodlight_of_async_clock(
+    clock: AsyncAwtrixClient,
+    color: ColorValue | None = None,
+    kelvin: int | None = None,
+    brightness: int | None = None,
+) -> None:
+    await clock.display.set_moodlight(color=color, kelvin=kelvin, brightness=brightness)
+
+
+def restore_moodlight(clock: AwtrixClient, state: DisplayState) -> None:
+    light = state.moodlight
+    if light is None:
+        clock.display.clear_moodlight()
+    else:
+        clock.display.set_moodlight(color=light.color, brightness=light.brightness)
+
+
+async def restore_moodlight_of_async_clock(
+    clock: AsyncAwtrixClient, state: DisplayState
+) -> None:
+    light = state.moodlight
+    if light is None:
+        await clock.display.clear_moodlight()
+    else:
+        await clock.display.set_moodlight(
+            color=light.color, brightness=light.brightness
+        )
+
+
 def doorbell() -> Notification:
     return Notification(
         text="Doorbell",

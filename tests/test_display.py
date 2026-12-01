@@ -88,14 +88,23 @@ async def _clear_moodlight(clock: Driver) -> None:
     await resolve(clock.client.display.clear_moodlight())
 
 
-# Each method that sends a request, with the method of that request.
+async def _set_warm_light(clock: Driver) -> None:
+    await _set_moodlight(clock, kelvin=3500)
+
+
+_DISPLAY_PATH = b"/api/v1/display"
+_MOODLIGHT_PATH = b"/api/v1/display/moodlight"
+
+# Each method that sends a request, with the method and the path of that request.
 _all_calls = pytest.mark.parametrize(
-    ("call", "method"),
+    ("call", "method", "path"),
     [
-        pytest.param(_state, "GET", id="state"),
-        pytest.param(_on, "PATCH", id="on"),
-        pytest.param(_off, "PATCH", id="off"),
-        pytest.param(_set_rain, "PATCH", id="set_overlay"),
+        pytest.param(_state, "GET", _DISPLAY_PATH, id="state"),
+        pytest.param(_on, "PATCH", _DISPLAY_PATH, id="on"),
+        pytest.param(_off, "PATCH", _DISPLAY_PATH, id="off"),
+        pytest.param(_set_rain, "PATCH", _DISPLAY_PATH, id="set_overlay"),
+        pytest.param(_set_warm_light, "PUT", _MOODLIGHT_PATH, id="set_moodlight"),
+        pytest.param(_clear_moodlight, "DELETE", _MOODLIGHT_PATH, id="clear_moodlight"),
     ],
 )
 
@@ -896,6 +905,29 @@ async def test_clearing_is_retried_while_the_clock_is_busy(connect: Connect) -> 
     assert len(clock.sleeps) == 1
 
 
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(_set_warm_light, id="set_moodlight"),
+        pytest.param(_clear_moodlight, id="clear_moodlight"),
+    ],
+)
+@pytest.mark.parametrize(
+    "content",
+    [b"", b"<html></html>", b"[]", b"{}", b'{"ok":false}', b'{"ok":1}'],
+)
+async def test_invalid_answer_about_the_moodlight_raises(
+    connect: Connect, call: _Call, content: bytes
+) -> None:
+    handler = _Clock(httpx.Response(200, content=content))
+    clock = connect(handler)
+
+    with pytest.raises(InvalidResponseError):
+        await call(clock)
+
+    assert len(handler.requests) == 1
+
+
 @_all_calls
 @pytest.mark.parametrize(
     ("status", "code", "expected"),
@@ -915,6 +947,7 @@ async def test_error_answer_raises(
     connect: Connect,
     call: _Call,
     method: str,
+    path: bytes,
     status: int,
     code: str,
     expected: type[ApiError],
@@ -927,12 +960,12 @@ async def test_error_answer_raises(
 
     assert type(caught.value) is expected
     assert (caught.value.status, caught.value.code) == (status, code)
-    assert _sent(handler.requests) == [(method, b"/api/v1/display")]
+    assert _sent(handler.requests) == [(method, path)]
 
 
 @_all_calls
 async def test_busy_clock_is_given_up_on(
-    connect: Connect, call: _Call, method: str
+    connect: Connect, call: _Call, method: str, path: bytes
 ) -> None:
     handler = _Clock(error_answer(503, "serviceBusy"))
     clock = connect(handler, max_retries=2)
@@ -940,7 +973,7 @@ async def test_busy_clock_is_given_up_on(
     with pytest.raises(DeviceBusyError):
         await call(clock)
 
-    assert _sent(handler.requests) == [(method, b"/api/v1/display")] * 3
+    assert _sent(handler.requests) == [(method, path)] * 3
 
 
 @_all_calls
@@ -955,6 +988,7 @@ async def test_network_failure_is_not_retried(
     connect: Connect,
     call: _Call,
     method: str,
+    path: bytes,
     failure: type[httpx.TransportError],
     expected: type[Exception],
 ) -> None:
@@ -969,7 +1003,7 @@ async def test_network_failure_is_not_retried(
     with pytest.raises(expected):
         await call(clock)
 
-    assert _sent(requests) == [(method, b"/api/v1/display")]
+    assert _sent(requests) == [(method, path)]
 
 
 @pytest.mark.parametrize("field", ["overlay", "overlaySettings.palette"])
@@ -981,3 +1015,15 @@ async def test_name_refused_by_the_clock_raises(connect: Connect, field: str) ->
         await _set_overlay(clock, "fog", palette="Dusk")
 
     assert caught.value.field == field
+
+
+async def test_color_refused_by_the_clock_raises(connect: Connect) -> None:
+    error = {"code": "validationFailed", "message": "reason", "field": "color"}
+    handler = _Clock(httpx.Response(422, json={"error": error}))
+    clock = connect(handler)
+
+    with pytest.raises(InvalidValueError) as caught:
+        await _set_moodlight(clock, color="#2468AC")
+
+    assert (caught.value.code, caught.value.field) == ("validationFailed", "color")
+    assert len(handler.requests) == 1
