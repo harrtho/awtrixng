@@ -1,14 +1,23 @@
 """Tests that the code checked by mypy also does what it says."""
 
+import itertools
 from collections.abc import Awaitable, Callable
+from typing import Any
 
 import httpx
 import pytest
 from pydantic import ValidationError
 
-from awtrixng import UNSET, AsyncAwtrixClient, AwtrixClient, ColorValue, Unset
+from awtrixng import (
+    UNSET,
+    AsyncAwtrixClient,
+    AwtrixClient,
+    ColorValue,
+    DisplayState,
+    Unset,
+)
 from awtrixng.models.base import _wire_dump
-from tests.answers import ESP32_STATE
+from tests.answers import DISPLAY_STATE, ESP32_STATE, PLAIN_DISPLAY_STATE
 from tests.clients import ok_answer
 from tests.typing import usage
 
@@ -31,6 +40,69 @@ _INDICATOR_COLOR_COPIED: _Sent = [
     ("GET", "/api/v1/device", b""),
     ("PUT", "/api/v1/indicators/2", b'{"color":"#10A0F0"}'),
 ]
+
+
+def _patch(body: bytes) -> tuple[str, str, bytes]:
+    return ("PATCH", "/api/v1/display", body)
+
+
+_DISPLAY_SWITCHED: _Sent = [
+    ("GET", "/api/v1/display", b""),
+    _patch(b'{"power":true}'),
+]
+_OVERLAYS_SET: _Sent = [
+    _patch(b'{"overlay":"storm"}'),
+    _patch(b'{"overlay":"frost","overlaySettings":{"speed":2.0,"blend":false}}'),
+    _patch(b'{"overlaySettings":{"speed":1.5}}'),
+    _patch(b'{"overlay":null}'),
+    _patch(b'{"overlay":"","overlaySettings":{"palette":null}}'),
+]
+_PALETTES_SET: _Sent = [
+    _patch(b'{"overlaySettings":{"palette":' + palette + b"}}")
+    for palette in (
+        b'"Ocean"',
+        b'["#102030","#405060"]',
+        b'["#010203","#040506"]',
+        b'["#102030","#405060"]',
+        b'[["HSV",10,20,30],"#010203","#040506"]',
+    )
+]
+# A state that was read, and what restoring its overlay sends.
+_OVERLAYS_RESTORED: list[tuple[dict[str, Any], bytes]] = [
+    (
+        DISPLAY_STATE,
+        (
+            b'{"overlay":"thunder","overlaySettings":{"speed":1.75,'
+            b'"palette":["#0A5C36","#C8A21E","#5B1E8F"],"blend":false}}'
+        ),
+    ),
+    (
+        PLAIN_DISPLAY_STATE,
+        b'{"overlay":null,"overlaySettings":{"speed":1.0,"palette":null,"blend":true}}',
+    ),
+]
+# A value for each argument of set_overlay and what is sent for it.
+_OVERLAY_ARGUMENTS: dict[str, tuple[object, str]] = {
+    "overlay": ("snow", '"snow"'),
+    "speed": (3, "3.0"),
+    "palette": (["#abc"], '["#AABBCC"]'),
+    "blend": (False, "false"),
+}
+# Every choice of the arguments that are given, apart from none.
+_CHOICES = [
+    names
+    for count in range(1, len(_OVERLAY_ARGUMENTS) + 1)
+    for names in itertools.combinations(_OVERLAY_ARGUMENTS, count)
+]
+# Arguments that are None, and what is sent for them.
+_NONE_ARGUMENTS: list[tuple[dict[str, Any], bytes]] = [
+    ({"overlay": None}, b'{"overlay":null}'),
+    ({"palette": None}, b'{"overlaySettings":{"palette":null}}'),
+    (
+        {"overlay": None, "palette": None},
+        b'{"overlay":null,"overlaySettings":{"palette":null}}',
+    ),
+]
 _BLINKING: list[tuple[ColorValue | Unset | None, bytes]] = [
     (UNSET, b'{"blinkMs":500}'),
     (None, b'{"color":null,"blinkMs":500}'),
@@ -38,16 +110,17 @@ _BLINKING: list[tuple[ColorValue | Unset | None, bytes]] = [
 ]
 
 
-class _IndicatorClock:
-    """A handler that notes what is sent and answers with the state or success."""
+class _RecordingClock:
+    """A handler that notes what is sent and answers with a state or success."""
 
-    def __init__(self) -> None:
+    def __init__(self, state: dict[str, Any] = ESP32_STATE) -> None:
+        self.state = state
         self.sent: _Sent = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.sent.append((request.method, request.url.path, request.read()))
         if request.method == "GET":
-            return httpx.Response(200, json=ESP32_STATE)
+            return httpx.Response(200, json=self.state)
         return ok_answer()
 
 
@@ -104,7 +177,7 @@ async def test_current_app_is_read_with_the_async_client() -> None:
 def test_indicators_are_used(
     function: Callable[[AwtrixClient], None], sent: _Sent
 ) -> None:
-    handler = _IndicatorClock()
+    handler = _RecordingClock()
     transport = httpx.MockTransport(handler)
 
     with AwtrixClient("clock.invalid", transport=transport) as clock:
@@ -124,7 +197,7 @@ def test_indicators_are_used(
 async def test_indicators_are_used_with_the_async_client(
     function: Callable[[AsyncAwtrixClient], Awaitable[None]], sent: _Sent
 ) -> None:
-    handler = _IndicatorClock()
+    handler = _RecordingClock()
     transport = httpx.MockTransport(handler)
 
     async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
@@ -137,7 +210,7 @@ async def test_indicators_are_used_with_the_async_client(
 def test_forwarded_indicator_color_is_sent(
     color: ColorValue | Unset | None, body: bytes
 ) -> None:
-    handler = _IndicatorClock()
+    handler = _RecordingClock()
     transport = httpx.MockTransport(handler)
 
     with AwtrixClient("clock.invalid", transport=transport) as clock:
@@ -150,7 +223,7 @@ def test_forwarded_indicator_color_is_sent(
 async def test_forwarded_indicator_color_is_sent_with_the_async_client(
     color: ColorValue | Unset | None, body: bytes
 ) -> None:
-    handler = _IndicatorClock()
+    handler = _RecordingClock()
     transport = httpx.MockTransport(handler)
 
     async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
@@ -228,3 +301,162 @@ def test_name_can_be_checked_on_its_own() -> None:
     assert usage.checked_app_name("clock") == "clock"
     with pytest.raises(ValidationError):
         usage.checked_app_name("a b")
+
+
+def _overlay_body(names: tuple[str, ...]) -> bytes:
+    """Return the body of set_overlay for the arguments of these names."""
+    parts = [f'"{name}":{_OVERLAY_ARGUMENTS[name][1]}' for name in names]
+    body = [part for part in parts if part.startswith('"overlay":')]
+    settings = [part for part in parts if part not in body]
+    if settings:
+        body.append('"overlaySettings":{' + ",".join(settings) + "}")
+    return ("{" + ",".join(body) + "}").encode()
+
+
+def _chosen(names: tuple[str, ...]) -> dict[str, Any]:
+    return {name: _OVERLAY_ARGUMENTS[name][0] for name in names}
+
+
+@pytest.mark.parametrize(
+    ("function", "sent"),
+    [
+        (usage.switch_display, _DISPLAY_SWITCHED),
+        (usage.set_overlays, _OVERLAYS_SET),
+        (usage.set_palettes, _PALETTES_SET),
+    ],
+)
+def test_display_is_used(function: Callable[[AwtrixClient], None], sent: _Sent) -> None:
+    # This display is off, so switching it only turns it on.
+    handler = _RecordingClock(DISPLAY_STATE)
+    transport = httpx.MockTransport(handler)
+
+    with AwtrixClient("clock.invalid", transport=transport) as clock:
+        function(clock)
+
+    assert handler.sent == sent
+
+
+@pytest.mark.parametrize(
+    ("function", "sent"),
+    [
+        (usage.switch_display_of_async_clock, _DISPLAY_SWITCHED),
+        (usage.set_overlays_of_async_clock, _OVERLAYS_SET),
+        (usage.set_palettes_of_async_clock, _PALETTES_SET),
+    ],
+)
+async def test_display_is_used_with_the_async_client(
+    function: Callable[[AsyncAwtrixClient], Awaitable[None]], sent: _Sent
+) -> None:
+    handler = _RecordingClock(DISPLAY_STATE)
+    transport = httpx.MockTransport(handler)
+
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        await function(clock)
+
+    assert handler.sent == sent
+
+
+def test_display_that_is_on_is_switched_off_and_on() -> None:
+    handler = _RecordingClock(PLAIN_DISPLAY_STATE)
+    transport = httpx.MockTransport(handler)
+
+    with AwtrixClient("clock.invalid", transport=transport) as clock:
+        usage.switch_display(clock)
+
+    assert handler.sent == [
+        ("GET", "/api/v1/display", b""),
+        _patch(b'{"power":false}'),
+        _patch(b'{"power":true}'),
+    ]
+
+
+@pytest.mark.parametrize(("state", "body"), _OVERLAYS_RESTORED)
+def test_read_overlay_is_passed_back(state: dict[str, Any], body: bytes) -> None:
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    with AwtrixClient("clock.invalid", transport=transport) as clock:
+        usage.restore_overlay(clock, DisplayState.model_validate(state))
+
+    assert handler.sent == [_patch(body)]
+
+
+@pytest.mark.parametrize(("state", "body"), _OVERLAYS_RESTORED)
+async def test_read_overlay_is_passed_back_with_the_async_client(
+    state: dict[str, Any], body: bytes
+) -> None:
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        await usage.restore_overlay_of_async_clock(
+            clock, DisplayState.model_validate(state)
+        )
+
+    assert handler.sent == [_patch(body)]
+
+
+def test_state_without_settings_restores_nothing() -> None:
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    with AwtrixClient("clock.invalid", transport=transport) as clock:
+        usage.restore_overlay(clock, DisplayState(power=True))
+
+    assert handler.sent == []
+
+
+@pytest.mark.parametrize(
+    ("arguments", "body"),
+    [(_chosen(names), _overlay_body(names)) for names in _CHOICES] + _NONE_ARGUMENTS,
+)
+def test_forwarded_overlay_arguments_are_sent(
+    arguments: dict[str, Any], body: bytes
+) -> None:
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    with AwtrixClient("clock.invalid", transport=transport) as clock:
+        usage.change_overlay(clock, **arguments)
+
+    assert handler.sent == [_patch(body)]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "body"),
+    [(_chosen(names), _overlay_body(names)) for names in _CHOICES] + _NONE_ARGUMENTS,
+)
+async def test_forwarded_overlay_arguments_are_sent_with_the_async_client(
+    arguments: dict[str, Any], body: bytes
+) -> None:
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        await usage.change_overlay_of_async_clock(clock, **arguments)
+
+    assert handler.sent == [_patch(body)]
+
+
+def test_forwarding_no_overlay_argument_is_refused() -> None:
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    with (
+        AwtrixClient("clock.invalid", transport=transport) as clock,
+        pytest.raises(ValueError, match="at least one"),
+    ):
+        usage.change_overlay(clock)
+
+    assert handler.sent == []
+
+
+async def test_forwarding_no_overlay_argument_is_refused_by_the_async_client() -> None:
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        with pytest.raises(ValueError, match="at least one"):
+            await usage.change_overlay_of_async_clock(clock)
+
+    assert handler.sent == []

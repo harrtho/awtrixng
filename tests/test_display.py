@@ -11,11 +11,24 @@ import pytest
 import awtrixng
 from awtrixng import (
     UNSET,
+    ApiError,
+    AuthenticationError,
+    BadRequestError,
     Color,
+    ConnectionFailed,
+    DeviceBusyError,
     DisplayState,
+    ForbiddenError,
     Hsv,
+    InsufficientStorageError,
     InvalidResponseError,
+    InvalidValueError,
+    NotFoundError,
+    RequestModel,
+    RequestTimeout,
+    UnavailableError,
 )
+from awtrixng._requests.display import _DisplayUpdate, _OverlaySettingsUpdate
 from tests.answers import DISPLAY_STATE, PLAIN_DISPLAY_STATE
 from tests.clients import Connect, Driver, error_answer, ok_answer, resolve
 
@@ -42,6 +55,10 @@ class _Clock:
 _Call = Callable[[Driver], Awaitable[None]]
 
 
+async def _state(clock: Driver) -> None:
+    await resolve(clock.client.display.state())
+
+
 async def _on(clock: Driver) -> None:
     await resolve(clock.client.display.on())
 
@@ -54,6 +71,22 @@ async def _set_overlay(clock: Driver, *arguments: Any, **keywords: Any) -> None:
     await resolve(clock.client.display.set_overlay(*arguments, **keywords))
 
 
+async def _set_rain(clock: Driver) -> None:
+    await _set_overlay(clock, "rain")
+
+
+# Each method that sends a request, with the method of that request.
+_all_calls = pytest.mark.parametrize(
+    ("call", "method"),
+    [
+        pytest.param(_state, "GET", id="state"),
+        pytest.param(_on, "PATCH", id="on"),
+        pytest.param(_off, "PATCH", id="off"),
+        pytest.param(_set_rain, "PATCH", id="set_overlay"),
+    ],
+)
+
+
 # Each method that switches the display, with the body that it sends.
 _switch_calls = pytest.mark.parametrize(
     ("call", "body"),
@@ -64,9 +97,37 @@ _switch_calls = pytest.mark.parametrize(
 )
 
 
+def _sent(requests: list[httpx.Request]) -> list[tuple[str, bytes]]:
+    """Return the method and the path of each request."""
+    return [(request.method, request.url.raw_path) for request in requests]
+
+
 @pytest.mark.parametrize("name", ["DisplayResource", "AsyncDisplayResource"])
 def test_resource_name_is_exported(name: str) -> None:
     assert name in awtrixng.__all__
+
+
+@pytest.mark.parametrize(
+    ("model", "names"),
+    [
+        (
+            _DisplayUpdate,
+            {
+                "power": "power",
+                "overlay": "overlay",
+                "overlay_settings": "overlaySettings",
+            },
+        ),
+        (
+            _OverlaySettingsUpdate,
+            {"speed": "speed", "palette": "palette", "blend": "blend"},
+        ),
+    ],
+)
+def test_wire_names_of_requests(
+    model: type[RequestModel], names: dict[str, str]
+) -> None:
+    assert {name: field.alias for name, field in model.model_fields.items()} == names
 
 
 @pytest.mark.parametrize("answer", [DISPLAY_STATE, PLAIN_DISPLAY_STATE])
@@ -484,3 +545,90 @@ async def test_invalid_palette_is_refused(connect: Connect, palette: object) -> 
         await _set_overlay(clock, "rain", palette=palette)
 
     assert handler.requests == []
+
+
+@_all_calls
+@pytest.mark.parametrize(
+    ("status", "code", "expected"),
+    [
+        (400, "invalidJson", BadRequestError),
+        (401, "unauthorized", AuthenticationError),
+        (403, "forbidden", ForbiddenError),
+        # Not followed by a read of the capabilities.
+        (404, "notFound", NotFoundError),
+        (415, "unsupportedMediaType", ApiError),
+        (422, "validationFailed", InvalidValueError),
+        (503, "unavailable", UnavailableError),
+        (507, "insufficientStorage", InsufficientStorageError),
+    ],
+)
+async def test_error_answer_raises(
+    connect: Connect,
+    call: _Call,
+    method: str,
+    status: int,
+    code: str,
+    expected: type[ApiError],
+) -> None:
+    handler = _Clock(error_answer(status, code))
+    clock = connect(handler)
+
+    with pytest.raises(expected) as caught:
+        await call(clock)
+
+    assert type(caught.value) is expected
+    assert (caught.value.status, caught.value.code) == (status, code)
+    assert _sent(handler.requests) == [(method, b"/api/v1/display")]
+
+
+@_all_calls
+async def test_busy_clock_is_given_up_on(
+    connect: Connect, call: _Call, method: str
+) -> None:
+    handler = _Clock(error_answer(503, "serviceBusy"))
+    clock = connect(handler, max_retries=2)
+
+    with pytest.raises(DeviceBusyError):
+        await call(clock)
+
+    assert _sent(handler.requests) == [(method, b"/api/v1/display")] * 3
+
+
+@_all_calls
+@pytest.mark.parametrize(
+    ("failure", "expected"),
+    [
+        (httpx.ConnectError, ConnectionFailed),
+        (httpx.ReadTimeout, RequestTimeout),
+    ],
+)
+async def test_network_failure_is_not_retried(
+    connect: Connect,
+    call: _Call,
+    method: str,
+    failure: type[httpx.TransportError],
+    expected: type[Exception],
+) -> None:
+    requests: list[httpx.Request] = []
+
+    def fail(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        raise failure("no connection in this test")
+
+    clock = connect(fail)
+
+    with pytest.raises(expected):
+        await call(clock)
+
+    assert _sent(requests) == [(method, b"/api/v1/display")]
+
+
+@pytest.mark.parametrize("field", ["overlay", "overlaySettings.palette"])
+async def test_name_refused_by_the_clock_raises(connect: Connect, field: str) -> None:
+    error = {"code": "validationFailed", "message": "reason", "field": field}
+    clock = connect(_Clock(httpx.Response(422, json={"error": error})))
+
+    with pytest.raises(InvalidValueError) as caught:
+        await _set_overlay(clock, "fog", palette="Dusk")
+
+    assert caught.value.field == field

@@ -19,10 +19,12 @@ from awtrixng import (
     Color,
     ColorValue,
     DeviceState,
+    DisplayState,
     DurationValue,
     Hsv,
     MelodyName,
     Mp3Name,
+    PaletteValue,
     RequestModel,
     ResponseModel,
     SecretValue,
@@ -168,6 +170,106 @@ async def copy_indicator_color_of_async_clock(clock: AsyncAwtrixClient) -> None:
     indicators = (await clock.device.state()).indicators
     if indicators and indicators[0].color is not None:
         await clock.indicators.set(2, color=indicators[0].color)
+
+
+def switch_display(clock: AwtrixClient) -> None:
+    state = clock.display.state()
+    assert_type(state, DisplayState)
+    if state.power:
+        clock.display.off()
+    clock.display.on()
+
+
+async def switch_display_of_async_clock(clock: AsyncAwtrixClient) -> None:
+    state = await clock.display.state()
+    assert_type(state, DisplayState)
+    if state.power:
+        await clock.display.off()
+    await clock.display.on()
+
+
+def set_overlays(clock: AwtrixClient) -> None:
+    clock.display.set_overlay("storm")
+    clock.display.set_overlay(overlay="frost", speed=2, blend=False)
+    clock.display.set_overlay(speed=1.5)
+    clock.display.set_overlay(None)
+    clock.display.set_overlay("", palette=None)
+
+
+async def set_overlays_of_async_clock(clock: AsyncAwtrixClient) -> None:
+    await clock.display.set_overlay("storm")
+    await clock.display.set_overlay(overlay="frost", speed=2, blend=False)
+    await clock.display.set_overlay(speed=1.5)
+    await clock.display.set_overlay(None)
+    await clock.display.set_overlay("", palette=None)
+
+
+def set_palettes(clock: AwtrixClient) -> None:
+    texts: list[str] = ["#102030", "405060"]
+    colors: list[Color] = [Color(1, 2, 3), Color(4, 5, 6)]
+    packed = (0x102030, 0x405060)
+    clock.display.set_overlay(palette="Ocean")
+    clock.display.set_overlay(palette=texts)
+    clock.display.set_overlay(palette=colors)
+    clock.display.set_overlay(palette=packed)
+    clock.display.set_overlay(palette=[Hsv(10, 20, 30), (1, 2, 3), [4, 5, 6]])
+
+
+async def set_palettes_of_async_clock(clock: AsyncAwtrixClient) -> None:
+    texts: list[str] = ["#102030", "405060"]
+    colors: list[Color] = [Color(1, 2, 3), Color(4, 5, 6)]
+    packed = (0x102030, 0x405060)
+    await clock.display.set_overlay(palette="Ocean")
+    await clock.display.set_overlay(palette=texts)
+    await clock.display.set_overlay(palette=colors)
+    await clock.display.set_overlay(palette=packed)
+    await clock.display.set_overlay(palette=[Hsv(10, 20, 30), (1, 2, 3), [4, 5, 6]])
+
+
+def change_overlay(
+    clock: AwtrixClient,
+    overlay: str | Unset | None = UNSET,
+    speed: float | Unset = UNSET,
+    palette: PaletteValue | Unset | None = UNSET,
+    blend: bool | Unset = UNSET,
+) -> None:
+    clock.display.set_overlay(overlay, speed=speed, palette=palette, blend=blend)
+
+
+async def change_overlay_of_async_clock(
+    clock: AsyncAwtrixClient,
+    overlay: str | Unset | None = UNSET,
+    speed: float | Unset = UNSET,
+    palette: PaletteValue | Unset | None = UNSET,
+    blend: bool | Unset = UNSET,
+) -> None:
+    await clock.display.set_overlay(overlay, speed=speed, palette=palette, blend=blend)
+
+
+def restore_overlay(clock: AwtrixClient, state: DisplayState) -> None:
+    settings = state.overlay_settings
+    if settings is None or settings.speed is None or settings.blend is None:
+        return
+    clock.display.set_overlay(
+        state.overlay,
+        speed=settings.speed,
+        palette=settings.palette,
+        blend=settings.blend,
+    )
+
+
+async def restore_overlay_of_async_clock(
+    clock: AsyncAwtrixClient, state: DisplayState
+) -> None:
+    settings = state.overlay_settings
+    if settings is None or settings.speed is None or settings.blend is None:
+        return
+    await clock.display.set_overlay(
+        state.overlay,
+        speed=settings.speed,
+        palette=settings.palette,
+        blend=settings.blend,
+    )
 
 
 def doorbell() -> Notification:
