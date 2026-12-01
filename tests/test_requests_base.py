@@ -63,6 +63,7 @@ def test_operation_defaults() -> None:
     assert operation.success == {200}
     assert operation.map_error is None
     assert operation.requires is None
+    assert operation.drops_capabilities is False
     assert operation.body_limit is BodyLimit.PLATFORM
     assert operation.timeout is None
     assert operation.web_ui_header is None
