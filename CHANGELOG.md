@@ -18,3 +18,7 @@ All notable changes to this package are listed here. The format follows
 - `device.capabilities()`, which is read once and then cached, and the checks
   that refuse a request for a feature that the clock does not have with
   `UnsupportedFeatureError`.
+- `indicators.set()` and `indicators.clear()`. They raise `ValueError` without
+  sending anything for an indicator number other than 1, 2 or 3. `set()` does so
+  too for a call without a value, an invalid color and a blink or fade time
+  outside 0 to 65535 ms, which the clock would store as 0.

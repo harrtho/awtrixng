@@ -17,7 +17,8 @@ What is said here holds for a new clock in that setup.
 ### Checked by the integration tests
 
 The tests check what this section says, apart from what it quotes from the
-documentation of the firmware. They read these routes with both clients:
+documentation of the firmware. They use these routes with both clients, to read
+from the clock and to change its indicators:
 
 | Feature | Route | Observed |
 | --- | --- | --- |
@@ -25,6 +26,8 @@ documentation of the firmware. They read these routes with both clients:
 | F02 | `GET /api/v1/version` | answers |
 | F03 | `GET /version` | answers with plain text |
 | F04 | `GET /api/v1/capabilities` | answers |
+| F14 | `PUT /api/v1/indicators/{id}` | changes an indicator |
+| F15 | `DELETE /api/v1/indicators/{id}` | clears an indicator |
 
 #### Capabilities
 
@@ -50,6 +53,31 @@ documentation of the firmware. They read these routes with both clients:
 - `wifi` reports a connection with an empty network name, and `wifiRssi` is 0,
   although there is no Wi-Fi.
 - `resetReason` is `unknown`.
+
+#### Indicators
+
+The values below were read from the state of the clock. The display itself was
+not checked.
+
+- After a request with a color that is not black, the indicator was on and had
+  that color.
+- After `null`, `#000000` or an HSV color with the value 0 (tried with the hue
+  120), the indicator was off, and the state still showed the earlier color.
+- A request with only a time changed neither the color nor whether the indicator
+  was on.
+- Blink and fade times did not outlast the next request: a time that it did not
+  have read as 0 afterwards.
+- 65535 ms came back unchanged, as blink time, as fade time and as both at once.
+  So did 500 ms of blinking together with 900 ms of fading.
+- The clock accepted a `blinkMs` of 65536 with a `fadeMs` of -1, and both read 0
+  afterwards.
+- An HSV color with the hue 0, 120 or 240 and full saturation and value reads
+  back as `#FF0000`, `#00FF00` or `#0000FF`.
+- Clearing left an indicator off, with the color `#000000` and both times 0.
+  Clearing it a second time succeeded as well.
+- `{}` as the body led to the status 422 and the code `validationFailed`.
+- The indicator number 4 led to the status 404 and the code `notFound`, with
+  `PUT` as with `DELETE`.
 
 ### Observed by hand
 

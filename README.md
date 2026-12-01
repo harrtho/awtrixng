@@ -11,7 +11,8 @@ apps.
 ## Status
 
 The package is in development and has not been released yet. So far it reads the
-state, the firmware version and the capabilities of a clock.
+state, the firmware version and the capabilities of a clock, and it sets and
+clears its indicators.
 
 ## Requirements
 
@@ -55,6 +56,33 @@ loop, for example in a second call of `asyncio.run`, can raise `RuntimeError`.
 A task that waits for a request can be cancelled, but a request that is already
 under way still reaches the clock, which may carry it out.
 
+### Indicators
+
+The numbers 1, 2 and 3 pick one of the three indicators of a clock, counted from
+the top. All of them sit at the right-hand border of the display.
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    clock.indicators.set(2, color="#FFA000", blink_ms=750)
+    # Dark now, but the clock remembers the color.
+    clock.indicators.set(2, color=None)
+    # Back to blank: dark, black and without effects.
+    clock.indicators.clear(2)
+```
+
+`set` takes `color`, `blink_ms` and `fade_ms`. Pass at least one of them; what
+you leave out is not sent. The color doubles as the switch: `None` and black turn
+the light out without losing the color it had, and a color that is not black
+lights the indicator with it. A call that passes only times changes neither the
+color nor whether the indicator is lit.
+
+**Blinking and fading do not carry over to the next call.** If you omit
+`blink_ms`, the blinking ends, and if you omit `fade_ms`, the fading ends. Both
+take milliseconds or a `timedelta` from 0 to 65535 ms, and 0 turns the effect
+off.
+
 ### Connections
 
 A client sends one request at a time. A busy clock is asked again a few times;
@@ -76,9 +104,12 @@ Errors from talking to the clock derive from `AwtrixError`:
 - `UnsupportedFeatureError` for a feature that the clock does not have.
 
 Mistakes in the calling code raise other errors. Wrong arguments of a client
-raise `ValueError` or `TypeError`, a request with a closed client raises
-`RuntimeError`, and a value that a model or a name type rejects raises
-`pydantic.ValidationError`, which is a subclass of `ValueError`.
+raise `ValueError` or `TypeError`. The indicator methods raise `ValueError`, and
+send nothing, for a wrong value of an argument, such as the indicator number 4,
+and `set` also for a call with none of `color`, `blink_ms` and `fade_ms`. A
+request with a closed client raises `RuntimeError`, and a value that a model or a
+name type rejects raises `pydantic.ValidationError`, which is a subclass of
+`ValueError`.
 
 ## Security
 
