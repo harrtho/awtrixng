@@ -177,6 +177,9 @@ class AwtrixClient:
             return self._http.request(**arguments)
         except httpx.RequestError as error:
             failure = request_failure(operation, error)
+        finally:
+            if operation.drops_capabilities:
+                self._capability_cache.drop()
         # Raised outside of the handler, so that the error of httpx, which holds
         # the request, does not become the context.
         raise failure

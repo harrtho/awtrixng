@@ -109,6 +109,10 @@ class Operation(Generic[_T_co]):
     success: frozenset[int] = _SUCCESS
     map_error: ErrorHook | None = None
     requires: Requirement | None = None
+    # Set for a request after which the clock may offer something else, such as
+    # one that restarts it. The cached capabilities are dropped once it has been
+    # sent, whether it succeeds or not, as it may have been carried out anyway.
+    drops_capabilities: bool = False
     body_limit: BodyLimit | int = BodyLimit.PLATFORM
     # Used instead of the timeout of the client, in seconds.
     timeout: float | None = None

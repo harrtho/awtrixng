@@ -240,6 +240,10 @@ class AsyncAwtrixClient:
             return await self._http.request(**arguments)
         except httpx.RequestError as error:
             failure = request_failure(operation, error)
+        finally:
+            # Here rather than in the caller, which may have been cancelled.
+            if operation.drops_capabilities:
+                self._capability_cache.drop()
         # Raised outside of the handler, so that the error of httpx, which holds
         # the request, does not become the context.
         raise failure
