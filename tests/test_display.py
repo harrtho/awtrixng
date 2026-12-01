@@ -28,7 +28,11 @@ from awtrixng import (
     RequestTimeout,
     UnavailableError,
 )
-from awtrixng._requests.display import _DisplayUpdate, _OverlaySettingsUpdate
+from awtrixng._requests.display import (
+    _DisplayUpdate,
+    _MoodlightUpdate,
+    _OverlaySettingsUpdate,
+)
 from tests.answers import DISPLAY_STATE, PLAIN_DISPLAY_STATE
 from tests.clients import Connect, Driver, error_answer, ok_answer, resolve
 from tests.hues import BEYOND_BOUNDS, BOUNDS, HSV_FORMS, HUE_ERROR, HsvForm
@@ -74,6 +78,14 @@ async def _set_overlay(clock: Driver, *arguments: Any, **keywords: Any) -> None:
 
 async def _set_rain(clock: Driver) -> None:
     await _set_overlay(clock, "rain")
+
+
+async def _set_moodlight(clock: Driver, *arguments: Any, **keywords: Any) -> None:
+    await resolve(clock.client.display.set_moodlight(*arguments, **keywords))
+
+
+async def _clear_moodlight(clock: Driver) -> None:
+    await resolve(clock.client.display.clear_moodlight())
 
 
 # Each method that sends a request, with the method of that request.
@@ -122,6 +134,10 @@ def test_resource_name_is_exported(name: str) -> None:
         (
             _OverlaySettingsUpdate,
             {"speed": "speed", "palette": "palette", "blend": "blend"},
+        ),
+        (
+            _MoodlightUpdate,
+            {"color": "color", "kelvin": "kelvin", "brightness": "brightness"},
         ),
     ],
 )
@@ -579,6 +595,305 @@ async def test_palette_hue_beyond_a_bound_is_refused(
         await _set_overlay(clock, "rain", palette=["#000", form(hue)])
 
     assert handler.requests == []
+
+
+@pytest.mark.parametrize(
+    ("arguments", "body"),
+    [
+        ({"color": "#2468AC"}, b'{"color":"#2468AC"}'),
+        (
+            {"color": Hsv(200, 80, 100), "brightness": 70},
+            b'{"color":["HSV",200,80,100],"brightness":70}',
+        ),
+        ({"kelvin": 3500}, b'{"kelvin":3500}'),
+        ({"kelvin": 5200, "brightness": 15}, b'{"kelvin":5200,"brightness":15}'),
+        ({"brightness": 70}, b'{"brightness":70}'),
+    ],
+)
+async def test_moodlight_is_sent(
+    connect: Connect, arguments: dict[str, Any], body: bytes
+) -> None:
+    handler = _Clock()
+    clock = connect(handler, **_LOGIN)
+
+    # mypy objects to using the result, which is checked here.
+    result = await resolve(
+        clock.client.display.set_moodlight(  # type: ignore[func-returns-value]
+            **arguments
+        )
+    )
+
+    assert result is None
+    (request,) = handler.requests
+    assert request.method == "PUT"
+    assert request.url.raw_path == b"/api/v1/display/moodlight"
+    assert request.url.query == b""
+    assert request.read() == body
+    assert request.headers["Content-Type"] == "application/json"
+    assert request.headers["Authorization"] == f"Basic {_BASIC}"
+
+
+@pytest.mark.parametrize(
+    ("color", "sent"),
+    [
+        ("#abc", b'"#AABBCC"'),
+        ("10c040", b'"#10C040"'),
+        (0x2468AC, b'"#2468AC"'),
+        (Color(160, 80, 16), b'"#A05010"'),
+        (Hsv(40, 90, 60), b'["HSV",40,90,60]'),
+        ((18, 52, 86), b'"#123456"'),
+        ([16, 192, 64], b'"#10C040"'),
+        (["HSV", -30, 60, 90], b'["HSV",-30,60,90]'),
+    ],
+    ids=["short", "no-hash", "packed", "color", "hsv", "tuple", "list", "hsv-list"],
+)
+async def test_moodlight_color_is_sent(
+    connect: Connect, color: object, sent: bytes
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    await _set_moodlight(clock, color=color)
+
+    (request,) = handler.requests
+    assert request.read() == b'{"color":' + sent + b"}"
+
+
+@pytest.mark.parametrize(
+    ("arguments", "body"),
+    [
+        # Zero is a value like any other, not a missing one.
+        ({"color": 0}, b'{"color":"#000000"}'),
+        ({"brightness": 0}, b'{"brightness":0}'),
+        ({"brightness": 255}, b'{"brightness":255}'),
+        ({"kelvin": 1000}, b'{"kelvin":1000}'),
+        ({"kelvin": 40000}, b'{"kelvin":40000}'),
+        ({"color": 0, "brightness": 0}, b'{"color":"#000000","brightness":0}'),
+    ],
+)
+async def test_moodlight_values_at_the_limits_are_sent(
+    connect: Connect, arguments: dict[str, Any], body: bytes
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    await _set_moodlight(clock, **arguments)
+
+    (request,) = handler.requests
+    assert request.read() == body
+
+
+@pytest.mark.parametrize(
+    ("arguments", "body"),
+    [
+        (
+            {"color": "#2468AC", "kelvin": None, "brightness": None},
+            b'{"color":"#2468AC"}',
+        ),
+        ({"color": None, "kelvin": 3500}, b'{"kelvin":3500}'),
+        (
+            {"color": None, "kelvin": None, "brightness": 15},
+            b'{"brightness":15}',
+        ),
+        # The order of the keys does not follow that of the arguments.
+        ({"brightness": 15, "kelvin": 5200}, b'{"kelvin":5200,"brightness":15}'),
+        (
+            {"brightness": 70, "color": "#123456"},
+            b'{"color":"#123456","brightness":70}',
+        ),
+    ],
+)
+async def test_only_given_moodlight_values_are_sent(
+    connect: Connect, arguments: dict[str, Any], body: bytes
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    await _set_moodlight(clock, **arguments)
+
+    (request,) = handler.requests
+    assert request.read() == body
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [("#2468AC",), (None, 3500), ("#2468AC", None, 70)],
+)
+async def test_moodlight_values_are_only_taken_by_name(
+    connect: Connect, arguments: tuple[object, ...]
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(TypeError):
+        await _set_moodlight(clock, *arguments)
+
+    assert handler.requests == []
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [{}, {"color": None, "kelvin": None, "brightness": None}, {"brightness": None}],
+    ids=["nothing", "all-none", "one-none"],
+)
+async def test_setting_no_moodlight_value_is_refused(
+    connect: Connect, arguments: dict[str, Any]
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(ValueError, match="at least one"):
+        await _set_moodlight(clock, **arguments)
+
+    assert handler.requests == []
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"color": "#2468AC", "kelvin": 3500},
+        {"color": 0, "kelvin": 3500},
+        {"color": Hsv(40, 90, 60), "kelvin": 5200, "brightness": 15},
+    ],
+)
+async def test_color_with_kelvin_is_refused(
+    connect: Connect, arguments: dict[str, Any]
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(ValueError, match="not both"):
+        await _set_moodlight(clock, **arguments)
+
+    assert handler.requests == []
+
+
+@pytest.mark.parametrize("brightness", [-1, 256, 10**30, 12.0, 12.5, True, False, "50"])
+async def test_invalid_moodlight_brightness_is_refused(
+    connect: Connect, brightness: object
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    # The error names the argument.
+    with pytest.raises(ValueError, match="brightness"):
+        await _set_moodlight(clock, color="#2468AC", brightness=brightness)
+
+    assert handler.requests == []
+
+
+@pytest.mark.parametrize("kelvin", [999, 40001, 0, -1, 3500.0, True, "3500"])
+async def test_invalid_kelvin_is_refused(connect: Connect, kelvin: object) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(ValueError, match="kelvin"):
+        await _set_moodlight(clock, kelvin=kelvin, brightness=70)
+
+    assert handler.requests == []
+
+
+@pytest.mark.parametrize(
+    "color",
+    [
+        "teal",
+        "#2468ACFF",
+        (36, 104),
+        (36, 104, 256),
+        True,
+        1.5,
+        "palette",
+        -1,
+        0x1000000,
+        UNSET,
+    ],
+)
+async def test_invalid_moodlight_color_is_refused(
+    connect: Connect, color: object
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(ValueError, match="color"):
+        await _set_moodlight(clock, color=color, brightness=70)
+
+    assert handler.requests == []
+
+
+@pytest.mark.parametrize("form", HSV_FORMS)
+@pytest.mark.parametrize("hue", BOUNDS)
+async def test_moodlight_hue_at_a_bound_is_sent(
+    connect: Connect, form: HsvForm, hue: int
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    await _set_moodlight(clock, color=form(hue))
+
+    (request,) = handler.requests
+    assert request.read() == f'{{"color":["HSV",{hue},100,100]}}'.encode()
+
+
+@pytest.mark.parametrize("form", HSV_FORMS)
+@pytest.mark.parametrize("hue", BEYOND_BOUNDS)
+async def test_moodlight_hue_beyond_a_bound_is_refused(
+    connect: Connect, form: HsvForm, hue: int
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    # The Hsv form raises when it is made, the list form when the method gets it.
+    with pytest.raises(ValueError, match=HUE_ERROR):
+        await _set_moodlight(clock, color=form(hue), brightness=70)
+
+    assert handler.requests == []
+
+
+async def test_busy_clock_gets_the_same_moodlight_again(connect: Connect) -> None:
+    handler = _Clock(error_answer(503, "serviceBusy"), ok_answer())
+    clock = connect(handler)
+
+    await _set_moodlight(clock, kelvin=5200, brightness=15)
+
+    sent = [
+        (request.method, request.headers["Content-Type"], request.read())
+        for request in handler.requests
+    ]
+    assert sent == [("PUT", "application/json", b'{"kelvin":5200,"brightness":15}')] * 2
+    assert len(clock.sleeps) == 1
+
+
+async def test_moodlight_is_cleared(connect: Connect) -> None:
+    handler = _Clock()
+    clock = connect(handler, **_LOGIN)
+
+    # mypy objects to using the result, which is checked here.
+    result = await resolve(
+        clock.client.display.clear_moodlight()  # type: ignore[func-returns-value]
+    )
+
+    assert result is None
+    (request,) = handler.requests
+    assert request.method == "DELETE"
+    assert request.url.raw_path == b"/api/v1/display/moodlight"
+    assert request.url.query == b""
+    assert request.read() == b""
+    assert "Content-Type" not in request.headers
+    assert request.headers["Authorization"] == f"Basic {_BASIC}"
+
+
+async def test_clearing_is_retried_while_the_clock_is_busy(connect: Connect) -> None:
+    handler = _Clock(error_answer(503, "serviceBusy"), ok_answer())
+    clock = connect(handler)
+
+    await _clear_moodlight(clock)
+
+    sent = [
+        (request.method, request.url.raw_path, request.read())
+        for request in handler.requests
+    ]
+    assert sent == [("DELETE", b"/api/v1/display/moodlight", b"")] * 2
+    assert len(clock.sleeps) == 1
 
 
 @_all_calls
