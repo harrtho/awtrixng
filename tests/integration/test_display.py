@@ -23,6 +23,7 @@ from awtrixng import (
 )
 from awtrixng._requests.base import Operation, parse_ok
 from tests.clients import resolve
+from tests.hues import HUES_IN_RANGE, HUES_TAKEN_FOR_OTHERS
 from tests.unknown_fields import unknown_fields
 
 _DEFAULTS = OverlaySettings(speed=1.0, palette=None, blend=True)
@@ -296,6 +297,38 @@ async def test_colors_are_reported_as_sixteen(
     palette = await _check_sixteen_colors(clock)
 
     assert [color.to_hex() for color in palette] == reported
+
+
+async def _palette_for_hue(
+    clock: AwtrixClient | AsyncAwtrixClient, hue: int
+) -> list[str]:
+    """Return the palette after reset settings were given the color of a hue."""
+    await resolve(clock.display.set_overlay(None))
+    await resolve(clock.display.set_overlay(palette=[Hsv(hue, 100, 100)]))
+    palette = (await _settings(clock)).palette
+    assert isinstance(palette, list)
+    return palette
+
+
+@pytest.mark.parametrize("hue", HUES_IN_RANGE)
+async def test_hue_in_range_is_reported_as_the_color_of_its_angle(
+    clock: AwtrixClient | AsyncAwtrixClient, hue: int
+) -> None:
+    reported = await _palette_for_hue(clock, hue)
+
+    assert reported == await _palette_for_hue(clock, hue % 360)
+
+
+@pytest.mark.parametrize(("hue", "taken_for"), HUES_TAKEN_FOR_OTHERS)
+async def test_hue_out_of_range_is_reported_as_another_color(
+    clock: AwtrixClient | AsyncAwtrixClient, hue: int, taken_for: int
+) -> None:
+    body = {"overlaySettings": {"palette": [["HSV", hue, 100, 100]]}}
+    await resolve(clock._send(_request(body)))
+    reported = (await _settings(clock)).palette
+
+    assert reported == await _palette_for_hue(clock, taken_for)
+    assert reported != await _palette_for_hue(clock, hue % 360)
 
 
 async def test_colors_in_between_are_mixed_from_the_given_ones(

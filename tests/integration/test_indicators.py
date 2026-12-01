@@ -21,6 +21,7 @@ from awtrixng import (
 )
 from awtrixng._requests.base import Operation, parse_ok
 from tests.clients import resolve
+from tests.hues import HUES_IN_RANGE, HUES_TAKEN_FOR_OTHERS
 
 _BLACK = Color(0, 0, 0)
 _TEAL = Color(18, 154, 180)
@@ -146,6 +147,38 @@ async def test_hsv_color_is_converted_by_the_clock(
     assert await _indicator(clock, 1) == IndicatorState(
         on=True, color=color, blink_ms=0, fade_ms=0
     )
+
+
+async def _shown_for_hue(
+    clock: AwtrixClient | AsyncAwtrixClient, hue: int
+) -> IndicatorState:
+    """Return a cleared indicator after it was given the color of a hue."""
+    await resolve(clock.indicators.clear(1))
+    await resolve(clock.indicators.set(1, color=Hsv(hue, 100, 100)))
+    return await _indicator(clock, 1)
+
+
+@pytest.mark.parametrize("hue", HUES_IN_RANGE)
+async def test_hue_in_range_shows_the_color_of_its_angle(
+    clock: AwtrixClient | AsyncAwtrixClient, hue: int
+) -> None:
+    shown = await _shown_for_hue(clock, hue)
+
+    assert shown.on
+    assert shown == await _shown_for_hue(clock, hue % 360)
+
+
+@pytest.mark.parametrize(("hue", "taken_for"), HUES_TAKEN_FOR_OTHERS)
+async def test_clock_shows_another_color_for_a_hue_out_of_range(
+    clock: AwtrixClient | AsyncAwtrixClient, hue: int, taken_for: int
+) -> None:
+    body = {"color": ["HSV", hue, 100, 100]}
+    await resolve(clock._send(_request("PUT", 1, body)))
+    shown = await _indicator(clock, 1)
+
+    assert shown.on
+    assert shown == await _shown_for_hue(clock, taken_for)
+    assert shown != await _shown_for_hue(clock, hue % 360)
 
 
 @pytest.mark.parametrize(
