@@ -1,0 +1,333 @@
+"""Tests that the table of routes agrees with the builders and the specification.
+
+A builder is a public function of ``awtrixng._requests`` that is annotated to
+return an ``Operation``. No other code may call ``Operation``, or
+``dataclasses.replace``, which would copy one with other values, so that no
+builder is overlooked.
+"""
+
+import ast
+import importlib
+import importlib.util
+import inspect
+import pkgutil
+import re
+from collections.abc import Callable
+from collections.abc import Set as AbstractSet
+from pathlib import Path
+from types import ModuleType
+from typing import get_origin, get_type_hints
+
+import pytest
+
+import awtrixng
+from awtrixng import _requests
+from awtrixng._requests.base import Operation
+from tests.routes import ROUTES, Route
+
+_PARAMETER = re.compile(r"\{[a-z_]+\}")
+_PACKAGE = Path(awtrixng.__file__).parent
+_SPECIFICATION = Path(__file__).parent.parent / "feature-specification.md"
+
+
+def _matches(template: str, path: str) -> bool:
+    """Return whether a path is the one of a template."""
+    literals = _PARAMETER.split(template)
+    return re.fullmatch("[^/]+".join(map(re.escape, literals)), path) is not None
+
+
+def _request_modules() -> list[ModuleType]:
+    return [
+        importlib.import_module(f"{_requests.__name__}.{info.name}")
+        for info in pkgutil.iter_modules(_requests.__path__)
+    ]
+
+
+def _builder_names(module: ModuleType) -> set[str]:
+    """Return the names of the builders of a module."""
+    return {
+        name
+        for name, value in vars(module).items()
+        if not name.startswith("_")
+        and inspect.isfunction(value)
+        and value.__module__ == module.__name__
+        and get_origin(get_type_hints(value).get("return")) is Operation
+    }
+
+
+def _builders() -> set[Callable[..., object]]:
+    return {
+        getattr(module, name)
+        for module in _request_modules()
+        for name in _builder_names(module)
+    }
+
+
+def _imported_names(tree: ast.Module, module: str, name: str) -> set[str]:
+    """Return the names under which a module imports a name from another."""
+    return {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module == module
+        for alias in node.names
+        if alias.name == name
+    }
+
+
+def _module_names(tree: ast.Module, module: str) -> set[str]:
+    """Return the names under which a module imports another one."""
+    return {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+        if alias.name == module
+    }
+
+
+def _is_operation(called: ast.expr, names: AbstractSet[str]) -> bool:
+    # Operation[str](...) creates one as well.
+    if isinstance(called, ast.Subscript):
+        called = called.value
+    if isinstance(called, ast.Name):
+        return called.id in names
+    return isinstance(called, ast.Attribute) and called.attr == "Operation"
+
+
+def _is_replace(
+    called: ast.expr, names: AbstractSet[str], modules: AbstractSet[str]
+) -> bool:
+    if isinstance(called, ast.Name):
+        return called.id in names
+    # Other objects, such as texts, have a method of this name.
+    return (
+        isinstance(called, ast.Attribute)
+        and called.attr == "replace"
+        and isinstance(called.value, ast.Name)
+        and called.value.id in modules
+    )
+
+
+def _constructions_outside(source: str, builders: AbstractSet[str]) -> list[int]:
+    """Return the lines of a module that create an operation outside a builder.
+
+    Every call of ``dataclasses.replace`` counts, as the source does not tell
+    what is copied.
+    """
+    tree = ast.parse(source)
+    # The names under which the module knows the class and the function.
+    classes = {"Operation"} | {
+        alias.asname
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+        if alias.name == "Operation" and alias.asname is not None
+    }
+    functions = _imported_names(tree, "dataclasses", "replace")
+    modules = _module_names(tree, "dataclasses")
+    return [
+        node.lineno
+        for statement in tree.body
+        if not (isinstance(statement, ast.FunctionDef) and statement.name in builders)
+        for node in ast.walk(statement)
+        if isinstance(node, ast.Call)
+        and (
+            _is_operation(node.func, classes)
+            or _is_replace(node.func, functions, modules)
+        )
+    ]
+
+
+def _specified_routes() -> dict[str, set[tuple[str, str]]]:
+    """Return the methods and paths of each feature in section 4."""
+    text = _SPECIFICATION.read_text(encoding="utf-8")
+    section = text.split("\n## 4. ")[1].split("\n## 5. ")[0]
+    routes: dict[str, set[tuple[str, str]]] = {}
+    for line in section.splitlines():
+        # The cells between the bars: ID, feature, operation and more.
+        cells = [cell.strip() for cell in line.split("|")[1:-1]]
+        if not cells or re.fullmatch(r"F[0-9]{2}", cells[0]) is None:
+            continue
+        method = ""
+        routes[cells[0]] = set()
+        for operation in re.findall(r"`([^`]+)`", cells[2]):
+            # Further paths of a feature can leave the method out.
+            *given, path = operation.split()
+            method = given[0] if given else method
+            routes[cells[0]].add((method, path))
+    return routes
+
+
+_SPECIFIED = _specified_routes()
+
+
+@pytest.mark.parametrize(
+    "route", ROUTES, ids=[f"{route.method} {route.path}" for route in ROUTES]
+)
+def test_builder_requests_its_route(route: Route) -> None:
+    operation = route.builder(**route.arguments)
+
+    assert operation.method == route.method
+    assert _matches(route.path, operation.path), operation.path
+
+
+def test_every_builder_has_a_route() -> None:
+    builders = _builders()
+
+    assert builders
+    assert builders == {route.builder for route in ROUTES}
+
+
+def test_no_route_is_listed_twice() -> None:
+    rows = [(route.method, route.path, route.builder) for route in ROUTES]
+
+    assert len(set(rows)) == len(rows)
+
+
+@pytest.mark.parametrize(
+    "route", ROUTES, ids=[f"{route.feature} {route.path}" for route in ROUTES]
+)
+def test_route_is_one_of_its_feature(route: Route) -> None:
+    assert (route.method, route.path) in _SPECIFIED.get(route.feature, set())
+
+
+def test_every_feature_of_the_specification_is_found() -> None:
+    assert sorted(_SPECIFIED) == [f"F{number:02}" for number in range(1, 98)]
+    for routes in _SPECIFIED.values():
+        assert routes
+        for method, path in routes:
+            assert method in {"GET", "POST", "PUT", "PATCH", "DELETE"}
+            assert path.startswith("/")
+
+
+@pytest.mark.parametrize(
+    ("feature", "routes"),
+    [
+        ("F02", {("GET", "/api/v1/version")}),
+        ("F15", {("DELETE", "/api/v1/indicators/{id}")}),
+        (
+            "F48",
+            {
+                ("GET", path)
+                for path in (
+                    "/ICONS/*",
+                    "/MELODIES/*",
+                    "/PALETTES/*",
+                    "/MP3/*",
+                    "/SCRIPTS/*",
+                    "/apploop.json",
+                    "/radio.json",
+                )
+            },
+        ),
+    ],
+)
+def test_routes_of_a_feature_are_read(
+    feature: str, routes: set[tuple[str, str]]
+) -> None:
+    assert _SPECIFIED[feature] == routes
+
+
+def test_operations_are_only_created_by_builders() -> None:
+    builders = {
+        Path(str(module.__file__)): _builder_names(module)
+        for module in _request_modules()
+    }
+    outside = [
+        f"{path.relative_to(_PACKAGE)}:{line}"
+        for path in sorted(_PACKAGE.rglob("*.py"))
+        for line in _constructions_outside(
+            path.read_text(encoding="utf-8"), builders.get(path, set())
+        )
+    ]
+
+    assert outside == []
+
+
+_IMPORT = "from awtrixng._requests.base import Operation, parse_text\n"
+_CREATE = 'Operation(method="GET", path="/a", parse=parse_text)'
+
+
+def _outside_in(source: str, folder: Path) -> list[int]:
+    """Check a module that consists of the given source, written to a folder."""
+    path = folder / "sample.py"
+    path.write_text(source, encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("sample", path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return _constructions_outside(source, _builder_names(module))
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        f"def build() -> Operation[str]:\n    return {_CREATE}",
+        (
+            "def build(name: str = '') -> Operation[str]:\n"
+            "    def create() -> Operation[str]:\n"
+            f"        return {_CREATE}\n"
+            "    return create()"
+        ),
+        "def read() -> None:\n    parse_text",
+        (
+            "from dataclasses import replace\n"
+            "def build() -> Operation[str]:\n"
+            f"    return replace({_CREATE}, path='/b')"
+        ),
+        # The method of a text, not the function of dataclasses.
+        (
+            "from dataclasses import dataclass\n"
+            "def read(text: str) -> str:\n"
+            "    return text.replace('a', 'b')"
+        ),
+    ],
+)
+def test_builder_may_create_an_operation(source: str, tmp_path: Path) -> None:
+    assert _outside_in(_IMPORT + source, tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        f"def _build() -> Operation[str]:\n    return {_CREATE}",
+        f"def build() -> Operation[str] | None:\n    return {_CREATE}",
+        f"def build():\n    return {_CREATE}",
+        f"async def build() -> Operation[str]:\n    return {_CREATE}",
+        f"OPERATION = {_CREATE}",
+        f"class Resource:\n    def read(self) -> None:\n        send({_CREATE})",
+        (
+            f"def build() -> Operation[str]:\n    return {_CREATE}\n"
+            f"def read() -> None:\n    send({_CREATE})"
+        ),
+        (
+            "from awtrixng._requests.base import Operation as Request\n"
+            'OTHER = Request(method="GET", path="/a", parse=parse_text)'
+        ),
+        f"from awtrixng._requests import base\nOTHER = base.{_CREATE}",
+        'OTHER = Operation[str](method="GET", path="/a", parse=parse_text)',
+        (
+            "from dataclasses import replace\n"
+            "def read(operation: Operation[str]) -> None:\n"
+            "    send(replace(operation, path='/b'))"
+        ),
+        (
+            "from dataclasses import replace as copy\n"
+            "def read(operation: Operation[str]) -> None:\n"
+            "    send(copy(operation, path='/b'))"
+        ),
+        (
+            "import dataclasses\n"
+            "def read(operation: Operation[str]) -> None:\n"
+            "    send(dataclasses.replace(operation, path='/b'))"
+        ),
+        (
+            "import dataclasses as records\n"
+            "def read(operation: Operation[str]) -> None:\n"
+            "    send(records.replace(operation, path='/b'))"
+        ),
+    ],
+)
+def test_operation_created_elsewhere_is_found(source: str, tmp_path: Path) -> None:
+    assert len(_outside_in(_IMPORT + source, tmp_path)) == 1

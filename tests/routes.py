@@ -1,0 +1,35 @@
+"""Every route that the library uses, written by hand.
+
+A new route belongs into this table, which ``tests/test_routes.py`` compares
+with the request builders and with section 4 of the feature specification, whose
+feature IDs, methods and paths it uses.
+"""
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Final
+
+from awtrixng._requests.base import Operation
+from awtrixng._requests.capabilities import get_capabilities
+from awtrixng._requests.device import get_plain_version, get_state, get_version
+
+
+@dataclass(frozen=True)
+class Route:
+    """A route and the builder of its requests."""
+
+    feature: str
+    method: str
+    # A name in braces stands for one segment of the path.
+    path: str
+    builder: Callable[..., Operation[object]]
+    # What the builder is called with.
+    arguments: Mapping[str, object] = field(default_factory=dict)
+
+
+ROUTES: Final = (
+    Route("F01", "GET", "/api/v1/device", get_state),
+    Route("F02", "GET", "/api/v1/version", get_version),
+    Route("F03", "GET", "/version", get_plain_version),
+    Route("F04", "GET", "/api/v1/capabilities", get_capabilities),
+)
