@@ -8,10 +8,15 @@ from collections.abc import Callable, Coroutine
 import httpx
 import pytest
 
-from awtrixng import AsyncAwtrixClient, AwtrixClient, ConnectionFailed
+from awtrixng import (
+    AsyncAwtrixClient,
+    AwtrixClient,
+    ConnectionFailed,
+    NotFoundError,
+)
 from awtrixng._requests.base import Operation, Requirement, parse_ok
 from tests.answers import TC002_CAPABILITIES
-from tests.clients import ok_answer
+from tests.clients import error_answer, ok_answer
 
 _AsyncHandler = Callable[[httpx.Request], Coroutine[None, None, httpx.Response]]
 
@@ -210,6 +215,150 @@ async def test_closing_while_reading_capabilities_ends_all_tasks() -> None:
     assert [type(result) for result in results] == [ConnectionFailed, RuntimeError]
     assert gate.paths == [_CAPABILITIES]
     assert not client._lock.locked()
+
+
+@pytest.mark.parametrize("eager", [False, True])
+async def test_task_cancelled_while_checking_after_not_found_frees_the_client(
+    eager: bool,
+) -> None:
+    if eager:
+        _use_eager_tasks()
+    paths: list[str] = []
+    checking = asyncio.Event()
+    release = asyncio.Event()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        if request.url.path == "/guarded":
+            return error_answer(404, "notFound")
+        if paths.count(_CAPABILITIES) == 2:
+            checking.set()
+            await release.wait()
+        return _answer(request)
+
+    async with _client(handler) as client, asyncio.timeout(5):
+        task = asyncio.create_task(client._send(_GUARDED))
+        await _wait_for(checking)
+
+        await _cancel(task)
+        release.set()
+        await client._send(_FREE)
+
+    assert paths == [_CAPABILITIES, "/guarded", _CAPABILITIES, "/free"]
+    assert not client._lock.locked()
+
+
+async def test_concurrent_tasks_can_all_check_after_not_found() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/guarded":
+            return error_answer(404, "notFound")
+        return _answer(request)
+
+    async with _client(handler) as client, asyncio.timeout(5):
+        results = await asyncio.gather(
+            *(client._send(_GUARDED) for _ in range(_CALLERS)),
+            return_exceptions=True,
+        )
+
+    assert [type(result) for result in results] == [NotFoundError] * _CALLERS
+
+
+async def test_closing_while_checking_after_not_found_keeps_the_error() -> None:
+    checking = asyncio.Event()
+    reads: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/guarded":
+            return error_answer(404, "notFound")
+        reads.append(request.url.path)
+        if len(reads) == 2:
+            checking.set()
+            await asyncio.Event().wait()
+        return _answer(request)
+
+    client = _client(handler)
+    task = asyncio.create_task(client._send(_GUARDED))
+    await _wait_for(checking)
+
+    async with asyncio.timeout(1):
+        await client.aclose()
+        await asyncio.wait((task,))
+
+    assert isinstance(task.exception(), NotFoundError)
+
+
+async def test_closing_before_the_check_after_not_found_keeps_the_error() -> None:
+    paths: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        if request.url.path == "/guarded":
+            return error_answer(404, "notFound")
+        return _answer(request)
+
+    client = _client(handler)
+    check = client._check_flags_after_not_found
+
+    async def close_and_check(requirement: Requirement | None) -> None:
+        await client.aclose()
+        await check(requirement)
+
+    client._check_flags_after_not_found = close_and_check  # type: ignore[method-assign]
+
+    async with asyncio.timeout(1):
+        with pytest.raises(NotFoundError):
+            await client._send(_GUARDED)
+
+    assert paths == [_CAPABILITIES, "/guarded"]
+
+
+async def test_closing_while_the_check_waits_for_its_turn_keeps_the_error() -> None:
+    paths: list[str] = []
+    slow_arrived = asyncio.Event()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        if request.url.path == "/guarded":
+            return error_answer(404, "notFound")
+        if request.url.path == "/free":
+            slow_arrived.set()
+            await asyncio.Event().wait()
+        return _answer(request)
+
+    client = _client(handler)
+    async with asyncio.timeout(1):
+        await client.device.capabilities()
+        guarded = asyncio.create_task(client._send(_GUARDED))
+        # Queued behind the first request, and so ahead of its check.
+        slow = asyncio.create_task(client._send(_FREE))
+        await slow_arrived.wait()
+        await _let_other_tasks_run()
+
+        await client.aclose()
+        await asyncio.wait((guarded, slow))
+
+    assert isinstance(guarded.exception(), NotFoundError)
+    assert isinstance(slow.exception(), ConnectionFailed)
+    assert paths == [_CAPABILITIES, "/guarded", "/free"]
+    assert not client._lock.locked()
+
+
+def test_closing_a_thread_client_before_the_check_keeps_the_error() -> None:
+    paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        if request.url.path == "/guarded":
+            client.close()
+            return error_answer(404, "notFound")
+        return _answer(request)
+
+    client = AwtrixClient("clock.invalid", transport=httpx.MockTransport(handler))
+
+    with pytest.raises(NotFoundError):
+        client._send(_GUARDED)
+
+    assert paths == [_CAPABILITIES, "/guarded"]
 
 
 def test_concurrent_threads_can_all_check_a_requirement() -> None:

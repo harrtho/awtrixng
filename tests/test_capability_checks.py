@@ -1,14 +1,20 @@
 """Tests that both clients check a requirement before they send a request."""
 
+from collections.abc import Callable
 from typing import Any
 
 import httpx
 import pytest
 
 from awtrixng import (
+    ApiError,
     AuthenticationError,
+    BadRequestError,
+    ConflictError,
     ConnectionFailed,
     InvalidResponseError,
+    NotFoundError,
+    UnavailableError,
     UnsupportedFeatureError,
 )
 from awtrixng._requests.base import Operation, Requirement, parse_ok
@@ -249,3 +255,168 @@ async def test_closed_client_reads_no_capabilities(connect: Connect) -> None:
         await clock.send(_GUARDED)
 
     assert handler.paths == []
+
+
+class _Missing:
+    """A clock that answers 404 to everything but the reads of the capabilities.
+
+    The first read answers with ``before``, later ones with ``after``.
+    """
+
+    def __init__(
+        self, before: dict[str, Any], after: Callable[[], httpx.Response]
+    ) -> None:
+        self.before = before
+        self.after = after
+        self.paths: list[str] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.paths.append(request.url.path)
+        if request.url.path != _CAPABILITIES:
+            return error_answer(404, "notFound")
+        if self.paths.count(_CAPABILITIES) == 1:
+            return httpx.Response(200, json=self.before)
+        return self.after()
+
+
+def _answers(capabilities: dict[str, Any]) -> Callable[[], httpx.Response]:
+    return lambda: httpx.Response(200, json=capabilities)
+
+
+@pytest.mark.parametrize(
+    ("after", "platform"), [(_NO_GAMEPAD, "tc002"), (_ESP32, "esp32")]
+)
+async def test_not_found_without_the_feature_is_unsupported(
+    connect: Connect, after: dict[str, Any], platform: str
+) -> None:
+    handler = _Missing(_TC002, _answers(after))
+    clock = connect(handler)
+
+    with pytest.raises(UnsupportedFeatureError) as caught:
+        await clock.send(_GUARDED)
+
+    assert (caught.value.feature, caught.value.platform) == ("the gamepad", platform)
+    assert handler.paths == [_CAPABILITIES, "/guarded", _CAPABILITIES]
+    cached = await resolve(clock.client.device.capabilities())
+    assert cached.gamepad is after.get("gamepad", False)
+    assert len(handler.paths) == 3
+
+
+async def test_dropped_feature_is_not_asked_for_again(connect: Connect) -> None:
+    handler = _Missing(_TC002, _answers(_NO_GAMEPAD))
+    clock = connect(handler)
+
+    for _ in range(2):
+        with pytest.raises(UnsupportedFeatureError):
+            await clock.send(_GUARDED)
+
+    assert handler.paths.count("/guarded") == 1
+
+
+async def test_not_found_with_the_feature_stays(connect: Connect) -> None:
+    handler = _Missing(_TC002, _answers(_TC002))
+    clock = connect(handler)
+
+    with pytest.raises(NotFoundError) as caught:
+        await clock.send(_GUARDED)
+
+    assert (caught.value.status, caught.value.code, caught.value.message) == (
+        404,
+        "notFound",
+        "reason",
+    )
+    assert handler.paths == [_CAPABILITIES, "/guarded", _CAPABILITIES]
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        lambda: error_answer(500, "internalError"),
+        lambda: error_answer(404, "notFound"),
+        lambda: httpx.Response(200, json={}),
+    ],
+)
+async def test_not_found_stays_if_the_feature_cannot_be_checked(
+    connect: Connect, after: Callable[[], httpx.Response]
+) -> None:
+    handler = _Missing(_TC002, after)
+    clock = connect(handler)
+
+    with pytest.raises(NotFoundError):
+        await clock.send(_GUARDED)
+
+    assert handler.paths == [_CAPABILITIES, "/guarded", _CAPABILITIES]
+    # What was cached before is kept.
+    assert (await resolve(clock.client.device.capabilities())).gamepad is True
+    assert len(handler.paths) == 3
+
+
+async def test_other_faults_during_the_check_are_not_hidden(connect: Connect) -> None:
+    def faulty() -> httpx.Response:
+        raise RuntimeError("faulty")
+
+    clock = connect(_Missing(_TC002, faulty))
+
+    with pytest.raises(RuntimeError, match="faulty"):
+        await clock.send(_GUARDED)
+
+
+async def test_not_found_stays_if_the_connection_breaks_during_the_check(
+    connect: Connect,
+) -> None:
+    def broken() -> httpx.Response:
+        raise httpx.ReadError("broken")
+
+    clock = connect(_Missing(_TC002, broken))
+
+    with pytest.raises(NotFoundError):
+        await clock.send(_GUARDED)
+
+
+@pytest.mark.parametrize(
+    "requires",
+    [
+        None,
+        Requirement("the sensors", platforms=frozenset({"tc002"})),
+    ],
+)
+async def test_not_found_on_a_route_without_flags_reads_nothing_again(
+    connect: Connect, requires: Requirement | None
+) -> None:
+    handler = _Missing(_TC002, _answers(_ESP32))
+    clock = connect(handler)
+    operation = Operation(method="GET", path="/a", parse=parse_ok, requires=requires)
+
+    with pytest.raises(NotFoundError):
+        await clock.send(operation)
+
+    assert handler.paths[-1] == "/a"
+    assert handler.paths.count(_CAPABILITIES) == (0 if requires is None else 1)
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "error"),
+    [
+        (400, "invalidName", BadRequestError),
+        (409, "gamepadsFull", ConflictError),
+        (500, "internalError", ApiError),
+        (503, "unavailable", UnavailableError),
+    ],
+)
+async def test_other_errors_read_nothing_again(
+    connect: Connect, status: int, code: str, error: type[ApiError]
+) -> None:
+    paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        if request.url.path == _CAPABILITIES:
+            return httpx.Response(200, json=_TC002)
+        return error_answer(status, code)
+
+    clock = connect(handler)
+
+    with pytest.raises(error):
+        await clock.send(_GUARDED)
+
+    assert paths == [_CAPABILITIES, "/guarded"]
