@@ -21,7 +21,7 @@ from awtrixng._transport import (
     request_failure,
     retry_delay,
 )
-from awtrixng.exceptions import ConnectionFailed
+from awtrixng.exceptions import AwtrixError, ConnectionFailed, NotFoundError
 from awtrixng.models.capabilities import Capabilities
 
 _T = TypeVar("_T")
@@ -128,10 +128,15 @@ class AsyncAwtrixClient:
             answer = response.status_code, response.headers, response.content
             delay = retry_delay(self._config, retries, *answer)
             if delay is None:
-                return read_answer(operation, *answer)
+                break
             # Without the lock, so that other requests are not held up.
             await self._sleep(delay)
             retries += 1
+        try:
+            return read_answer(operation, *answer)
+        except NotFoundError:
+            await self._check_flags_after_not_found(operation.requires)
+            raise
 
     async def _capabilities(self, *, refresh: bool = False) -> Capabilities:
         """Return what the clock offers.
@@ -154,6 +159,30 @@ class AsyncAwtrixClient:
             capabilities = await self._capabilities(refresh=True)
             if not is_met(requirement, capabilities):
                 raise unsupported(requirement, capabilities)
+
+    async def _check_flags_after_not_found(
+        self, requirement: Requirement | None
+    ) -> None:
+        """Raise ``UnsupportedFeatureError`` if a 404 means that a feature is gone.
+
+        A route behind a flag answers 404 once the clock has dropped the flag, but
+        such a route can also miss what was asked for. So the capabilities are
+        read again to tell these apart. If that fails, also because the client has
+        been closed, nothing is raised.
+        """
+        if requirement is None or not requirement.flags:
+            return
+        try:
+            capabilities = await self._capabilities(refresh=True)
+        except AwtrixError:
+            return
+        except RuntimeError:
+            # Raised for a closed client. Anything else is a fault to be seen.
+            if not self._closed:
+                raise
+            return
+        if not is_met(requirement, capabilities):
+            raise unsupported(requirement, capabilities)
 
     async def _exchange(
         self, operation: Operation[object], arguments: RequestArguments
