@@ -35,6 +35,13 @@ from awtrixng.models.base import (
 )
 from awtrixng.models.colors import Color, ColorValue, Hsv
 from awtrixng.models.names import AppName, MelodyName, Mp3Name
+from awtrixng.models.state import (
+    ConnectionStatus,
+    DeviceState,
+    IndicatorState,
+    MirrorStatus,
+    UpdateStatus,
+)
 from awtrixng.models.types import DurationValue
 
 __all__ = [
@@ -51,14 +58,18 @@ __all__ = [
     "ConfirmationRequiredError",
     "ConflictError",
     "ConnectionFailed",
+    "ConnectionStatus",
     "DeviceBusyError",
+    "DeviceState",
     "DurationValue",
     "ForbiddenError",
     "Hsv",
+    "IndicatorState",
     "InsufficientStorageError",
     "InvalidResponseError",
     "InvalidValueError",
     "MelodyName",
+    "MirrorStatus",
     "Mp3Name",
     "NotFoundError",
     "NotPersistedError",
@@ -71,6 +82,7 @@ __all__ = [
     "UnavailableError",
     "Unset",
     "UnsupportedFeatureError",
+    "UpdateStatus",
     "WebUiRoutesDisabledError",
     "__version__",
 ]
