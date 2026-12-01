@@ -28,8 +28,11 @@ from the clock and to change its indicators and its display:
 | F04 | `GET /api/v1/capabilities` | answers |
 | F09 | `GET /api/v1/display` | answers |
 | F10 | `PATCH /api/v1/display` | switches the display and changes the overlay |
+| F11 | `PUT /api/v1/display/moodlight` | switches the mood light on and changes it |
+| F12 | `DELETE /api/v1/display/moodlight` | switches the mood light off |
 | F14 | `PUT /api/v1/indicators/{id}` | changes an indicator |
 | F15 | `DELETE /api/v1/indicators/{id}` | clears an indicator |
+| F29 | `GET /api/v1/settings` | answers with the brightness setting |
 
 #### Capabilities
 
@@ -84,7 +87,7 @@ not checked.
 #### Display
 
 The values below were read from the state of the clock. The picture on the
-display was not looked at, and the mood light stayed off.
+display was not looked at. The mood light has a section of its own below.
 
 - The answer held `power`, `brightness`, `overlay`, `overlaySettings` with
   `speed`, `palette` and `blend`, and `moodlight`.
@@ -130,6 +133,55 @@ display was not looked at, and the mood light stayed off.
 - `{}` as the body succeeded and changed nothing. `overlaySettings` as `null` led
   to the status 422 with the field `overlaySettings`.
 
+#### Mood light
+
+The values below were read from the state of the clock and, for the brightness
+setting, from its settings. The picture on the display was not looked at. What
+the library does not send, such as a number beyond its range, was sent in
+requests that it does not build.
+
+- While the light was on, `moodlight` held the color and the brightness that had
+  been sent, and no other value.
+- Brightnesses of 0 and 255 were stored. The light stayed on with 0.
+- A color sent as `#RRGGBB` read as sent. `A05010`, `a05010` and `2468AC` read
+  as the colors that these digits name, and `abc` and `#abc` as `#AABBCC`.
+- HSV colors with the hues 120, -120 and 480 and full saturation and value read
+  as green, blue and green.
+- Black, as `#000000` or as an HSV color with the value 0, was stored, and the
+  light was on.
+- A request with only a brightness kept the color, also one that had come from a
+  color temperature, and one with only a color or only `kelvin` kept the
+  brightness. After `DELETE`, a request with one of the three took the others
+  from before.
+- `kelvin` changed the color: at 1000 it had more red than green and more green
+  than blue, and at 40000 it was the other way round. A color that was sent later
+  replaced it.
+- A `kelvin` of 999 led to the color of 1000, and one of 40001 to that of 40000.
+- A `brightness` of 256 read as 0, and one of 266 as 10. The documentation of the
+  firmware does not agree with itself here: one page says that a number above 255
+  wraps around, another that a bad one is brought into the range.
+- With a color and `kelvin` in one request, the light had the color of `kelvin`.
+- The colors `"teal"`, `"#2468ACFF"`, a list of two numbers, `null` and `""` led
+  to the status 422 and the code `validationFailed`, with the field `color`. Such
+  a request changed nothing, whether the light was on or off. The remembered
+  color and brightness stayed too, although a brightness came with the request.
+- `{}` as the body led to the status 422 and the code `validationFailed`,
+  without a field. It changed nothing either, the remembered values included,
+  whether the light was on or off.
+- A body whose only key the route does not know left a light that was on as it
+  was, and switched one that was off on with the remembered color and brightness.
+- `DELETE` switched the light off, and succeeded a second time.
+- While the display was switched off, the light could be set and cleared, and
+  `power` stayed false. A light that was set then was reported after the display
+  had been switched on. Switching the display off and on kept the light.
+- Switching the light on and off changed neither the overlay nor its settings.
+  The overlay could be changed and removed while the light was on, which left the
+  light as it was.
+- While the light was on, `brightness` of the display state and of the device
+  state was that of the light, also while the display was off. The brightness
+  setting stayed what it was. After `DELETE`, both read what they had read
+  before.
+
 #### HSV hues
 
 Colors of different hues were set, with full saturation and value, for an
@@ -148,6 +200,11 @@ No test checks the following.
 
 - A new clock had its display on, with neither an overlay nor the mood light,
   and the default overlay settings.
+- On a new clock, a request with only a brightness switched on a white light, and
+  one with only a color or only `kelvin` a light with the brightness 120.
+- After the container was restarted, the mood light was off, whether it had been
+  on or off before. The color and the brightness that it had been given were
+  gone: switched on again, it started out white with the brightness 120.
 - After the container was restarted, the display was on again, without an overlay
   and with the default settings, although it had been off with an overlay and
   other settings before.
@@ -179,3 +236,37 @@ No test checks the following.
   -4294967296.
 - At both ends of the range and one beyond them, a saturation of 60 with a value
   of 70 led to the same findings.
+- While the mood light was on, `GET /api/v1/display/screen` gave its color for
+  every pixel, also with an overlay set, with indicators that the state showed as
+  on and with a notification, whether that came before the light or during it.
+  The overlay and the indicators were in the picture again after the light had
+  been switched off. So was a notification, but only if its duration had not
+  ended by then, as it ran on under the light: one of 3 s that was posted during
+  the light was gone when the light was cleared 8 s later. A held notification
+  was still shown after such a wait.
+- A moment after the display had been switched off, that picture was black, and
+  it stayed so when the mood light was set or changed. It showed the color of the
+  light once the display had been switched on.
+- A `kelvin` of -1, 0 or 900 led to the color of 1000, and 0 did so also with a
+  color beside it. 100000 and 2147483647 led to the color of 40000, but larger
+  numbers, such as 2147483648 and 4294967296, to that of 1000. The temperatures
+  from 1000 to 1005 gave one color, and so did those from 38643 to 40000.
+- A `brightness` of -1 or 511 read as 255, and one of -256 as 0. Numbers beyond
+  signed 32 bits, such as 2147483658, -2147483649 and 4294967306, read as 0.
+- The clock converted a `brightness` of another type: 99.9 read as 99, -1.5 as
+  255, `"50"` as 50 and true as 1, while false, `null`, other strings, lists and
+  objects read as 0.
+- A `kelvin` of 3500.9 or `"3500"` led to the color of 3500. Other strings,
+  true, false, `null`, lists and objects led to the color of 1000, also with a
+  color beside them.
+- Beside `kelvin`, also a color that is invalid, `null` or `""` was ignored.
+- Some values that are no valid color were accepted instead of refused:
+  `[256, 10, 20]` read as `#FF0A14`, the packed colors -1 and 16777216 as
+  `#000000`, `["HSV", 1, 101, 1]` as `#030000` and the list `[1, 2, 3, 4]` as
+  `#010203`.
+- Also a body with its keys in capitals, and `[]`, `null` or 5 as the body,
+  switched the light on with the remembered values. An empty body was refused
+  like `{}`.
+- A brightness setting that was changed while the light was on did not change the
+  light, and was the brightness of the display after `DELETE`. With the automatic
+  brightness switched on, the display state still reported that of the light.
