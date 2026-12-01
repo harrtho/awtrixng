@@ -8,9 +8,92 @@ apps.
 > **Note:** This is not an official project and it is not related to the
 > AWTRIX NG project.
 
+## Status
+
+The package is in development and has not been released yet. So far it reads the
+state, the firmware version and the capabilities of a clock.
+
 ## Requirements
 
 - Python 3.11 or newer
+- AWTRIX NG 1.3.0 or newer
+
+## Usage
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local", username="admin", password="secret") as clock:
+    state = clock.device.state()
+    print(state.version, state.current_app)
+    print(clock.device.capabilities().platform.id)
+```
+
+Leave out `username` and `password` if the login of the clock is off. The host
+can also be an address, such as `"192.168.1.20"`, with a port behind it if the
+clock does not use port 80.
+
+`AsyncAwtrixClient` offers the same methods for use with `asyncio`:
+
+```python
+import asyncio
+
+from awtrixng import AsyncAwtrixClient
+
+
+async def main() -> None:
+    async with AsyncAwtrixClient("awtrix.local") as clock:
+        print(await clock.device.version())
+
+
+asyncio.run(main())
+```
+
+Use one `AsyncAwtrixClient` per event loop. A client that is used in another
+loop, for example in a second call of `asyncio.run`, can raise `RuntimeError`.
+
+A task that waits for a request can be cancelled, but a request that is already
+under way still reaches the clock, which may carry it out.
+
+### Connections
+
+A client sends one request at a time. A busy clock is asked again a few times;
+nothing else is repeated. The `timeout` argument limits each network phase of a
+request, not the request as a whole.
+
+The client reads the capabilities once and keeps them. Use
+`clock.device.capabilities(refresh=True)` to read them again.
+
+### Errors
+
+Errors from talking to the clock derive from `AwtrixError`:
+
+- `ConnectionFailed` or `RequestTimeout` if the clock cannot be reached or does
+  not answer in time.
+- `ApiError` or a subclass of it, such as `AuthenticationError`, for an error
+  answer, with the attributes `status`, `code`, `message` and `field`.
+- `InvalidResponseError` for an answer that cannot be read.
+- `UnsupportedFeatureError` for a feature that the clock does not have.
+
+Mistakes in the calling code raise other errors. Wrong arguments of a client
+raise `ValueError` or `TypeError`, a request with a closed client raises
+`RuntimeError`, and a value that a model or a name type rejects raises
+`pydantic.ValidationError`, which is a subclass of `ValueError`.
+
+## Security
+
+- The clock speaks plain HTTP, and **HTTP Basic authentication does not encrypt
+  the user name and the password**. Anyone who can read the network traffic can
+  read them, and all that is sent and answered. Use the clock only in a network
+  that you trust.
+- The client follows no redirects and ignores the proxy settings of the
+  environment.
+- The `awtrixng` logger records only the method, the path and the status of a
+  request, at level `DEBUG`. The packages `httpx` and `httpcore`, which send the
+  requests, log through their own loggers: `httpx` records the full URL of every
+  request, with its query, at level `INFO`, and `httpcore` records connection
+  details and the headers of answers at level `DEBUG`. Check where these records
+  go before you enable them, also through the level of the root logger.
 
 ## Development
 
@@ -36,6 +119,15 @@ Some tests are skipped unless an environment variable is set:
 | --- | --- |
 | `integration` | `AWTRIX_LINUX_URL` |
 | `hardware` | `AWTRIX_TC001_URL` or `AWTRIX_TC002_URL` |
+
+Requests are built only by the public functions of `awtrixng._requests` that are
+annotated to return an `Operation`. Each route that such a builder can request
+needs a row in `tests/routes.py`, with the feature ID, method and path of
+section 4 of `feature-specification.md`. The tests fail if the package calls
+`Operation` or `dataclasses.replace` outside of a builder, if a builder has no
+row, or if a row differs from the specification or from what its builder requests.
+They cannot tell whether a builder that can request several routes has a row for
+each.
 
 ## License
 
