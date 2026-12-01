@@ -2,7 +2,8 @@
 
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.display import get_display, update_power
+from awtrixng._requests.display import get_display, update_overlay, update_power
+from awtrixng.models.base import UNSET, Unset
 from awtrixng.models.display import DisplayState
 
 if TYPE_CHECKING:
@@ -36,6 +37,20 @@ class DisplayResource:
         """
         self._client._send(update_power(False))
 
+    def set_overlay(self, overlay: str | Unset | None = UNSET) -> None:
+        """Set or remove the global weather overlay, which all apps share.
+
+        ``overlay`` is a name from ``device.capabilities().overlays``, also with
+        capital letters. The clock checks it and raises ``InvalidValueError``,
+        with the field ``overlay``, for a name that it does not know. Another
+        overlay takes over the speed and the colors that are set. ``None`` and
+        ``""`` remove the overlay and set both back to their defaults.
+
+        ``ValueError`` is raised, and nothing is sent, for a call without an
+        overlay and for a value that is neither a str nor ``None``.
+        """
+        self._client._send(update_overlay(overlay))
+
 
 class AsyncDisplayResource:
     """The display of the clock. Use it as ``client.display``."""
@@ -61,3 +76,17 @@ class AsyncDisplayResource:
         The clock still takes requests while its display is off.
         """
         await self._client._send(update_power(False))
+
+    async def set_overlay(self, overlay: str | Unset | None = UNSET) -> None:
+        """Set or remove the global weather overlay, which all apps share.
+
+        ``overlay`` is a name from ``device.capabilities().overlays``, also with
+        capital letters. The clock checks it and raises ``InvalidValueError``,
+        with the field ``overlay``, for a name that it does not know. Another
+        overlay takes over the speed and the colors that are set. ``None`` and
+        ``""`` remove the overlay and set both back to their defaults.
+
+        ``ValueError`` is raised, and nothing is sent, for a call without an
+        overlay and for a value that is neither a str nor ``None``.
+        """
+        await self._client._send(update_overlay(overlay))
