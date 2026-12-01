@@ -130,6 +130,18 @@ display was not looked at, and the mood light stayed off.
 - `{}` as the body succeeded and changed nothing. `overlaySettings` as `null` led
   to the status 422 with the field `overlaySettings`.
 
+#### HSV hues
+
+Colors of different hues were set, with full saturation and value, for an
+indicator and as an overlay palette, and read from the state of the clock.
+
+- The hues -2147483648, -2147483647, -16777217, -30, 720, 16777217, 2147483646
+  and 2147483647 each read as the same color as their angle from 0 to 359, which
+  is the remainder of a division by 360 that is never negative.
+- The hue 2147483648 read as the color of -2147483648, and -2147483649 as that of
+  2147483647. Neither is the color of its own angle. The documentation of the
+  firmware says that a hue wraps around and names no limit for that.
+
 ### Observed by hand
 
 No test checks the following.
@@ -156,3 +168,14 @@ No test checks the following.
 - After that restart, `crypto`, `gamepad`, `gamepadRemote`, `layout`, `oauth`,
   `secret` and `tcp` were no longer sent. `enlargeApps`, `mqttTls` and
   `scriptUpdates` were still set, and `layouts` was still sent.
+- In an overlay palette, more than 30,000 hues from -2147483648 to 2147483647
+  read as the color of their angle, with full saturation and value: all from
+  -1500 to 1499, the 1500 next to each end of this range, those up to 40 away
+  from the powers of two from 2^8 to 2^30 and the powers of ten from 10^3 to
+  10^9, with either sign, and random ones. So did more than 200 hues in an
+  indicator.
+- The 400 hues next to this range on each side all read as another color than
+  that of their angle, and so did larger ones, such as 4294967296 and
+  -4294967296.
+- At both ends of the range and one beyond them, a saturation of 60 with a value
+  of 70 led to the same findings.
