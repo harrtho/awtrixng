@@ -57,6 +57,20 @@ loop, for example in a second call of `asyncio.run`, can raise `RuntimeError`.
 A task that waits for a request can be cancelled, but a request that is already
 under way still reaches the clock, which may carry it out.
 
+### Colors
+
+Besides forms such as `"#FFA000"` and `(255, 160, 0)`, a color argument takes a
+hue, a saturation and a value, as `Hsv(32, 100, 100)` or
+`["HSV", 32, 100, 100]`. The library sends these three numbers as they are, and
+the clock turns them into a color.
+
+All three are whole numbers. Saturation and value go from 0 to 100. The hue is an
+angle in degrees from -2147483648 to 2147483647, so it can be negative or above
+360. For the first hue beyond either end, `awtrix-linux` showed the color of
+another angle; no other platform has been checked. A number outside its range
+raises `ValueError`: `Hsv` raises it when it is created, and a method that gets
+the list form raises it without sending anything.
+
 ### Indicators
 
 The numbers 1, 2 and 3 pick one of the three indicators of a clock, counted from

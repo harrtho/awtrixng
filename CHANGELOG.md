@@ -13,7 +13,10 @@ All notable changes to this package are listed here. The format follows
 - Exceptions for network problems, error answers and invalid answers, all
   derived from `AwtrixError`.
 - Types for colors, durations, secrets and the names of apps, melodies and MP3
-  files, and base classes for request and response models.
+  files, and base classes for request and response models. An HSV color with a
+  hue outside -2147483648 to 2147483647 raises `ValueError`, so it is not sent:
+  for the first hue beyond either end, `awtrix-linux` showed another color than
+  that of its angle.
 - `device.state()` and `device.version()`.
 - `device.capabilities()`, which is read once and then cached, and the checks
   that refuse a request for a feature that the clock does not have with
