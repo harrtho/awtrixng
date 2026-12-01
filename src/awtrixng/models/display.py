@@ -21,7 +21,12 @@ class OverlaySettings(ResponseModel):
 
 
 class MoodlightState(ResponseModel):
-    """The color and the brightness of the mood light."""
+    """The color and the brightness of the mood light.
+
+    ``awtrix-linux`` reports the color as RGB, also if it was set as an HSV color
+    or as a color temperature, which it does not report. While the light was on,
+    ``DisplayState.brightness`` was the brightness of the light.
+    """
 
     color: Color | None = None
     brightness: int | None = None

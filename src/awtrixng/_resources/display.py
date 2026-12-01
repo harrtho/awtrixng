@@ -5,10 +5,12 @@ from typing import TYPE_CHECKING
 from awtrixng._requests.display import (
     delete_moodlight,
     get_display,
+    update_moodlight,
     update_overlay,
     update_power,
 )
 from awtrixng.models.base import UNSET, Unset
+from awtrixng.models.colors import ColorValue
 from awtrixng.models.display import DisplayState
 from awtrixng.models.palette import PaletteValue
 
@@ -97,6 +99,64 @@ class DisplayResource:
         """
         self._client._send(
             update_overlay(overlay, speed=speed, palette=palette, blend=blend)
+        )
+
+    def set_moodlight(
+        self,
+        *,
+        color: ColorValue | None = None,
+        kelvin: int | None = None,
+        brightness: int | None = None,
+    ) -> None:
+        """Switch the mood light on, or change it while it is on.
+
+        The mood light makes the display a lamp: every pixel has the same color,
+        and neither apps nor notifications nor indicators are seen. The light
+        does not stop the time of a notification: one whose duration ends while
+        the light is on is not shown afterwards. ``color``, ``kelvin`` and
+        ``brightness`` describe the light, and at least one of them is required.
+        Each of them is ``None`` by default, which means that it is not sent:
+        unlike in ``set_overlay`` and ``indicators.set``, ``None`` removes
+        nothing.
+
+        The clock remembers the color and the brightness, so what you do not pass
+        is taken from last time, also after ``clear_moodlight()``. A color that
+        was never given is white, and a brightness that was never given is 120. A
+        restart of the program switched the light off and brought back these two
+        defaults.
+
+        ``color`` takes the forms that a color argument can have. ``state()``
+        reports it as RGB, also if it was given as an HSV color. Black is a color
+        like the others: it does not switch the light off.
+
+        ``kelvin`` is a color temperature, an int from 1000 to 40000. The clock
+        turns it into a color, which takes the place of the earlier one and is
+        what ``state()`` reports: reddish at the low end and bluish at the high
+        end. Other numbers are refused here, as the clock would silently use a
+        different temperature: the nearest end of the range, or the low one for
+        a number beyond signed 32 bits. Pass ``color`` or ``kelvin``, not both:
+        the clock would ignore the color.
+
+        ``brightness`` is an int from 0 to 255. Other numbers are refused here,
+        as the clock would not refuse them but store a different one, such as 0
+        for 256 and 255 for -1. A brightness of 0 does not switch the light off.
+
+        The call changes neither the power switch nor the global overlay. While
+        the display is off, the clock takes the call, and the light is seen once
+        ``on()`` switches the display on. Switching the display off and on keeps
+        the light. The overlay can be changed while the light is on, but it was
+        not drawn over the light.
+
+        What is said here about the clock was observed on ``awtrix-linux``; no
+        other platform has been checked.
+
+        ``ValueError`` is raised, and nothing is sent, for a call with none of
+        the three, ``color`` together with ``kelvin``, an invalid color, a
+        ``kelvin`` other than an int from 1000 to 40000 and a ``brightness``
+        other than an int from 0 to 255.
+        """
+        self._client._send(
+            update_moodlight(color=color, kelvin=kelvin, brightness=brightness)
         )
 
     def clear_moodlight(self) -> None:
@@ -189,6 +249,64 @@ class AsyncDisplayResource:
         """
         await self._client._send(
             update_overlay(overlay, speed=speed, palette=palette, blend=blend)
+        )
+
+    async def set_moodlight(
+        self,
+        *,
+        color: ColorValue | None = None,
+        kelvin: int | None = None,
+        brightness: int | None = None,
+    ) -> None:
+        """Switch the mood light on, or change it while it is on.
+
+        The mood light makes the display a lamp: every pixel has the same color,
+        and neither apps nor notifications nor indicators are seen. The light
+        does not stop the time of a notification: one whose duration ends while
+        the light is on is not shown afterwards. ``color``, ``kelvin`` and
+        ``brightness`` describe the light, and at least one of them is required.
+        Each of them is ``None`` by default, which means that it is not sent:
+        unlike in ``set_overlay`` and ``indicators.set``, ``None`` removes
+        nothing.
+
+        The clock remembers the color and the brightness, so what you do not pass
+        is taken from last time, also after ``clear_moodlight()``. A color that
+        was never given is white, and a brightness that was never given is 120. A
+        restart of the program switched the light off and brought back these two
+        defaults.
+
+        ``color`` takes the forms that a color argument can have. ``state()``
+        reports it as RGB, also if it was given as an HSV color. Black is a color
+        like the others: it does not switch the light off.
+
+        ``kelvin`` is a color temperature, an int from 1000 to 40000. The clock
+        turns it into a color, which takes the place of the earlier one and is
+        what ``state()`` reports: reddish at the low end and bluish at the high
+        end. Other numbers are refused here, as the clock would silently use a
+        different temperature: the nearest end of the range, or the low one for
+        a number beyond signed 32 bits. Pass ``color`` or ``kelvin``, not both:
+        the clock would ignore the color.
+
+        ``brightness`` is an int from 0 to 255. Other numbers are refused here,
+        as the clock would not refuse them but store a different one, such as 0
+        for 256 and 255 for -1. A brightness of 0 does not switch the light off.
+
+        The call changes neither the power switch nor the global overlay. While
+        the display is off, the clock takes the call, and the light is seen once
+        ``on()`` switches the display on. Switching the display off and on keeps
+        the light. The overlay can be changed while the light is on, but it was
+        not drawn over the light.
+
+        What is said here about the clock was observed on ``awtrix-linux``; no
+        other platform has been checked.
+
+        ``ValueError`` is raised, and nothing is sent, for a call with none of
+        the three, ``color`` together with ``kelvin``, an invalid color, a
+        ``kelvin`` other than an int from 1000 to 40000 and a ``brightness``
+        other than an int from 0 to 255.
+        """
+        await self._client._send(
+            update_moodlight(color=color, kelvin=kelvin, brightness=brightness)
         )
 
     async def clear_moodlight(self) -> None:
