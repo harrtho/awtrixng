@@ -1,7 +1,8 @@
 """Both clients behind one interface, so that a test can check them alike."""
 
-from collections.abc import Callable
-from typing import Any, Protocol, TypeVar
+import inspect
+from collections.abc import Awaitable, Callable
+from typing import Any, Protocol, TypeVar, cast
 
 import httpx
 
@@ -25,6 +26,13 @@ def error_answer(
     """Return an error answer of a clock."""
     body = {"error": {"code": code, "message": "reason", "field": "name"}}
     return httpx.Response(status, json=body, headers=headers)
+
+
+async def resolve(result: _T | Awaitable[_T]) -> _T:
+    """Return what a method of either client returns, awaiting it if needed."""
+    if inspect.isawaitable(result):
+        return await cast("Awaitable[_T]", result)
+    return result
 
 
 class SyncDriver:
