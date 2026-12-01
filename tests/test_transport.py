@@ -21,7 +21,6 @@ from awtrixng._requests.base import (
     FilePart,
     Operation,
     RawContent,
-    Requirement,
     parse_ok,
 )
 from awtrixng._transport import (
@@ -458,15 +457,6 @@ def test_query_that_cannot_be_encoded_is_not_shown(
                 path="/a",
                 parse=parse_ok,
                 files=(FilePart("file", "a.bin", b"a"),),
-            ),
-        ),
-        (
-            "requires",
-            Operation(
-                method="GET",
-                path="/a",
-                parse=parse_ok,
-                requires=Requirement("a feature"),
             ),
         ),
         (
