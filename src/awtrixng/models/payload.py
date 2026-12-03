@@ -3,12 +3,12 @@
 from collections.abc import Sequence
 from typing import Annotated, Literal, TypeAlias
 
-from pydantic import AfterValidator, Field
+from pydantic import AfterValidator
 
 from awtrixng.models.base import RequestModel
 from awtrixng.models.colors import ColorValue
 from awtrixng.models.text import Scroll, ScrollMode, TextAlign, TextCase, TextFragment
-from awtrixng.models.types import _INT32_MAX, _INT32_MIN, DurationValue
+from awtrixng.models.types import _INT32_MAX, DurationValue, _Offset
 
 
 def _check_period(milliseconds: int) -> int:
@@ -21,9 +21,6 @@ def _check_period(milliseconds: int) -> int:
 # the effect off, and one above 2147483647 wrapped around: 4294967896 acted as
 # 600.
 _Period: TypeAlias = Annotated[DurationValue, AfterValidator(_check_period)]
-# The offset is a signed 32-bit integer for awtrix-linux, which wrapped a value
-# outside the range around: 4294967299 acted as 3.
-_Offset: TypeAlias = Annotated[int, Field(ge=_INT32_MIN, le=_INT32_MAX)]
 
 
 class Payload(RequestModel):

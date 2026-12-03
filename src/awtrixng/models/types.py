@@ -12,6 +12,11 @@ _MILLISECOND = timedelta(milliseconds=1)
 _INT32_MAX: Final = 2**31 - 1
 _INT32_MIN: Final = -(2**31)
 
+# A request field for a pixel offset. On awtrix-linux, a value outside the range
+# wrapped around: 4294967299 acted as 3. Only request builders use it, which ruff
+# does not see.
+_Offset: TypeAlias = Annotated[int, Field(ge=_INT32_MIN, le=_INT32_MAX)]  # noqa: PYI047
+
 
 def _parse_duration(value: object) -> int:
     if isinstance(value, timedelta):
