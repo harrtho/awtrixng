@@ -1,11 +1,16 @@
 """Value types shared by several models."""
 
 from datetime import timedelta
-from typing import Annotated, TypeAlias
+from typing import Annotated, Final, TypeAlias
 
 from pydantic import Field, PlainSerializer, PlainValidator
 
 _MILLISECOND = timedelta(milliseconds=1)
+
+# The clock reads some numbers of a payload as signed 32-bit integers, and a
+# larger one wraps around: 4294967296 reads as 0.
+_INT32_MAX: Final = 2**31 - 1
+_INT32_MIN: Final = -(2**31)
 
 
 def _parse_duration(value: object) -> int:
