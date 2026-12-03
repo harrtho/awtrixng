@@ -26,6 +26,7 @@ from awtrixng import (
     InvalidResponseError,
     InvalidValueError,
     NotFoundError,
+    PaletteStop,
     RequestModel,
     RequestTimeout,
     Screen,
@@ -544,6 +545,11 @@ async def test_settings_can_come_with_a_removal(
         ([(255, 0, 0)], b'["#FF0000"]'),
         # Three packed colors, not one red color.
         ((255, 0, 0), b'["#0000FF","#000000","#000000"]'),
+        ([PaletteStop(color="#abc", pos=0)], b'[{"color":"#AABBCC","pos":0}]'),
+        (
+            (PaletteStop(color=Hsv(1, 2, 3), pos=100), PaletteStop(color="f00", pos=5)),
+            b'[{"color":["HSV",1,2,3],"pos":100},{"color":"#FF0000","pos":5}]',
+        ),
         ([], b"[]"),
         (["#000"] * 17, b"[" + b",".join([b'"#000000"'] * 17) + b"]"),
     ],
@@ -581,7 +587,17 @@ async def test_all_four_arguments_are_sent_together(connect: Connect) -> None:
 
 @pytest.mark.parametrize(
     "palette",
-    [b"Ocean", 5, {"#102030"}, Color(1, 2, 3), ["red"], ["HSV", 0, 100, 100]],
+    [
+        b"Ocean",
+        5,
+        {"#102030"},
+        Color(1, 2, 3),
+        ["red"],
+        ["HSV", 0, 100, 100],
+        [{"color": "#102030", "pos": 5}],
+        ["#102030", PaletteStop(color="#102030", pos=5)],
+        [PaletteStop(color="#102030", pos=5), "#102030"],
+    ],
 )
 async def test_invalid_palette_is_refused(connect: Connect, palette: object) -> None:
     handler = _Clock()

@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 import awtrixng
-from awtrixng import Color, Hsv, PaletteValue, RequestModel
+from awtrixng import Color, Hsv, PaletteStop, PaletteValue, RequestModel
 from awtrixng.models.base import _wire_dump
 
 
@@ -32,8 +32,8 @@ def _sent(palette: object) -> object:
     return _wire_dump(_painting(palette))["palette"]
 
 
-def test_type_is_exported() -> None:
-    assert "PaletteValue" in awtrixng.__all__
+def test_types_are_exported() -> None:
+    assert {"PaletteStop", "PaletteValue"} <= set(awtrixng.__all__)
 
 
 @pytest.mark.parametrize(
@@ -214,3 +214,182 @@ def test_assigned_palette_is_checked() -> None:
         painting.palette = ["red"]
 
     assert painting.palette == "Ocean"
+
+
+def test_stop_has_its_wire_names() -> None:
+    assert list(PaletteStop.model_fields) == ["color", "pos"]
+    assert {name: field.alias for name, field in PaletteStop.model_fields.items()} == {
+        "color": "color",
+        "pos": "pos",
+    }
+
+
+@pytest.mark.parametrize("pos", [0, 1, 50, 100])
+def test_stop_is_sent_with_its_color_and_position(pos: int) -> None:
+    stop = PaletteStop(color="#abc", pos=pos)
+
+    assert _sent([stop]) == [{"color": "#AABBCC", "pos": pos}]
+
+
+@pytest.mark.parametrize(
+    ("color", "sent"),
+    [
+        ("#102030", "#102030"),
+        ((16, 32, 48), "#102030"),
+        (0x102030, "#102030"),
+        (Hsv(200, 50, 60), ["HSV", 200, 50, 60]),
+    ],
+)
+def test_color_of_a_stop_takes_every_form(color: object, sent: object) -> None:
+    stop = PaletteStop.model_validate({"color": color, "pos": 5})
+
+    assert _sent([stop]) == [{"color": sent, "pos": 5}]
+
+
+@pytest.mark.parametrize("container", [list, tuple])
+def test_stops_are_sent_in_the_order_given(
+    container: Callable[[list[PaletteStop]], object],
+) -> None:
+    stops = container(
+        [
+            PaletteStop(color="#0000ff", pos=100),
+            PaletteStop(color="#ff0000", pos=0),
+            PaletteStop(color="#00ff00", pos=100),
+        ]
+    )
+
+    assert _sent(stops) == [
+        {"color": "#0000FF", "pos": 100},
+        {"color": "#FF0000", "pos": 0},
+        {"color": "#00FF00", "pos": 100},
+    ]
+
+
+def test_stops_are_held_as_a_new_list() -> None:
+    stops = [PaletteStop(color="#102030", pos=1)]
+
+    painting = _painting(tuple(stops))
+
+    assert painting.palette == stops
+    assert isinstance(painting.palette, list)
+    assert painting.palette is not stops
+
+
+def test_stop_objects_are_shared_and_checked_again_at_dump() -> None:
+    stop = PaletteStop(color="#102030", pos=1)
+    painting = _painting([stop])
+    assert isinstance(painting.palette, list)
+
+    assert painting.palette[0] is stop
+    stop.pos = 7
+    with pytest.raises(ValidationError, match="pos"):
+        stop.pos = "8"
+    assert _wire_dump(painting) == {"palette": [{"color": "#102030", "pos": 7}]}
+
+    stop.__dict__["pos"] = "x"
+    with pytest.raises(ValueError, match="holds an invalid value"):
+        _wire_dump(painting)
+    stop.pos = 7
+
+    painting.palette.append("#fff")
+    with pytest.raises(ValueError, match="holds an invalid value"):
+        _wire_dump(painting)
+
+
+@pytest.mark.parametrize("pos", [-1, 101, 2**31, 1.5, 50.0, "50", None, True])
+def test_stop_is_not_checked_for_range_but_refuses_other_types(pos: object) -> None:
+    # The clock answers a position outside 0 to 100 with an error, so only
+    # the type is checked here.
+    if isinstance(pos, int) and not isinstance(pos, bool):
+        assert PaletteStop(color="#fff", pos=pos).pos == pos
+    else:
+        with pytest.raises(ValidationError, match="pos"):
+            PaletteStop.model_validate({"color": "#fff", "pos": pos})
+
+
+@pytest.mark.parametrize(
+    "stop",
+    [
+        {"color": "#fff"},
+        {"pos": 1},
+        {"color": "#fff", "pos": 1, "extra": 2},
+        {"color": None, "pos": 1},
+        {"color": "palette", "pos": 1},
+        {"color": "red", "pos": 1},
+    ],
+)
+def test_stop_with_a_missing_extra_or_invalid_part_is_rejected(
+    stop: dict[str, Any],
+) -> None:
+    with pytest.raises(ValidationError):
+        PaletteStop.model_validate(stop)
+
+
+@pytest.mark.parametrize(
+    "palette",
+    [
+        ["#102030", PaletteStop(color="#102030", pos=1)],
+        [PaletteStop(color="#102030", pos=1), "#102030"],
+        [PaletteStop(color="#102030", pos=1), [1, 2, 3]],
+        (PaletteStop(color="#102030", pos=1), None),
+    ],
+    ids=["color first", "stop first", "list of numbers", "none"],
+)
+def test_colors_and_stops_cannot_be_mixed(palette: list[Any] | tuple[Any, ...]) -> None:
+    with pytest.raises(ValidationError, match="cannot be mixed"):
+        _painting(palette)
+
+
+def test_dict_is_not_taken_for_a_stop() -> None:
+    with pytest.raises(ValidationError, match="palette"):
+        _painting([{"color": "#102030", "pos": 1}])
+
+
+def test_stop_added_in_place_is_sent() -> None:
+    painting = _Painting(palette=[PaletteStop(color="#102030", pos=1)])
+    assert isinstance(painting.palette, list)
+
+    painting.palette.append(PaletteStop(color="abc", pos=2))
+
+    assert _wire_dump(painting) == {
+        "palette": [{"color": "#102030", "pos": 1}, {"color": "#AABBCC", "pos": 2}]
+    }
+
+
+def test_color_added_to_stops_in_place_is_not_sent() -> None:
+    painting = _Painting(palette=[PaletteStop(color="#102030", pos=1)])
+    assert isinstance(painting.palette, list)
+
+    painting.palette.append("#102030")
+
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(painting)
+
+
+def test_stop_added_to_colors_in_place_is_not_sent() -> None:
+    painting = _Painting(palette=["#102030"])
+    assert isinstance(painting.palette, list)
+
+    painting.palette.append(PaletteStop(color="#102030", pos=1))
+
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(painting)
+
+
+def test_stop_is_checked_when_it_is_assigned() -> None:
+    stop = PaletteStop(color="#102030", pos=1)
+    painting = _Painting(palette=[stop])
+
+    with pytest.raises(ValidationError, match="pos"):
+        stop.pos = 1.5  # type: ignore[assignment]
+
+    assert _wire_dump(painting) == {"palette": [{"color": "#102030", "pos": 1}]}
+
+
+def test_palette_of_stops_can_be_validated_again() -> None:
+    painting = _painting([PaletteStop(color="#102030", pos=1)])
+
+    copied = painting.model_copy(update={})
+
+    assert copied == painting
+    assert _wire_dump(copied) == _wire_dump(painting)

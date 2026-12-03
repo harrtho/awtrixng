@@ -75,6 +75,9 @@ _PALETTES_SET: _Sent = [
         b'["#010203","#040506"]',
         b'["#102030","#405060"]',
         b'[["HSV",10,20,30],"#010203","#040506"]',
+        b'[{"color":"#102030","pos":0}]',
+        b'[{"color":"#102030","pos":0}]',
+        b'[{"color":"#102030","pos":0},{"color":["HSV",1,2,3],"pos":100}]',
     )
 ]
 # A state that was read, and what restoring its overlay sends.

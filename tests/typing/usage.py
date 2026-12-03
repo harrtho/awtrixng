@@ -27,6 +27,7 @@ from awtrixng import (
     IconMode,
     MelodyName,
     Mp3Name,
+    PaletteStop,
     PaletteValue,
     Payload,
     PlacedIcon,
@@ -223,22 +224,40 @@ def set_palettes(clock: AwtrixClient) -> None:
     texts: list[str] = ["#102030", "405060"]
     colors: list[Color] = [Color(1, 2, 3), Color(4, 5, 6)]
     packed = (0x102030, 0x405060)
+    stops: list[PaletteStop] = [PaletteStop(color="#102030", pos=0)]
     clock.display.set_overlay(palette="Ocean")
     clock.display.set_overlay(palette=texts)
     clock.display.set_overlay(palette=colors)
     clock.display.set_overlay(palette=packed)
     clock.display.set_overlay(palette=[Hsv(10, 20, 30), (1, 2, 3), [4, 5, 6]])
+    clock.display.set_overlay(palette=stops)
+    clock.display.set_overlay(palette=tuple(stops))
+    clock.display.set_overlay(
+        palette=[
+            PaletteStop(color="#102030", pos=0),
+            PaletteStop(color=Hsv(1, 2, 3), pos=100),
+        ]
+    )
 
 
 async def set_palettes_of_async_clock(clock: AsyncAwtrixClient) -> None:
     texts: list[str] = ["#102030", "405060"]
     colors: list[Color] = [Color(1, 2, 3), Color(4, 5, 6)]
     packed = (0x102030, 0x405060)
+    stops: list[PaletteStop] = [PaletteStop(color="#102030", pos=0)]
     await clock.display.set_overlay(palette="Ocean")
     await clock.display.set_overlay(palette=texts)
     await clock.display.set_overlay(palette=colors)
     await clock.display.set_overlay(palette=packed)
     await clock.display.set_overlay(palette=[Hsv(10, 20, 30), (1, 2, 3), [4, 5, 6]])
+    await clock.display.set_overlay(palette=stops)
+    await clock.display.set_overlay(palette=tuple(stops))
+    await clock.display.set_overlay(
+        palette=[
+            PaletteStop(color="#102030", pos=0),
+            PaletteStop(color=Hsv(1, 2, 3), pos=100),
+        ]
+    )
 
 
 def change_overlay(
