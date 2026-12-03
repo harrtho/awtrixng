@@ -260,3 +260,19 @@ PLAIN_DISPLAY_STATE: dict[str, Any] = {
     "overlaySettings": {"speed": 1, "palette": None, "blend": True},
     "moodlight": None,
 }
+
+
+def screen_answer(width: int, height: int) -> dict[str, Any]:
+    """Return the capture of a display of this size, with a color for every pixel.
+
+    The colors follow no picture, but each one differs from all others, and the
+    number of a pixel can be found from its color.
+    """
+    # An odd factor is coprime to 2**24, so no two pixels share a color.
+    return {
+        "width": width,
+        "height": height,
+        "pixels": [
+            (index * 66051 + 658188) % 0x1000000 for index in range(width * height)
+        ],
+    }
