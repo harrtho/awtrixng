@@ -153,15 +153,19 @@ with AwtrixClient("awtrix.local") as clock:
 ```
 
 - `speed` is a factor from 0.1 to 10 of the usual speed of an overlay.
-- `palette` is a name or a list or tuple of colors. A name is one from
+- `palette` is a name, a list or tuple of colors, or a list or tuple of
+  `PaletteStop`. A name is one from
   `clock.device.capabilities().palettes` or that of a file that was uploaded as a
   palette. Every `str` is a name, also `"fff"`. Each item of a list or tuple is
   one color, in any form that a color argument takes, so `(255, 0, 0)` means
-  three packed colors, and red alone is `[(255, 0, 0)]`. `None` and `""` mean no
-  palette. The clock refuses an unknown name with `InvalidValueError`.
-  `awtrix-linux` refused an empty list and more than 16 colors in the same way;
-  no other platform has been checked. It reports palettes as 16 hex colors, which
-  you can pass back.
+  three packed colors, and red alone is `[(255, 0, 0)]`. A `PaletteStop` puts a
+  color at a position from 0 to 100, as in
+  `[PaletteStop(color="#f00", pos=0), PaletteStop(color="#00f", pos=60)]`. Its
+  `pos` is a whole number, and a list cannot hold colors and stops together.
+  `None` and `""` mean no palette. The clock refuses an unknown name with
+  `InvalidValueError`. `awtrix-linux` refused an empty list, more than 16 colors
+  and a position outside 0 to 100 in the same way; no other platform has been
+  checked. It reports palettes as 16 hex colors, which you can pass back.
 - `blend` is about smooth changes between the colors of a palette. It is stored
   also without one.
 
@@ -272,16 +276,17 @@ and `set` also for a call with none of `color`, `blink_ms` and `fade_ms`.
 `display.set_overlay` raises `ValueError`, and sends nothing, for a call without
 an argument, an overlay of another type than `str` or `None`, a speed other than
 a number from 0.1 to 10, a `blend` other than a `bool`, and a palette other than
-`None`, a `str` or a list or tuple of valid colors. It does not check overlay and
-palette names: the clock refuses an unknown one with
-`InvalidValueError`, which is no `ValueError`, and `awtrix-linux` does the same
-with an empty palette and one of more than 16 colors. `display.set_moodlight`
-raises `ValueError`, and sends nothing, for a call with none of `color`, `kelvin`
-and `brightness`, `color` together with `kelvin`, an invalid color, a `kelvin`
-other than an `int` from 1000 to 40000 and a `brightness` other than an `int`
-from 0 to 255. `display.screen` raises `InvalidResponseError` for an answer
-without a width, a height or pixels, or with another count of pixels than the
-width times the height, or with a pixel that is not an `int` from 0 to 16777215.
+`None`, a `str` or a list or tuple of valid colors or of `PaletteStop`, and for a
+list that holds both. It does not check overlay and palette names: the clock
+refuses an unknown one with `InvalidValueError`, which is no `ValueError`, and
+`awtrix-linux` does the same with an empty palette, one of more than 16 colors
+and a position outside 0 to 100. `display.set_moodlight` raises `ValueError`,
+and sends nothing, for a call with none of `color`, `kelvin` and `brightness`,
+`color` together with `kelvin`, an invalid color, a `kelvin` other than an `int`
+from 1000 to 40000 and a `brightness` other than an `int` from 0 to 255.
+`display.screen` raises `InvalidResponseError` for an answer without a width, a
+height or pixels, or with another count of pixels than the width times the
+height, or with a pixel that is not an `int` from 0 to 16777215.
 The methods of `Screen` raise `ValueError` for a pixel outside the picture, a
 `scale` that is not an `int` from 1 to 64, and a list of pixels that was changed
 to no longer fit. A request with a closed client raises `RuntimeError`, and a

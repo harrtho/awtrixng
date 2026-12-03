@@ -84,8 +84,9 @@ class DisplayResource:
         ``palette`` takes a name, either one from
         ``device.capabilities().palettes`` or that of a file that was uploaded as
         a palette, or a list or tuple of colors in the forms that a color
-        argument takes. Every str is a name, also ``"fff"``, and each item is one
-        color: ``(255, 0, 0)`` stands for three packed colors, while
+        argument takes, or of ``PaletteStop``, which put each color at a
+        position from 0 to 100. Every str is a name, also ``"fff"``, and each
+        item is one color: ``(255, 0, 0)`` stands for three packed colors, while
         ``[(255, 0, 0)]`` is red. ``None`` and ``""`` leave the overlay without a
         palette. The clock refuses an unknown name with ``InvalidValueError`` and
         the field ``overlaySettings.palette``. ``awtrix-linux`` refused an empty
@@ -97,7 +98,7 @@ class DisplayResource:
         the four, an ``overlay`` of another type than str or ``None``, a
         ``speed`` other than a number from 0.1 to 10, a ``blend`` other than a
         bool, and a ``palette`` other than ``None``, a str or a list or tuple of
-        valid colors.
+        valid colors or of ``PaletteStop``, and for a list that holds both.
         """
         self._client._send(
             update_overlay(overlay, speed=speed, palette=palette, blend=blend)
@@ -263,8 +264,9 @@ class AsyncDisplayResource:
         ``palette`` takes a name, either one from
         ``device.capabilities().palettes`` or that of a file that was uploaded as
         a palette, or a list or tuple of colors in the forms that a color
-        argument takes. Every str is a name, also ``"fff"``, and each item is one
-        color: ``(255, 0, 0)`` stands for three packed colors, while
+        argument takes, or of ``PaletteStop``, which put each color at a
+        position from 0 to 100. Every str is a name, also ``"fff"``, and each
+        item is one color: ``(255, 0, 0)`` stands for three packed colors, while
         ``[(255, 0, 0)]`` is red. ``None`` and ``""`` leave the overlay without a
         palette. The clock refuses an unknown name with ``InvalidValueError`` and
         the field ``overlaySettings.palette``. ``awtrix-linux`` refused an empty
@@ -276,7 +278,7 @@ class AsyncDisplayResource:
         the four, an ``overlay`` of another type than str or ``None``, a
         ``speed`` other than a number from 0.1 to 10, a ``blend`` other than a
         bool, and a ``palette`` other than ``None``, a str or a list or tuple of
-        valid colors.
+        valid colors or of ``PaletteStop``, and for a list that holds both.
         """
         await self._client._send(
             update_overlay(overlay, speed=speed, palette=palette, blend=blend)
