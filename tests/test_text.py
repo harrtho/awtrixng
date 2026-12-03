@@ -8,6 +8,8 @@ from pydantic import ValidationError
 
 import awtrixng
 from awtrixng import (
+    Color,
+    Hsv,
     Scroll,
     ScrollDirection,
     ScrollEntry,
@@ -15,6 +17,7 @@ from awtrixng import (
     ScrollWhenFits,
     TextAlign,
     TextCase,
+    TextFragment,
 )
 from awtrixng.models.base import _wire_dump
 
@@ -187,3 +190,71 @@ def test_negative_hold_is_sent_for_the_clock_to_refuse() -> None:
 @pytest.mark.parametrize("field", ["speed", "gap"])
 def test_negative_numbers_are_sent_for_the_clock_to_refuse(field: str) -> None:
     assert _wire_dump(_scroll(**{field: -1})) == {field: -1}
+
+
+def test_wire_names_of_text_fragment() -> None:
+    assert {name: field.alias for name, field in TextFragment.model_fields.items()} == {
+        "text": "text",
+        "color": "color",
+    }
+
+
+def test_text_fragment_is_exported() -> None:
+    assert "TextFragment" in awtrixng.__all__
+
+
+def test_fragment_without_color_sends_only_the_text() -> None:
+    assert _wire_dump(TextFragment(text="x")) == {"text": "x"}
+
+
+@pytest.mark.parametrize(
+    ("color", "sent"),
+    [
+        ("#abc", "#AABBCC"),
+        ("abc", "#AABBCC"),
+        ("#102030", "#102030"),
+        (0x102030, "#102030"),
+        (Color(16, 32, 48), "#102030"),
+        ((16, 32, 48), "#102030"),
+        ([16, 32, 48], "#102030"),
+        (Hsv(10, 20, 30), ["HSV", 10, 20, 30]),
+        (["HSV", 10, 20, 30], ["HSV", 10, 20, 30]),
+    ],
+)
+def test_every_form_of_color_is_sent(color: Any, sent: object) -> None:
+    assert _wire_dump(TextFragment(text="x", color=color)) == {
+        "text": "x",
+        "color": sent,
+    }
+
+
+def test_fragment_keeps_the_order_of_its_fields() -> None:
+    fragment = TextFragment(color="#fff", text="x")
+
+    assert list(_wire_dump(fragment)) == ["text", "color"]
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"text": "x", "color": None},
+        {"color": "#fff"},
+        {},
+        {"text": 5},
+        {"text": b"x"},
+        {"text": None},
+        {"text": "x", "color": "palette"},
+        {"text": "x", "color": "#11223344"},
+        {"text": "x", "color": True},
+        {"text": "x", "wobble": 1},
+    ],
+)
+def test_invalid_fragments_are_refused(values: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        TextFragment(**values)
+
+
+def test_fragment_cannot_be_given_without_keywords() -> None:
+    fragment_type: Any = TextFragment
+    with pytest.raises(TypeError):
+        fragment_type("x")
