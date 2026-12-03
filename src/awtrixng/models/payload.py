@@ -15,6 +15,7 @@ from awtrixng.models.types import (
     DurationValue,
     _Int32,
     _Offset,
+    _SpeedFactor,
 )
 
 
@@ -176,3 +177,7 @@ class Payload(RequestModel):
     progress: _Progress | None = None
     progress_color: ColorValue | Literal["palette"] | None = None
     progress_track_color: ColorValue | None = None
+    background_color: ColorValue | None = None
+    effect: str | None = None
+    effect_speed: _SpeedFactor | None = None
+    overlay: str | None = None

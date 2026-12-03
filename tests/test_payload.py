@@ -44,6 +44,12 @@ _GROUPS: dict[str, dict[str, str]] = {
         "progress_color": "progressColor",
         "progress_track_color": "progressTrackColor",
     },
+    "background": {"background_color": "backgroundColor"},
+    "effects": {
+        "effect": "effect",
+        "effect_speed": "effectSpeed",
+        "overlay": "overlay",
+    },
 }
 _FIELDS = {name: wire for group in _GROUPS.values() for name, wire in group.items()}
 
