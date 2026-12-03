@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 import awtrixng
-from awtrixng import Color, Hsv, Payload, Scroll, TextFragment
+from awtrixng import Color, Hsv, Payload, PlacedIcon, Scroll, TextFragment
 from awtrixng.models.base import _wire_dump
 
 # Each group of fields, as the Python name and the wire name of each field. A
@@ -51,6 +51,7 @@ _SAMPLES: dict[str, Any] = {
     "icon_mode": "pushOnce",
     "icon_offset_x": -2,
     "icon_gap": 3,
+    "icons": [PlacedIcon(icon="sun", x=2, y=-3)],
 }
 _SENT = {
     "text": "Door",
@@ -66,6 +67,7 @@ _SENT = {
     "icon_mode": "pushOnce",
     "icon_offset_x": -2,
     "icon_gap": 3,
+    "icons": [{"icon": "sun", "x": 2, "y": -3}],
 }
 
 
@@ -613,3 +615,87 @@ def test_the_icon_fields_come_after_scroll() -> None:
     payload = Payload(icon_gap=1, icon="lamp", scroll="wrap", text="Door")
 
     assert list(_wire_dump(payload)) == ["text", "scroll", "icon", "iconGap"]
+
+
+def test_the_extra_icons_are_sent_as_objects() -> None:
+    payload = Payload(icons=[PlacedIcon(icon="lamp", x=0, y=0), PlacedIcon(icon="a")])
+
+    assert _wire_dump(payload) == {
+        "icons": [{"icon": "lamp", "x": 0, "y": 0}, {"icon": "a"}]
+    }
+
+
+def test_no_extra_icons_are_sent_as_an_empty_list() -> None:
+    assert _wire_dump(Payload(icons=[])) == {"icons": []}
+
+
+def test_a_tuple_of_extra_icons_is_accepted() -> None:
+    payload = Payload(icons=(PlacedIcon(icon="lamp"),))
+
+    assert _wire_dump(payload) == {"icons": [{"icon": "lamp"}]}
+
+
+def test_five_extra_icons_are_left_to_the_clock() -> None:
+    # The clock answers 422 for more than four, so there is no limit here.
+    payload = Payload(icons=[PlacedIcon(icon="lamp")] * 5)
+
+    assert len(_wire_dump(payload)["icons"]) == 5
+
+
+def test_dicts_are_read_as_extra_icons_at_runtime() -> None:
+    payload = _payload(icons=[{"icon": "lamp", "x": 4}])
+
+    assert payload.icons == [PlacedIcon(icon="lamp", x=4)]
+    assert _wire_dump(payload) == {"icons": [{"icon": "lamp", "x": 4}]}
+
+
+@pytest.mark.parametrize(
+    "icons",
+    ["lamp", ["lamp"], PlacedIcon(icon="lamp"), {"icon": "lamp"}, [{"x": 1}], 5, b"a"],
+)
+def test_invalid_extra_icons_are_refused(icons: object) -> None:
+    with pytest.raises(ValidationError):
+        _payload(icons=icons)
+
+
+def test_a_given_list_of_extra_icons_is_copied() -> None:
+    icons = [PlacedIcon(icon="lamp")]
+
+    payload = Payload(icons=icons)
+    icons.append(PlacedIcon(icon="door"))
+
+    assert _wire_dump(payload) == {"icons": [{"icon": "lamp"}]}
+
+
+def test_an_extra_icon_that_is_appended_in_place_is_sent() -> None:
+    payload = Payload(icons=[PlacedIcon(icon="lamp")])
+    assert isinstance(payload.icons, list)
+
+    payload.icons.append(PlacedIcon(icon="door", x=3))
+
+    assert _wire_dump(payload)["icons"][-1] == {"icon": "door", "x": 3}
+
+
+def test_a_dict_that_is_appended_to_the_extra_icons_is_not_sent() -> None:
+    payload = Payload(icons=[PlacedIcon(icon="lamp")])
+    assert isinstance(payload.icons, list)
+    payload.icons.append({"icon": "door"})
+
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(payload)
+
+
+def test_an_extra_icon_that_is_changed_in_place_is_checked() -> None:
+    payload = Payload(icons=[PlacedIcon(icon="lamp")])
+    assert isinstance(payload.icons, list)
+    icon = payload.icons[0]
+
+    with pytest.raises(ValidationError):
+        icon.x = 1.5
+
+    assert _wire_dump(payload) == {"icons": [{"icon": "lamp"}]}
+
+
+def test_extra_icons_cannot_be_copied_in_with_a_wrong_value() -> None:
+    with pytest.raises(ValidationError):
+        Payload().model_copy(update={"icons": ["lamp"]})
