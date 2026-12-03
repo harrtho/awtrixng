@@ -792,6 +792,39 @@ def test_payload_effects_are_sent() -> None:
     ]
 
 
+def test_payload_palette_of_colors_and_stops_is_refused_at_runtime() -> None:
+    with pytest.raises(ValidationError, match="cannot be mixed"):
+        usage.payload_palette_mixed()
+
+
+def test_payload_palette_of_a_dict_stop_is_refused_at_runtime() -> None:
+    with pytest.raises(ValidationError, match="not a color"):
+        usage.payload_palette_dict_stop()
+
+
+def test_payload_palettes_are_sent() -> None:
+    sent = [_wire_dump(payload) for payload in usage.payload_palettes()]
+
+    assert sent == [
+        {"palette": "Ocean", "paletteBlend": True},
+        {
+            "palette": [{"color": "#102030", "pos": 0}],
+            "paletteSpan": 0,
+            "paletteSpeed": 1.5,
+        },
+        {"palette": ["#010203", "#040506"]},
+        {"palette": ["#102030", "#405060"]},
+        {"palette": [["HSV", 1, 2, 3], "#040506"]},
+        {"palette": None},
+        {
+            "palette": [{"color": "#102030", "pos": 0}],
+            "paletteBlend": False,
+            "paletteSpan": 12,
+            "paletteSpeed": 3.0,
+        },
+    ]
+
+
 def test_forwarded_visuals_leave_out_what_is_not_given() -> None:
     assert _wire_dump(usage.payload_visuals_forwarded()) == {}
     assert _wire_dump(
@@ -802,6 +835,8 @@ def test_forwarded_visuals_leave_out_what_is_not_given() -> None:
             progress_track_color="#fff",
             effect="Fade",
             effect_speed=1.0,
+            palette=["#fff"],
+            palette_speed=0,
         )
     ) == {
         "barChart": [1],
@@ -810,6 +845,8 @@ def test_forwarded_visuals_leave_out_what_is_not_given() -> None:
         "progressTrackColor": "#FFFFFF",
         "effect": "Fade",
         "effectSpeed": 1.0,
+        "palette": ["#FFFFFF"],
+        "paletteSpeed": 0.0,
     }
 
 

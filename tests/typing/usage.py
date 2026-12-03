@@ -665,6 +665,42 @@ def payload_effects() -> list[Payload]:
     ]
 
 
+def payload_palettes() -> list[Payload]:
+    stops: list[PaletteStop] = [PaletteStop(color="#102030", pos=0)]
+    colors: list[Color] = [Color(1, 2, 3), Color(4, 5, 6)]
+    texts: Sequence[ColorValue] = ["#102030", 0x405060]
+    speed: float = 1.5
+    assigned = Payload()
+    assigned.palette = stops
+    assigned.palette_blend = False
+    assigned.palette_span = 12
+    assigned.palette_speed = 3
+    return [
+        Payload(palette="Ocean", palette_blend=True),
+        Payload(palette=stops, palette_span=0, palette_speed=speed),
+        Payload(palette=colors),
+        Payload(palette=texts),
+        Payload(palette=(Hsv(1, 2, 3), (4, 5, 6))),
+        Payload(palette=None),
+        assigned,
+    ]
+
+
+def payload_palette_mixed() -> Payload:
+    # Colors and stops in one list type-check, as the type of the field is
+    # str | Sequence[ColorValue | PaletteStop]. Validating refuses the list.
+    mixed: list[ColorValue | PaletteStop] = [
+        "#102030",
+        PaletteStop(color="#405060", pos=50),
+    ]
+    return Payload(palette=mixed)
+
+
+def payload_palette_dict_stop() -> Payload:
+    # A dict is not a stop, which mypy refuses and validating does too.
+    return Payload(palette=[{"color": "#102030", "pos": 0}])  # type: ignore[list-item]
+
+
 def payload_visuals_forwarded(
     bar_chart: Sequence[int] | None = None,
     chart_color: ColorValue | Literal["palette"] | None = None,
@@ -672,6 +708,8 @@ def payload_visuals_forwarded(
     progress_track_color: ColorValue | None = None,
     effect: str | None = None,
     effect_speed: float | None = None,
+    palette: PaletteValue | None = None,
+    palette_speed: float | None = None,
 ) -> Payload:
     given: dict[str, Any] = {
         "bar_chart": bar_chart,
@@ -680,6 +718,8 @@ def payload_visuals_forwarded(
         "progress_track_color": progress_track_color,
         "effect": effect,
         "effect_speed": effect_speed,
+        "palette": palette,
+        "palette_speed": palette_speed,
     }
     return Payload(
         **{name: value for name, value in given.items() if value is not None}
