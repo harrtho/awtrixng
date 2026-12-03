@@ -57,8 +57,39 @@ class Payload(RequestModel):
     ``Scroll`` for more settings. The clock supplies whatever is left out from
     its own scroll setting.
 
+    Icons:
+
+    ``icon`` is an icon ID, a data URL or a web address. An ID names a file in
+    the folder of icons of the clock. ``icon_data_url()`` makes a data URL from
+    the bytes or the file of an image. Only GIF and JPEG are supported, and PNG
+    is not. An ID that no file has leaves out the icon, and the text is then
+    laid out without it. The clock reads a JPEG as 8 by 8 pixels and drops the
+    rest of a larger one. A value that is not a string is refused here, and the
+    clock would ignore it.
+
+    Not observed on awtrix-linux, and taken from the upstream documentation: a
+    GIF wins over a JPEG with the same ID, a web address works on a TC002 only
+    and shows nothing on the other clocks, and a GIF that is as wide as the
+    display replaces the background color and any effect.
+
+    The text and the charts start after the icon, and ``icon_gap`` is the number
+    of empty columns between them. ``icon_offset_x`` moves the icon alone. It is
+    refused outside -2147483648 to 2147483647, as awtrix-linux wraps other
+    values around. ``icon_mode`` says what scrolling text does to the icon:
+    ``"fixed"`` leaves it, ``"pushOnce"`` lets the text push it out for good,
+    and ``"push"`` pushes it out on each run of the scroll. Without an ``icon``,
+    these three settings do nothing, and they are sent all the same. The clock
+    refuses an ``icon_gap`` outside 0 to 128 and does not convert one, so there
+    is no check of it here. With the setting ``enlargeApps`` on, as on a TC002,
+    a step of an offset or a gap is two pixels of the display.
+
+    ``icons`` lists extra icons, each as a ``PlacedIcon`` with a position. The
+    clock refuses more than four of them. According to the upstream
+    documentation, and not observed on awtrix-linux, the extra icons take no
+    space for the text, and an empty list removes the extra icons of an app.
+
     ``model_copy()`` without ``update`` is shallow, so the copy shares the list
-    of fragments; ``model_copy(deep=True)`` copies it.
+    of fragments and of icons; ``model_copy(deep=True)`` copies them.
     """
 
     text: str | Sequence[TextFragment] | None = None
