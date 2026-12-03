@@ -1168,3 +1168,209 @@ def test_a_failed_assignment_keeps_the_old_effect() -> None:
         payload.overlay = True  # type: ignore[assignment]
 
     assert _wire_dump(payload) == {"effect": "Fade", "overlay": "snow"}
+
+
+def test_palette_fields_are_sent_in_the_order_of_the_fields() -> None:
+    payload = Payload(
+        palette_speed=1,
+        palette_span=3,
+        palette_blend=True,
+        palette="Ocean",
+        overlay="rain",
+    )
+
+    assert list(_wire_dump(payload)) == [
+        "overlay",
+        "palette",
+        "paletteBlend",
+        "paletteSpan",
+        "paletteSpeed",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("palette", "sent"),
+    [
+        ("Ocean", "Ocean"),
+        ("ocean", "ocean"),
+        ("", ""),
+        ("fff", "fff"),
+        (["#fff", Hsv(1, 2, 3)], ["#FFFFFF", ["HSV", 1, 2, 3]]),
+        ((255, 0, 0), ["#0000FF", "#000000", "#000000"]),
+        ([], []),
+        (
+            [
+                PaletteStop(color="#f00", pos=0),
+                PaletteStop(color=Hsv(1, 2, 3), pos=100),
+            ],
+            [{"color": "#FF0000", "pos": 0}, {"color": ["HSV", 1, 2, 3], "pos": 100}],
+        ),
+        (None, None),
+    ],
+)
+def test_a_palette_is_sent_in_the_form_of_the_clock(
+    palette: object, sent: object
+) -> None:
+    # A count and a name are left to the clock, which refuses what is unknown.
+    assert _wire_dump(_payload(palette=palette)) == {"palette": sent}
+
+
+def test_a_palette_of_many_colors_is_sent_as_it_is() -> None:
+    # awtrix-linux refused 17 colors, as the overlay did, so the clock decides.
+    assert _wire_dump(Payload(palette=["#000"] * 17))["palette"] == ["#000000"] * 17
+
+
+@pytest.mark.parametrize(
+    "palette",
+    [
+        5,
+        True,
+        b"Ocean",
+        {"#fff"},
+        [{"color": "#fff", "pos": 0}],
+        ["#fff", PaletteStop(color="#fff", pos=0)],
+        ["red"],
+        [None],
+    ],
+)
+def test_an_invalid_palette_is_refused(palette: object) -> None:
+    with pytest.raises(ValidationError, match="palette"):
+        _payload(palette=palette)
+
+
+def test_a_palette_can_be_removed_with_none() -> None:
+    payload = Payload(palette="Ocean")
+
+    payload.palette = None
+
+    assert _wire_dump(payload) == {"palette": None}
+    assert _wire_dump(payload.model_copy(update={"palette": None})) == {"palette": None}
+
+
+@pytest.mark.parametrize("blend", [True, False])
+def test_a_blend_is_sent_as_a_bool(blend: bool) -> None:
+    assert _wire_dump(Payload(palette_blend=blend)) == {"paletteBlend": blend}
+
+
+@pytest.mark.parametrize("blend", [0, 1, "false", "true", [], {}, 1.0])
+def test_a_blend_of_another_type_is_refused(blend: object) -> None:
+    # awtrix-linux took each of these as the default, which is on, without an
+    # error.
+    with pytest.raises(ValidationError):
+        _payload(palette_blend=blend)
+
+
+@pytest.mark.parametrize("span", [0, 1, 24, 65535, 65536, 2**31, 2**32 + 5, 2**40])
+def test_a_span_of_zero_or_more_is_sent(span: int) -> None:
+    assert _wire_dump(Payload(palette_span=span)) == {"paletteSpan": span}
+
+
+@pytest.mark.parametrize("span", [-1, -24, -(2**31), -(2**40)])
+def test_a_negative_span_is_refused(span: int) -> None:
+    with pytest.raises(ValidationError):
+        Payload(palette_span=span)
+    payload = Payload(palette_span=3)
+    with pytest.raises(ValidationError):
+        payload.palette_span = span
+    with pytest.raises(ValidationError):
+        payload.model_copy(update={"palette_span": span})
+    assert _wire_dump(payload) == {"paletteSpan": 3}
+
+
+@pytest.mark.parametrize("span", [1.5, 24.0, "24", True, [24]])
+def test_a_span_of_another_type_is_refused(span: object) -> None:
+    # awtrix-linux cut a fraction to a whole number and ignored the other types.
+    with pytest.raises(ValidationError):
+        _payload(palette_span=span)
+
+
+@pytest.mark.parametrize("speed", [0, 0.5, 1, 2.5, 10, 10.0])
+def test_a_palette_speed_inside_the_range_is_sent(speed: float) -> None:
+    assert _wire_dump(Payload(palette_speed=speed)) == {"paletteSpeed": speed}
+
+
+def test_an_int_palette_speed_is_sent_as_a_float() -> None:
+    body = _wire_dump(Payload(palette_speed=2))
+
+    assert isinstance(body["paletteSpeed"], float)
+
+
+@pytest.mark.parametrize(
+    "speed", [-0.1, -1, -10, 10.01, 11, 1e9, float("nan"), float("inf")]
+)
+def test_a_palette_speed_outside_the_range_is_refused(speed: float) -> None:
+    with pytest.raises(ValidationError):
+        Payload(palette_speed=speed)
+    payload = Payload(palette_speed=2)
+    with pytest.raises(ValidationError):
+        payload.palette_speed = speed
+    assert _wire_dump(payload) == {"paletteSpeed": 2}
+
+
+@pytest.mark.parametrize("speed", [True, "1", b"1", [1]])
+def test_a_palette_speed_of_another_type_is_refused(speed: object) -> None:
+    # awtrix-linux ignored each of these without an error.
+    with pytest.raises(ValidationError):
+        _payload(palette_speed=speed)
+
+
+@pytest.mark.parametrize("name", ["palette_blend", "palette_span", "palette_speed"])
+def test_the_settings_of_a_palette_cannot_be_removed_with_none(name: str) -> None:
+    # awtrix-linux ignored null for each of these.
+    with pytest.raises(ValidationError, match="None is not allowed"):
+        _payload(**{name: None})
+
+
+def test_the_settings_are_sent_without_a_palette() -> None:
+    # They do nothing then, and a later increment may refuse the pair.
+    payload = Payload(palette_blend=False, palette_span=4, palette_speed=1)
+
+    assert _wire_dump(payload) == {
+        "paletteBlend": False,
+        "paletteSpan": 4,
+        "paletteSpeed": 1.0,
+    }
+
+
+def test_a_palette_goes_with_a_palette_color() -> None:
+    payload = Payload(
+        text="Door",
+        text_color="palette",
+        bar_chart=[1, 2],
+        chart_color="palette",
+        progress=10,
+        progress_color="palette",
+        palette=[PaletteStop(color="#f00", pos=0), PaletteStop(color="#00f", pos=100)],
+        palette_span=16,
+    )
+
+    assert _wire_dump(payload.model_copy(update={})) == _wire_dump(payload)
+    assert _wire_dump(payload)["palette"] == [
+        {"color": "#FF0000", "pos": 0},
+        {"color": "#0000FF", "pos": 100},
+    ]
+
+
+def test_a_palette_that_is_changed_in_place_is_checked_when_sent() -> None:
+    palette = [PaletteStop(color="#f00", pos=0)]
+    payload = Payload(palette=palette)
+
+    palette.append("#fff")  # type: ignore[arg-type]
+
+    # The payload holds its own copy of the list.
+    assert _wire_dump(payload) == {"palette": [{"color": "#FF0000", "pos": 0}]}
+    assert isinstance(payload.palette, list)
+    payload.palette.append("#fff")
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(payload)
+
+
+def test_a_failed_assignment_keeps_the_old_palette() -> None:
+    payload = Payload(palette="Ocean", palette_span=3)
+
+    with pytest.raises(ValidationError):
+        payload.palette = 5  # type: ignore[assignment]
+    with pytest.raises(ValidationError):
+        payload.palette_span = -1
+
+    assert _wire_dump(payload) == {"palette": "Ocean", "paletteSpan": 3}
