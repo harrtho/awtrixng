@@ -50,3 +50,11 @@ All notable changes to this package are listed here. The format follows
     clock would convert;
   - an invalid color: the clock refuses some, such as a color name, and changes
     others, such as a channel above 255.
+- `display.screen()` and the type `Screen`, which holds the width, the height and
+  the packed colors of the picture on the display. `pixel(x, y)`, `rows()` and
+  `to_png(scale=1)` read it. The call raises `InvalidResponseError` for an answer
+  that lacks a field, whose number of pixels is not the width times the height,
+  or that holds a pixel other than an int from 0 to 16777215; nothing is
+  repaired. The methods of `Screen` raise `ValueError` for a pixel outside the
+  picture, for a `scale` other than an int from 1 to 64 and for a list of pixels
+  that was changed to no longer fit.

@@ -210,6 +210,41 @@ checked.
   that is set then is seen once the display is on. The overlay was not drawn over
   the light.
 
+#### Screen
+
+```python
+from pathlib import Path
+
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    screen = clock.display.screen()
+    print(screen.width, screen.height)
+    # The color of the pixel in the top left corner.
+    print(screen.pixel(0, 0))
+    # The same picture as a PNG file, every pixel eight times as large.
+    Path("screen.png").write_bytes(screen.to_png(scale=8))
+```
+
+`screen` reads the picture that the display shows at that moment, so two calls
+can give different ones. It is a `Screen` with the `width`, the `height` and
+`pixels`, one packed `0xRRGGBB` number for each pixel. The top row comes first and
+each row runs from left to right, so the pixel in column `x` of row `y` is
+`pixels[y * width + x]`. Black is 0. `pixel(x, y)` returns a `Color`, and `rows()`
+all colors as a list of rows. `to_png(scale=1)` returns the bytes of a PNG file,
+and `scale` makes every pixel a square of that size, from 1 to 64. The call only
+reads, as far as was checked: on `awtrix-linux`, a TC001 and a TC002.
+
+What follows was observed on the platforms named in each item.
+
+- The numbers are the colors before the brightness is applied. On a TC001 and a
+  TC002, full white was read at a brightness below 255. On `awtrix-linux`, the
+  mood light had its color at every brightness.
+- On `awtrix-linux`, with the display off, the answer is still sent, and turns
+  black after a short moment. The mood light is seen again soon after `on()`.
+  The clocks were not switched off.
+- On `awtrix-linux`, while the mood light is on, every pixel has its color.
+
 ### Connections
 
 A client sends one request at a time. A busy clock is asked again a few times;
@@ -244,9 +279,14 @@ with an empty palette and one of more than 16 colors. `display.set_moodlight`
 raises `ValueError`, and sends nothing, for a call with none of `color`, `kelvin`
 and `brightness`, `color` together with `kelvin`, an invalid color, a `kelvin`
 other than an `int` from 1000 to 40000 and a `brightness` other than an `int`
-from 0 to 255. A request with a closed client raises `RuntimeError`, and a value
-that a model or a name type rejects raises `pydantic.ValidationError`, which is a
-subclass of `ValueError`.
+from 0 to 255. `display.screen` raises `InvalidResponseError` for an answer
+without a width, a height or pixels, or with another count of pixels than the
+width times the height, or with a pixel that is not an `int` from 0 to 16777215.
+The methods of `Screen` raise `ValueError` for a pixel outside the picture, a
+`scale` that is not an `int` from 1 to 64, and a list of pixels that was changed
+to no longer fit. A request with a closed client raises `RuntimeError`, and a
+value that a model or a name type rejects raises `pydantic.ValidationError`,
+which is a subclass of `ValueError`.
 
 ## Security
 

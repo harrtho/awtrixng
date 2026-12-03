@@ -4,8 +4,9 @@ AWTRIX NG runs on several platforms, which do not offer the same. A clock names
 its platform in `client.device.capabilities().platform.id`: `esp32`, `esp32s3`,
 `tc002` or `linux`.
 
-This page records what has been observed. So far only `linux` has been, and
-nothing has been checked on a clock.
+This page records what has been observed. `linux` was observed in a container.
+Of the clocks, a TC001 and a TC002 were only read, with `GET` requests, for the
+screen capture; nothing else has been checked on a clock.
 
 ## awtrix-linux
 
@@ -30,6 +31,7 @@ from the clock and to change its indicators and its display:
 | F10 | `PATCH /api/v1/display` | switches the display and changes the overlay |
 | F11 | `PUT /api/v1/display/moodlight` | switches the mood light on and changes it |
 | F12 | `DELETE /api/v1/display/moodlight` | switches the mood light off |
+| F13 | `GET /api/v1/display/screen` | answers with the picture |
 | F14 | `PUT /api/v1/indicators/{id}` | changes an indicator |
 | F15 | `DELETE /api/v1/indicators/{id}` | clears an indicator |
 | F29 | `GET /api/v1/settings` | answers with the brightness setting |
@@ -194,6 +196,50 @@ indicator and as an overlay palette, and read from the state of the clock.
   2147483647. Neither is the color of its own angle. The documentation of the
   firmware says that a hue wraps around and names no limit for that.
 
+#### Screen
+
+`display.screen()` was used with both clients. The tests below wait for a change
+until a deadline passes, as it shows after a moment, and they never compare two
+whole pictures, as the picture is whatever the clock draws.
+
+- The container's display was 52 by 16 pixels, which `capabilities.display`
+  reported as well, and which cannot be configured. The answer held `width`,
+  `height` and `pixels` and no other key. `pixels` had 832 entries.
+- Every value was an int from 0 to 16777215, in more than 50 captures with an
+  idle clock, an overlay, indicators, a notification, the mood light and the
+  display off. The count was always the width times the height.
+- The pixel in column `x` of row `y` was at the index `y * width + x`, with the
+  top row first. This was found with the indicators, which are at the right-hand
+  border: the first in the top two rows, the second in rows 7 and 8, the third in
+  the bottom two rows. An indicator that was set to `#00FF00` showed as 0x00FF00
+  at three, two and three pixels, which a test looks for.
+- Black was 0.
+- While the mood light was on, every pixel had its color, at the brightness 255,
+  120, 70 and 0 alike, so the numbers do not depend on the brightness. The state
+  reported the brightness that had been set. An overlay, an indicator that was on
+  and a notification that was held did not change the picture, whether they came
+  before the light or after it.
+- With the display switched off, the picture was still answered. It was the old
+  picture for a few reads, fainter each time, and all black after about
+  0.4 seconds, which a test waits for. It stayed black while the mood light was
+  set or changed, and the light came back within about 0.7 seconds after the
+  display had been switched on.
+- 300 reads at once, 32 at a time, all got the status 200. A busy answer (503)
+  was not seen, nor was 507. Neither can be provoked in this setup.
+- The answer was 2.5 kB, with a `Content-Length` and no chunks, and took about 25
+  ms. A `POST` led to 405.
+
+What follows was seen by hand, and no test checks it:
+
+- While the mood light was on, `GET /api/v1/display/screen` gave its color for
+  every pixel, also with an overlay set, with indicators that the state showed as
+  on and with a notification, whether that came before the light or during it.
+  The overlay and the indicators were in the picture again after the light had
+  been switched off. So was a notification, but only if its duration had not
+  ended by then, as it ran on under the light: one of 3 s that was posted during
+  the light was gone when the light was cleared 8 s later. A held notification
+  was still shown after such a wait.
+
 ### Observed by hand
 
 No test checks the following.
@@ -236,17 +282,6 @@ No test checks the following.
   -4294967296.
 - At both ends of the range and one beyond them, a saturation of 60 with a value
   of 70 led to the same findings.
-- While the mood light was on, `GET /api/v1/display/screen` gave its color for
-  every pixel, also with an overlay set, with indicators that the state showed as
-  on and with a notification, whether that came before the light or during it.
-  The overlay and the indicators were in the picture again after the light had
-  been switched off. So was a notification, but only if its duration had not
-  ended by then, as it ran on under the light: one of 3 s that was posted during
-  the light was gone when the light was cleared 8 s later. A held notification
-  was still shown after such a wait.
-- A moment after the display had been switched off, that picture was black, and
-  it stayed so when the mood light was set or changed. It showed the color of the
-  light once the display had been switched on.
 - A `kelvin` of -1, 0 or 900 led to the color of 1000, and 0 did so also with a
   color beside it. 100000 and 2147483647 led to the color of 40000, but larger
   numbers, such as 2147483648 and 4294967296, to that of 1000. The temperatures
@@ -270,3 +305,37 @@ No test checks the following.
 - A brightness setting that was changed while the light was on did not change the
   light, and was the brightness of the display after `DELETE`. With the automatic
   brightness switched on, the display state still reported that of the light.
+
+## TC001 (`esp32`, firmware 1.3.0)
+
+Read with `GET` requests only, on 3 December 2026. Nothing was written to the
+clock. The display was on, without an overlay and the mood light.
+
+- The display was 32 by 8 pixels, as `capabilities.display` said. That size can
+  differ per device: this clock's capabilities said that the width can be
+  configured. `enlargeApps` was not present in its settings.
+  `display.screen()` answered with `width`, `height` and `pixels`, and with no
+  other key, in every read. There were 256 values, all ints from 0 to 16777215.
+- Black was 0.
+- Full white (16777215) was among the values while the brightness setting was
+  120, so the numbers are those from before the brightness is applied.
+- The answer was about 1.4 kB, with a `Content-Length`, and took 0.1 seconds.
+- Not observed: the indicators, the mood light and the display switched off, as
+  nothing on the clock was to be changed. Every answer had the status 200.
+
+## TC002 (`tc002`, firmware 1.3.0)
+
+Read with `GET` requests only, on 3 December 2026. Nothing was written to the
+clock. The display was on, without an overlay and the mood light.
+
+- The display was 52 by 16 pixels, as `capabilities.display` said, and the
+  settings had `enlargeApps` on. `display.screen()` answered with `width`,
+  `height` and `pixels`, and with no other key, in every read. There were 832
+  values, all ints from 0 to 16777215.
+- Black was 0.
+- Full white (16777215) was among the values while the brightness setting was
+  102, so the numbers are those from before the brightness is applied.
+- The answer was about 4.7 kB, with a `Content-Length`, and took 0.03 to 0.05
+  seconds.
+- Not observed: the indicators, the mood light and the display switched off, as
+  nothing on the clock was to be changed. Every answer had the status 200.
