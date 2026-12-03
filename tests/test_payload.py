@@ -67,6 +67,9 @@ _SAMPLES: dict[str, Any] = {
     "line_chart": [4, 5, 6],
     "chart_autoscale": False,
     "chart_color": "palette",
+    "progress": 40,
+    "progress_color": "palette",
+    "progress_track_color": "#102030",
 }
 _SENT = {
     "text": "Door",
@@ -87,6 +90,9 @@ _SENT = {
     "line_chart": [4, 5, 6],
     "chart_autoscale": False,
     "chart_color": "palette",
+    "progress": 40,
+    "progress_color": "palette",
+    "progress_track_color": "#102030",
 }
 
 
@@ -891,3 +897,109 @@ def test_a_failed_assignment_keeps_the_old_chart() -> None:
         payload.chart_color = "red"
 
     assert _wire_dump(payload) == {"barChart": [1], "chartColor": "#FFFFFF"}
+
+
+@pytest.mark.parametrize("progress", [0, 1, 50, 100, -1, -100, -(2**31)])
+def test_progress_inside_the_range_is_sent(progress: int) -> None:
+    assert _wire_dump(Payload(progress=progress)) == {"progress": progress}
+
+
+@pytest.mark.parametrize("progress", [101, 1000, 2**31 - 1, 2**32 + 50, -(2**31) - 1])
+def test_progress_outside_the_range_is_refused(progress: int) -> None:
+    with pytest.raises(ValidationError):
+        Payload(progress=progress)
+    payload = Payload(progress=5)
+    with pytest.raises(ValidationError):
+        payload.progress = progress
+    with pytest.raises(ValidationError):
+        payload.model_copy(update={"progress": progress})
+    assert _wire_dump(payload) == {"progress": 5}
+
+
+@pytest.mark.parametrize("progress", [True, False, 50.5, 50.0, "50", b"50", [50]])
+def test_progress_of_another_kind_is_refused(progress: object) -> None:
+    with pytest.raises(ValidationError):
+        _payload(progress=progress)
+
+
+def test_a_progress_that_is_changed_in_place_cannot_be_sent() -> None:
+    payload = Payload(progress=50)
+    payload.__dict__["progress"] = 101
+
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(payload)
+
+
+@pytest.mark.parametrize(
+    ("color", "sent"),
+    [
+        ("palette", "palette"),
+        ("#abc", "#AABBCC"),
+        ("102030", "#102030"),
+        (0x102030, "#102030"),
+        (Color(16, 32, 48), "#102030"),
+        ((16, 32, 48), "#102030"),
+        (Hsv(10, 20, 30), ["HSV", 10, 20, 30]),
+    ],
+)
+def test_every_form_of_progress_color_is_sent(color: Any, sent: object) -> None:
+    assert _wire_dump(_payload(progress_color=color)) == {"progressColor": sent}
+
+
+@pytest.mark.parametrize(
+    ("color", "sent"),
+    [
+        ("#abc", "#AABBCC"),
+        ("102030", "#102030"),
+        (0x102030, "#102030"),
+        (Color(16, 32, 48), "#102030"),
+        ((16, 32, 48), "#102030"),
+        (Hsv(10, 20, 30), ["HSV", 10, 20, 30]),
+    ],
+)
+def test_every_form_of_progress_track_color_is_sent(color: Any, sent: object) -> None:
+    payload = _payload(progress_track_color=color)
+
+    assert _wire_dump(payload) == {"progressTrackColor": sent}
+
+
+@pytest.mark.parametrize("field", ["progress_color", "progress_track_color"])
+@pytest.mark.parametrize("color", ["red", "", True, 1.5, "#11223344", "palette "])
+def test_invalid_progress_colors_are_refused(field: str, color: object) -> None:
+    with pytest.raises(ValidationError):
+        _payload(**{field: color})
+
+
+def test_a_progress_color_that_is_changed_in_place_to_palette_is_sent() -> None:
+    payload = Payload(progress_color="#fff")
+    payload.__dict__["progress_color"] = "palette"
+
+    assert _wire_dump(payload) == {"progressColor": "palette"}
+
+
+@pytest.mark.parametrize("word", ["palette", "Palette"])
+def test_the_track_color_takes_no_palette(word: str) -> None:
+    # The clock answers 422 with the field progressTrackColor.
+    with pytest.raises(ValidationError):
+        _payload(progress_track_color=word)
+
+
+def test_the_progress_color_takes_only_lowercase_palette() -> None:
+    with pytest.raises(ValidationError):
+        _payload(progress_color="Palette")
+
+
+def test_the_progress_fields_come_after_the_charts() -> None:
+    payload = Payload(
+        progress_track_color="#000",
+        progress=10,
+        chart_color="#fff",
+        bar_chart=[1],
+    )
+
+    assert list(_wire_dump(payload)) == [
+        "barChart",
+        "chartColor",
+        "progress",
+        "progressTrackColor",
+    ]
