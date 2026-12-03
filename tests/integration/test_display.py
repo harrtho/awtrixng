@@ -19,6 +19,7 @@ from awtrixng import (
     Hsv,
     InvalidValueError,
     OverlaySettings,
+    PaletteStop,
     Unset,
 )
 from awtrixng._requests.base import Operation, parse_ok
@@ -354,12 +355,25 @@ async def test_colors_in_between_are_mixed_from_the_given_ones(
 async def test_colors_with_positions_are_reported_as_sixteen(
     clock: AwtrixClient | AsyncAwtrixClient,
 ) -> None:
-    stops = [{"color": "#204060", "pos": 0}, {"color": "#A0C0E0", "pos": 100}]
+    stops = [
+        PaletteStop(color="#204060", pos=0),
+        PaletteStop(color="#A0C0E0", pos=100),
+    ]
 
-    await resolve(clock._send(_request({"overlaySettings": {"palette": stops}})))
+    await resolve(clock.display.set_overlay(palette=stops))
 
     palette = await _check_sixteen_colors(clock)
     assert (palette[0], palette[-1]) == (Color(32, 64, 96), Color(160, 192, 224))
+
+
+@pytest.mark.parametrize("pos", [-1, 101])
+async def test_position_outside_the_range_is_refused(
+    clock: AwtrixClient | AsyncAwtrixClient, pos: int
+) -> None:
+    stops = [PaletteStop(color="#204060", pos=0), PaletteStop(color="#A0C0E0", pos=pos)]
+
+    with pytest.raises(InvalidValueError):
+        await resolve(clock.display.set_overlay(palette=stops))
 
 
 @pytest.mark.parametrize("empty", [None, ""])
