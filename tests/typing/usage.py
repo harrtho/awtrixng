@@ -5,8 +5,9 @@ its classes exist. Until the library has a Notification, a stand-in with some of
 its fields takes its place. The tests also run this code.
 """
 
+from collections.abc import Sequence
 from datetime import timedelta
-from typing import Literal, assert_type
+from typing import Any, Literal, assert_type
 
 import httpx
 from pydantic import SecretStr, TypeAdapter
@@ -25,10 +26,19 @@ from awtrixng import (
     MelodyName,
     Mp3Name,
     PaletteValue,
+    Payload,
     RequestModel,
     ResponseModel,
     Screen,
+    Scroll,
+    ScrollDirection,
+    ScrollEntry,
+    ScrollMode,
+    ScrollWhenFits,
     SecretValue,
+    TextAlign,
+    TextCase,
+    TextFragment,
     Unset,
 )
 
@@ -465,3 +475,92 @@ async def read_screen_of_async_clock(
     picture = screen.to_png(scale=8)
     assert_type(picture, bytes)
     return corner, rows, picture
+
+
+def payload_texts() -> list[Payload]:
+    fragments = [TextFragment(text="Temp ", color="#888888"), TextFragment(text="19")]
+    sequence: Sequence[TextFragment] = fragments
+    return [
+        Payload(text="Door"),
+        Payload(text=fragments),
+        Payload(text=tuple(fragments)),
+        Payload(text=sequence),
+        Payload(text=[TextFragment(text="a", color=(1, 2, 3)), TextFragment(text="b")]),
+        Payload(text=[]),
+    ]
+
+
+def payload_words() -> list[Payload]:
+    case: TextCase = "upper"
+    align: TextAlign = "end"
+    mode: ScrollMode = "bounce"
+    return [
+        Payload(text_case="asTyped", text_align="start", scroll="loop"),
+        Payload(text_case=case, text_align=align, scroll=mode),
+    ]
+
+
+def payload_numbers() -> list[Payload]:
+    assigned = Payload()
+    assigned.text_blink_ms = timedelta(milliseconds=400)
+    assigned.text_fade_ms = 900
+    assigned.text_offset_x = -2
+    assigned.text_in_front = True
+    return [
+        Payload(text_blink_ms=600, text_fade_ms=timedelta(seconds=1)),
+        Payload(text_offset_x=3, text_in_front=False, font="large"),
+        assigned,
+    ]
+
+
+def payload_color(color: ColorValue) -> Payload:
+    return Payload(text="Door", text_color=color)
+
+
+def payload_colors() -> list[Payload]:
+    return [
+        payload_color("#ff8800"),
+        payload_color(Hsv(10, 100, 100)),
+        payload_color(Color(1, 2, 3)),
+        Payload(text_color="palette"),
+    ]
+
+
+def payload_scrolls() -> list[Payload]:
+    direction: ScrollDirection = "right"
+    entry: ScrollEntry = "offscreen"
+    when_fits: ScrollWhenFits = "scroll"
+    assigned = Payload()
+    assigned.scroll = Scroll(speed=60)
+    return [
+        Payload(
+            scroll=Scroll(
+                mode="loop",
+                direction=direction,
+                entry=entry,
+                when_fits=when_fits,
+                speed=50,
+                gap=4,
+                hold_ms=timedelta(0),
+            )
+        ),
+        Payload(scroll=Scroll(hold_ms=1500)),
+        assigned,
+    ]
+
+
+def payload_forwarded(
+    text: str | Sequence[TextFragment] | None = None,
+    text_color: ColorValue | Literal["palette"] | None = None,
+    scroll: ScrollMode | Scroll | None = None,
+    blink: int | timedelta | None = None,
+) -> Payload:
+    given: dict[str, Any] = {
+        "text": text,
+        "text_color": text_color,
+        "scroll": scroll,
+        "text_blink_ms": blink,
+    }
+    return Payload(
+        **{name: value for name, value in given.items() if value is not None}
+    )

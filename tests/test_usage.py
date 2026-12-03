@@ -616,3 +616,92 @@ async def test_screen_is_used_with_the_async_client() -> None:
         result = await usage.read_screen_of_async_clock(clock)
 
     _check_screen_use(result, handler)
+
+
+def test_payload_texts_are_sent() -> None:
+    sent = [_wire_dump(payload) for payload in usage.payload_texts()]
+
+    two_fragments = [{"text": "Temp ", "color": "#888888"}, {"text": "19"}]
+    assert sent == [
+        {"text": "Door"},
+        {"text": two_fragments},
+        {"text": two_fragments},
+        {"text": two_fragments},
+        {"text": [{"text": "a", "color": "#010203"}, {"text": "b"}]},
+        {"text": []},
+    ]
+
+
+def test_payload_words_are_sent() -> None:
+    first, second = usage.payload_words()
+
+    assert _wire_dump(first) == {
+        "textCase": "asTyped",
+        "textAlign": "start",
+        "scroll": "loop",
+    }
+    assert _wire_dump(second) == {
+        "textCase": "upper",
+        "textAlign": "end",
+        "scroll": "bounce",
+    }
+
+
+def test_payload_numbers_are_sent() -> None:
+    sent = [_wire_dump(payload) for payload in usage.payload_numbers()]
+
+    assert sent == [
+        {"textBlinkMs": 600, "textFadeMs": 1000},
+        {"textOffsetX": 3, "textInFront": False, "font": "large"},
+        {
+            "textBlinkMs": 400,
+            "textFadeMs": 900,
+            "textOffsetX": -2,
+            "textInFront": True,
+        },
+    ]
+
+
+def test_payload_colors_are_sent() -> None:
+    sent = [_wire_dump(payload) for payload in usage.payload_colors()]
+
+    assert sent == [
+        {"text": "Door", "textColor": "#FF8800"},
+        {"text": "Door", "textColor": ["HSV", 10, 100, 100]},
+        {"text": "Door", "textColor": "#010203"},
+        {"textColor": "palette"},
+    ]
+
+
+def test_payload_scrolls_are_sent() -> None:
+    sent = [_wire_dump(payload) for payload in usage.payload_scrolls()]
+
+    assert sent == [
+        {
+            "scroll": {
+                "mode": "loop",
+                "direction": "right",
+                "entry": "offscreen",
+                "whenFits": "scroll",
+                "speed": 50,
+                "gap": 4,
+                "holdMs": 0,
+            }
+        },
+        {"scroll": {"holdMs": 1500}},
+        {"scroll": {"speed": 60}},
+    ]
+
+
+def test_forwarded_payload_leaves_out_what_is_not_given() -> None:
+    assert _wire_dump(usage.payload_forwarded()) == {}
+    assert _wire_dump(
+        usage.payload_forwarded(
+            text="Door", text_color="palette", scroll="wrap", blink=600
+        )
+    ) == {
+        "text": "Door",
+        "textColor": "palette",
+        "scroll": "wrap",
+        "textBlinkMs": 600,
+    }
