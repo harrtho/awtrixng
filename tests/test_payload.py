@@ -446,3 +446,60 @@ def test_a_setting_that_is_changed_in_place_is_checked() -> None:
 def test_scroll_cannot_be_none_by_copy() -> None:
     with pytest.raises(ValidationError, match="None is not allowed"):
         Payload(scroll="wrap").model_copy(update={"scroll": None})
+
+
+@pytest.mark.parametrize("field", ["text_blink_ms", "text_fade_ms"])
+@pytest.mark.parametrize("period", [0, 1, 2**31 - 1])
+def test_periods_inside_the_range_are_sent(field: str, period: int) -> None:
+    assert _wire_dump(_payload(**{field: period})) == {_FIELDS[field]: period}
+
+
+@pytest.mark.parametrize("field", ["text_blink_ms", "text_fade_ms"])
+def test_the_longest_period_is_sent_as_timedelta(field: str) -> None:
+    payload = _payload(**{field: timedelta(milliseconds=2**31 - 1)})
+
+    assert _wire_dump(payload) == {_FIELDS[field]: 2**31 - 1}
+
+
+@pytest.mark.parametrize("field", ["text_blink_ms", "text_fade_ms"])
+@pytest.mark.parametrize(
+    "period",
+    [-1, -(2**31), 2**31, 2**32, 2**32 + 600, timedelta(milliseconds=-1)],
+)
+def test_periods_outside_the_range_are_refused(field: str, period: object) -> None:
+    with pytest.raises(ValidationError):
+        _payload(**{field: period})
+    payload = Payload()
+    with pytest.raises(ValidationError):
+        setattr(payload, field, period)
+    assert _wire_dump(payload) == {}
+
+
+@pytest.mark.parametrize("offset", [-(2**31), 2**31 - 1])
+def test_offsets_at_the_ends_of_the_range_are_sent(offset: int) -> None:
+    assert _wire_dump(Payload(text_offset_x=offset)) == {"textOffsetX": offset}
+
+
+@pytest.mark.parametrize("offset", [-(2**31) - 1, 2**31, 2**32 + 3, -(2**32) + 3])
+def test_offsets_outside_the_range_are_refused(offset: int) -> None:
+    with pytest.raises(ValidationError):
+        Payload(text_offset_x=offset)
+    payload = Payload(text_offset_x=5)
+    with pytest.raises(ValidationError):
+        payload.text_offset_x = offset
+    assert _wire_dump(payload) == {"textOffsetX": 5}
+
+
+def test_a_period_that_is_changed_in_place_cannot_be_sent() -> None:
+    payload = Payload(text_blink_ms=600)
+    payload.__dict__["text_blink_ms"] = 2**32 + 600
+
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(payload)
+
+
+def test_a_nested_scroll_beyond_the_range_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        Payload(scroll=Scroll(gap=2**32 + 10))
+    with pytest.raises(ValidationError):
+        _payload(scroll={"holdMs": 2**31})

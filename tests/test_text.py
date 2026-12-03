@@ -258,3 +258,39 @@ def test_fragment_cannot_be_given_without_keywords() -> None:
     fragment_type: Any = TextFragment
     with pytest.raises(TypeError):
         fragment_type("x")
+
+
+@pytest.mark.parametrize("field", ["speed", "gap"])
+def test_the_largest_number_is_sent(field: str) -> None:
+    assert _wire_dump(_scroll(**{field: 2**31 - 1})) == {field: 2**31 - 1}
+
+
+@pytest.mark.parametrize("field", ["speed", "gap", "hold_ms"])
+@pytest.mark.parametrize("value", [2**31, 2**32, 2**32 + 10])
+def test_numbers_beyond_32_bits_are_refused(field: str, value: int) -> None:
+    with pytest.raises(ValidationError):
+        _scroll(**{field: value})
+    scroll = Scroll()
+    with pytest.raises(ValidationError):
+        setattr(scroll, field, value)
+    assert _wire_dump(scroll) == {}
+
+
+def test_the_longest_hold_is_sent() -> None:
+    assert _wire_dump(Scroll(hold_ms=2**31 - 1)) == {"holdMs": 2**31 - 1}
+    assert _wire_dump(Scroll(hold_ms=timedelta(milliseconds=2**31 - 1))) == {
+        "holdMs": 2**31 - 1
+    }
+
+
+def test_a_hold_beyond_32_bits_as_timedelta_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        Scroll(hold_ms=timedelta(milliseconds=2**31))
+
+
+def test_a_number_that_is_changed_in_place_to_a_wrapping_one_is_refused() -> None:
+    scroll = Scroll(speed=1, hold_ms=1)
+    scroll.__dict__["speed"] = 2**32
+
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(scroll)
