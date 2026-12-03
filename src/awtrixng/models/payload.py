@@ -94,9 +94,9 @@ class Payload(RequestModel):
     clock would ignore it.
 
     Not observed on awtrix-linux, and taken from the upstream documentation: a
-    GIF wins over a JPEG with the same ID, a web address works on a TC002 only
-    and shows nothing on the other clocks, and a GIF that is as wide as the
-    display replaces the background color and any effect.
+    GIF wins over a JPEG with the same ID, and a web address works on a TC002
+    only and shows nothing on the other clocks. A GIF that is as wide as the
+    display replaced the background color and any effect, as is described below.
 
     The text and the charts start after the icon, and ``icon_gap`` is the number
     of empty columns between them. ``icon_offset_x`` moves the icon alone. It is
@@ -150,6 +150,35 @@ class Payload(RequestModel):
     colors of a palette in the payload, and ``progress_track_color`` is the color
     of the rest of the row. The track takes no palette, and the clock answers it
     with an error.
+
+    Background, effects and overlay:
+
+    ``background_color`` fills the display behind the text. awtrix-linux drew
+    no background when an ``effect`` was set, so the color does nothing then.
+    It drew no effect and no background either when the icon was as wide as
+    the display: the rows outside the icon kept what was on the display
+    before. The clock refuses ``None`` and ``"palette"`` as a background color.
+
+    ``effect`` is the name of an animated background, and ``""`` means none.
+    The clock reads the case of a name freely and answers an unknown name with
+    an error, and it takes a value that is not a ``str`` as no effect, which
+    is refused here. The names that a clock has are in ``effects`` and
+    ``palette_effects`` of its capabilities, and they are not checked here.
+    The text was drawn over an effect.
+
+    ``effect_speed`` is a factor from 0.1 to 10 of the usual speed. The clock
+    took a speed of 0 or below as 0.1, which was seen in the pace of an
+    effect, and one that is not a number as 1. Taken from the upstream
+    documentation, and not observed on awtrix-linux: a speed above 10 counts
+    as 10, and the speed also applies to an overlay in the same payload. An
+    ``int`` is sent as a ``float``.
+
+    ``overlay`` is the name of a weather overlay for this payload, one of the
+    ``overlays`` of the capabilities, and ``""`` uses the overlay of the whole
+    display. The clock reads the case freely, answers an unknown name with an
+    error and takes a value that is not a ``str`` as no overlay, which is
+    refused here. The overlay of a payload differed on the display from that
+    of the whole display.
 
     ``model_copy()`` without ``update`` is shallow, so the copy shares the list
     of fragments and of icons; ``model_copy(deep=True)`` copies them.
