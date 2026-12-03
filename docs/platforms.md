@@ -501,6 +501,66 @@ container was removed. The mood light was not touched.
   the move of a speed of 0 or below to 0.1 were seen here. The move of a
   speed above 10 to 10 was not.
 
+#### Payload palettes
+
+Seen by hand on the same build (release 1.3.0, commit `8137cee`) with raw
+requests to a pushed app and to the notification route, and a look at
+`display.screen()` once the app was shown. A chart of the values 1 to 16 with
+`chartColor` as `"palette"` and a text with `textColor` as `"palette"` showed
+the colors. No test checks the result for a pushed app. The container was
+removed afterwards, and no clock was used.
+
+- A palette of 0, 17, 20 and 100 colors, and of no stops and of 17 and 100 stops,
+  led to 422 with the field `palette`, for a pushed app and for a notification.
+  1, 2 and 16 colors and stops led to 200. This is what the overlay did too. One
+  page of the documentation of the firmware says that colors after the 16th are
+  dropped, and another that more than 16 are refused. The second was right here.
+- `Ocean`, `ocean`, `OCEAN` and `Rainbow` led to 200 and drew their colors.
+  `fff`, `nope`, `a b`, `../x`, a name with a newline and one of 70 letters led to
+  422 with the field `palette`. `""` and `null` led to 200 and drew a chart in
+  white, as without a palette. A `dict`, a number and `true` as the palette led to
+  422.
+- Of stops, a position of 0, 100 and 50 led to 200, and -1, 101, 255, 256,
+  1000, 65536, 2147483648 and 4294967346 to 422 with the field `palette`, so
+  nothing wraps. `"50"`, `null` and `true` as a position led to 422 too.
+  Fractions led to 200 and were cut to a whole number: 50.5 drew as 50, 99.9 as
+  99, 100.5 and 100.9 as 100, and -0.5 and 0.001 as 0. -1.0 led to 422.
+- A stop without `pos`, without `color` or with a `null` color led to 422. An
+  extra key in a stop was ignored. A color as `#RRGGBB`, as a list of three
+  numbers, as a number and as an HSV list was taken. A color beside stops, in
+  either order, led to 422. A list of lists of three
+  numbers was taken as colors.
+- Two stops with the same position drew an almost hard edge. Stops given from the last
+  position to the first drew the same as sorted ones. A single stop drew one
+  color. A first stop at 50 filled the part before it with its color.
+- `paletteBlend` as `false` drew steps between the colors, and `true` and
+  leaving it out drew the mixed ones. `0`, `1`, `"true"`, `"false"`, `null` and
+  `{}` led to 200 and drew the mixed colors, as `true` does.
+- `paletteSpan` of 0 stretched the palette over the text. 24 and 5 gave shorter
+  runs, repeated along the text. 1 drew every column with the first color. 65535,
+  65536, 2147483647, 2147483648, 4294967296, 4294967301 and 1099511627776 drew
+  the first color nearly all along, so a number does not wrap at 16 or 32 bits.
+  -1, -24 and -2147483648 drew like 0. 1.5 and 1.0 drew like 1, and 24.9 like 24.
+  `"5"`, `null` and `true` drew like a span that was left out. All led to 200.
+- `paletteSpeed` of 0, and leaving it out, kept the colors still. 0.05 moved
+  them slowly, and 0.5, 1, 2, 5, 10, 10.5, 20 and 100 moved them. -1 and `"1"`,
+  `null` and `true` kept them still. All led to 200. At 10, 20 and 100 the reads
+  were too far apart to tell the pace, so what a speed above 10 does was not
+  seen. The upstream documentation gives only the range of 0 to 10. 1e9 gave no
+  usable picture.
+- Without a palette, `paletteBlend`, `paletteSpan` and `paletteSpeed` changed
+  nothing, and `palette` as `null` beside `paletteSpan` led to 200. A text with
+  `textColor` as `"palette"` and no palette looked like a plain text. A text with
+  a palette and no `textColor` looked plain too, and a `textColor` of its own
+  beat the palette.
+- On the notification route a palette of 17 colors, one of no colors and one
+  with a position of 101 led to 422. A position of 100.7, a name and `null` led
+  to 200.
+- Not looked at: palettes in effects, which gave no usable picture in this
+  run, palettes with `textBlinkMs`, a palette file that was uploaded, and
+  the same palette on two apps. That a file wins over a built-in palette of the
+  same name was not checked.
+
 ## TC001 (`esp32`, firmware 1.3.0)
 
 Read with `GET` requests only, on 3 December 2026. Nothing was written to the

@@ -112,3 +112,23 @@ All notable changes to this package are listed here. The format follows
   The names of effects and overlays are sent as given and left to the clock,
   which refuses an unknown name. A `line_chart` of one value draws nothing and
   is sent all the same.
+- `PaletteStop`, a color at a position from 0 to 100, which a palette can take
+  in place of plain colors, in `display.set_overlay()` and in `Payload`. A list
+  that holds both colors and stops raises an error without sending anything. The
+  position is a whole number and is not checked for its range, as the clock
+  refuses a number outside 0 to 100 with an error.
+- The palette fields of `Payload`: `palette`, `palette_blend`, `palette_span`
+  and `palette_speed`. `palette` can be `None`, which is sent as `null` and
+  removes the palette. These raise an error without sending anything for:
+  - a `palette_span` below 0, which `awtrix-linux` takes as 0;
+  - a `palette_speed` below 0, which left the palette still on `awtrix-linux`,
+    and above 10, which is outside the range of 0 to 10 that the upstream
+    documentation gives;
+  - a `float` span, which the clock cuts to a whole number, and a blend, span or
+    speed of another type or `None`, which it ignores without an error.
+
+  The names of palettes and the number of colors are left to the clock. For a
+  pushed app and a notification, `awtrix-linux` refused an unknown name, an
+  empty list and more than 16 colors with the status 422, like the overlay does,
+  which contradicts the documentation of the firmware where it says that the
+  colors after the 16th are dropped.
