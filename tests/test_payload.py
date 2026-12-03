@@ -39,6 +39,11 @@ _GROUPS: dict[str, dict[str, str]] = {
         "chart_autoscale": "chartAutoscale",
         "chart_color": "chartColor",
     },
+    "progress": {
+        "progress": "progress",
+        "progress_color": "progressColor",
+        "progress_track_color": "progressTrackColor",
+    },
 }
 _FIELDS = {name: wire for group in _GROUPS.values() for name, wire in group.items()}
 

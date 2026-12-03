@@ -3,13 +3,19 @@
 from collections.abc import Sequence
 from typing import Annotated, Literal, TypeAlias
 
-from pydantic import AfterValidator
+from pydantic import AfterValidator, Field
 
 from awtrixng.models.base import RequestModel
 from awtrixng.models.colors import ColorValue
 from awtrixng.models.icons import IconMode, PlacedIcon
 from awtrixng.models.text import Scroll, ScrollMode, TextAlign, TextCase, TextFragment
-from awtrixng.models.types import _INT32_MAX, DurationValue, _Int32, _Offset
+from awtrixng.models.types import (
+    _INT32_MAX,
+    _INT32_MIN,
+    DurationValue,
+    _Int32,
+    _Offset,
+)
 
 
 def _check_period(milliseconds: int) -> int:
@@ -36,6 +42,11 @@ def _check_chart(values: Sequence[_Int32]) -> Sequence[_Int32]:
 # The values of a bar or line chart. On awtrix-linux, the values after the 16th
 # were dropped without an error.
 _Chart: TypeAlias = Annotated[Sequence[_Int32], AfterValidator(_check_chart)]
+
+# The progress bar. On awtrix-linux, a value above 100 was drawn as 100, a value
+# below 0 switched the bar off, and one beyond 32 bits wrapped around:
+# 4294967346 acted as 50.
+_Progress: TypeAlias = Annotated[int, Field(ge=_INT32_MIN, le=100)]
 
 
 class Payload(RequestModel):
@@ -146,3 +157,6 @@ class Payload(RequestModel):
     line_chart: _Chart | None = None
     chart_autoscale: bool | None = None
     chart_color: ColorValue | Literal["palette"] | None = None
+    progress: _Progress | None = None
+    progress_color: ColorValue | Literal["palette"] | None = None
+    progress_track_color: ColorValue | None = None
