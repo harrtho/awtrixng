@@ -9,7 +9,7 @@ from awtrixng.models.base import RequestModel
 from awtrixng.models.colors import ColorValue
 from awtrixng.models.icons import IconMode, PlacedIcon
 from awtrixng.models.text import Scroll, ScrollMode, TextAlign, TextCase, TextFragment
-from awtrixng.models.types import _INT32_MAX, DurationValue, _Offset
+from awtrixng.models.types import _INT32_MAX, DurationValue, _Int32, _Offset
 
 
 def _check_period(milliseconds: int) -> int:
@@ -22,6 +22,20 @@ def _check_period(milliseconds: int) -> int:
 # the effect off, and one above 2147483647 wrapped around: 4294967896 acted as
 # 600.
 _Period: TypeAlias = Annotated[DurationValue, AfterValidator(_check_period)]
+
+# The most values that a chart draws.
+_CHART_MAX = 16
+
+
+def _check_chart(values: Sequence[_Int32]) -> Sequence[_Int32]:
+    if len(values) > _CHART_MAX:
+        raise ValueError(f"a chart takes at most {_CHART_MAX} values")
+    return values
+
+
+# The values of a bar or line chart. On awtrix-linux, the values after the 16th
+# were dropped without an error.
+_Chart: TypeAlias = Annotated[Sequence[_Int32], AfterValidator(_check_chart)]
 
 
 class Payload(RequestModel):
@@ -107,3 +121,7 @@ class Payload(RequestModel):
     icon_offset_x: _Offset | None = None
     icon_gap: int | None = None
     icons: Sequence[PlacedIcon] | None = None
+    bar_chart: _Chart | None = None
+    line_chart: _Chart | None = None
+    chart_autoscale: bool | None = None
+    chart_color: ColorValue | Literal["palette"] | None = None

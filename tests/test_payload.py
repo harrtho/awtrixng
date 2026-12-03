@@ -33,6 +33,12 @@ _GROUPS: dict[str, dict[str, str]] = {
         "icon_gap": "iconGap",
         "icons": "icons",
     },
+    "charts": {
+        "bar_chart": "barChart",
+        "line_chart": "lineChart",
+        "chart_autoscale": "chartAutoscale",
+        "chart_color": "chartColor",
+    },
 }
 _FIELDS = {name: wire for group in _GROUPS.values() for name, wire in group.items()}
 
