@@ -741,6 +741,75 @@ def test_forwarded_icons_leave_out_what_is_not_given() -> None:
     ) == {"icon": "lamp", "iconMode": "fixed", "icons": [{"icon": "door"}]}
 
 
+def test_payload_charts_are_sent() -> None:
+    sent = [_wire_dump(payload) for payload in usage.payload_charts()]
+
+    assert sent == [
+        {"barChart": [1, 2, 3], "chartAutoscale": True},
+        {"lineChart": [1, 2, 3], "chartColor": "palette"},
+        {"barChart": [], "chartColor": "#010203"},
+        {"chartColor": "palette"},
+        {
+            "barChart": [1, -2],
+            "lineChart": [3, 4],
+            "chartAutoscale": False,
+            "chartColor": "#FFFFFF",
+        },
+    ]
+
+
+def test_payload_progress_is_sent() -> None:
+    sent = [_wire_dump(payload) for payload in usage.payload_progress()]
+
+    assert sent == [
+        {"progress": 40, "progressColor": "palette", "progressTrackColor": "#102030"},
+        {"progress": -1},
+        {"progressColor": "palette", "progressTrackColor": "#010203"},
+        {
+            "progress": 100,
+            "progressColor": ["HSV", 10, 20, 30],
+            "progressTrackColor": "#010203",
+        },
+    ]
+
+
+def test_payload_effects_are_sent() -> None:
+    sent = [_wire_dump(payload) for payload in usage.payload_effects()]
+
+    assert sent == [
+        {"effect": "Plasma", "effectSpeed": 2.5},
+        {"effectSpeed": 2.0, "overlay": ""},
+        {"backgroundColor": "#010203", "overlay": "plasma"},
+        {
+            "backgroundColor": "#000000",
+            "effect": "Fade",
+            "effectSpeed": 0.1,
+            "overlay": "rain",
+        },
+    ]
+
+
+def test_forwarded_visuals_leave_out_what_is_not_given() -> None:
+    assert _wire_dump(usage.payload_visuals_forwarded()) == {}
+    assert _wire_dump(
+        usage.payload_visuals_forwarded(
+            bar_chart=[1],
+            chart_color="palette",
+            progress=0,
+            progress_track_color="#fff",
+            effect="Fade",
+            effect_speed=1.0,
+        )
+    ) == {
+        "barChart": [1],
+        "chartColor": "palette",
+        "progress": 0,
+        "progressTrackColor": "#FFFFFF",
+        "effect": "Fade",
+        "effectSpeed": 1.0,
+    }
+
+
 def test_forwarded_payload_leaves_out_what_is_not_given() -> None:
     assert _wire_dump(usage.payload_forwarded()) == {}
     assert _wire_dump(

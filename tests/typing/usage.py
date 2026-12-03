@@ -596,6 +596,77 @@ def payload_icons_forwarded(
     )
 
 
+def payload_charts() -> list[Payload]:
+    values: Sequence[int] = (1, 2, 3)
+    color: ColorValue | Literal["palette"] = "palette"
+    assigned = Payload()
+    assigned.bar_chart = [1, -2]
+    assigned.line_chart = (3, 4)
+    assigned.chart_autoscale = False
+    assigned.chart_color = "#fff"
+    return [
+        Payload(bar_chart=[1, 2, 3], chart_autoscale=True),
+        Payload(line_chart=values, chart_color=color),
+        Payload(bar_chart=(), chart_color=Color(1, 2, 3)),
+        Payload(chart_color="palette"),
+        assigned,
+    ]
+
+
+def payload_progress() -> list[Payload]:
+    color: ColorValue | Literal["palette"] = "palette"
+    track: ColorValue = "#102030"
+    level: int = 40
+    assigned = Payload()
+    assigned.progress = 100
+    assigned.progress_color = Hsv(10, 20, 30)
+    assigned.progress_track_color = (1, 2, 3)
+    return [
+        Payload(progress=level, progress_color=color, progress_track_color=track),
+        Payload(progress=-1),
+        Payload(progress_color="palette", progress_track_color=Color(1, 2, 3)),
+        assigned,
+    ]
+
+
+def payload_effects() -> list[Payload]:
+    speed: float = 2.5
+    whole: int = 2
+    name: str = "Plasma"
+    assigned = Payload()
+    assigned.background_color = "#000"
+    assigned.effect = "Fade"
+    assigned.effect_speed = 0.1
+    assigned.overlay = "rain"
+    return [
+        Payload(effect=name, effect_speed=speed),
+        Payload(effect_speed=whole, overlay=""),
+        Payload(background_color=Color(1, 2, 3), overlay=name.lower()),
+        assigned,
+    ]
+
+
+def payload_visuals_forwarded(
+    bar_chart: Sequence[int] | None = None,
+    chart_color: ColorValue | Literal["palette"] | None = None,
+    progress: int | None = None,
+    progress_track_color: ColorValue | None = None,
+    effect: str | None = None,
+    effect_speed: float | None = None,
+) -> Payload:
+    given: dict[str, Any] = {
+        "bar_chart": bar_chart,
+        "chart_color": chart_color,
+        "progress": progress,
+        "progress_track_color": progress_track_color,
+        "effect": effect,
+        "effect_speed": effect_speed,
+    }
+    return Payload(
+        **{name: value for name, value in given.items() if value is not None}
+    )
+
+
 def payload_forwarded(
     text: str | Sequence[TextFragment] | None = None,
     text_color: ColorValue | Literal["palette"] | None = None,
