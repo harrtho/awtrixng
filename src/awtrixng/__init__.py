@@ -60,6 +60,15 @@ from awtrixng.models.state import (
     MirrorStatus,
     UpdateStatus,
 )
+from awtrixng.models.text import (
+    Scroll,
+    ScrollDirection,
+    ScrollEntry,
+    ScrollMode,
+    ScrollWhenFits,
+    TextAlign,
+    TextCase,
+)
 from awtrixng.models.types import DurationValue
 
 __all__ = [
@@ -116,8 +125,15 @@ __all__ = [
     "ResponseModel",
     "Screen",
     "ScriptError",
+    "Scroll",
+    "ScrollDirection",
+    "ScrollEntry",
+    "ScrollMode",
+    "ScrollWhenFits",
     "SecretValue",
     "SensorCapabilities",
+    "TextAlign",
+    "TextCase",
     "UnavailableError",
     "Unset",
     "UnsupportedFeatureError",
