@@ -35,7 +35,7 @@ _GROUPS: dict[str, dict[str, str]] = {
 }
 _FIELDS = {name: wire for group in _GROUPS.values() for name, wire in group.items()}
 
-# A value that is valid for each field of the text group.
+# A value that is valid for each field, except the scroll that has its own tests.
 _SAMPLES: dict[str, Any] = {
     "text": "Door",
     "text_case": "upper",
@@ -46,6 +46,10 @@ _SAMPLES: dict[str, Any] = {
     "text_align": "end",
     "text_offset_x": -3,
     "text_in_front": True,
+    "icon": "lamp",
+    "icon_mode": "pushOnce",
+    "icon_offset_x": -2,
+    "icon_gap": 3,
 }
 _SENT = {
     "text": "Door",
@@ -57,6 +61,10 @@ _SENT = {
     "text_align": "end",
     "text_offset_x": -3,
     "text_in_front": True,
+    "icon": "lamp",
+    "icon_mode": "pushOnce",
+    "icon_offset_x": -2,
+    "icon_gap": 3,
 }
 
 
@@ -509,3 +517,98 @@ def test_a_nested_scroll_beyond_the_range_is_refused() -> None:
         Payload(scroll=Scroll(gap=2**32 + 10))
     with pytest.raises(ValidationError):
         _payload(scroll={"holdMs": 2**31})
+
+
+@pytest.mark.parametrize("word", ["fixed", "pushOnce", "push"])
+def test_every_icon_mode_is_sent(word: str) -> None:
+    assert _wire_dump(Payload(icon_mode=word)) == {"iconMode": word}  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("gap", [0, 1, 128, 129, -1])
+def test_icon_gaps_are_sent_unchanged(gap: int) -> None:
+    # The clock refuses a gap outside 0 to 128, so there is no check here.
+    assert _wire_dump(Payload(icon_gap=gap)) == {"iconGap": gap}
+
+
+@pytest.mark.parametrize("offset", [0, -1, 65535, -(2**31), 2**31 - 1])
+def test_icon_offsets_are_sent_unchanged(offset: int) -> None:
+    assert _wire_dump(Payload(icon_offset_x=offset)) == {"iconOffsetX": offset}
+
+
+@pytest.mark.parametrize("offset", [-(2**31) - 1, 2**31, 2**32 + 3, -(2**32) + 3])
+def test_icon_offsets_outside_the_range_are_refused(offset: int) -> None:
+    with pytest.raises(ValidationError):
+        Payload(icon_offset_x=offset)
+    payload = Payload(icon_offset_x=5)
+    with pytest.raises(ValidationError):
+        payload.icon_offset_x = offset
+    assert _wire_dump(payload) == {"iconOffsetX": 5}
+
+
+@pytest.mark.parametrize(
+    "icon",
+    [
+        "1234",
+        "",
+        "fff",
+        "x" * 100,
+        "data:image/gif;base64,R0lGODlh",
+        "http://a.b/c.gif",
+    ],
+)
+def test_an_icon_is_sent_as_it_is(icon: str) -> None:
+    assert _wire_dump(Payload(icon=icon)) == {"icon": icon}
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"icon": 5},
+        {"icon": b"lamp"},
+        {"icon": True},
+        {"icon": ["lamp"]},
+        {"icon_mode": "Push"},
+        {"icon_mode": ""},
+        {"icon_mode": "bogus"},
+        {"icon_mode": 5},
+        {"icon_mode": True},
+        {"icon_gap": True},
+        {"icon_gap": 1.5},
+        {"icon_gap": "1"},
+        {"icon_gap": b"1"},
+        {"icon_offset_x": True},
+        {"icon_offset_x": 1.5},
+        {"icon_offset_x": "3"},
+    ],
+)
+def test_invalid_icon_values_are_refused(values: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        _payload(**values)
+
+
+def test_a_failed_assignment_keeps_the_old_icon() -> None:
+    payload = Payload(icon="lamp", icon_mode="push")
+
+    with pytest.raises(ValidationError):
+        payload.icon_mode = "Push"  # type: ignore[assignment]
+    with pytest.raises(ValidationError):
+        payload.icon = 5  # type: ignore[assignment]
+
+    assert _wire_dump(payload) == {"icon": "lamp", "iconMode": "push"}
+
+
+def test_copy_with_a_new_icon_gap() -> None:
+    payload = Payload(icon="lamp")
+
+    assert _wire_dump(payload.model_copy(update={"icon_gap": 2})) == {
+        "icon": "lamp",
+        "iconGap": 2,
+    }
+    with pytest.raises(ValidationError):
+        payload.model_copy(update={"icon_gap": 1.5})
+
+
+def test_the_icon_fields_come_after_scroll() -> None:
+    payload = Payload(icon_gap=1, icon="lamp", scroll="wrap", text="Door")
+
+    assert list(_wire_dump(payload)) == ["text", "scroll", "icon", "iconGap"]
