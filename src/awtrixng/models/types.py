@@ -42,6 +42,7 @@ DurationValue: TypeAlias = Annotated[
 ]
 
 # A request field for the speed of an overlay or effect, as a factor of its usual
-# speed. The clock silently changes a value outside the range to one of its ends.
+# speed. The clock silently takes a speed of 0 or below as 0.1, and by its
+# documentation a speed above 10 as 10.
 # Only request builders use it, which ruff does not see.
 _SpeedFactor: TypeAlias = Annotated[float, Field(ge=0.1, le=10, allow_inf_nan=False)]  # noqa: PYI047
