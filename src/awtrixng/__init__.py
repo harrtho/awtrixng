@@ -52,6 +52,7 @@ from awtrixng.models.colors import Color, ColorValue, Hsv
 from awtrixng.models.display import DisplayState, MoodlightState, OverlaySettings
 from awtrixng.models.names import AppName, MelodyName, Mp3Name
 from awtrixng.models.palette import PaletteValue
+from awtrixng.models.screen import Screen
 from awtrixng.models.state import (
     ConnectionStatus,
     DeviceState,
@@ -113,6 +114,7 @@ __all__ = [
     "RequestTimeout",
     "ReservedPins",
     "ResponseModel",
+    "Screen",
     "ScriptError",
     "SecretValue",
     "SensorCapabilities",
