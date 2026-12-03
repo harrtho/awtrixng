@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 import awtrixng
-from awtrixng import Color, Hsv, Payload, TextFragment
+from awtrixng import Color, Hsv, Payload, Scroll, TextFragment
 from awtrixng.models.base import _wire_dump
 
 # Each group of fields, as the Python name and the wire name of each field. A
@@ -339,3 +339,110 @@ def test_a_subclass_can_add_fields() -> None:
 
     assert _wire_dump(sub) == {"text": "Door", "textColor": "#FF8800", "extra": 2}
     assert _wire_dump(_Sub(text="Door")) == {"text": "Door"}
+
+
+@pytest.mark.parametrize("word", ["static", "wrap", "loop", "bounce"])
+def test_a_mode_word_is_sent_as_a_string(word: str) -> None:
+    assert _wire_dump(_payload(scroll=word)) == {"scroll": word}
+
+
+def test_a_scroll_is_sent_as_an_object() -> None:
+    scroll = Scroll(
+        mode="loop",
+        direction="right",
+        entry="offscreen",
+        when_fits="scroll",
+        speed=50,
+        gap=4,
+        hold_ms=timedelta(0),
+    )
+
+    assert _wire_dump(Payload(scroll=scroll)) == {
+        "scroll": {
+            "mode": "loop",
+            "direction": "right",
+            "entry": "offscreen",
+            "whenFits": "scroll",
+            "speed": 50,
+            "gap": 4,
+            "holdMs": 0,
+        }
+    }
+
+
+def test_only_the_given_settings_of_a_scroll_are_sent() -> None:
+    assert _wire_dump(Payload(scroll=Scroll(speed=60))) == {"scroll": {"speed": 60}}
+
+
+def test_an_empty_scroll_is_sent_as_an_empty_object() -> None:
+    assert _wire_dump(Payload(scroll=Scroll())) == {"scroll": {}}
+
+
+def test_scroll_comes_after_the_text_fields() -> None:
+    payload = Payload(scroll="wrap", text="Door", text_in_front=True)
+
+    assert list(_wire_dump(payload)) == ["text", "textInFront", "scroll"]
+
+
+def test_a_dict_is_read_as_a_scroll_at_runtime() -> None:
+    payload = _payload(scroll={"mode": "wrap", "whenFits": "scroll"})
+
+    assert payload.scroll == Scroll(mode="wrap", when_fits="scroll")
+    assert _wire_dump(payload) == {"scroll": {"mode": "wrap", "whenFits": "scroll"}}
+
+
+@pytest.mark.parametrize(
+    "scroll",
+    [
+        "",
+        "Bounce",
+        "bounce ",
+        "bogus",
+        None,
+        5,
+        True,
+        ["wrap"],
+        {"mode": "Loop"},
+        {"wobble": 1},
+        {"speed": 1.5},
+        {"speed": True},
+        {"hold_ms": 1.5},
+    ],
+)
+def test_invalid_scrolls_are_refused(scroll: object) -> None:
+    with pytest.raises(ValidationError):
+        _payload(scroll=scroll)
+
+
+def test_a_scroll_that_is_assigned_is_checked() -> None:
+    payload = Payload(scroll="wrap")
+
+    with pytest.raises(ValidationError):
+        payload.scroll = "Bounce"  # type: ignore[assignment]
+
+    assert _wire_dump(payload) == {"scroll": "wrap"}
+
+
+def test_a_setting_that_is_assigned_to_the_nested_scroll_is_checked() -> None:
+    scroll = Scroll(mode="loop")
+    payload = Payload(scroll=scroll)
+
+    with pytest.raises(ValidationError):
+        scroll.speed = 1.5  # type: ignore[assignment]
+
+    assert _wire_dump(payload) == {"scroll": {"mode": "loop"}}
+
+
+def test_a_setting_that_is_changed_in_place_is_checked() -> None:
+    scroll = Scroll(mode="loop")
+    payload = Payload(scroll=scroll)
+    # This skips the validation of the assignment.
+    scroll.__dict__["mode"] = "Loop"
+
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(payload)
+
+
+def test_scroll_cannot_be_none_by_copy() -> None:
+    with pytest.raises(ValidationError, match="None is not allowed"):
+        Payload(scroll="wrap").model_copy(update={"scroll": None})
