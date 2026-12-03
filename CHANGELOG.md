@@ -92,3 +92,23 @@ All notable changes to this package are listed here. The format follows
   0 to 128, a position outside -65535 to 65535 and more than four extra icons
   with an error of its own. An empty `icon` of a `PlacedIcon` is not checked
   either and is sent as it is, and the clock answers it with an error.
+- The chart, progress, background and effect fields of `Payload`: `bar_chart`,
+  `line_chart`, `chart_autoscale`, `chart_color`, `progress`, `progress_color`,
+  `progress_track_color`, `background_color`, `effect`, `effect_speed` and
+  `overlay`. These raise an error without sending anything for:
+  - more than 16 chart values, which `awtrix-linux` drops without an error, and
+    chart values beyond signed 32 bits, which it wraps around;
+  - a chart value, a `chart_autoscale`, a `progress` or an effect or overlay
+    name of a wrong type, such as a fraction, which the clock cuts to a whole
+    number, or a `str`, which it takes as 0, as true or as no name;
+  - a `progress` above 100, which the clock draws as 100, and one below
+    -2147483648, which wraps around;
+  - an `effect_speed` outside 0.1 to 10, which the clock moves to 0.1 when it
+    is 0 or below and, as its documentation says, to 10 when it is above 10,
+    and one that is not a number;
+  - `"palette"` as the `progress_track_color` or the `background_color`, which
+    the clock refuses, and `None` for any of the fields.
+
+  The names of effects and overlays are sent as given and left to the clock,
+  which refuses an unknown name. A `line_chart` of one value draws nothing and
+  is sent all the same.

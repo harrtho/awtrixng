@@ -402,6 +402,105 @@ not touched.
 - `{"icon": ""}` and `{"icons": []}` as the whole body of an app or a
   notification led to 200, as did `{}` for a notification.
 
+#### Payload charts, progress, background and effects
+
+Seen by hand on the same build (release 1.3.0, commit `8137cee`) as the icons,
+with raw requests to a pushed app and a look at `display.screen()` once the app
+was shown. The display was 52 by 16 pixels. For these tests `enlargeApps` and
+the automatic transition were switched off in the settings of the container, so
+one step of a position is one pixel here, not two. No test checks this.
+Afterwards the app was deleted, the global overlay was left as it was, and the
+container was removed. The mood light was not touched.
+
+- `barChart` and `lineChart` with 17 and with 40 values were drawn like the
+  first 16, with the status 200. A bar chart was drawn at three pixels per bar
+  with 16 values. A line chart spread its values over the whole width.
+- Of the values of a chart, a fraction was cut to a whole number (1.5 as 1, 3.7
+  as 3, 0.9 as 0, -0.5 as 0), and a `str`, `true`, `false`, `null`, a list,
+  an object and 1e30 counted as 0. All of them led to 200. The key as `null`
+  drew no chart, and a number, a string, an object and `true` instead of a
+  list drew none either.
+- Values of 32 bits wrapped around: 4294967299 and -4294967293 were drawn as
+  3, and 4294967300 as 4. Beyond that, a value of 134217728 or more, and one
+  of -134217729 or less, was drawn wrongly: 134217727 gave a full bar,
+  134217728 an empty one, and -134217729 a full one. 2147483647 and
+  2147483648 were empty, 2000000000 was full. The limit is a 32-bit product
+  with the 16 rows of the display, as far as these numbers show, which was
+  not tried on another size. With the autoscale on, 2147483647 beside a 1
+  emptied both bars.
+- With the autoscale off, a bar was twice its value in pixels tall up to 8, and
+  higher values and 8 gave a full bar. Negative values drew nothing. With the
+  autoscale on, the range went below 0 and a bar of -3 was drawn. `[]` drew
+  nothing, a `lineChart` of one value drew nothing, and one of two equal values
+  drew a line across the width.
+- `chartAutoscale` as 0, 1, 2, `"false"`, `"true"`, `""`, 1.5, `null`, `[]` and
+  `{}` acted as true, and was true when it was left out.
+- `chartColor` took `#RRGGBB`, `#RGB`, a color without `#`, a list of three
+  numbers (300 acted as 255, and a fourth number was ignored) and a number
+  such as 16711680. `"palette"` in any case without a palette drew white, and
+  with a palette in the payload the colors of that palette. `null`, `""`,
+  `"red"`, an HSV object, `true`, a list of two and an invalid hex led to 422
+  with the field `chartColor`. 0 was accepted and drew nothing.
+- Beside an 8 pixel wide icon, a chart began in column 9 with the default gap
+  and in column 11 with `iconGap` 3, and in column 8 with a gap of 0.
+- `progress` of 0 and 1 left the row in the track color, 50 filled 26 of 52
+  pixels, 99 filled 51, and 100, 101, 150 and 1000 filled all 52. -1, -2 and
+  -100 drew no bar. 50.5 filled like 50 and 99.9 like 99. `"50"`, `"50%"`,
+  `true`, `false`, `null`, a list, an object and 1e30 drew no bar. All of them
+  led to 200.
+- Of the 32-bit values, 2147483647 and -2147483649 filled the row, and
+  2147483648, -2147483648, 4294967295, 4294967246 and 2147483698 drew no bar.
+  4294967346 filled half the row and 4294967397 all of it. So the number
+  wraps around.
+- `progressColor` as `"palette"` or `"Palette"` drew the default green
+  without a palette, and the colors of the palette with one. `null` led to
+  422 with the field `progressColor`, while a list of three numbers and
+  `#f0f` were accepted. The clock read a word of hex digits, such as `"bad"`,
+  as a color, so an invalid color is not always an error there.
+- `progressTrackColor` took a color, and `"palette"`, `"Palette"` and `null`
+  led to 422 with the field `progressTrackColor`. A track of `#000000`
+  showed as no track.
+- The bar began right after an 8 pixel wide icon, and `iconGap` of 3 did not
+  move it.
+- `backgroundColor` took the same forms as a color and filled the whole
+  display, also behind a text. `null`, `""`, `"red"`, `"palette"` and an HSV
+  object led to 422 with the field `backgroundColor`. `#000000` drew black.
+- With an `effect`, `backgroundColor` was not drawn, and with `effect` as `""`
+  or `null` it was. A text was drawn over an effect.
+- The clock listed the 19 effects of the documentation in `effects` and 16
+  of them in `paletteEffects`. Each of the 19 led to 200 and drew something,
+  from a few pixels to the whole display. `pacifica` in lowercase, in
+  uppercase and in mixed case led to 200 too. `""` drew no effect. `" Plasma"`,
+  `"Plasma "`, `"Plasma/"`, `"Nope"` and a name with a newline led to 422
+  with the field `effect`. A number, `true`, `null` and `[]` led to 200 and
+  no effect.
+- `effectSpeed` led to 200 for every value that was tried: 0.1, 0.05, 0, -1, 10,
+  10.5, 1e308, 2, `"2"`, `true`, `null`, a string, a list and 0.0999. The pace
+  of the effect `MovingLine` was counted as the number of changed pictures in
+  three seconds of reads. 0.1 gave 3, 1 gave 29 and 10 gave 57. 0 and -1 gave 3
+  like 0.1, so they were moved to 0.1. A speed of 0.5 gave half the changes of 1
+  and 2 gave twice as many. Speeds from 3 up reached the rate of the reads, so
+  whether a speed above 10 is moved to 10 was not seen. `"2"`, `"0.1"`, `true`,
+  `null`, a string and a list gave the pace of 1.
+- `overlay` took `drizzle`, `frost`, `rain`, `snow`, `storm` and `thunder`,
+  in any case, with 200. `" rain"`, `"rain "` and `"hail"` led to 422 with
+  the field `overlay`. `""`, `null`, a number, `true` and `[]` led to 200 and
+  no overlay. The overlay of the whole display was changed to `snow` and put
+  back to nothing afterwards. Which overlay wins over the other, and whether
+  `effectSpeed` changes the overlay of a payload, was not examined, as the
+  overlays are animated.
+- An icon as wide as the display (52 pixels) was drawn without the background
+  color and without the effect, and the rows outside the icon kept what the
+  display showed before. An icon of 51 pixels had the background beside it, and
+  one of 53 and of 60 was not drawn, so the background was drawn as without an
+  icon. With an effect, an icon of 8, 16, 26 and 51 pixels was drawn over the
+  effect.
+- Of what the upstream documentation says (`reference/payload.md` and
+  `reference/limits.md` of awtrix-ng at commit `8137cee`), the count of a
+  `progress` above 100 as 100, the drop of chart values after the 16th and
+  the move of a speed of 0 or below to 0.1 were seen here. The move of a
+  speed above 10 to 10 was not.
+
 ## TC001 (`esp32`, firmware 1.3.0)
 
 Read with `GET` requests only, on 3 December 2026. Nothing was written to the
