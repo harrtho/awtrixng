@@ -58,6 +58,10 @@ _SAMPLES: dict[str, Any] = {
     "icon_offset_x": -2,
     "icon_gap": 3,
     "icons": [PlacedIcon(icon="sun", x=2, y=-3)],
+    "bar_chart": [1, -2, 3],
+    "line_chart": [4, 5, 6],
+    "chart_autoscale": False,
+    "chart_color": "palette",
 }
 _SENT = {
     "text": "Door",
@@ -74,6 +78,10 @@ _SENT = {
     "icon_offset_x": -2,
     "icon_gap": 3,
     "icons": [{"icon": "sun", "x": 2, "y": -3}],
+    "bar_chart": [1, -2, 3],
+    "line_chart": [4, 5, 6],
+    "chart_autoscale": False,
+    "chart_color": "palette",
 }
 
 
@@ -705,3 +713,176 @@ def test_an_extra_icon_that_is_changed_in_place_is_checked() -> None:
 def test_extra_icons_cannot_be_copied_in_with_a_wrong_value() -> None:
     with pytest.raises(ValidationError):
         Payload().model_copy(update={"icons": ["lamp"]})
+
+
+@pytest.mark.parametrize("field", ["bar_chart", "line_chart"])
+@pytest.mark.parametrize("values", [[], [0], [1, -2, 3], [-(2**31), 2**31 - 1]])
+def test_chart_values_are_sent_unchanged(field: str, values: list[int]) -> None:
+    assert _wire_dump(_payload(**{field: values})) == {_FIELDS[field]: values}
+
+
+@pytest.mark.parametrize("field", ["bar_chart", "line_chart"])
+def test_a_tuple_of_chart_values_is_accepted(field: str) -> None:
+    assert _wire_dump(_payload(**{field: (1, 2)})) == {_FIELDS[field]: [1, 2]}
+
+
+@pytest.mark.parametrize("field", ["bar_chart", "line_chart"])
+def test_sixteen_chart_values_are_accepted(field: str) -> None:
+    values = list(range(16))
+
+    assert _wire_dump(_payload(**{field: values})) == {_FIELDS[field]: values}
+
+
+@pytest.mark.parametrize("field", ["bar_chart", "line_chart"])
+@pytest.mark.parametrize("count", [17, 40])
+def test_more_than_sixteen_chart_values_are_refused(field: str, count: int) -> None:
+    with pytest.raises(ValidationError, match="at most 16"):
+        _payload(**{field: [1] * count})
+    payload = _payload(**{field: [1, 2]})
+    with pytest.raises(ValidationError, match="at most 16"):
+        setattr(payload, field, [1] * count)
+    with pytest.raises(ValidationError, match="at most 16"):
+        payload.model_copy(update={field: [1] * count})
+    assert _wire_dump(payload) == {_FIELDS[field]: [1, 2]}
+
+
+@pytest.mark.parametrize("field", ["bar_chart", "line_chart"])
+@pytest.mark.parametrize("value", [-(2**31) - 1, 2**31, 2**32 + 3, -(2**32) + 3])
+def test_chart_values_outside_32_bits_are_refused(field: str, value: int) -> None:
+    with pytest.raises(ValidationError):
+        _payload(**{field: [1, value]})
+
+
+@pytest.mark.parametrize("field", ["bar_chart", "line_chart"])
+@pytest.mark.parametrize(
+    "values",
+    [[True], [1.5], [3.0], ["3"], [None], [[3]], [b"3"], "123", b"123", {1, 2}, 5],
+)
+def test_chart_values_of_another_kind_are_refused(field: str, values: object) -> None:
+    with pytest.raises(ValidationError):
+        _payload(**{field: values})
+
+
+@pytest.mark.parametrize("field", ["bar_chart", "line_chart"])
+def test_a_generator_of_chart_values_is_refused(field: str) -> None:
+    with pytest.raises(ValidationError):
+        _payload(**{field: (value for value in range(3))})
+
+
+@pytest.mark.parametrize("field", ["bar_chart", "line_chart"])
+def test_a_given_list_of_chart_values_is_copied(field: str) -> None:
+    values = [1, 2]
+
+    payload = _payload(**{field: values})
+    values.append(3)
+
+    assert _wire_dump(payload) == {_FIELDS[field]: [1, 2]}
+
+
+@pytest.mark.parametrize("field", ["bar_chart", "line_chart"])
+def test_a_chart_value_that_is_appended_in_place_is_sent(field: str) -> None:
+    payload = _payload(**{field: [1, 2]})
+    values = getattr(payload, field)
+
+    values.append(3)
+
+    assert _wire_dump(payload) == {_FIELDS[field]: [1, 2, 3]}
+
+
+@pytest.mark.parametrize("field", ["bar_chart", "line_chart"])
+@pytest.mark.parametrize("value", [1.5, "3", 2**32 + 3])
+def test_a_wrong_chart_value_that_is_appended_in_place_is_not_sent(
+    field: str, value: object
+) -> None:
+    payload = _payload(**{field: [1, 2]})
+    getattr(payload, field).append(value)
+
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(payload)
+
+
+@pytest.mark.parametrize("field", ["bar_chart", "line_chart"])
+def test_a_seventeenth_chart_value_that_is_appended_in_place_is_not_sent(
+    field: str,
+) -> None:
+    payload = _payload(**{field: [1] * 16})
+    getattr(payload, field).append(1)
+
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(payload)
+
+
+@pytest.mark.parametrize("field", ["bar_chart", "line_chart"])
+def test_chart_values_survive_a_copy(field: str) -> None:
+    payload = _payload(**{field: [1] * 16})
+
+    assert _wire_dump(payload.model_copy(update={"text": "a"})) == {
+        "text": "a",
+        _FIELDS[field]: [1] * 16,
+    }
+
+
+def test_both_charts_are_sent_in_the_order_of_the_fields() -> None:
+    payload = Payload(chart_color="#fff", line_chart=[2], bar_chart=[1])
+
+    assert list(_wire_dump(payload)) == ["barChart", "lineChart", "chartColor"]
+
+
+def test_the_chart_fields_come_after_the_icons() -> None:
+    payload = Payload(bar_chart=[1], icons=[], icon="lamp", text="Door")
+
+    assert list(_wire_dump(payload)) == ["text", "icon", "icons", "barChart"]
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_chart_autoscale_is_sent(value: bool) -> None:
+    assert _wire_dump(Payload(chart_autoscale=value)) == {"chartAutoscale": value}
+
+
+@pytest.mark.parametrize("value", [0, 1, 2, "false", "true", "", 1.5, []])
+def test_chart_autoscale_of_another_kind_is_refused(value: object) -> None:
+    # The clock takes every one of these as true without an error.
+    with pytest.raises(ValidationError):
+        _payload(chart_autoscale=value)
+
+
+@pytest.mark.parametrize(
+    ("color", "sent"),
+    [
+        ("palette", "palette"),
+        ("#abc", "#AABBCC"),
+        ("102030", "#102030"),
+        (0x102030, "#102030"),
+        (Color(16, 32, 48), "#102030"),
+        ((16, 32, 48), "#102030"),
+        (Hsv(10, 20, 30), ["HSV", 10, 20, 30]),
+    ],
+)
+def test_every_form_of_chart_color_is_sent(color: Any, sent: object) -> None:
+    assert _wire_dump(_payload(chart_color=color)) == {"chartColor": sent}
+
+
+@pytest.mark.parametrize(
+    "color", ["Palette", "PALETTE", "palette ", "red", "", True, 1.5, "#11223344"]
+)
+def test_invalid_chart_colors_are_refused(color: object) -> None:
+    with pytest.raises(ValidationError):
+        _payload(chart_color=color)
+
+
+def test_a_chart_color_that_is_changed_in_place_to_palette_is_sent() -> None:
+    payload = Payload(chart_color="#fff")
+    payload.__dict__["chart_color"] = "palette"
+
+    assert _wire_dump(payload) == {"chartColor": "palette"}
+
+
+def test_a_failed_assignment_keeps_the_old_chart() -> None:
+    payload = Payload(bar_chart=[1], chart_color="#fff")
+
+    with pytest.raises(ValidationError):
+        payload.bar_chart = [1] * 17
+    with pytest.raises(ValidationError):
+        payload.chart_color = "red"
+
+    assert _wire_dump(payload) == {"barChart": [1], "chartColor": "#FFFFFF"}
