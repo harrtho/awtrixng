@@ -52,7 +52,7 @@ from awtrixng.models.colors import Color, ColorValue, Hsv
 from awtrixng.models.display import DisplayState, MoodlightState, OverlaySettings
 from awtrixng.models.icons import IconMode, PlacedIcon, icon_data_url
 from awtrixng.models.names import AppName, MelodyName, Mp3Name
-from awtrixng.models.palette import PaletteValue
+from awtrixng.models.palette import PaletteStop, PaletteValue
 from awtrixng.models.payload import Payload
 from awtrixng.models.screen import Screen
 from awtrixng.models.state import (
@@ -120,6 +120,7 @@ __all__ = [
     "NotFoundError",
     "NotPersistedError",
     "OverlaySettings",
+    "PaletteStop",
     "PaletteValue",
     "Payload",
     "PayloadTooLargeError",
