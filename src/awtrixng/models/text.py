@@ -3,6 +3,7 @@
 from typing import Literal, TypeAlias
 
 from awtrixng.models.base import RequestModel
+from awtrixng.models.colors import ColorValue
 from awtrixng.models.types import DurationValue
 
 TextCase: TypeAlias = Literal["inherit", "upper", "asTyped"]
@@ -11,6 +12,19 @@ ScrollMode: TypeAlias = Literal["static", "wrap", "loop", "bounce"]
 ScrollDirection: TypeAlias = Literal["left", "right"]
 ScrollEntry: TypeAlias = Literal["inline", "offscreen"]
 ScrollWhenFits: TypeAlias = Literal["static", "scroll"]
+
+
+class TextFragment(RequestModel):
+    """A piece of text with a color of its own.
+
+    A list of these can stand in for the plain text of a payload, and the clock
+    draws them in a row from left to right. Without a color, a fragment is
+    white. ``"palette"`` is no color of a fragment: it is a value of the text
+    color of the payload.
+    """
+
+    text: str
+    color: ColorValue | None = None
 
 
 class Scroll(RequestModel):

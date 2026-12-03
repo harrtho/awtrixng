@@ -68,6 +68,7 @@ from awtrixng.models.text import (
     ScrollWhenFits,
     TextAlign,
     TextCase,
+    TextFragment,
 )
 from awtrixng.models.types import DurationValue
 
@@ -134,6 +135,7 @@ __all__ = [
     "SensorCapabilities",
     "TextAlign",
     "TextCase",
+    "TextFragment",
     "UnavailableError",
     "Unset",
     "UnsupportedFeatureError",
