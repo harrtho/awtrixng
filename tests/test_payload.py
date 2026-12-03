@@ -1,0 +1,340 @@
+"""Tests for the payload of apps and notifications."""
+
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+import awtrixng
+from awtrixng import Color, Hsv, Payload, TextFragment
+from awtrixng.models.base import _wire_dump
+
+# Each group of fields, as the Python name and the wire name of each field. A
+# later increment adds its group here, and the last test of this table checks
+# that no field is missing.
+_GROUPS: dict[str, dict[str, str]] = {
+    "text": {
+        "text": "text",
+        "text_case": "textCase",
+        "font": "font",
+        "text_color": "textColor",
+        "text_blink_ms": "textBlinkMs",
+        "text_fade_ms": "textFadeMs",
+        "text_align": "textAlign",
+        "text_offset_x": "textOffsetX",
+        "text_in_front": "textInFront",
+    },
+}
+_FIELDS = {name: wire for group in _GROUPS.values() for name, wire in group.items()}
+
+# A value that is valid for each field of the text group.
+_SAMPLES: dict[str, Any] = {
+    "text": "Door",
+    "text_case": "upper",
+    "font": "large",
+    "text_color": "#ff8800",
+    "text_blink_ms": 600,
+    "text_fade_ms": 900,
+    "text_align": "end",
+    "text_offset_x": -3,
+    "text_in_front": True,
+}
+_SENT = {
+    "text": "Door",
+    "text_case": "upper",
+    "font": "large",
+    "text_color": "#FF8800",
+    "text_blink_ms": 600,
+    "text_fade_ms": 900,
+    "text_align": "end",
+    "text_offset_x": -3,
+    "text_in_front": True,
+}
+
+
+def _payload(**values: Any) -> Payload:
+    return Payload(**values)
+
+
+def _fragments() -> list[TextFragment]:
+    return [
+        TextFragment(text="Temp ", color="#888888"),
+        TextFragment(text="19", color=Hsv(0, 100, 100)),
+        TextFragment(text="C"),
+    ]
+
+
+_FRAGMENTS_SENT = {
+    "text": [
+        {"text": "Temp ", "color": "#888888"},
+        {"text": "19", "color": ["HSV", 0, 100, 100]},
+        {"text": "C"},
+    ]
+}
+
+
+def test_payload_is_exported() -> None:
+    assert "Payload" in awtrixng.__all__
+
+
+def test_wire_names() -> None:
+    assert {
+        name: field.alias for name, field in Payload.model_fields.items()
+    } == _FIELDS
+
+
+def test_the_groups_cover_every_field_in_order() -> None:
+    assert list(Payload.model_fields) == list(_FIELDS)
+
+
+def test_unset_payload_sends_nothing() -> None:
+    assert _wire_dump(Payload()) == {}
+
+
+@pytest.mark.parametrize("name", list(_SAMPLES))
+def test_each_field_is_sent_alone(name: str) -> None:
+    assert _wire_dump(_payload(**{name: _SAMPLES[name]})) == {
+        _FIELDS[name]: _SENT[name]
+    }
+
+
+def test_all_fields_are_sent_in_the_order_of_the_fields() -> None:
+    payload = _payload(**dict(reversed(_SAMPLES.items())))
+
+    body = _wire_dump(payload)
+
+    assert list(body.items()) == [(_FIELDS[name], _SENT[name]) for name in _SAMPLES]
+
+
+def test_plain_text_with_a_color_and_blinking() -> None:
+    payload = Payload(
+        text="Door", text_color="#ff8800", text_blink_ms=timedelta(milliseconds=600)
+    )
+
+    assert _wire_dump(payload) == {
+        "text": "Door",
+        "textColor": "#FF8800",
+        "textBlinkMs": 600,
+    }
+
+
+def test_fragments_are_sent_as_objects() -> None:
+    assert _wire_dump(Payload(text=_fragments())) == _FRAGMENTS_SENT
+
+
+@pytest.mark.parametrize("text", ["", "Ab", " ", "äö", "\U0001f600"])
+def test_any_string_is_a_text(text: str) -> None:
+    assert _wire_dump(Payload(text=text)) == {"text": text}
+
+
+def test_a_text_that_looks_like_a_color_stays_a_text() -> None:
+    assert _wire_dump(Payload(text="fff")) == {"text": "fff"}
+
+
+def test_an_empty_list_of_fragments_is_sent() -> None:
+    assert _wire_dump(Payload(text=[])) == {"text": []}
+
+
+def test_a_tuple_of_fragments_is_accepted() -> None:
+    assert _wire_dump(Payload(text=tuple(_fragments()))) == _FRAGMENTS_SENT
+
+
+def test_dicts_are_read_as_fragments_at_runtime() -> None:
+    payload = _payload(text=[{"text": "Hi", "color": "#fff"}])
+
+    assert payload.text == [TextFragment(text="Hi", color=Color(255, 255, 255))]
+    assert _wire_dump(payload) == {"text": [{"text": "Hi", "color": "#FFFFFF"}]}
+
+
+@pytest.mark.parametrize("word", ["inherit", "upper", "asTyped"])
+def test_every_text_case_is_accepted(word: str) -> None:
+    assert _wire_dump(Payload(text_case=word)) == {"textCase": word}  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("word", ["start", "center", "end"])
+def test_every_text_align_is_accepted(word: str) -> None:
+    assert _wire_dump(Payload(text_align=word)) == {"textAlign": word}  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("color", "sent"),
+    [
+        ("palette", "palette"),
+        ("#abc", "#AABBCC"),
+        ("ABC", "#AABBCC"),
+        ("#102030", "#102030"),
+        ("102030", "#102030"),
+        (0x102030, "#102030"),
+        (Color(16, 32, 48), "#102030"),
+        ((16, 32, 48), "#102030"),
+        ([16, 32, 48], "#102030"),
+        (Hsv(10, 20, 30), ["HSV", 10, 20, 30]),
+        (["HSV", 10, 20, 30], ["HSV", 10, 20, 30]),
+    ],
+)
+def test_every_form_of_text_color_is_sent(color: Any, sent: object) -> None:
+    assert _wire_dump(_payload(text_color=color)) == {"textColor": sent}
+
+
+@pytest.mark.parametrize("offset", [0, -1, -1000, 65535])
+def test_offsets_are_sent_unchanged(offset: int) -> None:
+    assert _wire_dump(Payload(text_offset_x=offset)) == {"textOffsetX": offset}
+
+
+@pytest.mark.parametrize("name", list(_SAMPLES))
+def test_none_is_refused_by_the_constructor(name: str) -> None:
+    with pytest.raises(ValidationError, match="None is not allowed"):
+        _payload(**{name: None})
+
+
+@pytest.mark.parametrize("name", list(_SAMPLES))
+def test_none_is_refused_by_assignment(name: str) -> None:
+    payload = Payload()
+
+    with pytest.raises(ValidationError, match="None is not allowed"):
+        setattr(payload, name, None)
+
+    assert _wire_dump(payload) == {}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        5,
+        1.5,
+        True,
+        b"text",
+        ["plain", "strings"],
+        TextFragment(text="alone"),
+        {"text": "alone"},
+        {"a"},
+        (fragment for fragment in _fragments()),
+    ],
+)
+def test_text_of_another_kind_is_refused(text: object) -> None:
+    with pytest.raises(ValidationError):
+        _payload(text=text)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"text_case": "UPPER"},
+        {"text_case": ""},
+        {"text_align": "left"},
+        {"text_align": "Center"},
+        {"text_color": "red"},
+        {"text_color": "palette "},
+        {"text_color": "Palette"},
+        {"text_color": "#11223344"},
+        {"text_color": True},
+        {"text_color": 1.5},
+        {"text_blink_ms": True},
+        {"text_blink_ms": 1.5},
+        {"text_blink_ms": "600"},
+        {"text_blink_ms": timedelta(microseconds=1500)},
+        {"text_fade_ms": True},
+        {"text_fade_ms": 1.5},
+        {"text_fade_ms": timedelta(microseconds=1500)},
+        {"text_offset_x": True},
+        {"text_offset_x": 1.5},
+        {"text_offset_x": "3"},
+        {"text_in_front": 1},
+        {"text_in_front": "true"},
+        {"font": 5},
+        {"font": b"large"},
+        {"bogus": 1},
+    ],
+)
+def test_invalid_values_are_refused(values: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        _payload(**values)
+
+
+def test_text_is_not_a_positional_argument() -> None:
+    payload_type: Any = Payload
+    with pytest.raises(TypeError):
+        payload_type("text")
+
+
+def test_a_given_list_is_copied() -> None:
+    fragments = _fragments()
+
+    payload = Payload(text=fragments)
+    fragments.append(TextFragment(text="!"))
+
+    assert _wire_dump(payload) == _FRAGMENTS_SENT
+
+
+def test_a_fragment_that_is_appended_in_place_is_sent() -> None:
+    payload = Payload(text=_fragments())
+    assert isinstance(payload.text, list)
+
+    payload.text.append(TextFragment(text="!", color="#fff"))
+
+    assert _wire_dump(payload)["text"][-1] == {"text": "!", "color": "#FFFFFF"}
+
+
+def test_a_dict_that_is_appended_in_place_is_not_sent() -> None:
+    payload = Payload(text=_fragments())
+    assert isinstance(payload.text, list)
+    payload.text.append({"text": "!"})
+
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(payload)
+
+
+def test_a_fragment_that_is_changed_in_place_is_checked() -> None:
+    payload = Payload(text=_fragments())
+    assert isinstance(payload.text, list)
+    fragment = payload.text[0]
+
+    with pytest.raises(ValidationError):
+        fragment.color = "red"
+
+    assert _wire_dump(payload) == _FRAGMENTS_SENT
+
+
+def test_failed_assignment_keeps_the_old_value() -> None:
+    payload = Payload(text="Door", text_case="upper")
+
+    with pytest.raises(ValidationError):
+        payload.text_case = "UPPER"  # type: ignore[assignment]
+    with pytest.raises(ValidationError):
+        payload.text = 5  # type: ignore[assignment]
+
+    assert _wire_dump(payload) == {"text": "Door", "textCase": "upper"}
+
+
+def test_copy_without_changes_is_the_same() -> None:
+    payload = Payload(text=_fragments(), text_blink_ms=timedelta(seconds=1))
+
+    copied = payload.model_copy(update={})
+
+    assert copied == payload
+    assert _wire_dump(copied) == _wire_dump(payload)
+
+
+def test_copy_with_a_new_value() -> None:
+    payload = Payload(text="Door")
+
+    assert _wire_dump(payload.model_copy(update={"text_case": "upper"})) == {
+        "text": "Door",
+        "textCase": "upper",
+    }
+
+
+def test_copy_with_an_invalid_value_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        Payload().model_copy(update={"text_case": "bad"})
+
+
+def test_a_subclass_can_add_fields() -> None:
+    class _Sub(Payload):
+        extra: int | None = None
+
+    sub = _Sub(text="Door", text_color="#ff8800", extra=2)
+
+    assert _wire_dump(sub) == {"text": "Door", "textColor": "#FF8800", "extra": 2}
+    assert _wire_dump(_Sub(text="Door")) == {"text": "Door"}
