@@ -5,9 +5,10 @@ from typing import Annotated, Literal, TypeAlias
 
 from pydantic import AfterValidator, Field
 
-from awtrixng.models.base import RequestModel
+from awtrixng.models.base import _NULLABLE, RequestModel
 from awtrixng.models.colors import ColorValue
 from awtrixng.models.icons import IconMode, PlacedIcon
+from awtrixng.models.palette import PaletteValue
 from awtrixng.models.text import Scroll, ScrollMode, TextAlign, TextCase, TextFragment
 from awtrixng.models.types import (
     _INT32_MAX,
@@ -15,6 +16,8 @@ from awtrixng.models.types import (
     DurationValue,
     _Int32,
     _Offset,
+    _PaletteSpan,
+    _PaletteSpeed,
     _SpeedFactor,
 )
 
@@ -210,3 +213,7 @@ class Payload(RequestModel):
     effect: str | None = None
     effect_speed: _SpeedFactor | None = None
     overlay: str | None = None
+    palette: Annotated[PaletteValue | None, _NULLABLE] = None
+    palette_blend: bool | None = None
+    palette_span: _PaletteSpan | None = None
+    palette_speed: _PaletteSpeed | None = None

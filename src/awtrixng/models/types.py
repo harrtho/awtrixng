@@ -46,3 +46,18 @@ DurationValue: TypeAlias = Annotated[
 # documentation a speed above 10 as 10.
 # Only request builders use it, which ruff does not see.
 _SpeedFactor: TypeAlias = Annotated[float, Field(ge=0.1, le=10, allow_inf_nan=False)]  # noqa: PYI047
+
+# A request field for how fast a palette moves, where 0 is still. On
+# awtrix-linux, a negative speed left the palette still, as 0 does. The upstream
+# documentation gives a range of 0 to 10 and does not say what happens above it.
+# That was not observed on awtrix-linux either: the changes of 10, 20 and 100
+# looked alike, but the sampling was too coarse to be sure. A speed above 10 is
+# refused here because it is outside the documented range.
+# Only request builders use it, which ruff does not see.
+_PaletteSpeed: TypeAlias = Annotated[float, Field(ge=0, le=10, allow_inf_nan=False)]  # noqa: PYI047
+
+# A request field for the pixels that a palette spans, where 0 stretches it over
+# the text. On awtrix-linux, a negative number acted as 0. A larger one acted as
+# a longer span, also one beyond 32 bits, so there is no upper limit.
+# Only request builders use it, which ruff does not see.
+_PaletteSpan: TypeAlias = Annotated[int, Field(ge=0)]  # noqa: PYI047

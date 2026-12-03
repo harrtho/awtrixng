@@ -7,7 +7,15 @@ import pytest
 from pydantic import ValidationError
 
 import awtrixng
-from awtrixng import Color, Hsv, Payload, PlacedIcon, Scroll, TextFragment
+from awtrixng import (
+    Color,
+    Hsv,
+    PaletteStop,
+    Payload,
+    PlacedIcon,
+    Scroll,
+    TextFragment,
+)
 from awtrixng.models.base import _wire_dump
 
 # Each group of fields, as the Python name and the wire name of each field. A
@@ -50,6 +58,12 @@ _GROUPS: dict[str, dict[str, str]] = {
         "effect_speed": "effectSpeed",
         "overlay": "overlay",
     },
+    "palette": {
+        "palette": "palette",
+        "palette_blend": "paletteBlend",
+        "palette_span": "paletteSpan",
+        "palette_speed": "paletteSpeed",
+    },
 }
 _FIELDS = {name: wire for group in _GROUPS.values() for name, wire in group.items()}
 
@@ -80,6 +94,10 @@ _SAMPLES: dict[str, Any] = {
     "effect": "Plasma",
     "effect_speed": 2.5,
     "overlay": "rain",
+    "palette": [PaletteStop(color="#102030", pos=0), PaletteStop(color="#fff", pos=70)],
+    "palette_blend": False,
+    "palette_span": 24,
+    "palette_speed": 1.5,
 }
 _SENT = {
     "text": "Door",
@@ -107,6 +125,13 @@ _SENT = {
     "effect": "Plasma",
     "effect_speed": 2.5,
     "overlay": "rain",
+    "palette": [
+        {"color": "#102030", "pos": 0},
+        {"color": "#FFFFFF", "pos": 70},
+    ],
+    "palette_blend": False,
+    "palette_span": 24,
+    "palette_speed": 1.5,
 }
 
 
@@ -239,13 +264,17 @@ def test_offsets_are_sent_unchanged(offset: int) -> None:
     assert _wire_dump(Payload(text_offset_x=offset)) == {"textOffsetX": offset}
 
 
-@pytest.mark.parametrize("name", list(_SAMPLES))
+# The palette is the one field that can be removed with null.
+_NOT_NULLABLE = [name for name in _SAMPLES if name != "palette"]
+
+
+@pytest.mark.parametrize("name", _NOT_NULLABLE)
 def test_none_is_refused_by_the_constructor(name: str) -> None:
     with pytest.raises(ValidationError, match="None is not allowed"):
         _payload(**{name: None})
 
 
-@pytest.mark.parametrize("name", list(_SAMPLES))
+@pytest.mark.parametrize("name", _NOT_NULLABLE)
 def test_none_is_refused_by_assignment(name: str) -> None:
     payload = Payload()
 
