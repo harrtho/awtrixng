@@ -73,3 +73,22 @@ All notable changes to this package are listed here. The format follows
     negative blink or fade period, which it takes as off. The second goes further
     than the wrap-around alone: the clock turns the effect off without an error,
     so a negative period is refused too.
+- The icon fields of `Payload`: `icon`, `icon_mode`, `icon_offset_x`,
+  `icon_gap` and `icons`, with the type `PlacedIcon` for an extra icon at a
+  position and the alias `IconMode`. `icon_data_url()` turns the bytes or the
+  file of a GIF or JPEG image into a data URL for the `icon`. These raise an
+  error without sending anything for:
+  - an `icon_offset_x` beyond signed 32 bits, which `awtrix-linux` wraps around
+    as it does for the text offset;
+  - a `PlacedIcon` without the argument `icon`, a list of plain strings as
+    `icons`, `None` for any of the fields, and a value of a wrong type, such as
+    a fraction as an offset, which the clock cuts to a whole number, or a `str`,
+    which it ignores;
+  - `icon_data_url()` with a `str`, which could be a path, an ID or base64
+    (`TypeError`), and with anything but a GIF or JPEG, such as a PNG, with an
+    empty input and with more than 2 MiB (`ValueError`).
+
+  The gap and the positions are not checked, as the clock refuses a gap outside
+  0 to 128, a position outside -65535 to 65535 and more than four extra icons
+  with an error of its own. An empty `icon` of a `PlacedIcon` is not checked
+  either and is sent as it is, and the clock answers it with an error.

@@ -350,6 +350,58 @@ Not observed here, and left for a clock: that `textInFront` draws the text over
 charts, the colors of a palette in a text, and the position of the text beside
 an icon.
 
+#### Payload icons
+
+Seen by hand in the same way as the text and scrolling, on the build named
+above (release 1.3.0, commit `8137cee`), with a solid 8 by 8 GIF that was
+uploaded to `/ICONS` and sent as a data URL. The display was 52 by 16 pixels
+with `enlargeApps` on. No test checks this. Afterwards the app and the
+uploaded file were deleted, and the container was removed. The mood light was
+not touched.
+
+- An 8 by 8 GIF or JPEG in a data URL, and an uploaded ID, filled the left 16
+  by 16 pixels, and the text was centered in the rest. A JPEG of 16 by 16 pixels
+  showed a part of 8 by 8 at its own size. A GIF of 16 by 8 pixels filled 32 by
+  16, and one of 60 by 8 pixels, which is wider than the display, was not shown.
+- An ID that has no file led to the status 200 and a centered text. An ID of 64
+  characters led to 200 and one of 65 to 422 with the field `icon`. An ID of 22
+  letters of two bytes each was accepted, and one of 40 was refused. Where the
+  limit lies in between was not examined.
+- A PNG data URL, plain base64 without `data:`, the type `image/jpg`, a type
+  with a dot instead of the semicolon (`gif.Base64`) and a newline within the
+  base64 led to 422 with the field `icon`. An uppercase `Data:` and `;Base64`
+  were accepted, and a missing padding was too. A JPEG sent as `image/gif`, a GIF
+  sent as `image/jpeg` and an image of only its first bytes led to 200 and no
+  icon. A data URL of 20000 bytes was accepted.
+- A web address that cannot be reached led to 200, no icon and the same space
+  for the text as an icon has.
+- `null`, a number, `true`, a list, a fraction and `""` as the `icon` led to 200
+  and no icon.
+- `iconMode` took `fixed`, `pushOnce` and `push`. `"Push"`, `""`, a number,
+  `true` and `null` led to 422 with the field `iconMode`.
+- `iconGap` moved the text by two pixels for each step: with 0, 1 and 5 its left
+  edge was at columns 26, 28 and 32, and with 128 it was out of the picture.
+  129, -1, 1.5, `"1"`, `null`, `true`, 2147483648, 4294967297, 4294967301 and
+  9223372036854775808 led to 422 with the field `iconGap`, so nothing wraps.
+- `iconOffsetX` moved the icon by two pixels for each step: with 0, 1 and 3 its
+  left edge was at columns 0, 2 and 6, and with -1 two pixels of it were cut off
+  at the left. 4294967299 and -4294967293 acted as 3, and 9223372036854775808
+  as -1. A value of 1.5 acted as 1, and `"1"`, `true` and `null` as 0. 1000,
+  -1000, 2147483647, 2147483648, -2147483648 and -2147483649 put the icon out of
+  the picture.
+- `icons` took up to four objects, and five led to 422 with the field `icons`.
+  `[]` was accepted. `null`, `{}` and a string led to 422 with the field `icons`,
+  and a list of strings to 422 with the field `icons[0]`. An object without
+  `icon`, with an empty or a `null` icon led to 422 with the field
+  `icons[0].icon`, and an unknown key to 422 with `icons[0].zzz`. A position of
+  -65535 and 65535 was accepted and put the icon out of the picture. -65536,
+  65536, 4294967299, 1.5, `"1"`, `true` and `null` led to 422 with the field
+  `icons[0].x` or `icons[0].y`, so nothing wraps. A data URL in an object was
+  accepted. How far a step of the position moves an icon, and whether the icons
+  leave the text its space, was not measured.
+- `{"icon": ""}` and `{"icons": []}` as the whole body of an app or a
+  notification led to 200, as did `{}` for a notification.
+
 ## TC001 (`esp32`, firmware 1.3.0)
 
 Read with `GET` requests only, on 3 December 2026. Nothing was written to the
