@@ -306,6 +306,50 @@ No test checks the following.
   light, and was the brightness of the display after `DELETE`. With the automatic
   brightness switched on, the display state still reported that of the light.
 
+#### Payload text and scrolling
+
+Seen by hand, with raw requests to `PUT /api/v1/apps/pushed/{name}` and the
+picture from `GET /api/v1/display/screen`, read several times a second. No
+test checks this. Afterwards the app was deleted. The mood light stayed off.
+
+- The periods `textBlinkMs` and `textFadeMs`: -1 and 0 gave plain text, and
+  65535 and 1000000 a very slow effect. 2147483647 gave a text that stayed black for
+  the whole observation, a fade stayed dim. 2147483648 and 4294967296 gave plain
+  text, and 4294967896 acted as 600 in blinking and in fading. A fade together
+  with a blink gave the fade.
+- `textOffsetX` moved the text by two pixels for each step, although the
+  documentation of the firmware says pixels: with the text centered, 0, -1, 1
+  and 3 put its left edge at columns 18, 16, 20 and 24. 4294967299 and
+  -4294967293 acted as 3. -1000 and 65535 put the text out of the picture.
+  Values just beyond 2147483647 and -2147483648 could not be told apart from
+  those, as the text was out of the picture.
+- `scroll.speed`, `gap` and `holdMs` of -1 led to the status 422 with the field
+  `scroll.speed`, `scroll.gap` and `scroll.holdMs`. A speed of 4294967296 acted
+  as 0, a gap of 4294967306 as 10 and 4294967296 as 0, and a `holdMs` of
+  2147483648 and 4294967296 as a very short one, while 2147483647 held the text
+  for the whole observation. Large values up to 2147483647 were accepted.
+- `scroll` as `{}` and as `null` changed nothing. `""`, `"bogus"`, `"Loop"` and
+  an unknown field of the object led to the status 422 with the field `scroll`
+  or `scroll.zzz`, a number to 422 with the field `scroll`.
+- `null` as the value of `text`, `textBlinkMs`, `textFadeMs`, `scroll`,
+  `textOffsetX` and `textInFront` led to the status 200, and the key acted as if
+  it were left out. `textCase`, `font`, `textColor` and `textAlign` led to 422
+  with the key as the field.
+- `"text": []` and a fragment without `text` led to 200 and an empty text. A
+  fragment with `"color": null` led to 422 with the field `text[0].color`. The
+  `textColor` beside fragments was ignored, and a fragment without a color was
+  white.
+- `font` as `""` and as an unknown name led to 422, with the field `font`. The
+  library does not check the name, as the fonts depend on the clock.
+- A single emoji showed as a question mark.
+- `textCase` `upper` and `asTyped` changed the picture of a mixed-case text, and
+  `UPPER` led to 422. `textAlign` `start` and `end` put a short text against the
+  left and the right border.
+
+Not observed here, and left for a clock: that `textInFront` draws the text over
+charts, the colors of a palette in a text, and the position of the text beside
+an icon.
+
 ## TC001 (`esp32`, firmware 1.3.0)
 
 Read with `GET` requests only, on 3 December 2026. Nothing was written to the
