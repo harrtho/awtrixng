@@ -31,6 +31,7 @@ _GROUPS: dict[str, dict[str, str]] = {
         "icon_mode": "iconMode",
         "icon_offset_x": "iconOffsetX",
         "icon_gap": "iconGap",
+        "icons": "icons",
     },
 }
 _FIELDS = {name: wire for group in _GROUPS.values() for name, wire in group.items()}

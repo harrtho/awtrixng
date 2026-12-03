@@ -7,7 +7,7 @@ from pydantic import AfterValidator
 
 from awtrixng.models.base import RequestModel
 from awtrixng.models.colors import ColorValue
-from awtrixng.models.icons import IconMode
+from awtrixng.models.icons import IconMode, PlacedIcon
 from awtrixng.models.text import Scroll, ScrollMode, TextAlign, TextCase, TextFragment
 from awtrixng.models.types import _INT32_MAX, DurationValue, _Offset
 
@@ -75,3 +75,4 @@ class Payload(RequestModel):
     icon_mode: IconMode | None = None
     icon_offset_x: _Offset | None = None
     icon_gap: int | None = None
+    icons: Sequence[PlacedIcon] | None = None

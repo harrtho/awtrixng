@@ -50,7 +50,7 @@ from awtrixng.models.capabilities import (
 )
 from awtrixng.models.colors import Color, ColorValue, Hsv
 from awtrixng.models.display import DisplayState, MoodlightState, OverlaySettings
-from awtrixng.models.icons import IconMode
+from awtrixng.models.icons import IconMode, PlacedIcon
 from awtrixng.models.names import AppName, MelodyName, Mp3Name
 from awtrixng.models.palette import PaletteValue
 from awtrixng.models.payload import Payload
@@ -123,6 +123,7 @@ __all__ = [
     "PaletteValue",
     "Payload",
     "PayloadTooLargeError",
+    "PlacedIcon",
     "PlatformInfo",
     "RequestModel",
     "RequestTimeout",
