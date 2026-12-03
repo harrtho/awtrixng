@@ -2,6 +2,7 @@
 
 import itertools
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -15,6 +16,7 @@ from awtrixng import (
     Color,
     ColorValue,
     DisplayState,
+    PlacedIcon,
     Unset,
 )
 from awtrixng.models.base import _wire_dump
@@ -25,6 +27,7 @@ from tests.answers import (
     screen_answer,
 )
 from tests.clients import ok_answer
+from tests.images import gif_bytes
 from tests.png import decode_rgb_png
 from tests.typing import usage
 
@@ -691,6 +694,51 @@ def test_payload_scrolls_are_sent() -> None:
         {"scroll": {"holdMs": 1500}},
         {"scroll": {"speed": 60}},
     ]
+
+
+def test_payload_icons_are_sent() -> None:
+    sent = [_wire_dump(payload) for payload in usage.payload_icons()]
+
+    assert sent == [
+        {"icon": "1234", "iconMode": "push", "iconOffsetX": -2, "iconGap": 0},
+        {"icon": "1234", "iconMode": "pushOnce"},
+        {"icons": [{"icon": "lamp", "x": 0, "y": 0}, {"icon": "lamp", "x": 16}]},
+        {"icons": [{"icon": "lamp", "y": 2}]},
+        {"icons": [{"icon": "door"}]},
+        {"icons": []},
+        {
+            "icon": "1234",
+            "iconMode": "fixed",
+            "iconOffsetX": 2,
+            "iconGap": 1,
+            "icons": [{"icon": "lamp", "x": 3}],
+        },
+    ]
+    assert list(sent[-1]) == ["icon", "iconMode", "iconOffsetX", "iconGap", "icons"]
+
+
+def test_payload_data_urls_are_sent(tmp_path: Path) -> None:
+    file = tmp_path / "lamp.gif"
+    file.write_bytes(gif_bytes(8, 8))
+    data = gif_bytes(2, 2)
+
+    sent = [_wire_dump(payload) for payload in usage.payload_data_url(file, data)]
+
+    url = "data:image/gif;base64,"
+    assert sent[0]["icon"].startswith(url)
+    assert sent[1]["icon"].startswith(url)
+    assert sent[1]["icon"] != sent[0]["icon"]
+    assert sent[2]["icons"][0]["icon"] == sent[1]["icon"]
+    assert sent[2]["icons"][0]["x"] == 1
+
+
+def test_forwarded_icons_leave_out_what_is_not_given() -> None:
+    assert _wire_dump(usage.payload_icons_forwarded()) == {}
+    assert _wire_dump(
+        usage.payload_icons_forwarded(
+            icon="lamp", icon_mode="fixed", icons=[PlacedIcon(icon="door")]
+        )
+    ) == {"icon": "lamp", "iconMode": "fixed", "icons": [{"icon": "door"}]}
 
 
 def test_forwarded_payload_leaves_out_what_is_not_given() -> None:

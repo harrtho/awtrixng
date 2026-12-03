@@ -7,6 +7,7 @@ its fields takes its place. The tests also run this code.
 
 from collections.abc import Sequence
 from datetime import timedelta
+from pathlib import Path
 from typing import Any, Literal, assert_type
 
 import httpx
@@ -23,10 +24,12 @@ from awtrixng import (
     DisplayState,
     DurationValue,
     Hsv,
+    IconMode,
     MelodyName,
     Mp3Name,
     PaletteValue,
     Payload,
+    PlacedIcon,
     RequestModel,
     ResponseModel,
     Screen,
@@ -40,6 +43,7 @@ from awtrixng import (
     TextCase,
     TextFragment,
     Unset,
+    icon_data_url,
 )
 
 
@@ -547,6 +551,49 @@ def payload_scrolls() -> list[Payload]:
         Payload(scroll=Scroll(hold_ms=1500)),
         assigned,
     ]
+
+
+def payload_icons() -> list[Payload]:
+    mode: IconMode = "pushOnce"
+    placed: Sequence[PlacedIcon] = (PlacedIcon(icon="door"),)
+    assigned = Payload()
+    assigned.icon = "1234"
+    assigned.icon_mode = "fixed"
+    assigned.icon_offset_x = 2
+    assigned.icon_gap = 1
+    assigned.icons = [PlacedIcon(icon="lamp", x=3)]
+    return [
+        Payload(icon="1234", icon_mode="push", icon_offset_x=-2, icon_gap=0),
+        Payload(icon="1234", icon_mode=mode),
+        Payload(
+            icons=[PlacedIcon(icon="lamp", x=0, y=0), PlacedIcon(icon="lamp", x=16)]
+        ),
+        Payload(icons=(PlacedIcon(icon="lamp", y=2),)),
+        Payload(icons=placed),
+        Payload(icons=[]),
+        assigned,
+    ]
+
+
+def payload_data_url(path: Path, data: bytes) -> list[Payload]:
+    from_file = icon_data_url(path)
+    assert_type(from_file, str)
+    return [
+        Payload(icon=from_file),
+        Payload(icon=icon_data_url(data)),
+        Payload(icons=[PlacedIcon(icon=icon_data_url(data), x=1)]),
+    ]
+
+
+def payload_icons_forwarded(
+    icon: str | None = None,
+    icon_mode: IconMode | None = None,
+    icons: Sequence[PlacedIcon] | None = None,
+) -> Payload:
+    given: dict[str, Any] = {"icon": icon, "icon_mode": icon_mode, "icons": icons}
+    return Payload(
+        **{name: value for name, value in given.items() if value is not None}
+    )
 
 
 def payload_forwarded(
