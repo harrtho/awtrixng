@@ -76,6 +76,10 @@ _SAMPLES: dict[str, Any] = {
     "progress": 40,
     "progress_color": "palette",
     "progress_track_color": "#102030",
+    "background_color": "#102030",
+    "effect": "Plasma",
+    "effect_speed": 2.5,
+    "overlay": "rain",
 }
 _SENT = {
     "text": "Door",
@@ -99,6 +103,10 @@ _SENT = {
     "progress": 40,
     "progress_color": "palette",
     "progress_track_color": "#102030",
+    "background_color": "#102030",
+    "effect": "Plasma",
+    "effect_speed": 2.5,
+    "overlay": "rain",
 }
 
 
@@ -1009,3 +1017,125 @@ def test_the_progress_fields_come_after_the_charts() -> None:
         "progress",
         "progressTrackColor",
     ]
+
+
+@pytest.mark.parametrize(
+    ("color", "sent"),
+    [
+        ("#abc", "#AABBCC"),
+        ("102030", "#102030"),
+        (0x102030, "#102030"),
+        (Color(16, 32, 48), "#102030"),
+        ((16, 32, 48), "#102030"),
+        (Hsv(10, 20, 30), ["HSV", 10, 20, 30]),
+    ],
+)
+def test_every_form_of_background_color_is_sent(color: Any, sent: object) -> None:
+    assert _wire_dump(_payload(background_color=color)) == {"backgroundColor": sent}
+
+
+@pytest.mark.parametrize("color", ["red", "", "palette", "Palette", True, 1.5])
+def test_invalid_background_colors_are_refused(color: object) -> None:
+    with pytest.raises(ValidationError):
+        _payload(background_color=color)
+
+
+@pytest.mark.parametrize(
+    "name", ["Plasma", "plasma", "PLASMA", "", " Plasma", "Nope", "Plasma\n"]
+)
+def test_an_effect_is_sent_as_it_is(name: str) -> None:
+    # The clock reads the case of a name freely and refuses an unknown one.
+    assert _wire_dump(Payload(effect=name)) == {"effect": name}
+
+
+@pytest.mark.parametrize(
+    "name", ["rain", "Rain", "SNOW", "", "hail", " rain", "rain\n"]
+)
+def test_an_overlay_is_sent_as_it_is(name: str) -> None:
+    assert _wire_dump(Payload(overlay=name)) == {"overlay": name}
+
+
+@pytest.mark.parametrize("field", ["effect", "overlay"])
+@pytest.mark.parametrize("value", [1, True, 1.5, b"rain", ["rain"], {"a": 1}])
+def test_a_name_of_another_kind_is_refused(field: str, value: object) -> None:
+    # The clock takes each of these as no name without an error.
+    with pytest.raises(ValidationError):
+        _payload(**{field: value})
+
+
+@pytest.mark.parametrize("speed", [0.1, 1, 2, 2.5, 10, 10.0])
+def test_effect_speeds_inside_the_range_are_sent(speed: float) -> None:
+    assert _wire_dump(Payload(effect_speed=speed)) == {"effectSpeed": speed}
+
+
+def test_an_int_effect_speed_is_sent_as_a_float() -> None:
+    body = _wire_dump(Payload(effect_speed=2))
+
+    assert body == {"effectSpeed": 2.0}
+    assert isinstance(body["effectSpeed"], float)
+
+
+@pytest.mark.parametrize(
+    "speed",
+    [0.0999, 0, -1, 10.01, 11, 1e308, float("nan"), float("inf"), -float("inf")],
+)
+def test_effect_speeds_outside_the_range_are_refused(speed: float) -> None:
+    with pytest.raises(ValidationError):
+        Payload(effect_speed=speed)
+    payload = Payload(effect_speed=2)
+    with pytest.raises(ValidationError):
+        payload.effect_speed = speed
+    with pytest.raises(ValidationError):
+        payload.model_copy(update={"effect_speed": speed})
+    assert _wire_dump(payload) == {"effectSpeed": 2}
+
+
+@pytest.mark.parametrize("speed", [True, False, "2", b"2", [2]])
+def test_effect_speeds_of_another_kind_are_refused(speed: object) -> None:
+    # The clock takes each of these as the speed 1 without an error.
+    with pytest.raises(ValidationError):
+        _payload(effect_speed=speed)
+
+
+def test_an_effect_speed_that_is_changed_in_place_cannot_be_sent() -> None:
+    payload = Payload(effect_speed=2)
+    payload.__dict__["effect_speed"] = 11
+
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(payload)
+
+
+def test_a_background_with_an_effect_is_sent_as_given() -> None:
+    # The clock ignores the color then. A later increment refuses the pair.
+    payload = Payload(background_color="#f00", effect="Plasma")
+
+    assert _wire_dump(payload) == {"backgroundColor": "#FF0000", "effect": "Plasma"}
+
+
+def test_the_last_fields_are_sent_in_the_order_of_the_fields() -> None:
+    payload = Payload(
+        overlay="rain",
+        effect_speed=1.5,
+        effect="Fade",
+        background_color="#000",
+        progress=1,
+    )
+
+    assert list(_wire_dump(payload)) == [
+        "progress",
+        "backgroundColor",
+        "effect",
+        "effectSpeed",
+        "overlay",
+    ]
+
+
+def test_a_failed_assignment_keeps_the_old_effect() -> None:
+    payload = Payload(effect="Fade", overlay="snow")
+
+    with pytest.raises(ValidationError):
+        payload.effect = 5  # type: ignore[assignment]
+    with pytest.raises(ValidationError):
+        payload.overlay = True  # type: ignore[assignment]
+
+    assert _wire_dump(payload) == {"effect": "Fade", "overlay": "snow"}
