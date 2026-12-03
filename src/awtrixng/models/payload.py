@@ -102,6 +102,27 @@ class Payload(RequestModel):
     documentation, and not observed on awtrix-linux, the extra icons take no
     space for the text, and an empty list removes the extra icons of an app.
 
+    Charts:
+
+    ``bar_chart`` and ``line_chart`` take up to 16 whole numbers from
+    -2147483648 to 2147483647. awtrix-linux drops the values after the 16th
+    without an error, so more are refused here. It also wraps a larger number
+    around, cuts a fraction to a whole number, and counts a ``str``, a ``bool``,
+    ``None`` and a list as 0, so these are refused too. An empty list draws
+    nothing, and so does a ``line_chart`` of one value, which is sent all the
+    same. The chart starts after the icon and its gap. The drawn numbers beyond
+    134217727 and below -134217728 were wrong on a display of 16 rows, probably
+    because the clock scales them with 32 bits. The limit probably depends on
+    the number of rows, so it is not checked here.
+
+    With ``chart_autoscale`` on, which is the default, the range follows the
+    values and can go below 0. With it off, a bar on 16 rows was twice its
+    value in pixels tall, a full bar from the value 8 on, and a negative value
+    drew nothing. The clock takes any other type as on, so only a ``bool`` is
+    accepted. ``chart_color`` is a color for all values, or ``"palette"`` for
+    the colors of a palette that is in the payload. Without a palette, the
+    clock drew a ``"palette"`` chart in white, which is not checked here.
+
     ``model_copy()`` without ``update`` is shallow, so the copy shares the list
     of fragments and of icons; ``model_copy(deep=True)`` copies them.
     """
