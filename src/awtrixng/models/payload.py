@@ -134,6 +134,22 @@ class Payload(RequestModel):
     the colors of a palette that is in the payload. Without a palette, the
     clock drew a ``"palette"`` chart in white, which is not checked here.
 
+    Progress:
+
+    ``progress`` draws a bar along the bottom row. awtrix-linux filled
+    ``progress`` percent of the width: 0 left the whole row in the track color,
+    and a negative number switched the bar off. It drew a number above 100 as
+    100, wrapped one beyond 32 bits around, cut a fraction to a whole number,
+    and took a ``str``, a ``bool`` and ``None`` as off. So a number above 100,
+    one below -2147483648 and a type other than ``int`` are refused here. With
+    an icon, the bar started right after the icon, and ``icon_gap`` did not
+    move it.
+
+    ``progress_color`` is the color of the filled part, or ``"palette"`` for the
+    colors of a palette in the payload, and ``progress_track_color`` is the color
+    of the rest of the row. The track takes no palette, and the clock answers it
+    with an error.
+
     ``model_copy()`` without ``update`` is shallow, so the copy shares the list
     of fragments and of icons; ``model_copy(deep=True)`` copies them.
     """
