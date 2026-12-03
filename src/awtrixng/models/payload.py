@@ -72,8 +72,8 @@ class Payload(RequestModel):
     payload, which switches blinking and fading off), the fade, the blinking,
     ``text_color``, and last the text color of the clock. So a fade beats
     blinking. With fragments, each one has its color, white if it has none, and
-    ``text_color`` has no effect unless it is ``"palette"``. The palette itself
-    arrives with a later field.
+    ``text_color`` has no effect unless it is ``"palette"``. The palette is one
+    of the fields described below.
 
     ``text_offset_x`` moves the text sideways after it has been placed, to the
     right if it is positive. The periods are from 0 to 2147483647 ms and the
@@ -182,6 +182,48 @@ class Payload(RequestModel):
     error and takes a value that is not a ``str`` as no overlay, which is
     refused here. The overlay of a payload differed on the display from that
     of the whole display.
+
+    Palette:
+
+    ``palette`` is the name of a palette, a list or tuple of colors, or a list
+    or tuple of ``PaletteStop``, which put each color at a position. A stop that
+    is a ``dict`` is refused, and so is a list that holds both colors and stops.
+    Every ``str`` is a name, also ``"fff"``, and each item of a list is one
+    color, so ``(255, 0, 0)`` is three colors. A list is copied, but the
+    ``PaletteStop`` objects in it are shared with the caller and are checked
+    again when the request is built. ``None`` is sent as ``null``,
+    which removed the palette on ``awtrix-linux``, and so did ``""``. A palette
+    only shows where something asks for it: ``text_color``, ``chart_color`` or
+    ``progress_color`` set to ``"palette"``. By the upstream documentation an
+    effect from ``palette_effects`` uses it too, which was not observed. On
+    ``awtrix-linux`` a text without ``"palette"`` as its color was drawn as
+    without a palette, and a ``text_color`` of its own beat the palette.
+
+    The clock answers an unknown name, an empty list and more than 16 colors
+    with an error, for a pushed app and for a notification, and a position
+    outside 0 to 100 as well. These are not silent, so they are left to the
+    clock. It read the case of a name freely. Taken from the upstream
+    documentation, and not observed on awtrix-linux: a file in the folder of
+    palettes wins over a built-in palette of the same name. The upstream
+    documentation does not agree with itself on the count, as one page says that
+    the colors after the 16th are dropped; awtrix-linux refused them.
+
+    ``palette_blend`` is ``True`` by default. With ``False`` the colors of the
+    palette change in steps and are not mixed. ``palette_span`` is the number of
+    pixels that the palette is spread over, and ``0`` stretches it over the text.
+    A negative span acted as 0 on ``awtrix-linux`` and a fraction was cut to a
+    whole number, so a negative number and a ``float`` are refused here. A span
+    beyond 32 bits was not wrapped around, so there is no upper limit.
+    ``palette_speed`` is how fast the colors move, and ``0``, which is the same
+    as leaving it out, keeps them still. A negative speed kept them still too, so
+    it is refused here, and so is a speed above 10, which is outside the range
+    of 0 to 10 that the upstream documentation gives. It does not say what happens
+    above it, and that was not observed on awtrix-linux: the pictures of 10, 20
+    and 100 looked alike, but the reads were too coarse to be sure. An ``int`` is
+    sent as a ``float``. The clock ignored ``None``, a ``str`` and a ``bool`` for the
+    three settings, and a number for the blend, without an error. So ``None`` and
+    any other type are refused here. The three settings do nothing without a
+    palette, and they are sent all the same.
 
     ``model_copy()`` without ``update`` is shallow, so the copy shares the list
     of fragments and of icons; ``model_copy(deep=True)`` copies them.
