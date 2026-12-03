@@ -9,10 +9,12 @@ from awtrixng.models.base import _NULLABLE, UNSET, RequestModel, Unset, _wire_du
 from awtrixng.models.colors import ColorValue
 from awtrixng.models.display import DisplayState
 from awtrixng.models.palette import PaletteValue
+from awtrixng.models.screen import Screen
 from awtrixng.models.types import _SpeedFactor
 
 _PATH: Final = "/api/v1/display"
 _MOODLIGHT_PATH: Final = "/api/v1/display/moodlight"
+_SCREEN_PATH: Final = "/api/v1/display/screen"
 
 # awtrix-linux does not refuse a brightness outside the range, but stores another
 # one, such as 0 for 256 and 255 for -1.
@@ -112,3 +114,8 @@ def update_moodlight(
 def delete_moodlight() -> Operation[None]:
     """Switch the mood light off."""
     return Operation(method="DELETE", path=_MOODLIGHT_PATH, parse=parse_ok)
+
+
+def get_screen() -> Operation[Screen]:
+    """Read the picture on the display."""
+    return Operation(method="GET", path=_SCREEN_PATH, parse=model_parser(Screen))

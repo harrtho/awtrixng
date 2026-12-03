@@ -15,6 +15,7 @@ from awtrixng._requests.device import get_plain_version, get_state, get_version
 from awtrixng._requests.display import (
     delete_moodlight,
     get_display,
+    get_screen,
     update_moodlight,
     update_overlay,
     update_power,
@@ -51,6 +52,7 @@ ROUTES: Final = (
         {"brightness": 70},
     ),
     Route("F12", "DELETE", "/api/v1/display/moodlight", delete_moodlight),
+    Route("F13", "GET", "/api/v1/display/screen", get_screen),
     Route(
         "F14",
         "PUT",

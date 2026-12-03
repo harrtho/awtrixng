@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from awtrixng._requests.display import (
     delete_moodlight,
     get_display,
+    get_screen,
     update_moodlight,
     update_overlay,
     update_power,
@@ -13,6 +14,7 @@ from awtrixng.models.base import UNSET, Unset
 from awtrixng.models.colors import ColorValue
 from awtrixng.models.display import DisplayState
 from awtrixng.models.palette import PaletteValue
+from awtrixng.models.screen import Screen
 
 if TYPE_CHECKING:
     # The clients import this module.
@@ -169,6 +171,35 @@ class DisplayResource:
         """
         self._client._send(delete_moodlight())
 
+    def screen(self) -> Screen:
+        """Return the picture that the display shows now.
+
+        The answer is a ``Screen``: the width and the height of the display and
+        one packed ``0xRRGGBB`` number for each pixel. The top row comes first and
+        each row runs from left to right, so that the pixel in column ``x`` of
+        row ``y`` is at index ``y * width + x``. ``Screen.pixel()``, ``rows()``
+        and ``to_png()`` turn them into colors and an image file. Black is 0.
+
+        The call only reads, as far as was checked: on ``awtrix-linux``, a TC001
+        and a TC002. The picture is whatever the clock
+        is drawing at that moment, so two captures can differ.
+
+        What was observed, on ``awtrix-linux`` unless another clock is named. The
+        numbers do not depend on the brightness: full white was read while the
+        brightness was below 255 on a TC001 and a TC002, both with firmware
+        1.3.0, and a mood light kept its color at every brightness. While the
+        display is off, the picture is answered but turns black after a
+        moment, and takes a moment to come back after ``on()``. While the mood
+        light is on, every pixel has its color, and neither overlay nor indicators
+        nor notifications are seen. Width, height and count agreed with the
+        capabilities there and on both clocks.
+
+        ``InvalidResponseError`` is raised for an answer that lacks a field, whose
+        pixel count is not ``width * height``, or that holds a pixel that is not
+        an int from 0 to 0xFFFFFF. Nothing is repaired.
+        """
+        return self._client._send(get_screen())
+
 
 class AsyncDisplayResource:
     """The display of the clock. Use it as ``client.display``."""
@@ -318,3 +349,30 @@ class AsyncDisplayResource:
         other platform has been checked.
         """
         await self._client._send(delete_moodlight())
+
+    async def screen(self) -> Screen:
+        """Return the picture that the display shows now.
+
+        The answer is a ``Screen``: the width and the height of the display and
+        one packed ``0xRRGGBB`` number for each pixel. The top row comes first and
+        each row runs from left to right, so that the pixel in column ``x`` of
+        row ``y`` is at index ``y * width + x``. ``Screen.pixel()``, ``rows()``
+        and ``to_png()`` turn them into colors and an image file. Black is 0.
+
+        The call only reads, as far as was checked: on ``awtrix-linux``, a TC001
+        and a TC002. The picture is whatever the clock
+        is drawing at that moment, so two captures can differ. The numbers are
+        the colors before the brightness is applied: pixels of full white were
+        read at a brightness below 255 on two clocks, a TC001 and a TC002, both on
+        firmware 1.3.0. Once the display has been switched off the picture turns
+        black after a moment, and is still answered; it takes a moment to return
+        after ``on()``. While the mood light is on, every pixel has its color,
+        whatever its brightness, and neither overlay nor indicators nor
+        notifications show. The count of the pixels and the size matched the
+        capabilities on ``awtrix-linux`` and on both clocks.
+
+        ``InvalidResponseError`` is raised for an answer that lacks a field, whose
+        pixel count is not ``width * height``, or that holds a pixel that is not
+        an int from 0 to 0xFFFFFF. Nothing is repaired.
+        """
+        return await self._client._send(get_screen())
