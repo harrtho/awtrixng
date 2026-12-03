@@ -58,3 +58,18 @@ All notable changes to this package are listed here. The format follows
   repaired. The methods of `Screen` raise `ValueError` for a pixel outside the
   picture, for a `scale` other than an int from 1 to 64 and for a list of pixels
   that was changed to no longer fit.
+- `Payload`, the base of the notification and of the pushed app, with its fields
+  for text and scrolling, and the types `TextFragment` and `Scroll` and the
+  aliases `TextCase`, `TextAlign`, `ScrollMode`, `ScrollDirection`,
+  `ScrollEntry` and `ScrollWhenFits`. They cannot be sent yet, as the routes for
+  notifications and pushed apps follow with later releases. They raise a
+  validation error without sending anything for:
+  - a value of a wrong type, such as a `str` where a number belongs or a `list`
+    of plain strings as the text, and a word outside the values of its field;
+  - `None`, as none of the fields means anything by `null`: for most the clock
+    ignores it, and for some it answers with an error;
+  - a blink or fade period, a text offset or a `Scroll` number beyond signed 32
+    bits, which `awtrix-linux` wraps around so that 4294967296 acts as 0, and a
+    negative blink or fade period, which it takes as off. The second goes further
+    than the wrap-around alone: the clock turns the effect off without an error,
+    so a negative period is refused too.
