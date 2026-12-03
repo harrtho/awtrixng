@@ -5,7 +5,7 @@ from typing import Literal
 
 from awtrixng.models.base import RequestModel
 from awtrixng.models.colors import ColorValue
-from awtrixng.models.text import TextAlign, TextCase, TextFragment
+from awtrixng.models.text import Scroll, ScrollMode, TextAlign, TextCase, TextFragment
 from awtrixng.models.types import DurationValue
 
 
@@ -33,6 +33,15 @@ class Payload(RequestModel):
 
     ``text_offset_x`` moves the text sideways after it has been placed, to the
     right if it is positive.
+
+    Scrolling:
+
+    ``scroll`` is a mode word, which equals ``Scroll(mode=...)``, or a
+    ``Scroll`` for more settings. The clock supplies whatever is left out from
+    its own scroll setting.
+
+    ``model_copy()`` without ``update`` is shallow, so the copy shares the list
+    of fragments; ``model_copy(deep=True)`` copies it.
     """
 
     text: str | Sequence[TextFragment] | None = None
@@ -44,3 +53,4 @@ class Payload(RequestModel):
     text_align: TextAlign | None = None
     text_offset_x: int | None = None
     text_in_front: bool | None = None
+    scroll: ScrollMode | Scroll | None = None

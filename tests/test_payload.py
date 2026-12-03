@@ -25,6 +25,7 @@ _GROUPS: dict[str, dict[str, str]] = {
         "text_offset_x": "textOffsetX",
         "text_in_front": "textInFront",
     },
+    "scroll": {"scroll": "scroll"},
 }
 _FIELDS = {name: wire for group in _GROUPS.values() for name, wire in group.items()}
 
