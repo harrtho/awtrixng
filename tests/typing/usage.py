@@ -27,6 +27,7 @@ from awtrixng import (
     PaletteValue,
     RequestModel,
     ResponseModel,
+    Screen,
     SecretValue,
     Unset,
 )
@@ -434,3 +435,33 @@ def names(app: str) -> Selection:
 
 def checked_app_name(name: str) -> AppName:
     return TypeAdapter(AppName).validate_python(name)
+
+
+def read_screen(clock: AwtrixClient) -> tuple[Color, list[list[Color]], bytes]:
+    screen = clock.display.screen()
+    assert_type(screen, Screen)
+    assert_type(screen.width, int)
+    assert_type(screen.pixels, list[int])
+    corner = screen.pixel(0, 0)
+    assert_type(corner, Color)
+    rows = screen.rows()
+    assert_type(rows, list[list[Color]])
+    picture = screen.to_png(scale=8)
+    assert_type(picture, bytes)
+    return corner, rows, picture
+
+
+async def read_screen_of_async_clock(
+    clock: AsyncAwtrixClient,
+) -> tuple[Color, list[list[Color]], bytes]:
+    screen = await clock.display.screen()
+    assert_type(screen, Screen)
+    assert_type(screen.width, int)
+    assert_type(screen.pixels, list[int])
+    corner = screen.pixel(0, 0)
+    assert_type(corner, Color)
+    rows = screen.rows()
+    assert_type(rows, list[list[Color]])
+    picture = screen.to_png(scale=8)
+    assert_type(picture, bytes)
+    return corner, rows, picture

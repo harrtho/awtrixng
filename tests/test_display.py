@@ -1,6 +1,7 @@
 """Tests for the display methods of both clients."""
 
 import base64
+import inspect
 import math
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -17,6 +18,7 @@ from awtrixng import (
     Color,
     ConnectionFailed,
     DeviceBusyError,
+    DisplayResource,
     DisplayState,
     ForbiddenError,
     Hsv,
@@ -26,6 +28,7 @@ from awtrixng import (
     NotFoundError,
     RequestModel,
     RequestTimeout,
+    Screen,
     UnavailableError,
 )
 from awtrixng._requests.display import (
@@ -33,7 +36,7 @@ from awtrixng._requests.display import (
     _MoodlightUpdate,
     _OverlaySettingsUpdate,
 )
-from tests.answers import DISPLAY_STATE, PLAIN_DISPLAY_STATE
+from tests.answers import DISPLAY_STATE, PLAIN_DISPLAY_STATE, screen_answer
 from tests.clients import Connect, Driver, error_answer, ok_answer, resolve
 from tests.hues import BEYOND_BOUNDS, BOUNDS, HSV_FORMS, HUE_ERROR, HsvForm
 
@@ -72,6 +75,10 @@ async def _off(clock: Driver) -> None:
     await resolve(clock.client.display.off())
 
 
+async def _screen(clock: Driver) -> None:
+    await resolve(clock.client.display.screen())
+
+
 async def _set_overlay(clock: Driver, *arguments: Any, **keywords: Any) -> None:
     await resolve(clock.client.display.set_overlay(*arguments, **keywords))
 
@@ -94,6 +101,7 @@ async def _set_warm_light(clock: Driver) -> None:
 
 _DISPLAY_PATH = b"/api/v1/display"
 _MOODLIGHT_PATH = b"/api/v1/display/moodlight"
+_SCREEN_PATH = b"/api/v1/display/screen"
 
 # Each method that sends a request, with the method and the path of that request.
 _all_calls = pytest.mark.parametrize(
@@ -105,8 +113,20 @@ _all_calls = pytest.mark.parametrize(
         pytest.param(_set_rain, "PATCH", _DISPLAY_PATH, id="set_overlay"),
         pytest.param(_set_warm_light, "PUT", _MOODLIGHT_PATH, id="set_moodlight"),
         pytest.param(_clear_moodlight, "DELETE", _MOODLIGHT_PATH, id="clear_moodlight"),
+        pytest.param(_screen, "GET", _SCREEN_PATH, id="screen"),
     ],
 )
+
+
+def test_every_method_of_the_resource_is_in_the_error_tables() -> None:
+    methods = {
+        name
+        for name, member in inspect.getmembers(DisplayResource)
+        if not name.startswith("_") and callable(member)
+    }
+    tabled = {parameter.id for parameter in _all_calls.args[1]}
+
+    assert tabled == methods
 
 
 # Each method that switches the display, with the body that it sends.
@@ -940,6 +960,8 @@ async def test_invalid_answer_about_the_moodlight_raises(
         (415, "unsupportedMediaType", ApiError),
         (422, "validationFailed", InvalidValueError),
         (503, "unavailable", UnavailableError),
+        (500, "internalError", ApiError),
+        (501, "notImplemented", ApiError),
         (507, "insufficientStorage", InsufficientStorageError),
     ],
 )
@@ -1027,3 +1049,65 @@ async def test_color_refused_by_the_clock_raises(connect: Connect) -> None:
 
     assert (caught.value.code, caught.value.field) == ("validationFailed", "color")
     assert len(handler.requests) == 1
+
+
+@pytest.mark.parametrize(("width", "height"), [(32, 8), (52, 16)])
+async def test_screen_is_read(connect: Connect, width: int, height: int) -> None:
+    answer = screen_answer(width, height)
+    handler = _Clock(httpx.Response(200, json=answer))
+    clock = connect(handler, **_LOGIN)
+
+    screen = await resolve(clock.client.display.screen())
+
+    assert isinstance(screen, Screen)
+    assert screen == Screen.model_validate(answer)
+    assert len(screen.pixels) == width * height
+    (request,) = handler.requests
+    assert request.method == "GET"
+    assert request.url.raw_path == b"/api/v1/display/screen"
+    assert request.url.query == b""
+    assert request.read() == b""
+    assert "Content-Type" not in request.headers
+    assert request.headers["Authorization"] == f"Basic {_BASIC}"
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"",
+        b"<html></html>",
+        b"[]",
+        b"{}",
+        b'{"ok":true}',
+        b'{"width":2,"height":1,"pixels":[1]}',
+        b'{"width":2,"height":1,"pixels":[1,2,3]}',
+        b'{"width":2,"height":1,"pixels":[1,2.0]}',
+        b'{"width":0,"height":1,"pixels":[]}',
+        b'{"width":2,"height":1,"pixels":[1,16777216]}',
+        b'{"width":2,"height":1}',
+    ],
+)
+async def test_invalid_answer_to_reading_the_screen_raises(
+    connect: Connect, content: bytes
+) -> None:
+    handler = _Clock(httpx.Response(200, content=content))
+    clock = connect(handler)
+
+    with pytest.raises(InvalidResponseError):
+        await resolve(clock.client.display.screen())
+
+    assert len(handler.requests) == 1
+
+
+async def test_reading_the_screen_is_retried_while_the_clock_is_busy(
+    connect: Connect,
+) -> None:
+    answer = screen_answer(32, 8)
+    handler = _Clock(error_answer(503, "serviceBusy"), httpx.Response(200, json=answer))
+    clock = connect(handler)
+
+    screen = await resolve(clock.client.display.screen())
+
+    assert screen.pixels == answer["pixels"]
+    assert _sent(handler.requests) == [("GET", _SCREEN_PATH)] * 2
+    assert len(clock.sleeps) == 1

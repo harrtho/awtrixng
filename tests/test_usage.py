@@ -12,13 +12,20 @@ from awtrixng import (
     UNSET,
     AsyncAwtrixClient,
     AwtrixClient,
+    Color,
     ColorValue,
     DisplayState,
     Unset,
 )
 from awtrixng.models.base import _wire_dump
-from tests.answers import DISPLAY_STATE, ESP32_STATE, PLAIN_DISPLAY_STATE
+from tests.answers import (
+    DISPLAY_STATE,
+    ESP32_STATE,
+    PLAIN_DISPLAY_STATE,
+    screen_answer,
+)
 from tests.clients import ok_answer
+from tests.png import decode_rgb_png
 from tests.typing import usage
 
 _RED = "#FF0000"
@@ -573,3 +580,39 @@ async def test_read_moodlight_is_passed_back_with_the_async_client(
         )
 
     assert handler.sent == [sent]
+
+
+_SCREEN_SENT: _Sent = [("GET", "/api/v1/display/screen", b"")]
+
+
+def _check_screen_use(
+    result: tuple[Color, list[list[Color]], bytes], handler: _RecordingClock
+) -> None:
+    corner, rows, picture = result
+    answer = screen_answer(3, 2)
+    assert handler.sent == _SCREEN_SENT
+    assert corner == Color.from_int(answer["pixels"][0])
+    assert [color for row in rows for color in row] == [
+        Color.from_int(value) for value in answer["pixels"]
+    ]
+    assert decode_rgb_png(picture)[:2] == (24, 16)
+
+
+def test_screen_is_used() -> None:
+    handler = _RecordingClock(screen_answer(3, 2))
+    transport = httpx.MockTransport(handler)
+
+    with AwtrixClient("clock.invalid", transport=transport) as clock:
+        result = usage.read_screen(clock)
+
+    _check_screen_use(result, handler)
+
+
+async def test_screen_is_used_with_the_async_client() -> None:
+    handler = _RecordingClock(screen_answer(3, 2))
+    transport = httpx.MockTransport(handler)
+
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        result = await usage.read_screen_of_async_clock(clock)
+
+    _check_screen_use(result, handler)
