@@ -526,17 +526,19 @@ uv run pytest
 uv build
 ```
 
-Some tests are skipped unless an environment variable is set:
+Some tests are skipped unless they are asked for:
 
-| Marker | Runs when set |
+| Marker | Runs when |
 | --- | --- |
-| `integration` | `AWTRIX_LINUX_URL` |
-| `hardware` | `AWTRIX_TC001_URL` or `AWTRIX_TC002_URL` |
+| `integration` | `AWTRIX_LINUX_URL` is set |
+| `hardware` | `--hardware` is given and `AWTRIX_TC001_URL` or `AWTRIX_TC002_URL` is set |
 
-Only the tests in `tests/integration` have the `integration` marker. The folder
-gives it to them, so they need none of their own. pytest stops with an error if a
-test elsewhere has it, as that test would not be checked before it runs (see
-below).
+Only the tests in `tests/integration` have the `integration` marker, and only the
+tests in `tests/hardware` have the `hardware` marker. The folders give it to them,
+so they need none of their own. pytest stops with an error if a test elsewhere has
+one, as that test would not be checked before it runs (see below). A variable
+alone never starts a hardware test: a plain `pytest` does not talk to a clock, also
+if you have the variables set.
 
 ### Integration tests
 
@@ -572,6 +574,67 @@ it is refused:
 
 What the tests and other checks have shown about the platforms is listed in the
 file [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md) of the repository.
+
+### Hardware tests
+
+The tests in `tests/hardware` run against real clocks, a TC001 and a TC002. Run
+them yourself, and only against a clock that nobody uses unobserved. They are
+skipped unless you ask for them, and no agent or CI job runs them. Nothing in this
+repository names a clock: the addresses and logins come from your environment, and
+you must not commit them or put them in a file of the repository.
+
+| Variable | Meaning |
+| --- | --- |
+| `AWTRIX_TC001_URL`, `AWTRIX_TC002_URL` | the address of the clock, as the client takes it |
+| `AWTRIX_TC001_USERNAME`, `AWTRIX_TC001_PASSWORD` | the login of the TC001, if it is on; both or neither |
+| `AWTRIX_TC002_USERNAME`, `AWTRIX_TC002_PASSWORD` | the same for the TC002 |
+
+A clock without an address is not used, and only its tests are skipped. There are
+two options:
+
+```sh
+uv run pytest tests/hardware --hardware
+uv run pytest tests/hardware --hardware --hardware-writes
+```
+
+- `--hardware` reads only. Before the first test, it makes at least one `GET` to
+  each configured clock, to read its platform and firmware version, so it does
+  contact the clocks that the variables name. The clock must report the platform
+  `esp32` for the TC001 and `tc002` for the TC002, and a firmware of at least
+  1.3.0. A clock that fails this, or does not answer within a few seconds, is
+  skipped with a reason that names neither its address nor its login.
+- `--hardware-writes` needs `--hardware`, or pytest stops with an error. It lets
+  the tests change what can be undone: indicators, notifications, pushed apps, the
+  power switch, the overlay and the mood light. Each test puts the clock back in a
+  `finally`. The apps and notifications are named `awtrixng-hw-...`, and no test
+  plays a sound. The color and the brightness that the clock remembers for the
+  mood light cannot be read while it is off, so they cannot be restored exactly.
+
+The clients of these tests send through a transport that checks every request
+before a byte leaves the computer, whatever the options. It passes only the routes
+of `tests/routes.py`, which are reads without `--hardware-writes` and the
+reversible changes with it. It always refuses what cannot be undone: a reboot, a
+factory reset, firmware updates and uploads, a restore, system and settings
+changes, secrets, the script host and any path that is not one of the library,
+however the path is written (case, slashes, percent-encoding, a query). With
+`--hardware-writes`, it also lets only apps and notifications named `awtrixng-hw-...`
+be pushed, deleted or dismissed, never the notification that is shown, and it
+refuses a body with `sound` or `wakeup`, a read with a body and a header that
+overrides the method. A name that contains a refused word, such as `update`, is
+refused too. The
+tests of the transport, the configuration and the check of a clock use no network.
+
+None of these tests has run on a real clock yet. Their expectations are unverified
+on a real clock: the sizes of the displays (32 by 8 for the TC001 and 52 by 16 for
+the TC002), the platform names, the number of indicators, the values that are read
+back after a change and the lists of fonts and overlays. A first failure may be a
+wrong expectation, not a bug of the library, so look at what the clock answered and
+report it. The example of section 3.3 of the specification is one of the tests; it
+is sent without its sound, as no test makes a noise.
+
+What a picture on the display should look like can only be judged by eye. The
+tests that change the display print a line that starts with `LOOK:`; see them with
+`-s`.
 
 ### Routes
 
