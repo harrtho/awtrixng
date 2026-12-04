@@ -7,16 +7,22 @@ import pytest
 from pydantic import ValidationError
 
 import awtrixng
-from awtrixng import RequestModel, Sound
+from awtrixng import RequestModel, Sound, SoundInput
 from awtrixng.models.base import _wire_dump
+from awtrixng.models.sound import _holds_station
 
 
 class _Holder(RequestModel):
     sound: Sound
 
 
+class _Input(RequestModel):
+    # The place of a notification, which has no field for a sound yet.
+    sound: SoundInput | None = None
+
+
 def test_types_are_exported() -> None:
-    assert {"Sound", "SoundKind"} <= set(awtrixng.__all__)
+    assert {"Sound", "SoundInput", "SoundKind"} <= set(awtrixng.__all__)
 
 
 @pytest.mark.parametrize(
@@ -167,3 +173,139 @@ def test_the_input_is_not_shown_in_an_error() -> None:
         Sound(kind="file", value=12345)
 
     assert "12345" not in str(error.value)
+
+
+def test_a_str_is_sent_as_it_is() -> None:
+    for name in ["ding", "Script/name", "http://x/y.mp3", "", "a b"]:
+        assert _wire_dump(_Input(sound=name)) == {"sound": name}
+
+
+def test_a_sound_is_sent_as_its_object() -> None:
+    assert _wire_dump(_Input(sound=Sound.rtttl("a", loop=True))) == {
+        "sound": {"rtttl": "a", "loop": True}
+    }
+    assert _wire_dump(_Input(sound=Sound.station("jazz"))) == {
+        "sound": {"station": "jazz"}
+    }
+
+
+@pytest.mark.parametrize("kind", [list, tuple])
+def test_a_list_of_sounds_is_sent_as_a_list(kind: Any) -> None:
+    sounds = kind(["ding", Sound.track(2), Sound.file("b", loop=False)])
+
+    assert _wire_dump(_Input(sound=sounds)) == {
+        "sound": ["ding", {"track": 2}, {"file": "b", "loop": False}]
+    }
+
+
+def test_a_list_of_one_stays_a_list() -> None:
+    assert _wire_dump(_Input(sound=["ding"])) == {"sound": ["ding"]}
+    assert _wire_dump(_Input(sound=(Sound.file("a"),))) == {"sound": [{"file": "a"}]}
+
+
+def test_up_to_four_entries_are_valid() -> None:
+    assert len(_Input(sound=["a", "b", "c", "d"]).sound) == 4  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        [],
+        (),
+        ["a", "b", "c", "d", "e"],
+        [["a"]],
+        [None],
+        [5],
+        [{"file": "a"}],
+        [b"a"],
+        [Sound.station("x")],
+        ["a", Sound.station(1)],
+        None,
+        5,
+        True,
+        1.5,
+        b"a",
+        {"file": "a"},
+        {"a"},
+    ],
+)
+def test_a_value_that_is_not_a_sound_is_refused(value: Any) -> None:
+    with pytest.raises(ValidationError):
+        _Input(sound=value)
+
+
+def test_a_station_is_valid_on_its_own() -> None:
+    assert _Input(sound=Sound.station(0)).sound == Sound.station(0)
+
+
+def test_a_list_is_held_as_a_tuple_and_copied() -> None:
+    sounds: list[str | Sound] = ["a", Sound.file("b")]
+    held = _Input(sound=sounds)
+
+    sounds.append("c")
+
+    assert held.sound == ("a", Sound.file("b"))
+
+
+def test_a_list_that_is_changed_in_place_is_checked_when_it_is_sent() -> None:
+    holder = _Input.model_construct(sound=["a"])
+    assert holder.sound is not None
+    holder.sound.append(5)  # type: ignore[union-attr]
+
+    with pytest.raises(ValueError, match="holds an invalid value"):
+        _wire_dump(holder)
+
+
+def test_a_station_put_into_a_list_in_place_is_caught() -> None:
+    holder = _Input.model_construct(sound=["a"])
+    holder.sound.append(Sound.station("x"))  # type: ignore[union-attr]
+
+    with pytest.raises(ValueError, match="holds an invalid value"):
+        _wire_dump(holder)
+
+
+def test_a_sound_that_was_built_wrongly_in_a_list_is_caught() -> None:
+    bad = Sound.model_construct(kind="track", value="x")
+
+    with pytest.raises(ValueError, match="holds an invalid value"):
+        _wire_dump(_Input.model_construct(sound=["a", bad]))
+
+
+def test_assignment_and_copies_are_validated() -> None:
+    holder = _Input(sound="a")
+
+    holder.sound = [Sound.file("b")]
+    assert _wire_dump(holder) == {"sound": [{"file": "b"}]}
+    with pytest.raises(ValidationError):
+        holder.sound = []
+    assert holder.model_copy(update={"sound": ("x",)}).sound == ("x",)
+    with pytest.raises(ValidationError):
+        holder.model_copy(update={"sound": ["a"] * 5})
+
+
+def test_a_held_value_is_accepted_again() -> None:
+    holder = _Input(sound=["a", Sound.speech("b")])
+
+    assert _Input.model_validate(holder.model_copy().__dict__) == holder
+    assert holder.model_copy(deep=True) == holder
+
+
+def test_none_is_not_sent_unless_the_field_is_left_unset() -> None:
+    assert _wire_dump(_Input()) == {}
+
+
+def test_the_input_of_a_list_is_not_shown_in_an_error() -> None:
+    with pytest.raises(ValidationError) as error:
+        _Input(sound=["secret-name", 12345])  # type: ignore[list-item]
+
+    assert "12345" not in str(error.value)
+
+
+def test_a_station_is_found_alone_or_in_a_list() -> None:
+    assert _holds_station(Sound.station("x"))
+    assert _holds_station([Sound.file("a"), Sound.station(1)])
+    assert _holds_station((Sound.station(1),))
+    assert not _holds_station("station")
+    assert not _holds_station(Sound.file("a"))
+    assert not _holds_station(["a", Sound.track(1)])
+    assert not _holds_station(None)
