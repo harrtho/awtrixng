@@ -19,6 +19,7 @@ from awtrixng._requests.requirements import is_met, unsupported
 from awtrixng._resources.device import AsyncDeviceResource
 from awtrixng._resources.display import AsyncDisplayResource
 from awtrixng._resources.indicators import AsyncIndicatorsResource
+from awtrixng._resources.notifications import AsyncNotificationsResource
 from awtrixng._transport import (
     RequestArguments,
     client_config,
@@ -110,6 +111,7 @@ class AsyncAwtrixClient:
         self.device = AsyncDeviceResource(self)
         self.display = AsyncDisplayResource(self)
         self.indicators = AsyncIndicatorsResource(self)
+        self.notifications = AsyncNotificationsResource(self)
 
     async def __aenter__(self) -> Self:
         return self

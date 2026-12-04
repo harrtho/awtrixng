@@ -5,6 +5,10 @@ from importlib.metadata import version as _distribution_version
 from awtrixng._resources.device import AsyncDeviceResource, DeviceResource
 from awtrixng._resources.display import AsyncDisplayResource, DisplayResource
 from awtrixng._resources.indicators import AsyncIndicatorsResource, IndicatorsResource
+from awtrixng._resources.notifications import (
+    AsyncNotificationsResource,
+    NotificationsResource,
+)
 from awtrixng.aio import AsyncAwtrixClient
 from awtrixng.client import AwtrixClient
 from awtrixng.exceptions import (
@@ -98,6 +102,7 @@ __all__ = [
     "AsyncDeviceResource",
     "AsyncDisplayResource",
     "AsyncIndicatorsResource",
+    "AsyncNotificationsResource",
     "AudioCapabilities",
     "AuthenticationError",
     "AwtrixClient",
@@ -148,6 +153,7 @@ __all__ = [
     "NotFoundError",
     "NotPersistedError",
     "Notification",
+    "NotificationsResource",
     "OverlaySettings",
     "PaletteStop",
     "PaletteValue",
