@@ -1,8 +1,8 @@
 """Drawing commands in requests."""
 
 import base64
-from collections.abc import Sequence
-from typing import Annotated, Any, ClassVar, Self
+from collections.abc import Iterable, Iterator, Sequence
+from typing import Annotated, Any, ClassVar, Self, final
 
 from pydantic import ConfigDict, Field, PlainValidator, model_validator
 
@@ -35,6 +35,15 @@ class DrawCommand(RequestModel):
     size and radius is refused outside -2147483648 to 2147483647. A ``float``
     and a ``bool`` are refused as well, as the clock cut a fraction to a whole
     number.
+
+    The area depends on the clock and on its settings. On awtrix-linux with the
+    setting ``enlargeApps`` on, which it had by default, a drawing was made on
+    a grid of 26 by 8, and each step of a position was a block of 2 by 2 pixels
+    of the display of 52 by 16. With it off, a step was one pixel. What lay
+    beyond the grid was cut off at its edge. A TC002 that was read had the
+    setting on, and the upstream documentation gives the same grid for it; that
+    was not observed on the clock itself. The grid of another size is not known
+    here. A drawing is not tied to a clock, so none of this is checked.
 
     A color is anything that ``ColorValue`` takes. A command that is given
     none is drawn in the text color of the payload, which is the color of the
@@ -347,3 +356,133 @@ class DrawBitmap(DrawCommand):
         else:
             data = [_color_to_wire(color) for color in self.data]
         return [self._NAME, self.x, self.y, self.w, self.h, data]
+
+
+def _color_argument(color: ColorValue | None) -> dict[str, ColorValue]:
+    # A command is given no color at all to leave it out, as None is refused.
+    return {} if color is None else {"color": color}
+
+
+@final
+class Drawing:
+    """A list of drawing commands that is built one call after the other.
+
+    Each method of the builder returns a new ``Drawing`` with one command more,
+    and the one it was called on stays as it was, so a part can be shared and
+    extended in different ways::
+
+        frame = Drawing().rect_fill(0, 0, 8, 8, "#102030").text(1, 1, "Hi")
+
+    The commands are drawn in the order that they were added, and a later one
+    covers an earlier one. The methods take their values by position, in the
+    order of the fields of the command, and the color of a command is the last
+    one. A color of ``None`` leaves it out, so that the text color is used.
+    A command that was made by hand is added with ``add()``, and ``Drawing`` can
+    be given a list of commands.
+
+    A call checks only the command that it adds, so a long chain is not checked
+    again at each call. Each call copies the commands, though, so building a very
+    long drawing call by call takes quadratic time (30000 calls of ``pixel()``
+    took about 2 seconds). Give such a drawing as a list of commands to
+    ``Drawing(...)`` instead. ``len()`` and iteration give the commands, and
+    ``commands`` is the tuple of them. Two drawings are equal if their commands
+    are, and a drawing is not equal to a list or tuple of commands. A drawing can
+    be used in a set or as a key. The request that a drawing is sent in must
+    stay within the size that the clock takes, which is not checked here.
+
+    The positions are those of ``DrawCommand``. A drawing is not tied to a clock,
+    so it does not know the size of the area that it is drawn on.
+    """
+
+    __slots__ = ("_commands",)
+
+    _commands: tuple[DrawCommand, ...]
+
+    def __init__(self, commands: Iterable[DrawCommand] = ()) -> None:
+        items = tuple(commands)
+        for item in items:
+            if not isinstance(item, DrawCommand):
+                raise TypeError(f"a drawing holds commands, not {type(item).__name__}")
+        self._commands = items
+
+    @property
+    def commands(self) -> tuple[DrawCommand, ...]:
+        """The commands, in the order that they are drawn."""
+        return self._commands
+
+    def add(self, command: DrawCommand) -> "Drawing":
+        """Return a drawing with ``command`` after the commands of this one."""
+        if not isinstance(command, DrawCommand):
+            raise TypeError(f"a drawing holds commands, not {type(command).__name__}")
+        drawing = object.__new__(Drawing)
+        drawing._commands = (*self._commands, command)
+        return drawing
+
+    def pixel(self, x: int, y: int, color: ColorValue | None = None) -> "Drawing":
+        """Add a ``DrawPixel``."""
+        return self.add(DrawPixel(x=x, y=y, **_color_argument(color)))
+
+    def pixels(
+        self, color: ColorValue | None, points: Sequence[Sequence[int]]
+    ) -> "Drawing":
+        """Add a ``DrawPixels``, whose color is given first and may be ``None``."""
+        return self.add(DrawPixels(color=color, points=points))
+
+    def line(
+        self, x1: int, y1: int, x2: int, y2: int, color: ColorValue | None = None
+    ) -> "Drawing":
+        """Add a ``DrawLine``."""
+        return self.add(DrawLine(x1=x1, y1=y1, x2=x2, y2=y2, **_color_argument(color)))
+
+    def rect(
+        self, x: int, y: int, w: int, h: int, color: ColorValue | None = None
+    ) -> "Drawing":
+        """Add a ``DrawRect``."""
+        return self.add(DrawRect(x=x, y=y, w=w, h=h, **_color_argument(color)))
+
+    def rect_fill(
+        self, x: int, y: int, w: int, h: int, color: ColorValue | None = None
+    ) -> "Drawing":
+        """Add a ``DrawRectFill``."""
+        return self.add(DrawRectFill(x=x, y=y, w=w, h=h, **_color_argument(color)))
+
+    def circle(
+        self, cx: int, cy: int, r: int, color: ColorValue | None = None
+    ) -> "Drawing":
+        """Add a ``DrawCircle``."""
+        return self.add(DrawCircle(cx=cx, cy=cy, r=r, **_color_argument(color)))
+
+    def circle_fill(
+        self, cx: int, cy: int, r: int, color: ColorValue | None = None
+    ) -> "Drawing":
+        """Add a ``DrawCircleFill``."""
+        return self.add(DrawCircleFill(cx=cx, cy=cy, r=r, **_color_argument(color)))
+
+    def text(
+        self, x: int, y: int, text: str, color: ColorValue | None = None
+    ) -> "Drawing":
+        """Add a ``DrawText``."""
+        return self.add(DrawText(x=x, y=y, text=text, **_color_argument(color)))
+
+    def bitmap(
+        self, x: int, y: int, w: int, h: int, data: bytes | Sequence[ColorValue]
+    ) -> "Drawing":
+        """Add a ``DrawBitmap``."""
+        return self.add(DrawBitmap(x=x, y=y, w=w, h=h, data=data))
+
+    def __iter__(self) -> Iterator[DrawCommand]:
+        return iter(self._commands)
+
+    def __len__(self) -> int:
+        return len(self._commands)
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, Drawing):
+            return self._commands == other._commands
+        return NotImplemented
+
+    def __hash__(self) -> int:
+        return hash(self._commands)
+
+    def __repr__(self) -> str:
+        return f"Drawing({list(self._commands)!r})"
