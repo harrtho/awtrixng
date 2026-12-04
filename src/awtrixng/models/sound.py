@@ -1,8 +1,15 @@
 """Sounds in requests."""
 
-from typing import Literal, Self, TypeAlias
+from collections.abc import Sequence
+from typing import Annotated, Any, Literal, Self, TypeAlias
 
-from pydantic import ConfigDict, model_serializer, model_validator
+from pydantic import (
+    ConfigDict,
+    PlainSerializer,
+    PlainValidator,
+    model_serializer,
+    model_validator,
+)
 
 from awtrixng.models.base import RequestModel
 
@@ -115,3 +122,57 @@ class Sound(RequestModel):
     def station(cls, name_or_position: str | int) -> Self:
         """Return a radio station, by its name or its position in the list."""
         return cls._make("station", name_or_position, None)
+
+
+# What a list of sounds can hold at most. A clock refused 0 and 5 entries.
+_MAX_ENTRIES = 4
+
+
+def _parse_entry(entry: object) -> str | Sound:
+    if isinstance(entry, str | Sound):
+        return entry
+    raise ValueError("a sound in a list must be a str or a Sound")
+
+
+def _parse_sound(value: object) -> str | Sound | tuple[str | Sound, ...]:
+    if isinstance(value, str | Sound):
+        return value
+    if isinstance(value, list | tuple):
+        if not 1 <= len(value) <= _MAX_ENTRIES:
+            raise ValueError(f"a list of sounds needs 1 to {_MAX_ENTRIES} entries")
+        entries = tuple(map(_parse_entry, value))
+        if _holds_station(entries):
+            raise ValueError("a station can only be played alone, not in a list")
+        return entries
+    raise ValueError("a sound must be a str, a Sound or a list of them")
+
+
+def _holds_station(value: object) -> bool:
+    """Say whether a sound, or a list of sounds, plays a radio station."""
+    if isinstance(value, Sound):
+        return value.kind == "station"
+    if isinstance(value, list | tuple):
+        return any(
+            isinstance(entry, Sound) and entry.kind == "station" for entry in value
+        )
+    return False
+
+
+def _sound_to_wire(value: object) -> str | dict[str, Any] | list[str | dict[str, Any]]:
+    # The sounds are checked again, as a list can be changed in place.
+    parsed = _parse_sound(value)
+    if isinstance(parsed, tuple):
+        return [entry if isinstance(entry, str) else entry._wire() for entry in parsed]
+    return parsed if isinstance(parsed, str) else parsed._wire()
+
+
+# The sound of a request: the name of a stored sound, a Sound, or a list of one to
+# four of them. A list is held as a tuple, so that a later change to it is not
+# seen. A station is valid on its own, but not in a list, as a clock refused it
+# there. Any str is valid, as the clock answers a name that it does not accept.
+# A field of this type is annotated as ``SoundInput | None``.
+SoundInput: TypeAlias = Annotated[
+    str | Sound | Sequence[str | Sound],
+    PlainValidator(_parse_sound),
+    PlainSerializer(_sound_to_wire),
+]

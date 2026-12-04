@@ -69,7 +69,7 @@ from awtrixng.models.names import AppName, MelodyName, Mp3Name
 from awtrixng.models.palette import PaletteStop, PaletteValue
 from awtrixng.models.payload import Payload
 from awtrixng.models.screen import Screen
-from awtrixng.models.sound import Sound, SoundKind
+from awtrixng.models.sound import Sound, SoundInput, SoundKind
 from awtrixng.models.state import (
     ConnectionStatus,
     DeviceState,
@@ -167,6 +167,7 @@ __all__ = [
     "SecretValue",
     "SensorCapabilities",
     "Sound",
+    "SoundInput",
     "SoundKind",
     "TextAlign",
     "TextCase",
