@@ -270,3 +270,28 @@ All notable changes to this package are listed here. The format follows
     That was not seen on a clock.
   - A pushed app has no `name`, `hold`, `stack`, `wakeup` or `sound`, and
     passing them is an error: `awtrix-linux` answered them with 422.
+- `apps.push()`, `apps.push_many()` and `apps.delete()` on both clients.
+  - `push(name, app)` sends a `PushedApp` under a name, and an app of that name
+    is replaced completely. `push_many(name, apps)` sends a non-empty sequence
+    of `PushedApp` at once, which the clock names `name0`, `name1` and so on.
+    One app still gets `name0`. Nothing is returned by either.
+  - `ValueError` is raised, without sending anything, for a name that is not
+    text or that `AppName` refuses, for anything but a `PushedApp`, and for an
+    app that holds nothing to show: a value in `text`, `icon`, `icons`,
+    `bar_chart`, `line_chart`, `progress`, `draw`, `background_color`,
+    `effect` or `overlay` counts, and an app with only a duration, a repeat or
+    a lifetime does not. `push_many` also refuses a text, a single app and an
+    empty sequence, and names the index of an app that is refused. The apps
+    are checked again when the request is made.
+  - `push_many` refuses a base name when the name and the digits of the highest
+    index have more than 32 characters together. `awtrix-linux` accepted such
+    lists, with names of up to 34 characters, but could delete an app of a name
+    beyond 32 characters only by its base name.
+  - On `awtrix-linux`, pushing a shorter list to a name left the apps of the
+    longer one that had no counterpart, so `push_many` is not a replacement of
+    a set. A list is stored in full or not at all, and the 51st pushed app was
+    answered with 507, which raises `InsufficientStorageError`.
+  - `delete(name)` removes the app and the apps that a list was pushed under the
+    name. A name that no app has, and the name of a built-in app, are answered
+    with success and change nothing. A name that is longer than 32 characters
+    or is `active`, `next`, `previous` or `order` raises `ValueError`.
