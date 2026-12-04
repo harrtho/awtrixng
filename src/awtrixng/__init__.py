@@ -66,6 +66,7 @@ from awtrixng.models.draw import (
 )
 from awtrixng.models.icons import IconMode, PlacedIcon, icon_data_url
 from awtrixng.models.names import AppName, MelodyName, Mp3Name
+from awtrixng.models.notification import Notification
 from awtrixng.models.palette import PaletteStop, PaletteValue
 from awtrixng.models.payload import Payload
 from awtrixng.models.screen import Screen
@@ -146,6 +147,7 @@ __all__ = [
     "Mp3Name",
     "NotFoundError",
     "NotPersistedError",
+    "Notification",
     "OverlaySettings",
     "PaletteStop",
     "PaletteValue",
