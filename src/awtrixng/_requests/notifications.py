@@ -2,11 +2,13 @@
 
 from typing import Final
 
-from awtrixng._requests.base import Operation, parse_ok
+from awtrixng._requests.base import Operation, parse_ok, quote_segment
 from awtrixng.models.base import _wire_dump
 from awtrixng.models.notification import (
+    _ACTIVE,
     Notification,
     _check_notification_content,
+    _check_notification_name,
 )
 from awtrixng.models.payload import _check_payload
 from awtrixng.models.sound import _holds_station
@@ -39,4 +41,22 @@ def send_notification(notification: Notification) -> Operation[None]:
         path=_PATH,
         json_body=_wire_dump(notification),
         parse=parse_ok,
+    )
+
+
+def dismiss_notification(name: str | None = None) -> Operation[None]:
+    """Dismiss the notification that is shown, or the one with a name.
+
+    ``ValueError`` is raised for a name that is not text or that cannot be
+    dismissed by name, see ``Notification``.
+    """
+    if name is None:
+        return Operation(method="DELETE", path=f"{_PATH}/{_ACTIVE}", parse=parse_ok)
+    if not isinstance(name, str):
+        raise ValueError(  # noqa: TRY004
+            f"a name must be a str, not {type(name).__name__}"
+        )
+    _check_notification_name(name)
+    return Operation(
+        method="DELETE", path=f"{_PATH}/{quote_segment(name)}", parse=parse_ok
     )

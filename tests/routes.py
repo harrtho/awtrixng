@@ -21,7 +21,7 @@ from awtrixng._requests.display import (
     update_power,
 )
 from awtrixng._requests.indicators import clear_indicator, set_indicator
-from awtrixng._requests.notifications import send_notification
+from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng.models.notification import Notification
 
 
@@ -71,5 +71,13 @@ ROUTES: Final = (
         "/api/v1/notifications",
         send_notification,
         {"notification": Notification(text="x")},
+    ),
+    Route("F17", "DELETE", "/api/v1/notifications/active", dismiss_notification),
+    Route(
+        "F18",
+        "DELETE",
+        "/api/v1/notifications/{name}",
+        dismiss_notification,
+        {"name": "x"},
     ),
 )
