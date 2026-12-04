@@ -254,3 +254,19 @@ All notable changes to this package are listed here. The format follows
     raises `NotFoundError` after one request. A name that is not text, or that
     `Notification` refuses, raises `ValueError`. The name is sent as one encoded
     path segment.
+- `PushedApp`, the model of an app that is pushed to the clock. It takes all
+  fields of the payload, and `lifetime_ms` and `lifetime_expiry` after them.
+  - `lifetime_ms` is how long the app lasts, in milliseconds or as a
+    `timedelta` of whole milliseconds. This client refuses a negative number,
+    a `float`, a `str`, a `bool` and `None` with an error. 0 and a missing
+    field mean no limit. There is no upper limit. On `awtrix-linux`, a negative
+    number and 0 kept the app for good, a text, a bool, `null` and a list were
+    ignored, and a fraction was cut (1.5 acted as 1). Nothing wrapped around up
+    to 2**63-1, and 2**63 and 2**64+5 were ignored, so the app stayed.
+  - `lifetime_expiry` is `"remove"` or `"mark"`, the type `LifetimeExpiry`.
+    Another word, also another case, raises an error, as `awtrix-linux`
+    answered it with 422. It is allowed without a lifetime. On `awtrix-linux`,
+    a marked app stayed in the list and was shown with a frame of `#6E0700`.
+    That was not seen on a clock.
+  - A pushed app has no `name`, `hold`, `stack`, `wakeup` or `sound`, and
+    passing them is an error: `awtrix-linux` answered them with 422.
