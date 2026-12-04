@@ -1,10 +1,10 @@
 """Tests for the commands of a drawing."""
 
 import base64
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
-from pydantic import ValidationError
+from pydantic import ValidationError, field_validator
 
 import awtrixng
 from awtrixng import (
@@ -13,6 +13,7 @@ from awtrixng import (
     DrawCircle,
     DrawCircleFill,
     DrawCommand,
+    Drawing,
     DrawLine,
     DrawPixel,
     DrawPixels,
@@ -49,6 +50,7 @@ def test_types_are_exported() -> None:
         "DrawRect",
         "DrawRectFill",
         "DrawText",
+        "Drawing",
     } <= set(awtrixng.__all__)
 
 
@@ -634,3 +636,213 @@ def test_a_bitmap_of_the_whole_display_is_sent() -> None:
     command = DrawBitmap(x=0, y=0, w=52, h=16, data=bytes(52 * 16 * 3))
 
     assert len(command._wire()[5]) == 52 * 16 * 4
+
+
+def test_a_new_drawing_is_empty() -> None:
+    drawing = Drawing()
+
+    assert len(drawing) == 0
+    assert not drawing
+    assert drawing.commands == ()
+    assert list(drawing) == []
+
+
+def test_each_method_adds_its_command_with_the_values_by_position() -> None:
+    drawing = (
+        Drawing()
+        .pixel(1, 2, "#f00")
+        .pixels("#0f0", [(3, 4), (5, 6)])
+        .line(1, 2, 3, 4, "#00f")
+        .rect(1, 2, 3, 4, "#fff")
+        .rect_fill(5, 6, 7, 8, "#111")
+        .circle(9, 10, 3, "#222")
+        .circle_fill(11, 12, 4, "#333")
+        .text(13, 1, "Hi", "#444")
+        .bitmap(0, 0, 1, 1, b"\x01\x02\x03")
+    )
+
+    assert drawing.commands == (
+        DrawPixel(x=1, y=2, color="#f00"),
+        DrawPixels(color="#0f0", points=[(3, 4), (5, 6)]),
+        DrawLine(x1=1, y1=2, x2=3, y2=4, color="#00f"),
+        DrawRect(x=1, y=2, w=3, h=4, color="#fff"),
+        DrawRectFill(x=5, y=6, w=7, h=8, color="#111"),
+        DrawCircle(cx=9, cy=10, r=3, color="#222"),
+        DrawCircleFill(cx=11, cy=12, r=4, color="#333"),
+        DrawText(x=13, y=1, text="Hi", color="#444"),
+        DrawBitmap(x=0, y=0, w=1, h=1, data=b"\x01\x02\x03"),
+    )
+    assert len(drawing) == 9
+
+
+def test_a_color_that_is_left_out_stays_out() -> None:
+    drawing = (
+        Drawing()
+        .pixel(1, 2)
+        .line(1, 2, 3, 4)
+        .rect(1, 2, 3, 4)
+        .rect_fill(1, 2, 3, 4)
+        .circle(1, 2, 3)
+        .circle_fill(1, 2, 3)
+        .text(1, 2, "A")
+    )
+
+    assert [command._wire() for command in drawing] == [
+        ["pixel", 1, 2],
+        ["line", 1, 2, 3, 4],
+        ["rect", 1, 2, 3, 4],
+        ["rectFill", 1, 2, 3, 4],
+        ["circle", 1, 2, 3],
+        ["circleFill", 1, 2, 3],
+        ["text", 1, 2, "A"],
+    ]
+
+
+def test_a_color_of_none_leaves_it_out_for_a_method() -> None:
+    assert Drawing().pixel(1, 2, None).commands == (DrawPixel(x=1, y=2),)
+
+
+def test_pixels_without_a_color_send_null_from_the_builder() -> None:
+    assert Drawing().pixels(None, [(1, 2)]).commands[0]._wire() == [
+        "pixels",
+        None,
+        1,
+        2,
+    ]
+
+
+def test_a_method_leaves_the_drawing_it_was_called_on_as_it_was() -> None:
+    base = Drawing().pixel(1, 1)
+
+    first = base.pixel(2, 2)
+    second = base.line(0, 0, 1, 1)
+
+    assert len(base) == 1
+    assert len(first) == len(second) == 2
+    assert first != second
+    assert first is not base
+
+
+def test_a_method_that_gets_a_bad_value_raises_and_changes_nothing() -> None:
+    base = Drawing().pixel(1, 1)
+
+    with pytest.raises(ValidationError):
+        base.pixel(2**31, 0)
+    with pytest.raises(ValidationError):
+        base.pixel(0, 0, "red")
+    with pytest.raises(ValidationError):
+        base.pixels("#f00", [])
+    with pytest.raises(ValidationError):
+        base.bitmap(0, 0, 2, 2, bytes(3))
+
+    assert len(base) == 1
+
+
+def test_a_drawing_is_made_from_commands() -> None:
+    commands = [DrawPixel(x=1, y=2), DrawRect(x=0, y=0, w=2, h=2)]
+
+    assert Drawing(commands).commands == tuple(commands)
+    assert Drawing(iter(commands)).commands == tuple(commands)
+    assert Drawing(tuple(commands)) == Drawing(commands)
+    assert Drawing(Drawing(commands)) == Drawing(commands)
+
+
+def test_a_list_that_is_changed_later_is_not_seen_by_the_drawing() -> None:
+    commands = [DrawPixel(x=1, y=2)]
+    drawing = Drawing(commands)
+
+    commands.append(DrawPixel(x=3, y=4))
+
+    assert len(drawing) == 1
+
+
+@pytest.mark.parametrize(
+    "item", ["pixel", ["pixel", 1, 2], {"x": 1, "y": 2}, None, 5, Drawing()]
+)
+def test_a_drawing_holds_only_commands(item: Any) -> None:
+    with pytest.raises(TypeError, match="holds commands"):
+        Drawing([DrawPixel(x=1, y=2), item])
+    with pytest.raises(TypeError, match="holds commands"):
+        Drawing().add(item)
+
+
+def test_a_string_is_not_a_list_of_commands() -> None:
+    with pytest.raises(TypeError):
+        Drawing("abc")  # type: ignore[arg-type]
+
+
+def test_add_appends_a_command_that_was_made_by_hand() -> None:
+    command = DrawText(x=0, y=1, text="Hi")
+
+    drawing = Drawing().pixel(0, 0).add(command)
+
+    assert drawing.commands[-1] is command
+
+
+def test_commands_are_a_tuple_and_cannot_be_replaced() -> None:
+    drawing = Drawing().pixel(1, 1)
+
+    assert isinstance(drawing.commands, tuple)
+    with pytest.raises(AttributeError):
+        drawing.commands = ()  # type: ignore[misc]
+    with pytest.raises(AttributeError):
+        drawing.other = 1  # type: ignore[attr-defined]
+
+
+def test_the_commands_are_iterated_in_the_order_they_were_added() -> None:
+    drawing = Drawing().pixel(1, 1).pixel(2, 2).pixel(3, 3)
+
+    assert [command.x for command in drawing] == [1, 2, 3]  # type: ignore[attr-defined]
+
+
+def test_drawings_are_equal_by_their_commands() -> None:
+    first = Drawing().pixel(1, 2, "#f00").rect(0, 0, 3, 3)
+    second = Drawing().pixel(1, 2, Color(255, 0, 0)).rect(0, 0, 3, 3)
+
+    assert first == second
+    assert hash(first) == hash(second)
+    assert first != Drawing().rect(0, 0, 3, 3).pixel(1, 2, "#f00")
+    assert first != Drawing().pixel(1, 2, "#f00")
+    assert len({first, second, Drawing()}) == 2
+
+
+def test_a_drawing_is_not_equal_to_a_list_or_tuple_of_commands() -> None:
+    command = DrawPixel(x=1, y=2)
+    drawing = Drawing([command])
+
+    assert drawing != [command]
+    assert drawing != (command,)
+    assert drawing != "Drawing"
+    assert [command] != drawing
+
+
+def test_a_drawing_shows_its_commands() -> None:
+    assert repr(Drawing().pixel(1, 2)) == "Drawing([DrawPixel(x=1, y=2, color=None)])"
+    assert repr(Drawing()) == "Drawing([])"
+
+
+class _Counted(DrawCommand):
+    """A command that counts how often its values are checked."""
+
+    checks: ClassVar[int] = 0
+    n: int
+
+    @field_validator("n")
+    @classmethod
+    def _count(cls, value: int) -> int:
+        cls.checks += 1
+        return value
+
+
+def test_a_long_chain_checks_each_command_once() -> None:
+    _Counted.checks = 0
+    commands = [_Counted(n=number) for number in range(200)]
+    drawing = Drawing()
+
+    for command in commands:
+        drawing = drawing.add(command)
+    drawing = drawing.pixel(0, 0)
+    drawing = Drawing(drawing.commands).line(0, 0, 1, 1)
+
+    assert len(drawing) == 202
+    assert _Counted.checks == 200
