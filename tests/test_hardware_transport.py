@@ -1,0 +1,671 @@
+"""Tests for the transport that keeps the hardware tests from doing harm.
+
+Nothing here opens a socket. The transport below the safety transport either
+records what it is given or fails the test if it is called at all.
+"""
+
+import logging
+from collections.abc import Callable
+
+import httpx
+import pytest
+
+from awtrixng import AsyncAwtrixClient, AwtrixClient
+from tests.hardware.transport import (
+    READ_METHODS,
+    REFUSED_FEATURES,
+    REVERSIBLE_FEATURES,
+    RefusedRequestError,
+    SafeAsyncTransport,
+    SafeTransport,
+    check_request,
+    normalize_path,
+    safe_async_transport,
+    safe_transport,
+)
+from tests.routes import ROUTES
+
+_HOST = "http://clock.invalid"
+
+
+def _concrete(path: str) -> str:
+    """Return a path of a route with a name of the tests and indicator 1."""
+    return path.replace("{id}", "1").replace("{name}", "awtrixng-hw-test")
+
+
+_WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
+# What can be undone, once for every route that the library has.
+_WRITES = sorted(
+    {
+        (route.method, _concrete(route.path))
+        for route in ROUTES
+        if route.method not in READ_METHODS and route.feature in REVERSIBLE_FEATURES
+    }
+)
+_READS = [
+    "/api/v1/device",
+    "/api/v1/version",
+    "/version",
+    "/api/v1/capabilities",
+    "/api/v1/display",
+    "/api/v1/display/screen",
+]
+# Never allowed, whatever the options.
+_REFUSED_PATHS = [
+    "/api/v1/reboot",
+    "/api/v1/system/reboot",
+    "/api/v1/factory-reset",
+    "/api/v1/factoryReset",
+    "/api/v1/firmware",
+    "/api/v1/firmware/upload",
+    "/api/v1/update",
+    "/api/v1/upload",
+    "/api/v1/restore",
+    "/api/v1/system",
+    "/api/v1/settings",
+    "/api/v1/secrets",
+    "/api/v1/secrets/mqtt",
+    "/api/v1/scripts",
+    "/api/v1/script-host",
+    "/api/v1/unknown",
+    "/other",
+    "/",
+    "",
+    "/versions",
+]
+# The same, written so that a check of the text could miss them.
+_DISGUISED_PATHS = [
+    "/api/v1/REBOOT",
+    "/API/V1/Reboot",
+    "/api/v1/reboot/",
+    "/api/v1/reboot//",
+    "/api/v1//reboot",
+    "//api/v1/reboot",
+    "/api/v1/./reboot",
+    "/api/v1/%72eboot",
+    "/api/v1/re%62oot",
+    "/api/v1/%52EBOOT",
+    "/api/v1/reboot?x=1",
+    "/api/v1/reboot#x",
+    "/api/v1/notifications/../reboot",
+    "/api/v1/%2e%2e/%2e%2e/api/v1/reboot",
+    "/api/v1/notifications/%2e%2e/reboot",
+    "/api/v1/notifications%2f..%2freboot",
+    "/api/v1/%252e%252e/reboot",
+    "/api/v1/%2572eboot",
+    "/api/v1\\reboot",
+    "/api/v1/notifications/..\\reboot",
+    "/api/v1/settings/",
+    "/api/v1/%73ecrets",
+    "/%61pi/v1/update",
+    "/api/v1/display/%0d%0areboot",
+    "/api/v1/display%00",
+]
+
+
+def _request(method: str, path: str) -> httpx.Request:
+    return httpx.Request(method, f"{_HOST}{path}")
+
+
+def _passes(method: str, path: str, *, writes: bool) -> bool:
+    # What a change sends, which holds nothing that the checks refuse.
+    content = b"{}" if method in ("POST", "PUT", "PATCH") else None
+    try:
+        check_request(
+            httpx.Request(method, f"{_HOST}{path}", content=content), writes=writes
+        )
+    except RefusedRequestError:
+        return False
+    return True
+
+
+class _Recorder(httpx.BaseTransport, httpx.AsyncBaseTransport):
+    """Answers every request and notes it."""
+
+    def __init__(self) -> None:
+        self.requests: list[httpx.Request] = []
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        return httpx.Response(200, json={"ok": True})
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        return self.handle_request(request)
+
+
+class _NeverCalled(httpx.BaseTransport, httpx.AsyncBaseTransport):
+    """Fails the test if it is used."""
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        raise AssertionError("a refused request reached the transport")
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        raise AssertionError("a refused request reached the transport")
+
+
+async def _send(
+    kind: str,
+    inner: _Recorder | _NeverCalled,
+    method: str,
+    path: str,
+    *,
+    writes: bool,
+    content: bytes | None = None,
+    headers: dict[str, str] | None = None,
+) -> httpx.Response:
+    """Send a request through the safety transport of the kind."""
+    url = f"{_HOST}{path}"
+    if kind == "sync":
+        with httpx.Client(transport=SafeTransport(inner, writes=writes)) as client:
+            return client.request(method, url, content=content, headers=headers)
+    async with httpx.AsyncClient(
+        transport=SafeAsyncTransport(inner, writes=writes)
+    ) as async_client:
+        return await async_client.request(method, url, content=content, headers=headers)
+
+
+@pytest.fixture(params=["sync", "async"])
+def kind(request: pytest.FixtureRequest) -> str:
+    return str(request.param)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("/api/v1/device", "/api/v1/device"),
+        ("/API/V1/Device/", "/api/v1/device"),
+        ("//api//v1///device", "/api/v1/device"),
+        ("/api/v1/device?x=/y", "/api/v1/device"),
+        (b"/api/v1/device?x=1", "/api/v1/device"),
+        ("/api/v1/%64evice", "/api/v1/device"),
+        ("/api/v1/x/../device", "/api/v1/device"),
+        ("/api/v1/x/%2E%2E/device", "/api/v1/device"),
+        ("/../../api/v1/device", "/api/v1/device"),
+        ("/api\\v1\\device", "/api/v1/device"),
+        ("/api/v1/%2564evice", "/api/v1/device"),
+        ("", "/"),
+    ],
+)
+def test_a_path_is_normalized(raw: str | bytes, expected: str) -> None:
+    assert normalize_path(raw) == expected
+
+
+@pytest.mark.parametrize("raw", ["/a%0ab", "/a\x00b", "/a%00", "/%252525252525252e"])
+def test_a_path_that_cannot_be_read_safely_is_an_error(raw: str) -> None:
+    with pytest.raises(ValueError, match="path"):
+        normalize_path(raw)
+
+
+@pytest.mark.parametrize("path", _READS)
+@pytest.mark.parametrize("method", sorted(READ_METHODS))
+@pytest.mark.parametrize("writes", [False, True])
+def test_reading_is_always_allowed(method: str, path: str, writes: bool) -> None:
+    assert _passes(method, path, writes=writes)
+
+
+@pytest.mark.parametrize(("method", "path"), _WRITES)
+def test_changes_are_refused_while_only_reading_is_allowed(
+    method: str, path: str
+) -> None:
+    assert not _passes(method, path, writes=False)
+
+
+@pytest.mark.parametrize("path", _READS)
+@pytest.mark.parametrize("method", [*_WRITE_METHODS, "OPTIONS", "TRACE", "CONNECT"])
+def test_no_other_method_than_reading_passes_without_writes(
+    method: str, path: str
+) -> None:
+    assert not _passes(method, path, writes=False)
+
+
+@pytest.mark.parametrize(("method", "path"), _WRITES)
+def test_the_routes_of_reversible_changes_are_allowed_with_writes(
+    method: str, path: str
+) -> None:
+    assert _passes(method, path, writes=True)
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("PUT", "/API/V1/Indicators/1/"),
+        ("PUT", "/api/v1//indicators/2"),
+        ("DELETE", "/api/v1/apps/AwtrixNG-HW-Test"),
+        ("PUT", "/api/v1/apps/pushed/%61wtrixng-hw-x"),
+        ("PATCH", "/api/v1/display?x=1"),
+        ("POST", "/api/v1/notifications"),
+    ],
+)
+def test_allowed_routes_are_found_whatever_their_spelling(
+    method: str, path: str
+) -> None:
+    assert _passes(method, path, writes=True)
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        # Another method than the one of the route.
+        ("PUT", "/api/v1/display"),
+        ("DELETE", "/api/v1/display"),
+        ("POST", "/api/v1/indicators/1"),
+        ("PATCH", "/api/v1/apps/pushed/x"),
+        ("POST", "/api/v1/display/moodlight"),
+        # No name, or a path below the route.
+        ("DELETE", "/api/v1/apps"),
+        ("DELETE", "/api/v1/apps/"),
+        ("PUT", "/api/v1/indicators"),
+        ("PUT", "/api/v1/indicators/1/extra"),
+        ("DELETE", "/api/v1/apps/x/y"),
+        # A route that nothing in the library uses.
+        ("POST", "/api/v1/display/screen"),
+        ("PUT", "/api/v1/device"),
+        ("POST", "/api/v1/apps"),
+    ],
+)
+def test_changes_that_are_not_on_the_list_are_refused_with_writes(
+    method: str, path: str
+) -> None:
+    assert not _passes(method, path, writes=True)
+
+
+@pytest.mark.parametrize("path", [*_REFUSED_PATHS, *_DISGUISED_PATHS])
+@pytest.mark.parametrize("method", ["GET", "HEAD", *_WRITE_METHODS])
+@pytest.mark.parametrize("writes", [False, True])
+def test_what_cannot_be_undone_is_always_refused(
+    method: str, path: str, writes: bool
+) -> None:
+    assert not _passes(method, path, writes=writes)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize(
+    "path", ["/api/v1/notifications", "/api/v1/apps", "/api/v1/indicators/1", "/api/v1"]
+)
+def test_only_the_routes_of_the_library_are_read(path: str, writes: bool) -> None:
+    assert not _passes("GET", path, writes=writes)
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        # An app of the user, a built-in app, a name that is not ours.
+        ("DELETE", "/api/v1/apps/weather"),
+        ("DELETE", "/api/v1/apps/Time"),
+        ("DELETE", "/api/v1/apps/%54ime"),
+        ("DELETE", "/api/v1/apps/awtrixng"),
+        ("DELETE", "/api/v1/apps/awtrixng-hw"),
+        ("DELETE", "/api/v1/apps/awtrixng-hw-"),
+        ("DELETE", "/api/v1/apps/xawtrixng-hw-a"),
+        ("DELETE", "/api/v1/apps/awtrixng-hw-a/../time"),
+        ("DELETE", "/api/v1/apps/awtrixng-hw-a%2f..%2ftime"),
+        ("PUT", "/api/v1/apps/pushed/weather"),
+        ("PUT", "/api/v1/apps/pushed/TIME"),
+        ("PUT", "/api/v1/apps/pushed/%41ctive"),
+        ("DELETE", "/api/v1/notifications/doorbell"),
+        ("DELETE", "/api/v1/notifications/active"),
+        ("DELETE", "/api/v1/notifications/Active"),
+        ("DELETE", "/api/v1/notifications/%41ctive/"),
+        ("DELETE", "/api/v1/notifications/./active"),
+        # The indicator is a number.
+        ("PUT", "/api/v1/indicators/x"),
+        ("PUT", "/api/v1/indicators/1a"),
+        ("DELETE", "/api/v1/indicators/%2f"),
+        # A word that cannot be undone, inside of a name of ours.
+        ("DELETE", "/api/v1/apps/awtrixng-hw-update"),
+        ("PUT", "/api/v1/apps/pushed/awtrixng-hw-reset"),
+    ],
+)
+def test_only_the_names_of_the_tests_may_be_changed(method: str, path: str) -> None:
+    assert not _passes(method, path, writes=True)
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("DELETE", "/api/v1/apps/awtrixng-hw-a"),
+        ("DELETE", "/api/v1/apps/AWTRIXNG-HW-A"),
+        ("DELETE", "/api/v1/apps/awtrixng%2dhw-a"),
+        ("PUT", "/api/v1/apps/pushed/awtrixng-hw-many"),
+        ("DELETE", "/api/v1/notifications/awtrixng-hw-note"),
+        ("PUT", "/api/v1/indicators/3"),
+    ],
+)
+def test_the_names_of_the_tests_may_be_changed(method: str, path: str) -> None:
+    assert _passes(method, path, writes=True)
+
+
+def _request_with(
+    method: str,
+    path: str,
+    *,
+    content: bytes | None = None,
+    headers: dict[str, str] | None = None,
+) -> httpx.Request:
+    return httpx.Request(method, f"{_HOST}{path}", content=content, headers=headers)
+
+
+_QUIET = b'{"text": "x", "name": "awtrixng-hw-a"}'
+_BODIES = [
+    b'{"sound": "x"}',
+    b'{"text": "x", "Sound": {"x": 1}}',
+    b'{"wakeup": true}',
+    b'{"text": "x", "WakeUp": false}',
+    b'{"draw": [{"dc": {"sound": 1}}]}',
+    b'[{"text": "x"}, {"text": "y", "sound": "z"}]',
+    b'[[{"wakeup": true}]]',
+    b'{"sound": null}',
+    b"",
+    b"not json",
+    b"\xff\xfe",
+]
+_BODY_ROUTES = [
+    ("POST", "/api/v1/notifications"),
+    ("PUT", "/api/v1/apps/pushed/awtrixng-hw-a"),
+]
+
+
+@pytest.mark.parametrize(("method", "path"), _BODY_ROUTES)
+@pytest.mark.parametrize("content", _BODIES)
+def test_a_body_with_a_sound_or_a_wake_up_is_refused(
+    method: str, path: str, content: bytes
+) -> None:
+    with pytest.raises(RefusedRequestError):
+        check_request(_request_with(method, path, content=content), writes=True)
+
+
+@pytest.mark.parametrize(("method", "path"), _BODY_ROUTES)
+@pytest.mark.parametrize("content", [_QUIET, b'{"text": "sound"}'])
+def test_a_body_without_a_sound_is_passed(
+    method: str, path: str, content: bytes
+) -> None:
+    check_request(_request_with(method, path, content=content), writes=True)
+
+
+_NOT_OBJECTS = [
+    b"null",
+    b"1",
+    b'"x"',
+    b"true",
+    b"NaN",
+    b"-Infinity",
+    b'{"text": NaN}',
+    b'{"text": [Infinity]}',
+    b"[]",
+    b"[1]",
+    b'[{"text": "x"}, null]',
+    b'[[{"text": "x"}]]',
+]
+# Repeated keys: a reader that keeps the last one would miss the first.
+_REPEATED_KEYS = [
+    b'{"draw": {"sound": 1}, "draw": 1}',
+    b'{"a": {"wakeup": true}, "a": {}}',
+    b'{"sound": 1, "sound": 2}',
+    b'[{"x": {"sound": 1}, "x": 0}]',
+    b'{"x": [{"y": {"wakeup": 1}, "y": 0}], "x": 1}',
+]
+
+
+@pytest.mark.parametrize(("method", "path"), _BODY_ROUTES)
+@pytest.mark.parametrize("content", _NOT_OBJECTS)
+def test_a_body_that_is_no_object_is_refused(
+    method: str, path: str, content: bytes
+) -> None:
+    with pytest.raises(RefusedRequestError):
+        check_request(_request_with(method, path, content=content), writes=True)
+
+
+@pytest.mark.parametrize(("method", "path"), _BODY_ROUTES)
+@pytest.mark.parametrize("content", _REPEATED_KEYS)
+def test_a_repeated_key_cannot_hide_a_sound(
+    method: str, path: str, content: bytes
+) -> None:
+    with pytest.raises(RefusedRequestError):
+        check_request(_request_with(method, path, content=content), writes=True)
+
+
+def test_a_list_of_objects_is_for_the_list_of_apps_only() -> None:
+    body = b'[{"text": "x"}, {"text": "y"}]'
+
+    check_request(
+        _request_with("PUT", "/api/v1/apps/pushed/awtrixng-hw-a", content=body),
+        writes=True,
+    )
+    with pytest.raises(RefusedRequestError, match="not an object"):
+        check_request(
+            _request_with("POST", "/api/v1/notifications", content=body), writes=True
+        )
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Content-Encoding": "gzip"},
+        {"content-encoding": "identity"},
+        {"Transfer-Encoding": "chunked"},
+    ],
+)
+@pytest.mark.parametrize(("method", "path"), _BODY_ROUTES)
+def test_a_body_with_a_coding_is_refused(
+    method: str, path: str, headers: dict[str, str]
+) -> None:
+    request = _request_with(method, path, content=_QUIET, headers=headers)
+
+    with pytest.raises(RefusedRequestError, match="coding"):
+        check_request(request, writes=True)
+
+
+def test_a_body_that_is_not_read_yet_is_refused() -> None:
+    request = httpx.Request(
+        "POST", f"{_HOST}/api/v1/notifications", content=iter([b"{}"])
+    )
+
+    with pytest.raises(RefusedRequestError):
+        check_request(request, writes=True)
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+@pytest.mark.parametrize("content", [b"x", b"{}", b"DELETE /api/v1/apps/x"])
+def test_a_read_with_a_body_is_refused(method: str, content: bytes) -> None:
+    for writes in (False, True):
+        with pytest.raises(RefusedRequestError, match="body"):
+            check_request(
+                _request_with(method, "/api/v1/device", content=content),
+                writes=writes,
+            )
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "X-HTTP-Method-Override",
+        "x-http-method",
+        "X-Method-Override",
+        "X-Original-Method",
+    ],
+)
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/api/v1/device"),
+        ("POST", "/api/v1/notifications"),
+        ("PATCH", "/api/v1/display"),
+    ],
+)
+@pytest.mark.parametrize("writes", [False, True])
+def test_a_header_that_overrides_the_method_is_refused(
+    header: str, method: str, path: str, writes: bool
+) -> None:
+    request = _request_with(
+        method,
+        path,
+        content=b"{}" if method == "POST" else None,
+        headers={header: "DELETE"},
+    )
+
+    with pytest.raises(RefusedRequestError, match="overridden"):
+        check_request(request, writes=writes)
+
+
+async def test_bodies_and_headers_are_checked_for_both_clients(kind: str) -> None:
+    refused: list[tuple[str, str, dict[str, bytes | dict[str, str]]]] = [
+        ("POST", "/api/v1/notifications", {"content": b'{"sound": "x"}'}),
+        ("PUT", "/api/v1/apps/pushed/awtrixng-hw-a", {"content": b'[{"wakeup": 1}]'}),
+        ("GET", "/api/v1/device", {"content": b"x"}),
+        ("GET", "/api/v1/device", {"headers": {"X-HTTP-Method": "DELETE"}}),
+        ("DELETE", "/api/v1/notifications/active", {}),
+        ("DELETE", "/api/v1/apps/time", {}),
+    ]
+    for method, path, extra in refused:
+        with pytest.raises(RefusedRequestError):
+            await _send(
+                kind,
+                _NeverCalled(),
+                method,
+                path,
+                writes=True,
+                content=extra.get("content"),  # type: ignore[arg-type]
+                headers=extra.get("headers"),  # type: ignore[arg-type]
+            )
+    inner = _Recorder()
+
+    await _send(
+        kind, inner, "POST", "/api/v1/notifications", writes=True, content=_QUIET
+    )
+
+    assert len(inner.requests) == 1
+
+
+def test_the_query_is_not_part_of_the_path() -> None:
+    assert _passes("GET", "/api/v1/device?next=/api/v1/reboot", writes=False)
+    assert not _passes("GET", "/api/v1/reboot?next=/api/v1/device", writes=False)
+
+
+def test_every_route_that_changes_something_has_been_decided_on() -> None:
+    changing = {route.feature for route in ROUTES if route.method not in READ_METHODS}
+
+    # A new route is not allowed until it is added to REVERSIBLE_FEATURES, and
+    # this fails until it is, or until the feature is listed as refused.
+    assert changing == REVERSIBLE_FEATURES | REFUSED_FEATURES
+    assert not REVERSIBLE_FEATURES & REFUSED_FEATURES
+
+
+def test_the_routes_of_the_library_are_not_all_refused_as_dangerous() -> None:
+    # A forbidden word in a route would make the list above refuse it.
+    for route in ROUTES:
+        allowed = route.method in READ_METHODS or route.feature in REVERSIBLE_FEATURES
+        path = _concrete(route.path)
+        assert _passes(route.method, path, writes=True) is allowed, route
+
+
+async def test_a_refused_request_does_not_reach_the_transport_below(kind: str) -> None:
+    for method, path in [("POST", "/api/v1/reboot"), ("PUT", "/api/v1/display")]:
+        with pytest.raises(RefusedRequestError):
+            await _send(kind, _NeverCalled(), method, path, writes=True)
+    with pytest.raises(RefusedRequestError):
+        await _send(kind, _NeverCalled(), "PATCH", "/api/v1/display", writes=False)
+
+
+async def test_an_allowed_request_is_passed_on_unchanged(kind: str) -> None:
+    inner = _Recorder()
+
+    response = await _send(kind, inner, "GET", "/api/v1/device?x=1", writes=False)
+    await _send(kind, inner, "PATCH", "/api/v1/display", writes=True)
+
+    assert response.json() == {"ok": True}
+    assert [(r.method, r.url.raw_path) for r in inner.requests] == [
+        ("GET", b"/api/v1/device?x=1"),
+        ("PATCH", b"/api/v1/display"),
+    ]
+
+
+async def test_the_transport_below_is_closed_with_the_client(kind: str) -> None:
+    closed: list[str] = []
+
+    class Closing(_Recorder):
+        def close(self) -> None:
+            closed.append("sync")
+
+        async def aclose(self) -> None:
+            closed.append("async")
+
+    await _send(kind, Closing(), "GET", "/version", writes=False)
+
+    assert closed == [kind]
+
+
+async def test_a_refusal_logs_nothing_and_names_no_host(
+    kind: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+
+    with pytest.raises(RefusedRequestError) as error:
+        await _send(
+            kind,
+            _NeverCalled(),
+            "POST",
+            "/api/v1/reboot",
+            writes=True,
+        )
+
+    assert "clock.invalid" not in str(error.value)
+    assert "POST /api/v1/reboot" in str(error.value)
+    assert [
+        r for r in caplog.records if "authorization" in r.getMessage().lower()
+    ] == []
+
+
+def test_a_client_with_a_login_is_stopped_before_it_sends() -> None:
+    inner = _Recorder()
+    with (
+        AwtrixClient(
+            "clock.invalid",
+            username="admin",
+            password="secret",
+            transport=SafeTransport(inner, writes=False),
+        ) as clock,
+        pytest.raises(RefusedRequestError),
+    ):
+        clock.display.off()
+
+    assert inner.requests == []
+
+
+async def test_both_clients_stop_a_change_before_it_is_sent() -> None:
+    inner = _Recorder()
+    sync_client = AwtrixClient(
+        "clock.invalid", transport=SafeTransport(inner, writes=False)
+    )
+    async_client = AsyncAwtrixClient(
+        "clock.invalid", transport=SafeAsyncTransport(inner, writes=False)
+    )
+
+    with sync_client, pytest.raises(RefusedRequestError):
+        sync_client.indicators.clear(1)
+    async with async_client:
+        with pytest.raises(RefusedRequestError):
+            await async_client.indicators.clear(1)
+
+    assert inner.requests == []
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_the_transports_over_the_network_refuse_before_connecting(
+    kind: str, writes: bool
+) -> None:
+    # Refused, so the transport below is never asked to connect.
+    factory: Callable[..., httpx.BaseTransport | httpx.AsyncBaseTransport] = (
+        safe_transport if kind == "sync" else safe_async_transport
+    )
+    transport = factory(writes=writes)
+    request = _request("POST", "/api/v1/reboot")
+
+    with pytest.raises(RefusedRequestError):
+        if isinstance(transport, httpx.BaseTransport):
+            transport.handle_request(request)
+        else:
+            await transport.handle_async_request(request)
+    if isinstance(transport, httpx.BaseTransport):
+        transport.close()
+    else:
+        await transport.aclose()
