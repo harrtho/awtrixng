@@ -9,40 +9,87 @@ import pytest
 
 from tests.clients import AsyncDriver, Connect, Driver, Handler, SyncDriver, ok_answer
 
-# A test with one of these markers runs only if at least one variable is set.
-_REQUIRED_VARIABLES = {
-    "integration": ("AWTRIX_LINUX_URL",),
-    "hardware": ("AWTRIX_TC001_URL", "AWTRIX_TC002_URL"),
+# A test with the integration marker runs only if one of these variables is set.
+_INTEGRATION_VARIABLES = ("AWTRIX_LINUX_URL",)
+# A hardware test needs --hardware, and then one of these variables.
+_HARDWARE_VARIABLES = ("AWTRIX_TC001_URL", "AWTRIX_TC002_URL")
+# Only the tests in these folders have the marker of the same name. They are
+# checked there before they talk to a server or to a clock.
+_FOLDERS = {
+    "integration": Path(__file__).parent / "integration",
+    "hardware": Path(__file__).parent / "hardware",
 }
-# Only the tests in this folder are checked before they talk to a server.
-_INTEGRATION_FOLDER = Path(__file__).parent / "integration"
 
 
-def _refuse_misplaced_integration_tests(items: list[pytest.Item]) -> None:
-    """Stop the run if a test outside of the integration folder is marked as one."""
-    misplaced = [
-        item.nodeid
-        for item in items
-        if item.get_closest_marker("integration")
-        and not item.path.is_relative_to(_INTEGRATION_FOLDER)
-    ]
-    if misplaced:
-        raise pytest.UsageError(
-            "only tests in tests/integration may have the integration marker, "
-            f"as only they are checked before they run: {', '.join(misplaced)}"
-        )
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """Add the options that let the tests talk to real clocks."""
+    group = parser.getgroup("awtrixng", "tests with real clocks")
+    group.addoption(
+        "--hardware",
+        action="store_true",
+        default=False,
+        help="run the tests in tests/hardware, which read from the clocks that "
+        "AWTRIX_TC001_URL and AWTRIX_TC002_URL name",
+    )
+    group.addoption(
+        "--hardware-writes",
+        action="store_true",
+        default=False,
+        help="let the tests in tests/hardware also change those clocks, within "
+        "limits; needs --hardware",
+    )
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Check where integration tests are, and skip marked tests.
+def pytest_configure(config: pytest.Config) -> None:
+    """Refuse ``--hardware-writes`` without ``--hardware``."""
+    if config.getoption("--hardware-writes") and not config.getoption("--hardware"):
+        raise pytest.UsageError("--hardware-writes needs --hardware")
 
-    A marked test is skipped if its environment variables are not set.
+
+def _refuse_misplaced_tests(items: list[pytest.Item]) -> None:
+    """Stop the run if a test outside of its folder has a marker of a folder."""
+    for marker, folder in _FOLDERS.items():
+        misplaced = [
+            item.nodeid
+            for item in items
+            if item.get_closest_marker(marker) and not item.path.is_relative_to(folder)
+        ]
+        if misplaced:
+            raise pytest.UsageError(
+                f"only tests in tests/{marker} may have the {marker} marker, "
+                f"as only they are checked before they run: {', '.join(misplaced)}"
+            )
+
+
+def _skip_reason(marker: str, config: pytest.Config) -> str | None:
+    """Return why the tests with a marker are skipped, or ``None`` if they run."""
+    variables: tuple[str, ...]
+    if marker == "hardware":
+        # A variable alone must never let a test reach a clock.
+        if not config.getoption("--hardware"):
+            return "needs --hardware, a variable alone does not run it"
+        variables = _HARDWARE_VARIABLES
+    else:
+        variables = _INTEGRATION_VARIABLES
+    if any(os.environ.get(variable) for variable in variables):
+        return None
+    return f"{' or '.join(variables)} is not set"
+
+
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    """Check where marked tests are, and skip them unless they may run.
+
+    An integration test needs its variable. A hardware test needs
+    ``--hardware`` and one of its variables.
     """
-    _refuse_misplaced_integration_tests(items)
-    for marker, variables in _REQUIRED_VARIABLES.items():
-        if any(os.environ.get(variable) for variable in variables):
+    _refuse_misplaced_tests(items)
+    for marker in _FOLDERS:
+        reason = _skip_reason(marker, config)
+        if reason is None:
             continue
-        skip = pytest.mark.skip(reason=f"{' or '.join(variables)} is not set")
+        skip = pytest.mark.skip(reason=reason)
         for item in items:
             if item.get_closest_marker(marker):
                 item.add_marker(skip)
