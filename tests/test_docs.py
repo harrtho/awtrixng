@@ -1,5 +1,6 @@
 """Tests that keep the readme and the docs in step with the code."""
 
+import builtins
 import re
 from collections.abc import Callable
 from datetime import timedelta
@@ -8,15 +9,21 @@ from typing import Any
 
 import pytest
 
+import awtrixng
 from awtrixng import (
+    AppsResource,
     AwtrixClient,
     Color,
+    DeviceResource,
+    DisplayResource,
     DrawBitmap,
     Drawing,
     DrawPixel,
     DrawPixels,
     Hsv,
+    IndicatorsResource,
     Notification,
+    NotificationsResource,
     PaletteStop,
     Payload,
     PayloadTooLargeError,
@@ -382,3 +389,79 @@ _SOURCES = ("awtrix-linux", "upstream", "A choice of this library")
 def test_the_reason_of_every_row_names_its_source() -> None:
     for row in _rows(_section()):
         assert any(source in row[2] for source in _SOURCES), row[0][:60]
+
+
+def _prose(text: str) -> str:
+    """Return a markdown text without its fenced code blocks."""
+    return re.sub(r"^```.*?^```", "", text, flags=re.DOTALL | re.MULTILINE)
+
+
+def _targets(text: str) -> list[str]:
+    """Return the targets of the inline and the reference links of a text."""
+    prose = _prose(text)
+    return [
+        *re.findall(r"\]\(([^)\s]+)", prose),
+        *re.findall(r"^\[[^\]]+\]:\s*(\S+)", prose, flags=re.MULTILINE),
+    ]
+
+
+def test_no_link_of_the_readme_is_relative() -> None:
+    targets = _targets(_README)
+
+    assert targets
+    assert [t for t in targets if not t.startswith("https://")] == []
+
+
+def test_links_of_the_readme_point_at_this_repository_or_the_web() -> None:
+    repository = "https://github.com/harrtho/awtrixng/blob/main/"
+    for target in _targets(_README):
+        if target.startswith(repository):
+            assert (_ROOT / target.removeprefix(repository)).exists(), target
+
+
+@pytest.mark.parametrize(
+    "page", sorted((_ROOT / "docs").glob("*.md")), ids=lambda p: p.name
+)
+def test_relative_links_of_a_doc_page_exist(page: Path) -> None:
+    for target in _targets(page.read_text(encoding="utf-8")):
+        if not target.startswith(("https://", "http://", "#", "mailto:")):
+            assert (page.parent / target.split("#")[0]).exists(), target
+
+
+# Names in backticks that are no part of the package.
+_FOREIGN = {"Battery", "Date", "Time", "Operation"}
+_RESOURCES = {
+    "apps": AppsResource,
+    "device": DeviceResource,
+    "display": DisplayResource,
+    "indicators": IndicatorsResource,
+    "notifications": NotificationsResource,
+}
+
+
+def _names() -> set[str]:
+    return set(re.findall(r"`([A-Za-z_][A-Za-z0-9_.]*)(?:\(\))?`", _prose(_README)))
+
+
+def test_the_readme_names_only_public_classes() -> None:
+    named = {
+        name
+        for name in _names()
+        if re.fullmatch(r"[A-Z][a-z][A-Za-z0-9]*", name) and "." not in name
+    }
+
+    unknown = {
+        name
+        for name in named - _FOREIGN
+        if name not in awtrixng.__all__ and not hasattr(builtins, name)
+    }
+    assert unknown == set()
+
+
+def test_the_readme_names_only_methods_that_exist() -> None:
+    for name in _names():
+        owner, _, method = name.partition(".")
+        if owner in _RESOURCES:
+            assert hasattr(_RESOURCES[owner], method), name
+        elif owner in awtrixng.__all__ and method:
+            assert hasattr(getattr(awtrixng, owner), method), name
