@@ -659,6 +659,11 @@ It lists the routes that only the file has and those that only the table has. It
 exit status is 0 if there are no differences, 1 if there are some and 2 if the
 file cannot be used. Differences are expected until the package has all routes.
 
+### Releasing
+
+The steps of a release, and what is still to be checked by hand on the clocks, are
+in [`docs/releasing.md`](https://github.com/harrtho/awtrixng/blob/main/docs/releasing.md).
+
 ## License
 
 This package is released under the [MIT License](https://github.com/harrtho/awtrixng/blob/main/LICENSE). The license covers
