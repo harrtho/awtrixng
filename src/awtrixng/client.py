@@ -17,6 +17,7 @@ from awtrixng._requests.limits import (
     takes_large_body,
 )
 from awtrixng._requests.requirements import is_met, unsupported
+from awtrixng._resources.apps import AppsResource
 from awtrixng._resources.device import DeviceResource
 from awtrixng._resources.display import DisplayResource
 from awtrixng._resources.indicators import IndicatorsResource
@@ -98,6 +99,7 @@ class AwtrixClient:
         self._lock = threading.Lock()
         self._sleep: Callable[[float], None] = time.sleep
         self._capability_cache = CapabilityCache()
+        self.apps = AppsResource(self)
         self.device = DeviceResource(self)
         self.display = DisplayResource(self)
         self.indicators = IndicatorsResource(self)

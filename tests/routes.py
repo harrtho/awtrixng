@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Final
 
+from awtrixng._requests.apps import delete_app, push_app
 from awtrixng._requests.base import Operation
 from awtrixng._requests.capabilities import get_capabilities
 from awtrixng._requests.device import get_plain_version, get_state, get_version
@@ -23,6 +24,7 @@ from awtrixng._requests.display import (
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng.models.notification import Notification
+from awtrixng.models.pushed_app import PushedApp
 
 
 @dataclass(frozen=True)
@@ -80,4 +82,12 @@ ROUTES: Final = (
         dismiss_notification,
         {"name": "x"},
     ),
+    Route(
+        "F19",
+        "PUT",
+        "/api/v1/apps/pushed/{name}",
+        push_app,
+        {"name": "x", "app": PushedApp(text="x")},
+    ),
+    Route("F20", "DELETE", "/api/v1/apps/{name}", delete_app, {"name": "x"}),
 )
