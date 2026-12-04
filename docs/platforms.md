@@ -561,6 +561,131 @@ removed afterwards, and no clock was used.
   the same palette on two apps. That a file wins over a built-in palette of the
   same name was not checked.
 
+#### Payload drawing
+
+Seen by hand on the same build (release 1.3.0, commit `8137cee`) with raw
+requests to a pushed app and, where it says so, to the notification route, and a
+look at `display.screen()` once the app was shown. The display was 52 by 16
+pixels. `enlargeApps` and the automatic transition were switched off for most of
+this, so one step of a position is one pixel, and `enlargeApps` was switched on
+again for the last item. No test checks this. The container was removed
+afterwards, and no clock was used. The first reads after changing `enlargeApps`
+showed an old picture until the container was restarted.
+
+- Positions: 0 to 51 and 0 to 15 were drawn at that place, -1, 52 and 16 drew
+  nothing, and 32767, 32768, 65539, 2147483647, 2147483648 and 2147483651 were
+  not drawn either, so there is no wrap at 16 bits. 4294967299, -4294967293 and
+  1099511627779 acted as 3, so the numbers wrap at 32 bits. 9223372036854775808
+  drew nothing. A fraction was cut toward 0 (1.5 acted as 1, 3.7 as 3 and -0.5
+  as 0), and `1.0` and `100.0` acted as whole numbers. `"3"`, `true` and `null`
+  led to 422 with the field `draw[0]` and the message `expected numbers`.
+- Sizes: a `rect` or `rectFill` of 1 by 1 was one pixel, and of 5 by 4 covered
+  columns 5 to 9 and rows 5 to 8. A `w` or `h` of 0 and -1 drew nothing. A
+  circle with a radius of 0 was the middle pixel, one of 1 was 4 pixels for the
+  outline and 5 for the filled one, and a radius of -1 drew nothing. A `line`
+  was the same from either end, a line of one point was one pixel, and one from
+  (-5, -5) to (60, 20) showed the part that crosses the display. 4294967299 as a
+  width, a height or a radius acted as 3. A string, `true` and `null` as a size
+  led to 422 like a position.
+- Large sizes: a filled shape took the time that it takes to go over all of its
+  pixels, and the clock answered nothing else meanwhile. A `rectFill` of 100000
+  by 100000 took 11 seconds. A `circleFill` of 10000 took 1 second, of 30000 4
+  seconds, and one of 100000 did not end within 6 seconds. A `rectFill` of
+  2147483647 by 2147483647 and a `rect` of that size did not end within the 6 to
+  10 seconds that were waited, and a line from (0, 0) to (2147483647, 2147483647)
+  took 4 seconds. A line from -2147483648 to 2147483647 took 10 seconds. A
+  `rectFill` as wide as 2147483647 but 4 rows high ended at once, so the time
+  follows the area. The container had to be restarted after each stall, which
+  lost the app and kept the settings.
+- Colors: `#RRGGBB`, `RRGGBB`, `#RGB`, `RGB`, a packed number, `[r, g, b]` and
+  `["HSV", h, s, v]` were drawn alike. A color of `["HSV", 120, 100, 100]` was
+  green. 300 as a channel acted as 255, and -1 as 0. A fourth number in an RGB
+  list and a fifth in an HSV list were ignored. 16777216 and -1 as a packed
+  number drew nothing. `"red"`, `""`, `"palette"`, `"Palette"`, `null`, `true`,
+  1.5, an object, a list of 2, `["HSV", 0, 100]`, `["hsv", 0, 100, 100]`, a hex
+  with 4 or 7 digits and a color with a space led to 422 with the field
+  `draw[0]` and the message `invalid color`.
+- A command that has no color was drawn in the text color of the clock
+  (white), and in the `textColor` of the payload when it had one, also when
+  that was `"palette"` with a palette, which drew white. For `text` too. `null`
+  as the last value led to 422 for `pixel`, `rect` and `text`.
+- `pixels`: with no point, with a color and an odd number of numbers, with
+  `[1, 2]` as a pair and with a point of a string or `null` it led to 422 with
+  the message `expected color and x, y pairs` or `expected numbers`. `null` as
+  the color drew in the text color, and a packed number, `[r, g, b]` and an HSV
+  list worked as the color. `["pixels", 1, 2, 3]` took 1 as the color and drew
+  a pixel of that color at (2, 3). 1000 points were drawn, and a point at
+  4294967299 acted as 3. A point at -1 and at 52 drew nothing.
+- `bitmap` with bytes in base64: exact data drew all of its pixels. With one,
+  two or three bytes too few, a pixel that the bytes did not complete was not
+  drawn, and the pixels before it were. With one or three bytes too many, all
+  the pixels were drawn and the extra bytes were dropped. All led to 200. A 3 by
+  1 bitmap with four pixels of data drew three. `""` and `[]` drew nothing. A
+  `w` or `h` of 0, -1 and -2 drew nothing with any data, with `""` and with
+  `[]`, with 200. A width of 2.5 acted as 2, and `"2"` led to 422. A width of
+  4294967298 acted as 2. The part of a bitmap beyond the display was cut off,
+  and one at (-1, -1) showed its last pixel at (0, 0). A bitmap of 52 by 16 was
+  drawn whole, also from a notification, and one of 60 by 2 showed 52 columns.
+- `bitmap` with a list of colors: any form of color worked, and the list could
+  mix forms. A short list left the rest unlit and a long one dropped the rest.
+  `null` and `"red"` in the list led to 422 with `invalid color`. A black pixel
+  drew nothing.
+- Base64 of a bitmap: the standard form and the form without the padding were
+  accepted, and an embedded newline or space, a trailing space, a `data:` prefix,
+  characters outside the alphabet, the URL form with `-` and `_` and a color such
+  as `"#f00"` led to 422 with `invalid base64`. The text `"hello"` was taken as
+  base64 for bytes that gave one pixel, so a text that happens to be valid
+  base64 is not told from data. Data that decoded to fewer bytes than a pixel
+  drew nothing. A number, `null`, `true` and an object as data led to 422 with
+  `expected base64 or colors`, and no data and an extra value to 422 with `wrong
+  number of values`.
+- `text`: it was drawn at `x`, `y` with `y` as its top row, and the same text at
+  `y` 0, 1 and 2 moved by one row each. A `y` of 16 drew nothing and one of -3
+  cut off the top. A text of 20 or 5000 or 100000 `W` was cut off at the edge of
+  the display and not wrapped. An empty text drew nothing. A newline alone
+  was drawn as one mark of a letter width, `A`, a newline and `B` were as wide as
+  `A`, a mark and `B`, so there was no line break. A tab and a NUL between letters
+  were drawn as such a mark too, and so was an emoji. A quote and a backslash
+  were drawn. None of them led to an error. A lower case `a` stayed
+  lower case, with `textCase` as `"upper"` and with the global `uppercase`
+  setting on. The `font` of the payload applied: `Hg` took other sizes in
+  the 12 fonts of the capabilities. A number, `null`, `true`,
+  a list and an object as the text led to 422 with `expected text`.
+- Shapes of the list: `null`, a number, a string, an object and `true` as `draw`
+  led to 422 with the field `draw` and the message `expected an array`. A
+  command that was not a list, an empty list or a list that began with a number
+  led to 422 with `draw[0]` and `expected [name, ...]`, an unknown name, one in
+  other case such as `"RECT"` and `"rectfill"` and one with a space to 422 with
+  `unknown command`, and a wrong number of values to 422 with `wrong number of
+  values`. The field names the place of the bad command (`draw[1]`). `{}` as the
+  whole body led to 422 with `body required`.
+- A drawing was replaced by a new push of the same app: a body without `draw`
+  and one with `draw` as `[]` showed no drawing, and `{"draw": []}` alone was
+  accepted. `null` was refused, so it does not remove a drawing.
+- Count and size: 3000, 30000 and 100000 commands were drawn up to the last
+  one, with 100000 commands in a body of 2.8 MB. A text of 3 MB and a
+  bitmap list of 10000 colors were accepted too. No limit of 8192 bytes was
+  seen, but it is the limit that the documentation gives for an ESP32.
+- Order and layers: of two overlapping `rectFill`, the later one showed in the
+  overlap. A drawing as large as the display hid the `backgroundColor`, an
+  `effect` and, unless `textInFront` was true, the text. With `textInFront` the
+  text was drawn over it. An icon of 8 by 8 pixels, a progress bar, a bar chart
+  and a line chart were drawn over the drawing. A weather overlay was drawn over
+  it too. A single pixel drawn beside a scrolling text did not move with it.
+  The notification route drew a drawing as well.
+- `enlargeApps` on, as the build has it by default: a drawing was made on a grid
+  of 26 by 8, and each step was a block of 2 by 2 pixels. A pixel at (25, 7)
+  was at columns 50 and 51 and rows 14 and 15, and a pixel at (26, 0), (26, 7)
+  and (0, 8) drew nothing. A filled rectangle of 40 by 20 filled the whole
+  display, a bitmap of 2 by 2 colors one of 4 by 4 pixels, and a `line` from (0,
+  0) to (25, 7) crossed the display. A `y` of 1 put an `A` on rows 2 to 11,
+  which are the rows of the same text in the `text` of the payload. That the
+  grid is 26 by 8 on a TC002 was not seen on one.
+- Not looked at: the commands on a TC001 or a TC002, an effect or a palette
+  together with `text`, and what a very large bitmap does when the memory of a
+  real clock is short, which a note of the release 1.2.2 of the firmware speaks
+  of.
+
 ## TC001 (`esp32`, firmware 1.3.0)
 
 Read with `GET` requests only, on 3 December 2026. Nothing was written to the

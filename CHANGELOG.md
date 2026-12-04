@@ -132,3 +132,32 @@ All notable changes to this package are listed here. The format follows
   empty list and more than 16 colors with the status 422, like the overlay does,
   which contradicts the documentation of the firmware where it says that the
   colors after the 16th are dropped.
+- The drawing field of `Payload`: `draw`, the `Drawing` builder and the commands
+  `DrawPixel`, `DrawPixels`, `DrawLine`, `DrawRect`, `DrawRectFill`,
+  `DrawCircle`, `DrawCircleFill`, `DrawText` and `DrawBitmap`, with their base
+  `DrawCommand` and the field type `DrawValue`. The commands are immutable and
+  take their values by name, and the methods of `Drawing` take them by position
+  and return a new drawing. `draw` can be a `Drawing` or a list or tuple of
+  commands, and is read back as a tuple. These raise an error without sending
+  anything for:
+  - a position, size or radius beyond signed 32 bits, which `awtrix-linux` wraps
+    around so that 4294967299 acts as 3, and one that is not a whole number,
+    since a fraction is cut and a `bool` is no number;
+  - a bitmap whose data does not fill its size, as `awtrix-linux` leaves the
+    rest of the bitmap unlit if there is too little data and drops what is too
+    much, both without an error, and a bitmap with a `w` or `h` below 1, which it
+    does not draw;
+  - bitmap data that is a `str`, a `bytearray` or anything but bytes or a list of
+    colors, as a `str` could stand for a color or base64;
+  - a `pixels` command without a point, which the clock refuses;
+  - a color that is invalid, `None` where only `pixels` takes `null`, and the
+    word `"palette"`, which the clock refused as the color of a command;
+  - `None` as `draw`, which the clock refused, and a list that holds anything but
+    commands.
+
+  A size that is not positive and a radius below 0 draw nothing and are sent, as
+  the clock does not misdraw them. A very large filled shape, or a line with
+  very large ends, kept `awtrix-linux` busy for seconds and for the largest
+  numbers longer than the probe waited, with no other request answered. That is
+  not checked here, since nothing is drawn wrong. The size of the request is left
+  to the clock.
