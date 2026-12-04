@@ -32,10 +32,11 @@ ErrorHook: TypeAlias = Callable[[int, Mapping[str, str], bytes], AwtrixError | N
 
 
 class BodyLimit(Enum):
-    """The size limit of a JSON body, if it is not a number of bytes."""
+    """The size limit of a request body, if it is not a number of bytes."""
 
     # The limit that depends on the platform of the clock.
     PLATFORM = "PLATFORM"
+    # No check, as the clock tells the size that it takes or it cannot be known.
     NONE = "NONE"
 
 
@@ -113,6 +114,11 @@ class Operation(Generic[_T_co]):
     # one that restarts it. The cached capabilities are dropped once it has been
     # sent, whether it succeeds or not, as it may have been carried out anyway.
     drops_capabilities: bool = False
+    # How large the body may be, checked before the request is sent. A number is
+    # a limit in bytes for every clock. Raw and multipart bodies must not keep
+    # the default, which is meant for JSON. request_arguments leaves ``files``
+    # out of ``content``, so a multipart body is not size-checked yet: the
+    # multipart route (I38) must make arguments["content"] the whole encoded body.
     body_limit: BodyLimit | int = BodyLimit.PLATFORM
     # Used instead of the timeout of the client, in seconds.
     timeout: float | None = None
@@ -130,6 +136,10 @@ class Operation(Generic[_T_co]):
                 "a path must start with / and be encoded, "
                 "without a query and without . or .. segments"
             )
+        if not isinstance(self.body_limit, BodyLimit) and (
+            type(self.body_limit) is not int or self.body_limit <= 0
+        ):
+            raise ValueError("a body limit must be a BodyLimit or a positive int")
 
 
 def quote_segment(segment: str) -> str:
