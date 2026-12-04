@@ -9,6 +9,12 @@ from pydantic import SecretStr
 
 from awtrixng._requests.base import Operation, Requirement, read_answer
 from awtrixng._requests.capabilities import CapabilityCache, get_capabilities
+from awtrixng._requests.limits import (
+    SizeCheck,
+    check_size,
+    payload_too_large,
+    takes_large_body,
+)
 from awtrixng._requests.requirements import is_met, unsupported
 from awtrixng._resources.device import AsyncDeviceResource
 from awtrixng._resources.display import AsyncDisplayResource
@@ -23,7 +29,13 @@ from awtrixng._transport import (
     request_failure,
     retry_delay,
 )
-from awtrixng.exceptions import AwtrixError, ConnectionFailed, NotFoundError
+from awtrixng.exceptions import (
+    ApiError,
+    AwtrixError,
+    ConnectionFailed,
+    InvalidResponseError,
+    NotFoundError,
+)
 from awtrixng.models.capabilities import Capabilities
 
 _T = TypeVar("_T")
@@ -126,6 +138,7 @@ class AsyncAwtrixClient:
         if operation.requires is not None:
             await self._require(operation.requires)
         arguments = request_arguments(self._config, operation)
+        await self._check_body_size(operation, arguments)
         retries = 0
         while True:
             response = await self._exchange(operation, arguments)
@@ -141,6 +154,37 @@ class AsyncAwtrixClient:
         except NotFoundError:
             await self._check_flags_after_not_found(operation.requires)
             raise
+
+    async def _check_body_size(
+        self, operation: Operation[object], arguments: RequestArguments
+    ) -> None:
+        """Raise ``PayloadTooLargeError`` if the clock cannot take the body.
+
+        Nothing is sent then. Only a body between the two limits needs the
+        platform of the clock, which is read once and cached. If it cannot be
+        read because the clock answers with an error, the request is sent, so
+        that the clock decides. A request that fails to connect fails here as it
+        would later. A request without a body is never checked, so the request
+        for the capabilities does not need a check of its own.
+        """
+        content = arguments["content"]
+        if content is None:
+            return
+        size = len(content)
+        policy = operation.body_limit
+        check = check_size(policy, size)
+        if check is SizeCheck.REFUSE:
+            raise payload_too_large(policy, size)
+        if check is SizeCheck.SEND:
+            return
+        capabilities = self._capability_cache.value
+        if capabilities is None:
+            try:
+                capabilities = await self._capabilities()
+            except (ApiError, InvalidResponseError):
+                return
+        if not takes_large_body(capabilities.platform.id):
+            raise payload_too_large(policy, size, capabilities.platform.id)
 
     async def _capabilities(self, *, refresh: bool = False) -> Capabilities:
         """Return what the clock offers.
