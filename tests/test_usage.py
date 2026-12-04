@@ -657,14 +657,10 @@ def test_payload_numbers_are_sent() -> None:
     sent = [_wire_dump(payload) for payload in usage.payload_numbers()]
 
     assert sent == [
-        {"textBlinkMs": 600, "textFadeMs": 1000},
+        {"textBlinkMs": 600},
+        {"textFadeMs": 1000},
         {"textOffsetX": 3, "textInFront": False, "font": "large"},
-        {
-            "textBlinkMs": 400,
-            "textFadeMs": 900,
-            "textOffsetX": -2,
-            "textInFront": True,
-        },
+        {"textBlinkMs": 400, "textOffsetX": -2, "textInFront": True},
     ]
 
 

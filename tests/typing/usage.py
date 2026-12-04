@@ -538,11 +538,11 @@ def payload_words() -> list[Payload]:
 def payload_numbers() -> list[Payload]:
     assigned = Payload()
     assigned.text_blink_ms = timedelta(milliseconds=400)
-    assigned.text_fade_ms = 900
     assigned.text_offset_x = -2
     assigned.text_in_front = True
     return [
-        Payload(text_blink_ms=600, text_fade_ms=timedelta(seconds=1)),
+        Payload(text_blink_ms=600),
+        Payload(text_fade_ms=timedelta(seconds=1)),
         Payload(text_offset_x=3, text_in_front=False, font="large"),
         assigned,
     ]

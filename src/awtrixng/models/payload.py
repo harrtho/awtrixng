@@ -1,9 +1,9 @@
 """The payload of an app or a notification."""
 
 from collections.abc import Sequence
-from typing import Annotated, Literal, TypeAlias
+from typing import Annotated, Literal, Self, TypeAlias
 
-from pydantic import AfterValidator, Field
+from pydantic import AfterValidator, Field, model_validator
 
 from awtrixng.models.base import _NULLABLE, RequestModel
 from awtrixng.models.colors import ColorValue
@@ -72,6 +72,23 @@ _Chart: TypeAlias = Annotated[Sequence[_Int32], AfterValidator(_check_chart)]
 # below 0 switched the bar off, and one beyond 32 bits wrapped around:
 # 4294967346 acted as 50.
 _Progress: TypeAlias = Annotated[int, Field(ge=_INT32_MIN, le=100)]
+
+
+def _check_payload(payload: "Payload") -> None:
+    """Raise ``ValueError`` for a combination of fields that the clock mishandles.
+
+    This runs as a validator of the model, so when a payload is built, copied
+    with ``model_copy(update=...)`` or assigned to. The payload is validated
+    again when the body of a request is made, by a copy without changes, as an
+    assignment that failed can leave the payload changed. This function does
+    not look at what a payload must contain, which depends on the request.
+    """
+    if payload.text_blink_ms is not None and payload.text_fade_ms is not None:
+        raise ValueError(
+            "text_blink_ms and text_fade_ms cannot be set together: by the "
+            "upstream documentation (not observed on a clock) the fade beats "
+            "the blinking; this library refuses setting both"
+        )
 
 
 class Payload(RequestModel):
@@ -315,3 +332,8 @@ class Payload(RequestModel):
     palette_span: _PaletteSpan | None = None
     palette_speed: _PaletteSpeed | None = None
     draw: DrawValue | None = None
+
+    @model_validator(mode="after")
+    def _check_fields_together(self) -> Self:
+        _check_payload(self)
+        return self

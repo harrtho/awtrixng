@@ -193,12 +193,18 @@ def test_each_field_is_sent_alone(name: str) -> None:
     }
 
 
+# Fields that the clock cannot take together with another one that is set in
+# every sample, and which the tests that set all fields leave out.
+_CONFLICTING = {"text_fade_ms"}
+
+
 def test_all_fields_are_sent_in_the_order_of_the_fields() -> None:
-    payload = _payload(**dict(reversed(_SAMPLES.items())))
+    names = [name for name in _SAMPLES if name not in _CONFLICTING]
+    payload = _payload(**{name: _SAMPLES[name] for name in reversed(names)})
 
     body = _wire_dump(payload)
 
-    assert list(body.items()) == [(_FIELDS[name], _SENT[name]) for name in _SAMPLES]
+    assert list(body.items()) == [(_FIELDS[name], _SENT[name]) for name in names]
 
 
 def test_plain_text_with_a_color_and_blinking() -> None:
