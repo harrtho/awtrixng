@@ -62,6 +62,7 @@ from awtrixng.models.draw import (
     DrawRect,
     DrawRectFill,
     DrawText,
+    DrawValue,
 )
 from awtrixng.models.icons import IconMode, PlacedIcon, icon_data_url
 from awtrixng.models.names import AppName, MelodyName, Mp3Name
@@ -123,6 +124,7 @@ __all__ = [
     "DrawRect",
     "DrawRectFill",
     "DrawText",
+    "DrawValue",
     "Drawing",
     "DurationValue",
     "FontMetrics",

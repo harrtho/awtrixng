@@ -7,6 +7,7 @@ from pydantic import AfterValidator, Field
 
 from awtrixng.models.base import _NULLABLE, RequestModel
 from awtrixng.models.colors import ColorValue
+from awtrixng.models.draw import DrawValue
 from awtrixng.models.icons import IconMode, PlacedIcon
 from awtrixng.models.palette import PaletteValue
 from awtrixng.models.text import Scroll, ScrollMode, TextAlign, TextCase, TextFragment
@@ -259,3 +260,4 @@ class Payload(RequestModel):
     palette_blend: bool | None = None
     palette_span: _PaletteSpan | None = None
     palette_speed: _PaletteSpeed | None = None
+    draw: DrawValue | None = None

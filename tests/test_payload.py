@@ -9,6 +9,7 @@ from pydantic import ValidationError
 import awtrixng
 from awtrixng import (
     Color,
+    Drawing,
     Hsv,
     PaletteStop,
     Payload,
@@ -64,6 +65,7 @@ _GROUPS: dict[str, dict[str, str]] = {
         "palette_span": "paletteSpan",
         "palette_speed": "paletteSpeed",
     },
+    "draw": {"draw": "draw"},
 }
 _FIELDS = {name: wire for group in _GROUPS.values() for name, wire in group.items()}
 
@@ -98,6 +100,7 @@ _SAMPLES: dict[str, Any] = {
     "palette_blend": False,
     "palette_span": 24,
     "palette_speed": 1.5,
+    "draw": Drawing().rect_fill(0, 0, 4, 2, "#102030").text(5, 1, "Hi"),
 }
 _SENT = {
     "text": "Door",
@@ -132,6 +135,7 @@ _SENT = {
     "palette_blend": False,
     "palette_span": 24,
     "palette_speed": 1.5,
+    "draw": [["rectFill", 0, 0, 4, 2, "#102030"], ["text", 5, 1, "Hi"]],
 }
 
 

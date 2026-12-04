@@ -2,9 +2,15 @@
 
 import base64
 from collections.abc import Iterable, Iterator, Sequence
-from typing import Annotated, Any, ClassVar, Self, final
+from typing import Annotated, Any, ClassVar, Self, TypeAlias, final
 
-from pydantic import ConfigDict, Field, PlainValidator, model_validator
+from pydantic import (
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    PlainValidator,
+    model_validator,
+)
 
 from awtrixng.models.base import _NULLABLE, RequestModel
 from awtrixng.models.colors import (
@@ -486,3 +492,32 @@ class Drawing:
 
     def __repr__(self) -> str:
         return f"Drawing({list(self._commands)!r})"
+
+
+def _parse_draw(value: object) -> tuple[DrawCommand, ...]:
+    if isinstance(value, Drawing):
+        return value.commands
+    if isinstance(value, list | tuple) and all(
+        isinstance(item, DrawCommand) for item in value
+    ):
+        return tuple(value)
+    raise ValueError(
+        "a drawing must be a Drawing, or a list or tuple of drawing commands"
+    )
+
+
+def _draw_to_wire(value: object) -> list[list[Any]]:
+    # A list that was changed in place can hold anything.
+    return [command._wire() for command in _parse_draw(value)]
+
+
+# A request field for a drawing. It accepts a Drawing, or a list or tuple of
+# drawing commands, and holds a tuple of commands, so a list is copied and the
+# commands, which are immutable, are shared with the caller. An empty drawing is
+# valid. A dict, a str and a list that holds anything else are refused. Wherever
+# the field sits, the commands are checked again when the request is built.
+DrawValue: TypeAlias = Annotated[
+    Drawing | Sequence[DrawCommand],
+    PlainValidator(_parse_draw),
+    PlainSerializer(_draw_to_wire),
+]
