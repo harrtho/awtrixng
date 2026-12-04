@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+# A newer run of a pull request replaces the older one. A run on main or
+# development is never cancelled, so each pushed commit keeps its result.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   gate:
     name: Python ${{ matrix.python-version }}
@@ -31,6 +37,13 @@ jobs:
       - run: uv run mypy
       - run: uv run pytest
       - run: uv build
+      - run: uv run python -m scripts.check_dist dist
+      # Installs the wheel into an environment that has not got the project, so
+      # a file that the wheel lacks shows here.
+      - name: Smoke test of the wheel
+        run: >-
+          uv run --no-project --isolated --with dist/*.whl
+          python -I -c "import awtrixng; print(awtrixng.__version__)"
 
   integration:
     name: awtrix-linux
@@ -52,8 +65,9 @@ jobs:
       - run: uv sync --locked
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # Takes the steps of the build whose results the cache of GitHub Actions
-      # holds from there, and runs the others. A cache that cannot be written
-      # does not fail the job.
+      # holds from there, and runs the others. The cache is written on a push
+      # only, never for a pull request, whose code is not trusted. A cache that
+      # cannot be written does not fail the job.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: tests/integration
@@ -62,7 +76,7 @@ jobs:
           provenance: false
           tags: awtrixng-awtrix-linux:ci
           cache-from: type=gha,scope=awtrix-linux
-          cache-to: type=gha,scope=awtrix-linux,mode=max,ignore-error=true
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=awtrix-linux,mode=max,ignore-error=true' || '' }}
       - run: tests/integration/run.sh
         env:
           AWTRIX_LINUX_IMAGE: awtrixng-awtrix-linux:ci
