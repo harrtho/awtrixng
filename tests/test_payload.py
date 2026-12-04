@@ -9,7 +9,10 @@ from pydantic import ValidationError
 import awtrixng
 from awtrixng import (
     Color,
+    DrawCircle,
     Drawing,
+    DrawPixel,
+    DrawRect,
     Hsv,
     PaletteStop,
     Payload,
@@ -1378,3 +1381,173 @@ def test_a_failed_assignment_keeps_the_old_palette() -> None:
         payload.palette_span = -1
 
     assert _wire_dump(payload) == {"palette": "Ocean", "paletteSpan": 3}
+
+
+def _commands() -> list[Any]:
+    return [
+        DrawRect(x=0, y=0, w=3, h=2, color="#f00"),
+        DrawPixel(x=1, y=1),
+        DrawCircle(cx=5, cy=4, r=2),
+    ]
+
+
+_COMMANDS_SENT = [
+    ["rect", 0, 0, 3, 2, "#FF0000"],
+    ["pixel", 1, 1],
+    ["circle", 5, 4, 2],
+]
+
+
+@pytest.mark.parametrize(
+    "drawing",
+    [
+        Drawing(_commands()),
+        _commands(),
+        tuple(_commands()),
+    ],
+    ids=["Drawing", "list", "tuple"],
+)
+def test_a_drawing_is_sent_as_a_list_of_commands(drawing: Any) -> None:
+    assert _wire_dump(Payload(draw=drawing)) == {"draw": _COMMANDS_SENT}
+
+
+@pytest.mark.parametrize(
+    "drawing", [Drawing(), [], ()], ids=["Drawing", "list", "tuple"]
+)
+def test_an_empty_drawing_is_sent_as_an_empty_list(drawing: Any) -> None:
+    assert _wire_dump(Payload(draw=drawing)) == {"draw": []}
+
+
+def test_the_draw_is_read_back_as_a_tuple_of_commands() -> None:
+    commands = _commands()
+
+    for drawing in (Drawing(commands), commands, tuple(commands)):
+        draw = Payload(draw=drawing).draw
+        assert draw == tuple(commands)
+        assert isinstance(draw, tuple)
+
+
+def test_a_list_that_is_changed_later_is_not_seen_by_the_payload() -> None:
+    commands = _commands()
+    payload = Payload(draw=commands)
+
+    commands.append("not a command")
+    commands.pop(0)
+
+    assert _wire_dump(payload) == {"draw": _COMMANDS_SENT}
+
+
+@pytest.mark.parametrize(
+    "drawing",
+    [
+        None,
+        {},
+        {"pixel": [1, 2]},
+        "pixel",
+        b"pixel",
+        5,
+        True,
+        [["pixel", 1, 2]],
+        [("rect", 0, 0, 1, 1)],
+        ["pixel"],
+        [None],
+        [{"x": 1, "y": 2}],
+        [DrawPixel(x=1, y=2), "text"],
+        [DrawPixel(x=1, y=2), Drawing()],
+        [Drawing().pixel(1, 2)],
+        {DrawPixel(x=1, y=2)},
+        (command for command in _commands()),
+        iter(_commands()),
+        DrawPixel(x=1, y=2),
+    ],
+)
+def test_anything_else_than_commands_is_refused_as_a_drawing(drawing: Any) -> None:
+    with pytest.raises(ValidationError):
+        Payload(draw=drawing)
+
+
+def test_a_drawing_cannot_be_removed_with_none() -> None:
+    payload = Payload(draw=[DrawPixel(x=1, y=1)])
+
+    with pytest.raises(ValidationError, match="None is not allowed"):
+        payload.draw = None
+
+    assert _wire_dump(payload) == {"draw": [["pixel", 1, 1]]}
+
+
+def test_a_failed_assignment_keeps_the_old_drawing() -> None:
+    payload = Payload(draw=Drawing().pixel(1, 1), text="A")
+
+    with pytest.raises(ValidationError):
+        payload.draw = "pixel"  # type: ignore[assignment]
+
+    assert _wire_dump(payload) == {"text": "A", "draw": [["pixel", 1, 1]]}
+
+
+def test_a_drawing_can_be_assigned() -> None:
+    payload = Payload()
+
+    payload.draw = Drawing().pixel(2, 3, "#fff")
+
+    assert _wire_dump(payload) == {"draw": [["pixel", 2, 3, "#FFFFFF"]]}
+
+
+def test_a_command_that_is_changed_behind_its_back_is_found_when_sent() -> None:
+    command = DrawPixel(x=1, y=1)
+    payload = Payload(draw=[command])
+    command.__dict__["x"] = 2**31
+
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(payload)
+
+
+def test_a_command_that_is_changed_behind_its_back_is_found_in_a_drawing() -> None:
+    command = DrawPixel(x=1, y=1)
+    payload = Payload(draw=Drawing().rect(0, 0, 1, 1).add(command))
+    command.__dict__["color"] = "red"
+
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(payload)
+
+
+def test_a_drawing_survives_a_copy_with_new_values() -> None:
+    payload = Payload(text="A", draw=_commands())
+
+    copied = payload.model_copy(update={"text": "B"})
+
+    assert _wire_dump(copied) == {"text": "B", "draw": _COMMANDS_SENT}
+    assert _wire_dump(payload.model_copy(update={})) == _wire_dump(payload)
+    assert _wire_dump(payload.model_copy(update={"draw": []})) == {
+        "text": "A",
+        "draw": [],
+    }
+    with pytest.raises(ValidationError):
+        payload.model_copy(update={"draw": [5]})
+
+
+def test_a_deep_copy_keeps_the_drawing() -> None:
+    payload = Payload(draw=Drawing(_commands()))
+
+    assert _wire_dump(payload.model_copy(deep=True)) == {"draw": _COMMANDS_SENT}
+
+
+def test_the_draw_is_sent_after_the_other_fields() -> None:
+    payload = Payload(draw=[DrawPixel(x=0, y=0)], palette_speed=1, text="A")
+
+    assert list(_wire_dump(payload)) == ["text", "paletteSpeed", "draw"]
+
+
+@pytest.mark.parametrize("mode", ["validation", "serialization"])
+def test_the_payload_has_a_json_schema_with_a_drawing(mode: Any) -> None:
+    schema = Payload.model_json_schema(mode=mode)
+
+    assert "draw" in schema["properties"]
+    assert set(schema["properties"]) == {wire for wire in _FIELDS.values()}
+
+
+def test_a_dump_with_a_drawing_is_json() -> None:
+    payload = Payload(draw=Drawing(_commands()).bitmap(0, 0, 1, 1, b"\x01\x02\x03"))
+
+    body = payload.model_dump(mode="json", by_alias=True, exclude_unset=True)
+
+    assert body["draw"][-1] == ["bitmap", 0, 0, 1, 1, "AQID"]
