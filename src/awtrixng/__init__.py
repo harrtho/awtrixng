@@ -50,7 +50,17 @@ from awtrixng.models.capabilities import (
 )
 from awtrixng.models.colors import Color, ColorValue, Hsv
 from awtrixng.models.display import DisplayState, MoodlightState, OverlaySettings
-from awtrixng.models.draw import DrawCommand, DrawPixel, DrawPixels
+from awtrixng.models.draw import (
+    DrawCircle,
+    DrawCircleFill,
+    DrawCommand,
+    DrawLine,
+    DrawPixel,
+    DrawPixels,
+    DrawRect,
+    DrawRectFill,
+    DrawText,
+)
 from awtrixng.models.icons import IconMode, PlacedIcon, icon_data_url
 from awtrixng.models.names import AppName, MelodyName, Mp3Name
 from awtrixng.models.palette import PaletteStop, PaletteValue
@@ -101,9 +111,15 @@ __all__ = [
     "DisplayCapabilities",
     "DisplayResource",
     "DisplayState",
+    "DrawCircle",
+    "DrawCircleFill",
     "DrawCommand",
+    "DrawLine",
     "DrawPixel",
     "DrawPixels",
+    "DrawRect",
+    "DrawRectFill",
+    "DrawText",
     "DurationValue",
     "FontMetrics",
     "ForbiddenError",

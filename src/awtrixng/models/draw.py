@@ -117,3 +117,145 @@ class DrawPixels(DrawCommand):
             wire_color,
             *(number for point in self.points for number in point),
         ]
+
+
+class DrawLine(DrawCommand):
+    """A line from ``x1``, ``y1`` to ``x2``, ``y2``, both ends included.
+
+    On awtrix-linux, a line drawn from either end looked the same, and a line
+    that started and ended on one point was a single pixel. A line from far
+    outside the display to the other side showed the part that crosses it. Ends
+    of a very large number made the clock busy for seconds, as did the other
+    large sizes below: nothing is done about that here, as nothing is drawn
+    wrong.
+    """
+
+    _NAME: ClassVar[str] = "line"
+
+    x1: _Int32
+    y1: _Int32
+    x2: _Int32
+    y2: _Int32
+    color: ColorValue | None = None
+
+    def _wire(self) -> list[Any]:
+        return [
+            self._NAME,
+            self.x1,
+            self.y1,
+            self.x2,
+            self.y2,
+            *_color_part(self.color),
+        ]
+
+
+class _Box(DrawCommand):
+    """A command for a rectangle at ``x``, ``y`` that is ``w`` by ``h`` pixels."""
+
+    x: _Int32
+    y: _Int32
+    w: _Int32
+    h: _Int32
+    color: ColorValue | None = None
+
+    def _wire(self) -> list[Any]:
+        return [
+            self._NAME,
+            self.x,
+            self.y,
+            self.w,
+            self.h,
+            *_color_part(self.color),
+        ]
+
+
+class DrawRect(_Box):
+    """The outline of a rectangle, one pixel wide.
+
+    ``x`` and ``y`` are its upper left corner, and it spans ``w`` columns and
+    ``h`` rows. A size that is not positive draws nothing, which is not
+    refused here: awtrix-linux gave no error for it, but it is not drawn
+    wrong either. Of a very large rectangle only the part inside the drawn area
+    shows, and the largest sizes kept the clock busy beyond the 6 to 10 seconds
+    that were waited, as they did with a filled one.
+    """
+
+    _NAME: ClassVar[str] = "rect"
+
+
+class DrawRectFill(_Box):
+    """A filled rectangle, with the same position and size as ``DrawRect``.
+
+    A size that is not positive draws nothing. A very large one kept
+    awtrix-linux busy for as long as it took to go over every pixel of it,
+    which was 11 seconds for 100000 by 100000. For the largest numbers it did
+    not end within the 6 to 10 seconds that were waited. No other request was
+    answered meanwhile. This is not checked here, as nothing is drawn wrong,
+    but a size beyond the area only costs time.
+    """
+
+    _NAME: ClassVar[str] = "rectFill"
+
+
+class _Round(DrawCommand):
+    """A command for a circle round ``cx``, ``cy`` with the radius ``r``."""
+
+    cx: _Int32
+    cy: _Int32
+    r: _Int32
+    color: ColorValue | None = None
+
+    def _wire(self) -> list[Any]:
+        return [self._NAME, self.cx, self.cy, self.r, *_color_part(self.color)]
+
+
+class DrawCircle(_Round):
+    """The outline of a circle, one pixel wide.
+
+    ``cx`` and ``cy`` are the pixel in the middle and ``r`` is the radius in
+    pixels. A radius of 0 draws the middle pixel alone, and a negative one draws
+    nothing. Neither is refused here, as they are not drawn wrong, and a radius
+    of 1 gave an outline of four pixels on awtrix-linux.
+    """
+
+    _NAME: ClassVar[str] = "circle"
+
+
+class DrawCircleFill(_Round):
+    """A filled circle, with the same position and radius as ``DrawCircle``.
+
+    A very large radius kept awtrix-linux busy for a long time (4 seconds for
+    30000, and no answer within 6 seconds for 100000), as with a large
+    ``DrawRectFill``. Nothing is checked here.
+    """
+
+    _NAME: ClassVar[str] = "circleFill"
+
+
+class DrawText(DrawCommand):
+    """A text with its upper left corner at ``x``, ``y``.
+
+    It uses the ``font`` of the payload, and the text may hold any character,
+    sent as UTF-8. A text that reaches beyond the edge is cut off, and it does
+    not scroll or wrap: awtrix-linux drew a newline as a character of its own
+    and not as the start of a line.
+
+    On awtrix-linux, ``text_case`` and the setting of the clock for upper case
+    did not change this text, which is drawn as it is given. Taken from the
+    upstream documentation and not observed on awtrix-linux: ``text_blink_ms``,
+    ``text_fade_ms``, ``text_align`` and a palette do not apply to it either. A
+    ``text_color`` of ``"palette"`` drew a command that has no color in white.
+    With the setting ``enlargeApps`` on, a ``y`` of 1 put a capital on the same
+    rows as the ``text`` of the payload. Without it, the text of the payload
+    was centered, so the rows differ.
+    """
+
+    _NAME: ClassVar[str] = "text"
+
+    x: _Int32
+    y: _Int32
+    text: str
+    color: ColorValue | None = None
+
+    def _wire(self) -> list[Any]:
+        return [self._NAME, self.x, self.y, self.text, *_color_part(self.color)]
