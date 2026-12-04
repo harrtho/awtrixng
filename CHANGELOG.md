@@ -6,6 +6,15 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - YYYY-MM-DD
+
+This is the first release. It is alpha software for AWTRIX NG firmware 1.3.0 or
+newer and Python 3.11 or newer. It covers the state, version and capabilities of
+a clock, indicators, notifications, pushed apps, the display with its overlay,
+the mood light and the picture of the screen. The rest of the API of the
+firmware is not covered yet. The owner replaces `YYYY-MM-DD` with the date of
+the tag when tagging, see `docs/releasing.md`.
+
 ### Added
 
 - `AwtrixClient` and `AsyncAwtrixClient` with a configurable port and
@@ -295,3 +304,47 @@ All notable changes to this package are listed here. The format follows
     name. A name that no app has, and the name of a built-in app, are answered
     with success and change nothing. A name that is longer than 32 characters
     or is `active`, `next`, `previous` or `order` raises `ValueError`.
+- A table in the readme of the inputs that the library refuses, with the error,
+  the reason and where the behaviour was seen, and `docs/payload.md`, which lists
+  every field of a payload and every drawing command. Tests keep both in step
+  with the code.
+- `scripts/check_dist.py`, which checks the built wheel and source distribution
+  against `pyproject.toml` and the readme: the metadata, the license, the marker
+  of the typed package and that no test and no Dockerfile is shipped.
+- Keywords, classifiers and project URLs in the metadata.
+- Hardware tests in `tests/hardware`, which run only with `--hardware` and an
+  address of a clock in the environment. They read by default, and change only
+  what can be undone with `--hardware-writes`. They send through a transport
+  that refuses a reboot, a reset, firmware updates, settings and anything that is
+  not a route of the library, whatever the options. No agent or CI job runs them,
+  and none of them has run on a real clock yet.
+- A workflow that releases the package on a tag that starts with `v`. It checks
+  the tag, the version and the changelog, builds the distributions, and
+  publishes them to PyPI with trusted publishing in the environment `pypi`. A
+  manual run is a dry run that never publishes. The actions that upload and
+  download the artifact are marked `TODO-OWNER-SHA` until the owner has pinned
+  them, see `docs/releasing.md`.
+- A configuration for Dependabot, which updates the actions and the
+  dependencies weekly.
+- Tests that read the workflows and the Dependabot configuration and check what
+  must hold for them: pinned actions, read-only permissions, the permission to
+  publish in the publish job only, and the same uv version everywhere.
+
+### Changed
+
+- The CI workflow cancels a run that a newer commit of a pull request replaces,
+  never one on `main` or `development`. It checks the built distributions and
+  installs the wheel into an environment without the project. The cache of the
+  firmware build is written on a push only, not for a pull request.
+- The tests marked `hardware` need the option `--hardware`. A variable alone no
+  longer starts them.
+
+### Not run
+
+The release workflow, the changed CI workflow and the Dependabot configuration
+were never run: no remote existed when they were written, and they were checked
+by tests that read the files only. Do a dry run of the release workflow by hand
+before the first tag.
+
+[Unreleased]: https://github.com/harrtho/awtrixng/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/harrtho/awtrixng/releases/tag/v0.1.0
