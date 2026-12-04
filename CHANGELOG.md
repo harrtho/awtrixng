@@ -232,8 +232,9 @@ All notable changes to this package are listed here. The format follows
   - There are no `lifetime_ms` and `lifetime_expiry`. By the upstream
     documentation, which was not observed, a notification accepts and ignores
     them, so passing them is an error here.
-  - The `hold`, `stack` and `wakeup` behavior is that of the upstream
-    documentation. It was not observed on a clock.
+  - `hold` and `stack` were seen to work as documented on `awtrix-linux`, a
+    held notification staying until it was dismissed. `wakeup` was not tried,
+    and none of the three was seen on a clock.
 - `notifications.send()` and `notifications.dismiss()` on both clients.
   - `send(notification)` queues a `Notification`. It raises `ValueError`,
     without sending anything, for anything that is not a `Notification` and for
@@ -245,9 +246,9 @@ All notable changes to this package are listed here. The format follows
     a blank screen, while `progress` 0 drew its bar. A black `background_color`
     counts here although it showed nothing there. The payload is checked again
     when the request is made, so a change in place or a failed assignment is
-    found. A full queue raises `InsufficientStorageError`, which was not
-    reproduced on `awtrix-linux`; by the upstream documentation, which was not
-    observed, the queue holds 32 notifications.
+    found. A full queue raises `InsufficientStorageError`. On `awtrix-linux`,
+    the 33rd of 32 held notifications was answered with 507, and one sent
+    with `stack` set to false was taken in place of the one that was shown.
   - `dismiss()` dismisses the notification that is shown, and
     `dismiss(name)` the one with that name, shown or waiting. An unknown name
     raises `NotFoundError` after one request. A name that is not text, or that

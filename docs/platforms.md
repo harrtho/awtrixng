@@ -34,6 +34,9 @@ from the clock and to change its indicators and its display:
 | F13 | `GET /api/v1/display/screen` | answers with the picture |
 | F14 | `PUT /api/v1/indicators/{id}` | changes an indicator |
 | F15 | `DELETE /api/v1/indicators/{id}` | clears an indicator |
+| F16 | `POST /api/v1/notifications` | queues a notification |
+| F17 | `DELETE /api/v1/notifications/{name}` | dismisses a notification by name |
+| F18 | `DELETE /api/v1/notifications/active` | dismisses the notification that is shown |
 | F29 | `GET /api/v1/settings` | answers with the brightness setting |
 
 #### Capabilities
@@ -348,6 +351,52 @@ the documentation says, and whether a body of exactly 8192 bytes is taken, are
 not known. The size counted is that of the body as it is sent, in bytes. The
 check trusts the platform id in the cached capabilities, so a clock whose firmware
 was swapped is noticed only after the cache is dropped.
+
+#### Notifications
+
+The tests read the screen to see a notification, as no other answer of the clock
+shows one: `messageCount` and `currentApp` of the device state did not change
+with a notification, and `GET /api/v1/apps` listed only the Time and Date apps.
+A test marks its notification with a background color that the idle clock does
+not draw, and polls the capture of the screen every quarter of a second. So
+they do not time anything, apart from checking that a held notification is
+still there after ten seconds. The idle clock is not one picture, as it shows the
+time and the date in turn.
+
+- A notification that was sent with a name was dismissed by that name with 200,
+  and a second request for the same name was answered with 404, as was a name
+  that had never been sent. A waiting notification was dismissed by its name
+  while the one that was shown stayed on the screen, and nothing was shown
+  behind it afterwards.
+- The notification that was shown was dismissed with `active`. With nothing
+  shown, the same request was answered with 200 as well.
+- Names with a space, a name of one space, spaces around a name, a percent
+  sign, `%20` as text, a question mark, a number sign, a backslash, a tab and
+  characters beyond ASCII were dismissed with the name sent as one encoded path
+  segment. A name with a line feed or a carriage return was queued but could not
+  be dismissed by name: the clock answered 404 with the name encoded, and the
+  notification stayed on the screen until `active` dismissed it.
+- A notification with `hold` was still shown after ten seconds. A notification
+  with a `duration_ms` of 1000 was gone after a few seconds. How long one
+  without a `duration_ms` stays was seen by hand, see below.
+- Notifications waited in the order they were sent: the second was shown once the
+  first one was dismissed. With `stack` set to false the new notification took
+  the place of the one that was shown, which was not queued behind it.
+- The queue took 32 notifications with `hold` and distinct names. A 33rd was
+  answered with 507, `insufficientStorage` and the message `storage full`,
+  which is not the message of an unsaved change. A 33rd with `stack` false was
+  answered with 200 and took the place of the first. After the queue had been
+  dismissed, every name of it was unknown.
+- A `sound` of `null` and of `""` were answered with 200. No test sends a sound
+  that the clock could play, as there is no audio to hear.
+- A `duration_ms` of 0, 1, 1500, 2147483647, 2147483648 and 9223372036854775807,
+  and a `repeat` of 0, 1, 2 and 2147483647, were answered with 200. Only the
+  answer was looked at.
+- A body of `{}`, one with only `name`, one with only `hold`, a `text` of `""`
+  and `icons` of `[]` were answered with 200 and showed a blank screen. So did a
+  notification with a black `background_color`. The library refuses a
+  notification that holds nothing else, and counts the black background as
+  content, so it sends the latter.
 
 ### Observed by hand
 
@@ -794,6 +843,61 @@ showed an old picture until the container was restarted.
   together with `text`, and what a very large bitmap does when the memory of a
   real clock is short, which a note of the release 1.2.2 of the firmware speaks
   of.
+
+#### Notifications
+
+Seen by hand, with raw requests to `POST /api/v1/notifications`, and the screen
+capture. No test checks it, apart from what the section above lists.
+
+- `durationMs`: unset, 0, -1, -2147483648, `"5000"`, `null` and `true` all gave
+  the time of about 6.9 seconds that a notification has by default. 1500 gave
+  about 1.3 seconds, and 2000.0 about 1.9. 1.5 gave a notification that was
+  gone after a fraction of a second, so the fraction was cut. 2147483647,
+  2147483648, 4294967296, 4294968296, 2^40, 2^63-1 and 2^63 all stayed beyond
+  the 12 to 16 seconds that were watched, so nothing wrapped, and each was
+  answered with 200. The times were read from the capture every 0.25 to 0.5
+  seconds, so they are rough.
+- `repeat`, with a long scrolling text: unset, 0, 1, `"1"`, `true` and `null`
+  took about 11.2 seconds. 2 took 13.8 seconds. 4294967298 (2^32+2) took 13.8
+  seconds as well, so it wrapped to 2, and 2147483648 gave another time, about
+  10.7 seconds. A `repeat` of -1 gave 8.5 seconds, -2147483648 gave 17.0 seconds
+  and 1.5 gave 10.7 seconds, so a negative number was no off switch and gave no
+  steady time. A `repeat` inside `scroll` led to 422 with the field
+  `scroll.repeat`. A test with a text that fits was not conclusive.
+- Combinations: with fragments in `text`, a `textColor` at the top changed
+  nothing on the screen. A `backgroundColor` together with an `effect` showed
+  no pixel of the background color, which alone filled the screen. A `blink` and
+  a `fade` together could not be told from the capture, which was read too
+  coarsely: with only the fade it never went dark, with only the blink it did,
+  and with both it went dark once in eight pictures.
+- Content: `{"text": "hi"}` drew 64 pixels, and `{"progress": 0}` drew its bar.
+  `{}`, a body with only a `name`, only `hold`, and an empty `text`, `icon`,
+  `icons`, `draw`, `effect`, `overlay` or `sound` were answered with 200 and drew
+  nothing, as did a black `backgroundColor`. A key that is not known led to 422.
+- Names: `active` was case sensitive, as `Active` and `ACTIVE` were dismissed by
+  their names, while a notification named `active` could not be, as that name
+  dismissed the one that was shown. An empty name was queued, but the route
+  `/api/v1/notifications/` was unknown and answered 404. A slash, `.` and `..`
+  could be dismissed with percent encoding. Names of 1 to 4096 characters, with
+  a space, `%`, `?`, `#`, a backslash, characters beyond ASCII and a control
+  character, were dismissed with percent encoding, and the clock decoded the path
+  once: `a%20b` as a name needed `a%2520b`. A name that was a number, `true`,
+  `null`, a list or an object was queued without complaint. Two notifications
+  with the same name were dismissed one for each request. `active/` and
+  `active/x` were unknown routes.
+  Other line separators than the line feed and the carriage return, such as
+  U+2028, were tried only once.
+- `sound`: `null`, `""`, a name that is not stored, an RTTTL melody, a list and
+  `{"file": ...}`, also with `loop`, were answered with 200, not with 503 as
+  `audio/play` does, and no sound was heard. `[]` led to 422 with the field
+  `sound`, and a lone station to 422 with the field `sound.station`.
+
+What was not seen: that a sound is played, as the container has no audio; what
+`hold`, `stack` and `wakeup` do on a clock, which was seen only on the screen of
+the container, where `wakeup` was not tried at all; the order of the queue on a
+clock; the limit of 32 on a clock; whether `lifetimeMs` and `lifetimeExpiry`
+are ignored on the notification route, as the upstream documentation says; and
+any of this on a TC001 or a TC002.
 
 ## TC001 (`esp32`, firmware 1.3.0)
 
