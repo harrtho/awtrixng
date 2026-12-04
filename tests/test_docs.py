@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import BaseModel
 
 import awtrixng
 from awtrixng import (
@@ -17,6 +18,7 @@ from awtrixng import (
     DeviceResource,
     DisplayResource,
     DrawBitmap,
+    DrawCommand,
     Drawing,
     DrawPixel,
     DrawPixels,
@@ -465,3 +467,51 @@ def test_the_readme_names_only_methods_that_exist() -> None:
             assert hasattr(_RESOURCES[owner], method), name
         elif owner in awtrixng.__all__ and method:
             assert hasattr(getattr(awtrixng, owner), method), name
+
+
+_PAYLOAD_DOC = (_ROOT / "docs" / "payload.md").read_text(encoding="utf-8")
+
+
+def _backticked(text: str) -> set[str]:
+    return set(re.findall(r"`([^`]+)`", text))
+
+
+def _fields(*models: type[BaseModel]) -> list[tuple[str, str]]:
+    """Return the Python name and the wire name of each field of the models."""
+    return [
+        (name, field.alias or name)
+        for model in models
+        for name, field in model.model_fields.items()
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "alias"), _fields(Payload, Notification, PushedApp, Scroll)
+)
+def test_every_field_is_in_the_payload_doc(name: str, alias: str) -> None:
+    documented = _backticked(_PAYLOAD_DOC)
+
+    assert alias in documented
+    assert name in documented or name == alias
+
+
+def _draw_commands() -> list[type[DrawCommand]]:
+    return [
+        value
+        for name in awtrixng.__all__
+        if isinstance(value := getattr(awtrixng, name), type)
+        and issubclass(value, DrawCommand)
+        and value is not DrawCommand
+    ]
+
+
+def test_there_are_draw_commands() -> None:
+    assert len(_draw_commands()) == 9
+
+
+@pytest.mark.parametrize("command", _draw_commands(), ids=lambda c: c.__name__)
+def test_every_draw_command_is_in_the_payload_doc(command: type[DrawCommand]) -> None:
+    documented = _backticked(_PAYLOAD_DOC)
+
+    assert command.__name__ in documented
+    assert command._NAME in documented
