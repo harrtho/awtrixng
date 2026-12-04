@@ -1,5 +1,6 @@
 """Requests about the apps that are pushed to the clock."""
 
+from collections.abc import Sequence
 from typing import Final
 
 from awtrixng._requests.base import Operation, parse_ok, quote_segment
@@ -9,6 +10,7 @@ from awtrixng.models.payload import _check_payload
 from awtrixng.models.pushed_app import PushedApp, _check_pushed_app_content
 
 _PATH: Final = "/api/v1/apps"
+_MAX_NAME_LENGTH: Final = 32
 
 
 def _checked(name: str) -> str:
@@ -30,6 +32,21 @@ def _check_app(app: object) -> PushedApp:
     _check_payload(app)
     _check_pushed_app_content(app)
     return app
+
+
+def _check_child_names(name: str, count: int) -> None:
+    """Raise ``ValueError`` if a name with the last index is too long.
+
+    The clock names the apps of a list ``name0``, ``name1`` and so on. It took
+    names of up to 34 characters there, but it refused to delete an app by a
+    name beyond 32 characters.
+    """
+    if len(name) + len(str(count - 1)) > _MAX_NAME_LENGTH:
+        raise ValueError(
+            f"the name {name!r} is too long for a list of {count} apps: the clock adds "
+            f"the index to it, and an app whose name is longer than "
+            f"{_MAX_NAME_LENGTH} characters cannot be deleted by that name"
+        )
 
 
 def push_app(name: str, app: PushedApp) -> Operation[None]:
@@ -56,3 +73,34 @@ def delete_app(name: str) -> Operation[None]:
     refuses.
     """
     return Operation(method="DELETE", path=f"{_PATH}/{_checked(name)}", parse=parse_ok)
+
+
+def push_apps(name: str, apps: Sequence[PushedApp]) -> Operation[None]:
+    """Push a list of apps, which the clock names ``name0``, ``name1`` and so on.
+
+    ``ValueError`` is raised for a name that is not text or that ``AppName``
+    refuses, for a name so long that the longest name that the clock makes of
+    it has more than 32 characters, for anything but a non-empty sequence of
+    ``PushedApp``, and for an app that holds nothing to show. Each app is
+    checked again here. Errors name the index of an app and not its content.
+    """
+    segment = _checked(name)
+    if isinstance(apps, str | bytes | PushedApp) or not isinstance(apps, Sequence):
+        raise ValueError(  # noqa: TRY004
+            f"apps must be a sequence of PushedApp, not {type(apps).__name__}"
+        )
+    if not apps:
+        raise ValueError("apps must hold at least one PushedApp")
+    _check_child_names(name, len(apps))
+    bodies = []
+    for index, app in enumerate(apps):
+        try:
+            bodies.append(_wire_dump(_check_app(app)))
+        except ValueError as error:
+            raise ValueError(f"app {index}: {error}") from None
+    return Operation(
+        method="PUT",
+        path=f"{_PATH}/pushed/{segment}",
+        json_body=bodies,
+        parse=parse_ok,
+    )

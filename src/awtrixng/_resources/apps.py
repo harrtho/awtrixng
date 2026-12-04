@@ -1,8 +1,9 @@
 """The ``apps`` methods of the clients."""
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.apps import delete_app, push_app
+from awtrixng._requests.apps import delete_app, push_app, push_apps
 from awtrixng.models.pushed_app import PushedApp
 
 if TYPE_CHECKING:
@@ -40,13 +41,55 @@ class AppsResource:
         """
         self._client._send(push_app(name, app))
 
+    def push_many(self, name: str, apps: Sequence[PushedApp]) -> None:
+        """Push several apps at once, which the clock names ``name0``, ``name1``...
+
+        The clock makes the apps ``name0``, ``name1`` and so on, in the order
+        of the sequence, and one app still gets the name ``name0``, not
+        ``name``. Nothing is returned. The request is all or nothing: if one
+        app is refused or the clock is full, none of them is stored, as seen on
+        awtrix-linux, which also left the apps that were there before as they
+        were. Together with the apps that are there, they count against the
+        limit of 50 pushed apps, see ``push``.
+
+        A push does not replace the apps of an earlier push as a set. Each app
+        replaces the one of its name, but an app that has no counterpart is
+        left: on awtrix-linux, pushing three apps and then two to the same name
+        left ``name2`` as it was. Pushing an object to ``name`` and a list to
+        the same name made apps ``name``, ``name0`` and so on, side by side. A
+        name that was pushed on its own, such as ``name1``, is replaced by the
+        app of that index. ``delete`` of ``name`` removes the apps that a list
+        made, also if one in the middle is gone, and the app ``name`` itself,
+        but it left apps that were pushed on their own under such a name. An
+        app that is deleted and pushed again goes to the end of the pushed
+        apps, and a deleted app stays in a list of the order, marked as absent.
+        So deleting the base name is not a clean way to replace a set. To end
+        stale apps, delete them by their names, ``name2`` in the example.
+
+        ``ValueError`` is raised, and nothing is sent, for a name that is not
+        text or that ``AppName`` refuses, for something that is not a non-empty
+        sequence of ``PushedApp`` (a text and a single app are refused), and
+        for an app that holds nothing to show, see ``PushedApp``. The message
+        names the index of the app. It is also raised if the base name and the
+        digits of the highest index have more than 32 characters together: the
+        clock took longer names for the apps of a list, but it cannot delete an
+        app by a name that is longer than 32 characters, only by the base name.
+        A body beyond the limit of the clock is refused with
+        ``PayloadTooLargeError``. By the upstream documentation, and not seen
+        on a clock, that limit is 8192 bytes on an ESP32; awtrix-linux took
+        texts of 8 KB, 100 KB and 1 MB.
+        """
+        self._client._send(push_apps(name, apps))
+
     def delete(self, name: str) -> None:
         """Delete the app of a name.
 
         Nothing is raised if the clock has no app of that name, and nothing is
         raised for the name of a built-in app, which stays: the clock answers
-        with success and changes nothing, so a typo is not noticed. An app
-        that is in a list of the order stays in it, marked as absent.
+        with success and changes nothing, so a typo is not noticed. The apps
+        that a list was pushed under the name, see ``push_many``, are deleted
+        with it. An app that is in a list of the order stays in it, marked as
+        absent.
 
         ``ValueError`` is raised, and nothing is sent, for a name that is not
         text or that ``AppName`` refuses.
@@ -83,13 +126,55 @@ class AsyncAppsResource:
         """
         await self._client._send(push_app(name, app))
 
+    async def push_many(self, name: str, apps: Sequence[PushedApp]) -> None:
+        """Push several apps at once, which the clock names ``name0``, ``name1``...
+
+        The clock makes the apps ``name0``, ``name1`` and so on, in the order
+        of the sequence, and one app still gets the name ``name0``, not
+        ``name``. Nothing is returned. The request is all or nothing: if one
+        app is refused or the clock is full, none of them is stored, as seen on
+        awtrix-linux, which also left the apps that were there before as they
+        were. Together with the apps that are there, they count against the
+        limit of 50 pushed apps, see ``push``.
+
+        A push does not replace the apps of an earlier push as a set. Each app
+        replaces the one of its name, but an app that has no counterpart is
+        left: on awtrix-linux, pushing three apps and then two to the same name
+        left ``name2`` as it was. Pushing an object to ``name`` and a list to
+        the same name made apps ``name``, ``name0`` and so on, side by side. A
+        name that was pushed on its own, such as ``name1``, is replaced by the
+        app of that index. ``delete`` of ``name`` removes the apps that a list
+        made, also if one in the middle is gone, and the app ``name`` itself,
+        but it left apps that were pushed on their own under such a name. An
+        app that is deleted and pushed again goes to the end of the pushed
+        apps, and a deleted app stays in a list of the order, marked as absent.
+        So deleting the base name is not a clean way to replace a set. To end
+        stale apps, delete them by their names, ``name2`` in the example.
+
+        ``ValueError`` is raised, and nothing is sent, for a name that is not
+        text or that ``AppName`` refuses, for something that is not a non-empty
+        sequence of ``PushedApp`` (a text and a single app are refused), and
+        for an app that holds nothing to show, see ``PushedApp``. The message
+        names the index of the app. It is also raised if the base name and the
+        digits of the highest index have more than 32 characters together: the
+        clock took longer names for the apps of a list, but it cannot delete an
+        app by a name that is longer than 32 characters, only by the base name.
+        A body beyond the limit of the clock is refused with
+        ``PayloadTooLargeError``. By the upstream documentation, and not seen
+        on a clock, that limit is 8192 bytes on an ESP32; awtrix-linux took
+        texts of 8 KB, 100 KB and 1 MB.
+        """
+        await self._client._send(push_apps(name, apps))
+
     async def delete(self, name: str) -> None:
         """Delete the app of a name.
 
         Nothing is raised if the clock has no app of that name, and nothing is
         raised for the name of a built-in app, which stays: the clock answers
-        with success and changes nothing, so a typo is not noticed. An app
-        that is in a list of the order stays in it, marked as absent.
+        with success and changes nothing, so a typo is not noticed. The apps
+        that a list was pushed under the name, see ``push_many``, are deleted
+        with it. An app that is in a list of the order stays in it, marked as
+        absent.
 
         ``ValueError`` is raised, and nothing is sent, for a name that is not
         text or that ``AppName`` refuses.
