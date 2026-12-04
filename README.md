@@ -10,10 +10,22 @@ apps.
 
 ## Status
 
-The package is in development and has not been released yet. So far it reads the
+This is the first release, version 0.1.0, and it is alpha software. It reads the
 state, the firmware version and the capabilities of a clock, sets and clears its
-indicators, sends and dismisses notifications, and reads and switches its
-display, including the weather overlay that all apps share and the mood light.
+indicators, sends and dismisses notifications, pushes and deletes apps, and reads
+and switches its display, including the weather overlay that all apps share, the
+mood light and a picture of the screen. A notification or an app can hold text,
+icons, charts, a progress bar, a palette, a drawing and, for a notification, a
+sound.
+
+The rest of the API of the firmware is not covered yet, for example the list of
+apps and the settings of the clock. By the rules of semantic versioning, the
+interface can change between versions as long as the major version is 0. It has
+been tried against `awtrix-linux`, the firmware as a Linux program, and has been
+checked with a TC001 and a TC002 by reading only, see
+[`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md)
+for what was seen on each. What the library refuses to send is listed under
+Inputs that the library refuses.
 
 ## Requirements
 
