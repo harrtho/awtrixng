@@ -115,6 +115,8 @@ off.
 A `Notification` is a payload that the clock shows once and then lets go. It
 takes the fields of the payload, such as `text`, `icon` and `text_color`, and
 four of its own: `name`, `hold`, `stack` and `wakeup`, besides `sound`.
+[`docs/payload.md`](https://github.com/harrtho/awtrixng/blob/main/docs/payload.md)
+lists every field.
 
 ```python
 from awtrixng import AwtrixClient, Notification, Sound
