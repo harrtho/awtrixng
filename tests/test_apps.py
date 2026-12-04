@@ -1,7 +1,7 @@
 """Tests for the app methods of both clients."""
 
 import base64
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 from typing import Any
 
@@ -22,7 +22,7 @@ from awtrixng import (
     PushedApp,
     UnavailableError,
 )
-from awtrixng._requests.apps import delete_app, push_app
+from awtrixng._requests.apps import delete_app, push_app, push_apps
 from awtrixng._requests.limits import LARGE_LIMIT, SMALL_LIMIT
 from tests.answers import ESP32_CAPABILITIES, TC002_CAPABILITIES
 from tests.clients import Connect, Driver, error_answer, ok_answer, resolve
@@ -141,6 +141,15 @@ async def _delete(clock: Driver, name: Any = "weather") -> None:
     await resolve(clock.client.apps.delete(name))
 
 
+_TWO = object()
+
+
+async def _push_many(clock: Driver, apps: Any = _TWO, name: Any = "stocks") -> None:
+    if apps is _TWO:
+        apps = [PushedApp(text="a"), PushedApp(text="b")]
+    await resolve(clock.client.apps.push_many(name, apps))
+
+
 _Call = Callable[[Driver], Awaitable[None]]
 
 
@@ -152,12 +161,17 @@ async def _delete_weather(clock: Driver) -> None:
     await _delete(clock)
 
 
+async def _push_two(clock: Driver) -> None:
+    await _push_many(clock)
+
+
 # Each call, with the method and the path of its request.
 _both_calls = pytest.mark.parametrize(
     ("call", "method", "path"),
     [
         pytest.param(_push_text, "PUT", b"/api/v1/apps/pushed/weather", id="push"),
         pytest.param(_delete_weather, "DELETE", b"/api/v1/apps/weather", id="delete"),
+        pytest.param(_push_two, "PUT", b"/api/v1/apps/pushed/stocks", id="push-many"),
     ],
 )
 
@@ -392,11 +406,14 @@ async def test_a_delete_sends_no_body(connect: Connect) -> None:
 def test_the_builders_make_plain_operations() -> None:
     push = push_app("weather", PushedApp(text="Hi"))
     delete = delete_app("weather")
+    many = push_apps("stocks", [PushedApp(text="Hi")])
 
     assert (push.method, push.path) == ("PUT", "/api/v1/apps/pushed/weather")
     assert push.requires is None
     assert (delete.method, delete.path) == ("DELETE", "/api/v1/apps/weather")
     assert delete.requires is None
+    assert (many.method, many.path) == ("PUT", "/api/v1/apps/pushed/stocks")
+    assert many.requires is None
 
 
 @_both_calls
@@ -533,5 +550,276 @@ async def test_a_body_above_two_mebibytes_is_refused(connect: Connect) -> None:
 
     with pytest.raises(PayloadTooLargeError):
         await _push(clock, PushedApp(text="a" * LARGE_LIMIT))
+
+    assert handler.requests == []
+
+
+_MANY = [PushedApp(text="a"), PushedApp(text="b", lifetime_ms=1000)]
+
+
+async def test_several_apps_are_pushed_as_a_list(connect: Connect) -> None:
+    handler = _Clock()
+    clock = connect(handler, **_LOGIN)
+
+    # mypy objects to using the result, which is checked here.
+    result = await resolve(
+        clock.client.apps.push_many("stocks", _MANY)  # type: ignore[func-returns-value]
+    )
+
+    assert result is None
+    (request,) = handler.requests
+    assert request.method == "PUT"
+    assert request.url.raw_path == b"/api/v1/apps/pushed/stocks"
+    assert request.read() == _MANY_BODY
+    assert request.headers["Content-Type"] == "application/json"
+    assert request.headers["Authorization"] == f"Basic {_BASIC}"
+
+
+_MANY_BODY = b'[{"text":"a"},{"text":"b","lifetimeMs":1000}]'
+
+
+@pytest.mark.parametrize("apps", [tuple(_MANY), list(_MANY)])
+async def test_a_sequence_is_sent_in_its_order(
+    connect: Connect, apps: Sequence[PushedApp]
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    await _push_many(clock, apps)
+
+    (request,) = handler.requests
+    assert request.read() == _MANY_BODY
+
+
+async def test_the_order_of_a_sequence_is_kept(connect: Connect) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    await _push_many(clock, [_MANY[1], _MANY[0]])
+
+    (request,) = handler.requests
+    assert request.read() == b'[{"text":"b","lifetimeMs":1000},{"text":"a"}]'
+
+
+async def test_one_app_is_still_a_list(connect: Connect) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    await _push_many(clock, [PushedApp(text="a")])
+
+    (request,) = handler.requests
+    assert request.read() == b'[{"text":"a"}]'
+
+
+@pytest.mark.parametrize("fields", _WITHOUT_CONTENT)
+async def test_an_app_without_content_is_refused_in_a_list(
+    connect: Connect, fields: dict[str, Any]
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(ValueError, match=r"app 1: .*something to show"):
+        await _push_many(clock, [PushedApp(text="a"), PushedApp(**fields)])
+
+    assert handler.requests == []
+
+
+@pytest.mark.parametrize(
+    "apps",
+    [
+        [],
+        (),
+        "text",
+        b"text",
+        PushedApp(text="a"),
+        None,
+        1,
+        {"a": PushedApp(text="a")},
+        (app for app in [PushedApp(text="a")]),
+    ],
+)
+async def test_something_but_a_sequence_of_apps_is_refused(
+    connect: Connect, apps: object
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(ValueError, match="apps must"):
+        await _push_many(clock, apps)
+
+    assert handler.requests == []
+
+
+@pytest.mark.parametrize("element", _NO_APPS)
+async def test_an_element_that_is_no_pushed_app_is_refused(
+    connect: Connect, element: object
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(ValueError, match="app 1: an app must be a PushedApp"):
+        await _push_many(clock, [PushedApp(text="a"), element])
+
+    assert handler.requests == []
+
+
+async def test_an_element_is_checked_again_when_the_request_is_made(
+    connect: Connect,
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+    changed = PushedApp.model_construct(text="a", text_blink_ms=1, text_fade_ms=1)
+
+    with pytest.raises(ValueError, match=r"app 2: .*text_fade_ms"):
+        await _push_many(clock, [PushedApp(text="a"), PushedApp(text="b"), changed])
+
+    assert handler.requests == []
+
+
+async def test_an_error_names_the_index_and_not_the_content(connect: Connect) -> None:
+    clock = connect(_Clock())
+    secret = "hunter2-in-the-text"
+    changed = PushedApp.model_construct(text=secret, text_blink_ms=1, text_fade_ms=1)
+
+    with pytest.raises(ValueError, match="app 0") as caught:
+        await _push_many(clock, [changed])
+
+    assert secret not in str(caught.value)
+
+
+@pytest.mark.parametrize("name", _VALID_NAMES[:4])
+async def test_the_name_of_a_list_is_one_path_segment(
+    connect: Connect, name: str
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    await _push_many(clock, [PushedApp(text="a")], name)
+
+    assert _sent(handler.requests) == [("PUT", b"/api/v1/apps/pushed/" + name.encode())]
+
+
+@pytest.mark.parametrize("name", _INVALID_NAMES)
+async def test_a_refused_name_of_a_list_is_not_sent(
+    connect: Connect, name: str
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(ValueError, match=r"name"):
+        await _push_many(clock, name=name)
+
+    assert handler.requests == []
+
+
+@pytest.mark.parametrize("name", _NO_NAMES)
+async def test_a_name_of_a_list_that_is_not_text_is_refused(
+    connect: Connect, name: object
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(ValueError, match="must be a str"):
+        await _push_many(clock, name=name)
+
+    assert handler.requests == []
+
+
+@pytest.mark.parametrize(
+    ("length", "count", "accepted"),
+    [
+        (32, 1, False),
+        (31, 1, True),
+        (31, 10, True),
+        (31, 11, False),
+        (30, 11, True),
+        (30, 101, False),
+        (29, 101, True),
+        (1, 50, True),
+        (32, 50, False),
+    ],
+)
+async def test_the_longest_name_of_a_list_has_at_most_32_characters(
+    connect: Connect, length: int, count: int, accepted: bool
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+    apps = [PushedApp(text="a")] * count
+
+    if accepted:
+        await _push_many(clock, apps, "n" * length)
+        assert len(handler.requests) == 1
+    else:
+        with pytest.raises(ValueError, match="too long") as caught:
+            await _push_many(clock, apps, "n" * length)
+        assert "n" * length in str(caught.value)
+        assert "cannot be deleted" in str(caught.value)
+        assert handler.requests == []
+
+
+async def test_a_full_clock_stores_no_list(connect: Connect) -> None:
+    handler = _Clock(error_answer(507, "insufficientStorage"))
+    clock = connect(handler)
+
+    with pytest.raises(InsufficientStorageError) as caught:
+        await _push_many(clock, [PushedApp(text="a")] * 3)
+
+    assert not isinstance(caught.value, NotPersistedError)
+    assert len(handler.requests) == 1
+
+
+async def test_a_refused_app_of_the_clock_names_its_field(connect: Connect) -> None:
+    clock = connect(_Clock(error_answer(422, "validationFailed")))
+
+    with pytest.raises(InvalidValueError) as caught:
+        await _push_many(clock)
+
+    assert caught.value.field == "name"
+
+
+def _list_of_size(size: int) -> list[PushedApp]:
+    """Return a list of apps whose body has exactly ``size`` bytes."""
+    return [PushedApp(text="a" * (size - len(b'[{"text":""}]')))]
+
+
+async def test_a_list_at_the_small_limit_is_sent(connect: Connect) -> None:
+    handler = _CapableClock(ESP32_CAPABILITIES)
+    clock = connect(handler)
+
+    await _push_many(clock, _list_of_size(SMALL_LIMIT))
+
+    (request,) = handler.requests
+    assert len(request.read()) == SMALL_LIMIT
+
+
+async def test_a_list_above_the_small_limit_is_refused_on_a_small_clock(
+    connect: Connect,
+) -> None:
+    handler = _CapableClock(ESP32_CAPABILITIES)
+    clock = connect(handler)
+
+    with pytest.raises(PayloadTooLargeError):
+        await _push_many(clock, _list_of_size(SMALL_LIMIT + 1))
+
+    assert [r.url.raw_path for r in handler.requests] == [_CAPABILITIES]
+
+
+async def test_a_list_above_the_small_limit_is_sent_to_a_large_clock(
+    connect: Connect,
+) -> None:
+    handler = _CapableClock(TC002_CAPABILITIES)
+    clock = connect(handler)
+
+    await _push_many(clock, _list_of_size(SMALL_LIMIT + 1))
+
+    assert len(handler.requests[1].read()) == SMALL_LIMIT + 1
+
+
+async def test_a_list_above_two_mebibytes_is_refused(connect: Connect) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(PayloadTooLargeError):
+        await _push_many(clock, _list_of_size(LARGE_LIMIT + 1))
 
     assert handler.requests == []
