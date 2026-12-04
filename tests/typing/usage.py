@@ -22,6 +22,15 @@ from awtrixng import (
     ColorValue,
     DeviceState,
     DisplayState,
+    DrawCircle,
+    DrawCommand,
+    Drawing,
+    DrawLine,
+    DrawPixel,
+    DrawPixels,
+    DrawRect,
+    DrawText,
+    DrawValue,
     DurationValue,
     Hsv,
     IconMode,
@@ -699,6 +708,51 @@ def payload_palette_mixed() -> Payload:
 def payload_palette_dict_stop() -> Payload:
     # A dict is not a stop, which mypy refuses and validating does too.
     return Payload(palette=[{"color": "#102030", "pos": 0}])  # type: ignore[list-item]
+
+
+def payload_drawings() -> list[Payload]:
+    rects: list[DrawRect] = [DrawRect(x=0, y=0, w=2, h=2)]
+    mixed = [DrawPixel(x=1, y=2), DrawLine(x1=0, y1=0, x2=3, y2=3, color="#f00")]
+    commands: Sequence[DrawCommand] = [
+        DrawCircle(cx=4, cy=4, r=2),
+        DrawText(x=0, y=1, text="Hi"),
+    ]
+    chain = Drawing().rect_fill(0, 0, 8, 8, "#102030").text(1, 1, "Hi")
+    assigned = Payload()
+    assigned.draw = Drawing().pixel(0, 0)
+    assigned.draw = (DrawPixels(color=None, points=[(1, 2), [3, 4]]),)
+    return [
+        Payload(draw=chain),
+        Payload(draw=chain.circle(4, 4, 2, Color(1, 2, 3)).pixel(1, 1)),
+        Payload(draw=rects),
+        Payload(draw=mixed),
+        Payload(draw=commands),
+        Payload(draw=[DrawPixel(x=1, y=2), DrawRect(x=0, y=0, w=1, h=1)]),
+        Payload(draw=(DrawPixel(x=1, y=2), DrawText(x=0, y=0, text="A"))),
+        Payload(draw=[]),
+        Payload(draw=Drawing()),
+        Payload(draw=Drawing(mixed).bitmap(0, 0, 1, 1, b"\x01\x02\x03")),
+        Payload(draw=Drawing().bitmap(0, 0, 2, 1, ["#f00", (0, 255, 0)])),
+        assigned,
+    ]
+
+
+def payload_draw_forwarded(draw: DrawValue | None = None) -> Payload:
+    given: dict[str, Any] = {"draw": draw}
+    return Payload(
+        **{name: value for name, value in given.items() if value is not None}
+    )
+
+
+def payload_draw_of_strings() -> Payload:
+    # Strings are not commands, which mypy refuses and validating does too.
+    names: list[str] = ["pixel"]
+    return Payload(draw=names)  # type: ignore[arg-type]
+
+
+def payload_draw_of_a_dict_command() -> Payload:
+    # A dict is not a command, and nor is a list of values.
+    return Payload(draw=[{"x": 1, "y": 2}])  # type: ignore[list-item]
 
 
 def payload_visuals_forwarded(

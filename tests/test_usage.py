@@ -825,6 +825,53 @@ def test_payload_palettes_are_sent() -> None:
     ]
 
 
+def test_payload_drawings_are_sent() -> None:
+    sent = [_wire_dump(payload) for payload in usage.payload_drawings()]
+
+    assert sent == [
+        {"draw": [["rectFill", 0, 0, 8, 8, "#102030"], ["text", 1, 1, "Hi"]]},
+        {
+            "draw": [
+                ["rectFill", 0, 0, 8, 8, "#102030"],
+                ["text", 1, 1, "Hi"],
+                ["circle", 4, 4, 2, "#010203"],
+                ["pixel", 1, 1],
+            ]
+        },
+        {"draw": [["rect", 0, 0, 2, 2]]},
+        {"draw": [["pixel", 1, 2], ["line", 0, 0, 3, 3, "#FF0000"]]},
+        {"draw": [["circle", 4, 4, 2], ["text", 0, 1, "Hi"]]},
+        {"draw": [["pixel", 1, 2], ["rect", 0, 0, 1, 1]]},
+        {"draw": [["pixel", 1, 2], ["text", 0, 0, "A"]]},
+        {"draw": []},
+        {"draw": []},
+        {
+            "draw": [
+                ["pixel", 1, 2],
+                ["line", 0, 0, 3, 3, "#FF0000"],
+                ["bitmap", 0, 0, 1, 1, "AQID"],
+            ]
+        },
+        {"draw": [["bitmap", 0, 0, 2, 1, ["#FF0000", "#00FF00"]]]},
+        {"draw": [["pixels", None, 1, 2, 3, 4]]},
+    ]
+
+
+def test_a_forwarded_draw_leaves_out_what_is_not_given() -> None:
+    assert _wire_dump(usage.payload_draw_forwarded()) == {}
+    assert _wire_dump(usage.payload_draw_forwarded([])) == {"draw": []}
+
+
+def test_payload_draw_of_strings_is_refused_at_runtime() -> None:
+    with pytest.raises(ValidationError):
+        usage.payload_draw_of_strings()
+
+
+def test_payload_draw_of_a_dict_command_is_refused_at_runtime() -> None:
+    with pytest.raises(ValidationError):
+        usage.payload_draw_of_a_dict_command()
+
+
 def test_forwarded_visuals_leave_out_what_is_not_given() -> None:
     assert _wire_dump(usage.payload_visuals_forwarded()) == {}
     assert _wire_dump(
