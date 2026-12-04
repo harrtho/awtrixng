@@ -789,12 +789,8 @@ def test_payload_effects_are_sent() -> None:
         {"effect": "Plasma", "effectSpeed": 2.5},
         {"effectSpeed": 2.0, "overlay": ""},
         {"backgroundColor": "#010203", "overlay": "plasma"},
-        {
-            "backgroundColor": "#000000",
-            "effect": "Fade",
-            "effectSpeed": 0.1,
-            "overlay": "rain",
-        },
+        {"effect": "Fade", "effectSpeed": 0.1, "overlay": "rain"},
+        {"backgroundColor": "#000000"},
     ]
 
 

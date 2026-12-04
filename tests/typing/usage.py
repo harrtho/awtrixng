@@ -677,15 +677,17 @@ def payload_effects() -> list[Payload]:
     whole: int = 2
     name: str = "Plasma"
     assigned = Payload()
-    assigned.background_color = "#000"
     assigned.effect = "Fade"
     assigned.effect_speed = 0.1
     assigned.overlay = "rain"
+    background = Payload()
+    background.background_color = "#000"
     return [
         Payload(effect=name, effect_speed=speed),
         Payload(effect_speed=whole, overlay=""),
         Payload(background_color=Color(1, 2, 3), overlay=name.lower()),
         assigned,
+        background,
     ]
 
 

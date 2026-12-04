@@ -195,7 +195,7 @@ def test_each_field_is_sent_alone(name: str) -> None:
 
 # Fields that the clock cannot take together with another one that is set in
 # every sample, and which the tests that set all fields leave out.
-_CONFLICTING = {"text_fade_ms"}
+_CONFLICTING = {"text_fade_ms", "background_color"}
 
 
 def test_all_fields_are_sent_in_the_order_of_the_fields() -> None:
@@ -205,6 +205,29 @@ def test_all_fields_are_sent_in_the_order_of_the_fields() -> None:
     body = _wire_dump(payload)
 
     assert list(body.items()) == [(_FIELDS[name], _SENT[name]) for name in names]
+
+
+def test_the_fade_is_sent_in_the_slot_of_the_blinking() -> None:
+    names = [
+        name for name in _SAMPLES if name not in {"text_blink_ms", "background_color"}
+    ]
+    payload = _payload(**{name: _SAMPLES[name] for name in reversed(names)})
+
+    body = _wire_dump(payload)
+
+    assert list(body.items()) == [(_FIELDS[name], _SENT[name]) for name in names]
+
+
+def test_an_empty_effect_with_a_background_is_sent_in_the_order() -> None:
+    names = [name for name in _SAMPLES if name != "text_fade_ms"]
+    values = {**_SAMPLES, "effect": ""}
+    payload = _payload(**{name: values[name] for name in reversed(names)})
+
+    body = _wire_dump(payload)
+
+    assert list(body.items()) == [
+        (_FIELDS[name], "" if name == "effect" else _SENT[name]) for name in names
+    ]
 
 
 def test_the_fade_is_sent_in_the_order_of_the_fields() -> None:
@@ -1329,11 +1352,9 @@ def test_an_effect_speed_that_is_changed_in_place_cannot_be_sent() -> None:
         _wire_dump(payload)
 
 
-def test_a_background_with_an_effect_is_sent_as_given() -> None:
-    # The clock ignores the color then. A later increment refuses the pair.
-    payload = Payload(background_color="#f00", effect="Plasma")
-
-    assert _wire_dump(payload) == {"backgroundColor": "#FF0000", "effect": "Plasma"}
+def test_a_background_with_an_effect_is_refused() -> None:
+    with pytest.raises(ValidationError, match="the clock draws the effect"):
+        Payload(background_color="#f00", effect="Plasma")
 
 
 def test_the_last_fields_are_sent_in_the_order_of_the_fields() -> None:
@@ -1341,17 +1362,21 @@ def test_the_last_fields_are_sent_in_the_order_of_the_fields() -> None:
         overlay="rain",
         effect_speed=1.5,
         effect="Fade",
-        background_color="#000",
         progress=1,
     )
 
     assert list(_wire_dump(payload)) == [
         "progress",
-        "backgroundColor",
         "effect",
         "effectSpeed",
         "overlay",
     ]
+
+
+def test_the_background_is_sent_in_the_order_of_the_fields() -> None:
+    payload = Payload(overlay="rain", background_color="#000", progress=1)
+
+    assert list(_wire_dump(payload)) == ["progress", "backgroundColor", "overlay"]
 
 
 def test_a_failed_assignment_keeps_the_old_effect() -> None:

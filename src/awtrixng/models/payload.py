@@ -101,6 +101,12 @@ def _check_payload(payload: "Payload") -> None:
             "text_color has no effect on text that is a list of fragments: "
             'give each fragment a color, or set text_color to "palette"'
         )
+    # An empty name is no effect.
+    if payload.background_color is not None and payload.effect not in (None, ""):
+        raise ValueError(
+            "background_color cannot be set together with an effect: "
+            "the clock draws the effect and not the color"
+        )
 
 
 class Payload(RequestModel):
