@@ -1,0 +1,169 @@
+"""Tests for the Sound model."""
+
+import copy
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+import awtrixng
+from awtrixng import RequestModel, Sound
+from awtrixng.models.base import _wire_dump
+
+
+class _Holder(RequestModel):
+    sound: Sound
+
+
+def test_types_are_exported() -> None:
+    assert {"Sound", "SoundKind"} <= set(awtrixng.__all__)
+
+
+@pytest.mark.parametrize(
+    ("sound", "sent"),
+    [
+        (Sound.file("ding"), {"file": "ding"}),
+        (Sound.file("Script/name"), {"file": "Script/name"}),
+        (Sound.rtttl("a:d=4,o=5,b=100:c"), {"rtttl": "a:d=4,o=5,b=100:c"}),
+        (Sound.song("text"), {"song": "text"}),
+        (Sound.speech("hello"), {"speech": "hello"}),
+        (Sound.track(7), {"track": 7}),
+        (Sound.station("jazz"), {"station": "jazz"}),
+        (Sound.station(0), {"station": 0}),
+    ],
+)
+def test_every_kind_is_sent_as_its_own_key(
+    sound: Sound, sent: dict[str, object]
+) -> None:
+    assert sound.model_dump() == sent
+    assert sound.model_dump(mode="json", by_alias=True, exclude_unset=True) == sent
+
+
+@pytest.mark.parametrize("loop", [True, False])
+def test_loop_is_sent_when_it_is_set(loop: bool) -> None:
+    assert Sound.file("ding", loop=loop).model_dump() == {"file": "ding", "loop": loop}
+    assert Sound.track(3, loop=loop).model_dump() == {"track": 3, "loop": loop}
+
+
+def test_loop_is_left_out_when_it_is_not_set() -> None:
+    assert "loop" not in Sound.rtttl("a").model_dump()
+    assert "loop" not in Sound.speech("a", loop=None).model_dump()
+
+
+def test_loop_is_refused_as_none_for_the_constructor() -> None:
+    with pytest.raises(ValidationError, match="None is not allowed"):
+        Sound(kind="file", value="a", loop=None)
+
+
+def test_a_station_has_no_loop() -> None:
+    with pytest.raises(TypeError):
+        Sound.station("jazz", loop=True)  # type: ignore[call-arg]
+
+
+def test_the_constructor_builds_the_same_sound() -> None:
+    assert Sound(kind="song", value="x", loop=True) == Sound.song("x", loop=True)
+
+
+@pytest.mark.parametrize(
+    ("kind", "value"),
+    [
+        ("track", "3"),
+        ("track", 3.5),
+        ("track", True),
+        ("file", 3),
+        ("rtttl", 3),
+        ("song", 3),
+        ("speech", 3),
+        ("station", True),
+        ("station", 1.5),
+        ("station", None),
+        ("file", None),
+        ("file", b"a"),
+        ("file", ["a"]),
+    ],
+)
+def test_a_value_of_the_wrong_type_is_refused(kind: Any, value: Any) -> None:
+    with pytest.raises(ValidationError):
+        Sound(kind=kind, value=value)
+
+
+@pytest.mark.parametrize("loop", [1, "true", 0])
+def test_loop_must_be_a_bool(loop: Any) -> None:
+    with pytest.raises(ValidationError):
+        Sound(kind="file", value="a", loop=loop)
+
+
+@pytest.mark.parametrize("kind", ["nextBar", "FILE", "", "mp3", None])
+def test_an_unknown_kind_is_refused(kind: Any) -> None:
+    with pytest.raises(ValidationError):
+        Sound(kind=kind, value="a")
+
+
+def test_other_fields_are_refused() -> None:
+    with pytest.raises(ValidationError):
+        Sound(kind="file", value="a", nextBar=True)  # type: ignore[call-arg]
+
+
+def test_what_the_clock_checks_is_not_checked() -> None:
+    # Names, lengths and ranges are answered by the clock, not silently.
+    assert Sound.file("").model_dump() == {"file": ""}
+    assert Sound.file("a b" * 20).value == "a b" * 20
+    assert Sound.rtttl("a" * 513).value == "a" * 513
+    assert Sound.speech("").value == ""
+    assert Sound.track(0).value == 0
+    assert Sound.track(4294967297).value == 4294967297
+    assert Sound.station(-1).value == -1
+    assert Sound.station("jazz").loop is None
+
+
+def test_the_sound_is_immutable() -> None:
+    sound = Sound.file("a")
+
+    with pytest.raises(ValidationError):
+        sound.value = "b"  # type: ignore[misc]
+    assert sound.value == "a"
+
+
+def test_the_sound_can_be_hashed_and_compared() -> None:
+    assert Sound.file("a") == Sound.file("a")
+    assert Sound.file("a") != Sound.file("a", loop=False)
+    assert Sound.track(1) != Sound.station(1)
+    assert len({Sound.file("a"), Sound.file("a"), Sound.speech("a")}) == 2
+
+
+def test_a_copy_is_made_from_the_fields() -> None:
+    sound = Sound.song("x", loop=True)
+
+    assert copy.deepcopy(sound) == sound
+    assert copy.copy(sound) == sound
+    assert sound.model_copy() == sound
+    assert sound.model_copy(update={"loop": False}) == Sound.song("x", loop=False)
+    with pytest.raises(ValidationError):
+        sound.model_copy(update={"kind": "track"})
+
+
+def test_a_dump_is_what_is_sent_and_is_not_read_back() -> None:
+    dumped = Sound.file("a").model_dump()
+
+    with pytest.raises(ValidationError):
+        Sound.model_validate(dumped)
+
+
+def test_a_sound_in_a_model_is_sent_as_its_object() -> None:
+    sound = Sound.rtttl("a", loop=True)
+
+    assert _wire_dump(_Holder(sound=sound)) == {"sound": {"rtttl": "a", "loop": True}}
+
+
+def test_a_sound_that_was_built_wrongly_is_caught_when_it_is_sent() -> None:
+    bad = Sound.model_construct(kind="track", value="x")
+
+    with pytest.raises(ValueError, match="holds an invalid value"):
+        _wire_dump(_Holder.model_construct(sound=bad))
+
+
+def test_the_input_is_not_shown_in_an_error() -> None:
+    with pytest.raises(ValidationError) as error:
+        Sound(kind="file", value=12345)
+
+    assert "12345" not in str(error.value)
