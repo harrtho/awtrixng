@@ -204,7 +204,7 @@ is sent. The table under Inputs that the library refuses lists what is refused.
 
 The apps are in the memory of the clock, by the upstream description, and are gone
 after a restart; this was not tried. What was seen of them is in
-[`docs/platforms.md`](docs/platforms.md).
+[`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
 ### Inputs that the library refuses
 
@@ -446,7 +446,7 @@ same as for an answer with the status 413, and its message says that the body wa
 not sent. If the clock answers the request for its capabilities with an error, the
 body is sent, and the clock decides. None of this was observed on an ESP32 or a
 TC002, and `awtrix-linux` took larger bodies than 2 MiB, see
-`docs/platforms.md`.
+[`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
 Known limitation: with this client a body of more than 2 MiB is refused for every
 clock, including `awtrix-linux`, which took up to 8 MiB in the probe. There is no
@@ -557,7 +557,7 @@ it is refused:
   variable above does not change this.
 
 What the tests and other checks have shown about the platforms is listed in the
-file `docs/platforms.md` of the repository.
+file [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md) of the repository.
 
 ### Routes
 
@@ -584,6 +584,6 @@ file cannot be used. Differences are expected until the package has all routes.
 
 ## License
 
-This package is released under the [MIT License](LICENSE). The license covers
+This package is released under the [MIT License](https://github.com/harrtho/awtrixng/blob/main/LICENSE). The license covers
 this package only, not the AWTRIX NG firmware, which has its
 [own license](https://github.com/Blueforcer/awtrix-ng/blob/main/LICENSE.md).
