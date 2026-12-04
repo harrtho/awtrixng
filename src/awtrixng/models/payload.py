@@ -89,6 +89,18 @@ def _check_payload(payload: "Payload") -> None:
             "upstream documentation (not observed on a clock) the fade beats "
             "the blinking; this library refuses setting both"
         )
+    text = payload.text
+    # An empty list of fragments has nothing that the color could not reach.
+    if (
+        text
+        and not isinstance(text, str)
+        and payload.text_color is not None
+        and payload.text_color != "palette"
+    ):
+        raise ValueError(
+            "text_color has no effect on text that is a list of fragments: "
+            'give each fragment a color, or set text_color to "palette"'
+        )
 
 
 class Payload(RequestModel):
