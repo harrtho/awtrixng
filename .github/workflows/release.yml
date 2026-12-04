@@ -1,0 +1,117 @@
+name: Release
+
+# A tag that starts with v builds the package and publishes it. A manual run is a
+# dry run: it checks, builds and tests, but it never publishes.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check on Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: true
+      matrix:
+        python-version: ["3.11", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.10"
+          python-version: ${{ matrix.python-version }}
+          enable-cache: false
+      # The tag must name the version of the package, and the changelog must have
+      # the section of that version. On a tag, the heading must carry a real
+      # date. A run that is not on a tag skips the tag name, and it accepts the
+      # placeholder YYYY-MM-DD, so a dry run does not catch a missing date.
+      - name: Check the tag and the changelog
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          uv run --no-project python - <<'PY'
+          import os
+          import re
+          import sys
+          import tomllib
+
+          with open("pyproject.toml", "rb") as file:
+              version = tomllib.load(file)["project"]["version"]
+          with open("CHANGELOG.md", encoding="utf-8") as file:
+              changelog = file.read()
+          is_tag = os.environ["REF_TYPE"] == "tag"
+          problems = []
+          if is_tag and os.environ["REF_NAME"] != f"v{version}":
+              problems.append(f"the tag is {os.environ['REF_NAME']}, the version is {version}")
+          date = r"\d{4}-\d{2}-\d{2}\s*$" if is_tag else ""
+          heading = rf"^## \[{re.escape(version)}\] - {date}"
+          if not re.search(heading, changelog, re.MULTILINE):
+              problems.append(f"CHANGELOG.md has no section '## [{version}] - ' with a date")
+          if problems:
+              sys.exit("\n".join(problems))
+          PY
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run mypy
+      - run: uv run pytest
+
+  build:
+    name: Build
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.10"
+          python-version: "3.14"
+          enable-cache: false
+      - run: uv sync --locked
+      - run: uv build
+      - run: uv run python -m scripts.check_dist dist
+      - name: Smoke test of the wheel
+        run: >-
+          uv run --no-project --isolated --with dist/*.whl
+          python -I -c "import awtrixng; print(awtrixng.__version__)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    # Only a tag that was pushed publishes, never a manual run.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dist
+          path: dist/
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.10"
+          enable-cache: false
+      - run: uv publish --trusted-publishing always dist/*
