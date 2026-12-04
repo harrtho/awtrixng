@@ -16,6 +16,7 @@ from awtrixng import (
     Color,
     ColorValue,
     DisplayState,
+    Notification,
     PlacedIcon,
     Unset,
 )
@@ -281,8 +282,8 @@ def test_notification_of_the_example_is_sent() -> None:
         "text": "Doorbell",
         "icon": "1234",
         "textColor": _RED,
-        "hold": True,
         "name": "doorbell",
+        "hold": True,
     }
 
 
@@ -294,7 +295,7 @@ def test_color_arguments_are_sent() -> None:
 
 def test_colors_in_a_list_are_sent() -> None:
     assert _wire_dump(usage.colors_in_a_list()) == {
-        "chartColors": [_RED, _RED, _RED, _HSV_RED, _RED, _RED, _HSV_RED]
+        "palette": [_RED, _RED, _RED, _HSV_RED, _RED, _RED, _HSV_RED]
     }
 
 
@@ -303,7 +304,7 @@ def test_assigned_color_is_sent() -> None:
 
 
 @pytest.mark.parametrize("notification", usage.durations())
-def test_duration_is_sent(notification: usage.Notification) -> None:
+def test_duration_is_sent(notification: Notification) -> None:
     assert _wire_dump(notification) == {"durationMs": 10_000}
 
 
@@ -321,10 +322,10 @@ def test_response_color_is_read_and_reused() -> None:
 
 def test_response_color_list_is_reused() -> None:
     state = usage.State.model_validate(
-        {"textColor": 0, "chartColors": ["#F00", 0xFF0000]}
+        {"textColor": 0, "paletteColors": ["#F00", 0xFF0000]}
     )
 
-    assert _wire_dump(usage.reuse_color_list(state)) == {"chartColors": [_RED, _RED]}
+    assert _wire_dump(usage.reuse_color_list(state)) == {"palette": [_RED, _RED]}
 
 
 def test_missing_response_color_list_stays_unset() -> None:
@@ -918,13 +919,13 @@ def test_notification_sounds_are_sent() -> None:
 
     assert sent == [
         {"sound": "ding"},
+        {"sound": ""},
+        {"sound": None},
         {"sound": {"file": "ding", "loop": True}},
         {"sound": {"rtttl": "a:d=4,o=5,b=100:c"}},
         {"sound": {"song": "x"}},
         {"sound": {"speech": "Hello", "loop": False}},
         {"sound": {"track": 3}},
-        {"sound": {"station": "jazz"}},
-        {"sound": {"station": 0}},
         {"sound": {"file": "ding", "loop": True}},
         {"sound": ["ding", "dong"]},
         {"sound": ["ding", {"rtttl": "a:d=4,o=5,b=100:c", "loop": True}]},
@@ -932,6 +933,7 @@ def test_notification_sounds_are_sent() -> None:
         {"sound": ["ding", "dong"]},
         {"sound": [{"file": "a"}, "b"]},
         {"sound": [{"song": "x"}, "ding"]},
+        {"sound": None},
     ]
 
 
@@ -948,6 +950,9 @@ def test_a_forwarded_sound_leaves_out_what_is_not_given() -> None:
         usage.notification_sound_of_a_list_of_numbers,
         usage.notification_sound_without_a_value,
         usage.sound_of_a_station_with_loop,
+        usage.notification_sound_of_a_station,
+        usage.notification_sound_of_a_station_by_position,
+        usage.notification_sound_of_a_station_in_a_list,
     ],
 )
 def test_sounds_that_mypy_refuses_are_refused_at_runtime(

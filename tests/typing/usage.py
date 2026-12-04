@@ -1,8 +1,7 @@
 """Code as a user of the library writes it. mypy must accept all of it.
 
 It follows the example of section 3.3 of the feature specification as far as
-its classes exist. Until the library has a Notification, a stand-in with some of
-its fields takes its place. The tests also run this code.
+its classes exist. The tests also run this code.
 """
 
 from collections.abc import Sequence
@@ -31,11 +30,11 @@ from awtrixng import (
     DrawRect,
     DrawText,
     DrawValue,
-    DurationValue,
     Hsv,
     IconMode,
     MelodyName,
     Mp3Name,
+    Notification,
     PaletteStop,
     PaletteValue,
     Payload,
@@ -59,19 +58,6 @@ from awtrixng import (
 )
 
 
-class Notification(RequestModel):
-    """Stand-in for the notification of the example."""
-
-    text: str | None = None
-    icon: str | None = None
-    text_color: ColorValue | Literal["palette"] | None = None
-    chart_colors: list[ColorValue] | None = None
-    duration_ms: DurationValue | None = None
-    hold: bool | None = None
-    name: str | None = None
-    sound: SoundInput | None = None
-
-
 class Login(RequestModel):
     """Stand-in for a request with a secret."""
 
@@ -83,7 +69,7 @@ class State(ResponseModel):
     """Stand-in for an answer with a color."""
 
     text_color: Color
-    chart_colors: list[Color] | None = None
+    palette_colors: list[Color] | None = None
 
 
 class Selection(RequestModel):
@@ -414,7 +400,7 @@ def colors_as_arguments() -> list[Notification]:
 
 def colors_in_a_list() -> Notification:
     return Notification(
-        chart_colors=[
+        palette=[
             "#FF0000",
             0xFF0000,
             Color(255, 0, 0),
@@ -468,9 +454,9 @@ def reuse_color(state: State) -> Notification:
 
 def reuse_color_list(state: State) -> Notification:
     notification = Notification()
-    if state.chart_colors is not None:
+    if state.palette_colors is not None:
         # The new list is needed, as a list[Color] is no list[ColorValue].
-        notification.chart_colors = [*state.chart_colors]
+        notification.palette = [*state.palette_colors]
     return notification
 
 
@@ -822,15 +808,17 @@ def notification_sounds() -> list[Notification]:
     assigned = Notification()
     assigned.sound = Sound.speech("Hello")
     assigned.sound = (Sound.song("x"), "ding")
+    cleared = Notification(sound="ding")
+    cleared.sound = None
     return [
         Notification(sound="ding"),
+        Notification(sound=""),
+        Notification(sound=None),
         Notification(sound=Sound.file("ding", loop=True)),
         Notification(sound=Sound.rtttl("a:d=4,o=5,b=100:c")),
         Notification(sound=Sound.song("x")),
         Notification(sound=Sound.speech("Hello", loop=False)),
         Notification(sound=Sound.track(3)),
-        Notification(sound=Sound.station("jazz")),
-        Notification(sound=Sound.station(0)),
         Notification(sound=Sound(kind="file", value="ding", loop=True)),
         Notification(sound=names),
         Notification(sound=mixed),
@@ -838,7 +826,20 @@ def notification_sounds() -> list[Notification]:
         Notification(sound=sequence),
         Notification(sound=(Sound.file("a"), "b")),
         assigned,
+        cleared,
     ]
+
+
+def notification_sound_of_a_station() -> Notification:
+    return Notification(sound=Sound.station("jazz"))
+
+
+def notification_sound_of_a_station_by_position() -> Notification:
+    return Notification(sound=Sound.station(0))
+
+
+def notification_sound_of_a_station_in_a_list() -> Notification:
+    return Notification(sound=["ding", Sound.station("jazz")])
 
 
 def notification_sound_forwarded(sound: SoundInput | None = None) -> Notification:
