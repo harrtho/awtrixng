@@ -124,12 +124,16 @@ class Payload(RequestModel):
     a clock knows are in its capabilities.
 
     The color of a plain text comes from the first of these that applies: the
-    colors of a palette (``text_color`` set to ``"palette"`` and a palette in the
-    payload, which switches blinking and fading off), the fade, the blinking,
-    ``text_color``, and last the text color of the clock. So a fade beats
-    blinking. With fragments, each one has its color, white if it has none, and
-    ``text_color`` has no effect unless it is ``"palette"``. The palette is one
-    of the fields described below.
+    colors of a palette (``text_color`` set to ``"palette"`` and a palette in
+    the payload, which switches blinking and fading off), the fade, the
+    blinking, ``text_color``, and last the text color of the clock. By the
+    upstream documentation, and not observed on a clock, the fade beats the
+    blinking; this library refuses setting both ``text_blink_ms`` and
+    ``text_fade_ms``. With fragments, each one has its color, white if it has
+    none, and a ``text_color`` other than ``"palette"`` was ignored, so that is
+    refused here too. An empty list of fragments has no color to miss, and
+    ``text_color`` is allowed with it. The palette is one of the fields
+    described below.
 
     ``text_offset_x`` moves the text sideways after it has been placed, to the
     right if it is positive. The periods are from 0 to 2147483647 ms and the
@@ -213,10 +217,12 @@ class Payload(RequestModel):
     Background, effects and overlay:
 
     ``background_color`` fills the display behind the text. awtrix-linux drew
-    no background when an ``effect`` was set, so the color does nothing then.
-    It drew no effect and no background either when the icon was as wide as
-    the display: the rows outside the icon kept what was on the display
-    before. The clock refuses ``None`` and ``"palette"`` as a background color.
+    no background when an ``effect`` was set, as the effect took its place, so
+    the two are refused together here. An empty ``effect`` is no effect and goes
+    with a background color. awtrix-linux also drew no effect and no
+    background either when the icon was as wide as the display: the rows
+    outside the icon kept what was on the display before. The clock refuses
+    ``None`` and ``"palette"`` as a background color.
 
     ``effect`` is the name of an animated background, and ``""`` means none.
     The clock reads the case of a name freely and answers an unknown name with
@@ -238,6 +244,35 @@ class Payload(RequestModel):
     error and takes a value that is not a ``str`` as no overlay, which is
     refused here. The overlay of a payload differed on the display from that
     of the whole display.
+
+    Timing:
+
+    ``duration_ms`` is how long a notification stays, in milliseconds or as a
+    ``timedelta`` of whole milliseconds. A missing value, and 0, leave it to
+    the usual duration of the clock. A negative number was replaced by the
+    usual duration without an error on awtrix-linux, so it is refused here, and
+    a fraction was cut to a whole number, so a ``float`` is refused too.
+    Nothing wrapped around there, and a duration of 2147483648 or larger kept
+    the notification for more than 12 seconds. No upper limit was seen up to
+    9223372036854775807 (2**63-1), so none is set here. By the upstream
+    documentation, which was not checked on a clock, a notification that is
+    held ignores the duration.
+
+    ``repeat`` is how often scrolling text runs. 0, or leaving it out, applies
+    the settings of the clock. By the upstream documentation, and not observed
+    on a clock, a text that fits has nothing to scroll, and the duration
+    decides there. A ``repeat`` of 2 made a scrolling notification last longer
+    than one run on awtrix-linux, and 4294967298 acted as 2, so a number
+    outside 0 to 2147483647 is refused. A negative number gave varying times,
+    and none of them switched the repeat off. ``repeat`` is a field of its own
+    and is not part of ``scroll``, which the clock refuses with an error. The
+    clock took a ``str``, a ``bool`` and ``None`` for either field as unset,
+    which is refused here.
+
+    A combination of fields that is refused is checked when a payload is
+    built, copied with ``model_copy(update=...)`` or assigned to. A failed
+    assignment can leave the changed value in the object, and the request then
+    fails when it is built.
 
     Palette:
 

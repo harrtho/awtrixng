@@ -170,6 +170,22 @@ All notable changes to this package are listed here. The format follows
   numbers longer than the probe waited, with no other request answered. That is
   not checked here, since nothing is drawn wrong. The size of the request is left
   to the clock.
+- The timing fields of `Payload`: `duration_ms` and `repeat`, between `icons`
+  and `bar_chart`. A negative `duration_ms` raises an error without sending
+  anything, as `awtrix-linux` replaced it with the usual duration. A `repeat`
+  outside 0 to 2147483647 does too, as a larger number wrapped around there and
+  a negative one gave varying durations. No upper limit of `duration_ms` was
+  seen up to 2**63-1, as none wrapped around.
+- A `Payload` raises an error, also for a copy and an assignment and before a
+  request is sent, for three combinations that `awtrix-linux` handled without
+  a word:
+  - `text_blink_ms` together with `text_fade_ms`, as by the upstream
+    documentation, which was not observed on a clock, the fade beats the
+    blinking, and this library refuses setting both;
+  - a `text_color` other than `"palette"` together with a text that is a
+    non-empty list of fragments, as the color was ignored;
+  - a `background_color` together with a non-empty `effect`, as the effect took
+    the place of the color.
 - `Sound` and `SoundInput` for the sound of a request, and the alias `SoundKind`.
   A `Sound` is built with `Sound.file()`, `Sound.rtttl()`, `Sound.song()`,
   `Sound.speech()`, `Sound.track()` or `Sound.station()`, and each but the last
