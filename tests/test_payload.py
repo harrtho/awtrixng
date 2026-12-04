@@ -207,6 +207,54 @@ def test_all_fields_are_sent_in_the_order_of_the_fields() -> None:
     assert list(body.items()) == [(_FIELDS[name], _SENT[name]) for name in names]
 
 
+def test_the_fade_is_sent_in_the_order_of_the_fields() -> None:
+    payload = _payload(text_align="end", text_fade_ms=900, text_color="#fff")
+
+    assert list(_wire_dump(payload)) == ["textColor", "textFadeMs", "textAlign"]
+
+
+def test_blinking_together_with_fading_is_refused() -> None:
+    with pytest.raises(ValidationError, match="the fade beats the blinking"):
+        Payload(text_blink_ms=600, text_fade_ms=900)
+    with pytest.raises(ValidationError, match="text_blink_ms and text_fade_ms"):
+        Payload(text_blink_ms=0, text_fade_ms=0)
+
+
+def test_blinking_and_fading_are_refused_together_by_assignment_and_copy() -> None:
+    payload = Payload(text_blink_ms=600)
+
+    with pytest.raises(ValidationError, match="the fade beats the blinking"):
+        payload.text_fade_ms = 900
+    with pytest.raises(ValidationError, match="the fade beats the blinking"):
+        payload.model_copy(update={"text_fade_ms": 900})
+    assert Payload(text_blink_ms=600).model_copy(update={"text_blink_ms": 5}) == (
+        Payload(text_blink_ms=5)
+    )
+
+
+def test_a_failed_assignment_of_a_pair_leaves_a_payload_that_cannot_be_sent() -> None:
+    payload = Payload(text_blink_ms=600)
+    with pytest.raises(ValidationError):
+        payload.text_fade_ms = 900
+
+    # The failed assignment left the new value in the object.
+    assert payload.text_fade_ms == 900
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(payload)
+
+
+def test_a_pair_that_is_set_without_validation_cannot_be_sent() -> None:
+    payload = Payload.model_construct(text_blink_ms=600, text_fade_ms=900)
+
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(payload)
+
+
+def test_a_blink_or_a_fade_alone_is_sent() -> None:
+    assert _wire_dump(Payload(text_blink_ms=0)) == {"textBlinkMs": 0}
+    assert _wire_dump(Payload(text_fade_ms=0)) == {"textFadeMs": 0}
+
+
 def test_plain_text_with_a_color_and_blinking() -> None:
     payload = Payload(
         text="Door", text_color="#ff8800", text_blink_ms=timedelta(milliseconds=600)
