@@ -67,6 +67,18 @@ _NOTIFICATIONS_DISMISSED: _Sent = [
     ("DELETE", "/api/v1/notifications/active", b""),
     ("DELETE", "/api/v1/notifications/active", b""),
 ]
+_WEATHER_PUSHED: _Sent = [
+    (
+        "PUT",
+        "/api/v1/apps/pushed/weather",
+        (
+            b'{"text":"21 C","textColor":"#00FF00","icon":"1234",'
+            b'"lifetimeMs":300000,"lifetimeExpiry":"mark"}'
+        ),
+    ),
+    ("PUT", "/api/v1/apps/pushed/clouds", b'{"text":"Cloudy","lifetimeMs":60000}'),
+    ("DELETE", "/api/v1/apps/weather", b""),
+]
 
 
 def _patch(body: bytes) -> tuple[str, str, bytes]:
@@ -303,6 +315,36 @@ async def test_notifications_are_used_with_the_async_client(
         await function(clock)
 
     assert handler.sent == sent
+
+
+def test_apps_are_used() -> None:
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    with AwtrixClient("clock.invalid", transport=transport) as clock:
+        usage.push_weather(clock)
+
+    assert handler.sent == _WEATHER_PUSHED
+
+
+async def test_apps_are_used_with_the_async_client() -> None:
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        await usage.push_weather_to_async_clock(clock)
+
+    assert handler.sent == _WEATHER_PUSHED
+
+
+def test_app_of_the_example_is_sent() -> None:
+    assert _wire_dump(usage.weather_app()) == {
+        "text": "21 C",
+        "icon": "1234",
+        "textColor": "#00FF00",
+        "lifetimeMs": 300_000,
+        "lifetimeExpiry": "mark",
+    }
 
 
 @pytest.mark.parametrize(("color", "body"), _BLINKING)

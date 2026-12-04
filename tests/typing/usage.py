@@ -39,6 +39,7 @@ from awtrixng import (
     PaletteValue,
     Payload,
     PlacedIcon,
+    PushedApp,
     RequestModel,
     ResponseModel,
     Screen,
@@ -412,6 +413,28 @@ def dismiss_notifications(clock: AwtrixClient) -> None:
 async def dismiss_notifications_of_async_clock(clock: AsyncAwtrixClient) -> None:
     await clock.notifications.dismiss()
     await clock.notifications.dismiss(name=None)
+
+
+def weather_app() -> PushedApp:
+    return PushedApp(
+        text="21 C",
+        icon="1234",
+        text_color="#00FF00",
+        lifetime_ms=timedelta(minutes=5),
+        lifetime_expiry="mark",
+    )
+
+
+def push_weather(clock: AwtrixClient) -> None:
+    clock.apps.push("weather", weather_app())
+    clock.apps.push("clouds", PushedApp(text="Cloudy", lifetime_ms=60_000))
+    clock.apps.delete("weather")
+
+
+async def push_weather_to_async_clock(clock: AsyncAwtrixClient) -> None:
+    await clock.apps.push("weather", weather_app())
+    await clock.apps.push("clouds", PushedApp(text="Cloudy", lifetime_ms=60_000))
+    await clock.apps.delete("weather")
 
 
 def colors_as_arguments() -> list[Notification]:
