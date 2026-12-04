@@ -212,7 +212,7 @@ All notable changes to this package are listed here. The format follows
   documentation limits it to scripts. The routes that take a sound follow with
   later releases. `Notification` refuses a lone station.
 - `Notification`, a `Payload` with the fields `name`, `hold`, `stack`, `wakeup`
-  and `sound`. The request that sends it follows with a later release.
+  and `sound`.
   - The `name` raises an error if it is empty, is `active`, holds a slash or a
     line break, or is `.` or `..`. On `awtrix-linux`, a notification named
     `active` could not be dismissed by name, as that name dismissed the one that
@@ -234,3 +234,22 @@ All notable changes to this package are listed here. The format follows
     them, so passing them is an error here.
   - The `hold`, `stack` and `wakeup` behavior is that of the upstream
     documentation. It was not observed on a clock.
+- `notifications.send()` and `notifications.dismiss()` on both clients.
+  - `send(notification)` queues a `Notification`. It raises `ValueError`,
+    without sending anything, for anything that is not a `Notification` and for
+    a notification that holds nothing to show or play. A value in `text`,
+    `icon`, `icons`, `bar_chart`, `line_chart`, `progress`, `draw`,
+    `background_color`, `effect`, `overlay` or `sound` counts; an empty text,
+    list, drawing or sound does not, and a number does, also 0. On
+    `awtrix-linux`, `{}` and the empty values were accepted with 200 and showed
+    a blank screen, while `progress` 0 drew its bar. A black `background_color`
+    counts here although it showed nothing there. The payload is checked again
+    when the request is made, so a change in place or a failed assignment is
+    found. A full queue raises `InsufficientStorageError`, which was not
+    reproduced on `awtrix-linux`; by the upstream documentation, which was not
+    observed, the queue holds 32 notifications.
+  - `dismiss()` dismisses the notification that is shown, and
+    `dismiss(name)` the one with that name, shown or waiting. An unknown name
+    raises `NotFoundError` after one request. A name that is not text, or that
+    `Notification` refuses, raises `ValueError`. The name is sent as one encoded
+    path segment.

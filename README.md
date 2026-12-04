@@ -12,8 +12,8 @@ apps.
 
 The package is in development and has not been released yet. So far it reads the
 state, the firmware version and the capabilities of a clock, sets and clears its
-indicators, and reads and switches its display, including the weather overlay
-that all apps share and the mood light.
+indicators, sends and dismisses notifications, and reads and switches its
+display, including the weather overlay that all apps share and the mood light.
 
 ## Requirements
 
@@ -97,6 +97,57 @@ color nor whether the indicator is lit.
 `blink_ms`, the blinking ends, and if you omit `fade_ms`, the fading ends. Both
 take milliseconds or a `timedelta` from 0 to 65535 ms, and 0 turns the effect
 off.
+
+### Notifications
+
+A `Notification` is a payload that the clock shows once and then lets go. It
+takes the fields of the payload, such as `text`, `icon` and `text_color`, and
+four of its own: `name`, `hold`, `stack` and `wakeup`, besides `sound`.
+
+```python
+from awtrixng import AwtrixClient, Notification, Sound
+
+with AwtrixClient("awtrix.local") as clock:
+    clock.notifications.send(
+        Notification(
+            text="Doorbell",
+            text_color="#FF0000",
+            icon="1234",
+            name="doorbell",
+            hold=True,
+            sound=Sound.rtttl("d:d=4,o=5,b=120:c,e,g"),
+        )
+    )
+    # Later: dismiss it by name, or dismiss the one that is shown.
+    clock.notifications.dismiss("doorbell")
+    clock.notifications.dismiss()
+```
+
+`hold` keeps a notification until it is dismissed. A `name` is what `dismiss`
+takes later; it must not be empty, `active`, `.` or `..`, and must not hold a
+slash or a line break, and the same holds for the name passed to `dismiss`.
+Leave the name out to dismiss the notification that is shown.
+
+A notification must hold something to show or play: a value for `text`, `icon`,
+`icons`, a chart, `progress`, `draw`, `background_color`, `effect`, `overlay` or
+`sound`. An empty text, list or sound does not count, a number does, and a
+black `background_color` does too, although it showed nothing on awtrix-linux.
+`send` raises `ValueError` otherwise, and it also raises it for the
+combinations that a payload refuses. `Notification()` itself can be built
+empty, so that it can be filled afterward. A `sound` is a name, a `Sound` or a
+list of up to four of them; a lone `Sound.station()` is refused on a
+notification.
+
+When a list mixes names and `Sound` values, annotate it as `list[str | Sound]`,
+or a type checker takes it for a list of `object`:
+
+```python
+sounds: list[str | Sound] = ["ding", Sound.rtttl("a:d=4,o=5,b=100:c")]
+```
+
+What `hold`, `stack` and `wakeup` do on a clock, and whether a sound is played,
+was not observed here: `awtrix-linux` has no audio and the three follow the
+upstream documentation.
 
 ### Display
 
