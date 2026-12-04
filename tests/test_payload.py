@@ -255,6 +255,65 @@ def test_a_blink_or_a_fade_alone_is_sent() -> None:
     assert _wire_dump(Payload(text_fade_ms=0)) == {"textFadeMs": 0}
 
 
+@pytest.mark.parametrize(
+    "color",
+    [
+        "#ff8800",
+        0xFF8800,
+        Color(255, 136, 0),
+        [255, 136, 0],
+        (255, 136, 0),
+        Hsv(1, 2, 3),
+    ],
+)
+def test_a_text_color_with_fragments_is_refused(color: Any) -> None:
+    with pytest.raises(ValidationError, match="list of fragments"):
+        Payload(text=_fragments(), text_color=color)
+    with pytest.raises(ValidationError, match="list of fragments"):
+        Payload(text_color=color, text=tuple(_fragments()))
+
+
+def test_a_text_color_with_fragments_is_refused_by_assignment_and_copy() -> None:
+    payload = Payload(text=_fragments())
+
+    with pytest.raises(ValidationError, match="list of fragments"):
+        payload.text_color = "#fff"
+    with pytest.raises(ValidationError, match="list of fragments"):
+        payload.model_copy(update={"text_color": "#fff"})
+    with pytest.raises(ValidationError, match="list of fragments"):
+        Payload(text_color="#fff").model_copy(update={"text": _fragments()})
+
+
+def test_a_text_color_with_fragments_that_was_set_without_validation_is_refused() -> (
+    None
+):
+    payload = Payload.model_construct(text=_fragments(), text_color=Color(1, 2, 3))
+
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(payload)
+
+
+def test_the_palette_color_goes_with_fragments() -> None:
+    payload = Payload(text=_fragments(), text_color="palette")
+
+    assert _wire_dump(payload) == {**_FRAGMENTS_SENT, "textColor": "palette"}
+
+
+def test_a_text_color_goes_with_a_plain_text_and_with_no_fragments() -> None:
+    assert _wire_dump(Payload(text="Door", text_color="#f00")) == {
+        "text": "Door",
+        "textColor": "#FF0000",
+    }
+    assert _wire_dump(Payload(text="", text_color="#f00")) == {
+        "text": "",
+        "textColor": "#FF0000",
+    }
+    assert _wire_dump(Payload(text=[], text_color="#f00")) == {
+        "text": [],
+        "textColor": "#FF0000",
+    }
+
+
 def test_plain_text_with_a_color_and_blinking() -> None:
     payload = Payload(
         text="Door", text_color="#ff8800", text_blink_ms=timedelta(milliseconds=600)
