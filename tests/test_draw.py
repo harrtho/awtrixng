@@ -1,5 +1,6 @@
 """Tests for the commands of a drawing."""
 
+import base64
 from typing import Any
 
 import pytest
@@ -8,6 +9,7 @@ from pydantic import ValidationError
 import awtrixng
 from awtrixng import (
     Color,
+    DrawBitmap,
     DrawCircle,
     DrawCircleFill,
     DrawCommand,
@@ -37,6 +39,7 @@ _BAD_COLORS = ["red", "", "palette", True, 1.5, 0x1000000, "#11223344", [1, 2]]
 
 def test_types_are_exported() -> None:
     assert {
+        "DrawBitmap",
         "DrawCircle",
         "DrawCircleFill",
         "DrawCommand",
@@ -51,7 +54,7 @@ def test_types_are_exported() -> None:
 
 def test_the_commands_share_a_base() -> None:
     commands: list[Any] = [DrawPixel, DrawPixels, DrawLine, DrawRect, DrawRectFill]
-    commands += [DrawCircle, DrawCircleFill, DrawText]
+    commands += [DrawCircle, DrawCircleFill, DrawText, DrawBitmap]
 
     assert all(issubclass(command, DrawCommand) for command in commands)
 
@@ -431,3 +434,203 @@ def test_any_text_is_sent_as_it_is(text: str) -> None:
 def test_a_text_must_be_a_str(text: Any) -> None:
     with pytest.raises(ValidationError):
         DrawText(x=0, y=1, text=text)
+
+
+_RED_GREEN = bytes([255, 0, 0, 0, 255, 0])
+
+
+def _bitmap(**values: Any) -> DrawBitmap:
+    return DrawBitmap(**{"x": 1, "y": 2, "w": 2, "h": 1, "data": _RED_GREEN, **values})
+
+
+def test_bytes_are_sent_as_base64() -> None:
+    assert _bitmap()._wire() == ["bitmap", 1, 2, 2, 1, "/wAAAP8A"]
+
+
+@pytest.mark.parametrize(
+    "data",
+    [bytes(3), bytes(range(255)), b"\xfb\xff\xbf" * 7, bytes(3000)],
+)
+def test_the_base64_is_standard_padded_and_on_one_line(data: bytes) -> None:
+    command = DrawBitmap(x=0, y=0, w=len(data) // 3, h=1, data=data)
+
+    assert command._wire()[5] == base64.b64encode(data).decode("ascii")
+
+
+def test_base64_with_plus_and_slash_is_not_the_url_form() -> None:
+    sent = _bitmap(data=b"\xfb\xff\xbf" * 2)._wire()[5]
+
+    assert sent == "+/+/+/+/"
+
+
+def test_bytes_that_need_padding_are_padded() -> None:
+    sent = DrawBitmap(x=0, y=0, w=1, h=1, data=b"\x00\x01\x02")._wire()[5]
+
+    assert sent == "AAEC"
+    assert DrawBitmap(x=0, y=0, w=2, h=2, data=bytes(12))._wire()[5] == "A" * 16
+
+
+def test_colors_are_sent_as_a_list() -> None:
+    command = _bitmap(data=["#f00", (0, 255, 0)])
+
+    assert command._wire() == ["bitmap", 1, 2, 2, 1, ["#FF0000", "#00FF00"]]
+
+
+def test_colors_of_every_form_are_sent() -> None:
+    forms: list[Any] = [color for color, _ in _COLORS]
+    command = DrawBitmap(x=0, y=0, w=len(forms), h=1, data=forms)
+
+    assert command._wire()[5] == [sent for _, sent in _COLORS]
+
+
+@pytest.mark.parametrize("kind", [list, tuple])
+def test_colors_are_held_as_a_tuple(kind: Any) -> None:
+    command = _bitmap(data=kind(["#f00", Hsv(0, 100, 100)]))
+
+    assert command.data == (Color(255, 0, 0), Hsv(0, 100, 100))
+    assert hash(command) == hash(_bitmap(data=["#f00", Hsv(0, 100, 100)]))
+
+
+def test_colors_that_are_changed_later_are_not_seen() -> None:
+    colors = ["#f00", "#0f0"]
+    command = _bitmap(data=colors)
+
+    colors[0] = "#00f"
+
+    assert command._wire()[5] == ["#FF0000", "#00FF00"]
+
+
+def test_a_subclass_of_bytes_is_held_as_plain_bytes() -> None:
+    class Odd(bytes):
+        def __bytes__(self) -> bytes:
+            return b"other"
+
+        def __iter__(self) -> Any:
+            return iter(b"other")
+
+    command = _bitmap(data=Odd(_RED_GREEN))
+
+    assert type(command.data) is bytes
+    assert command.data == _RED_GREEN
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        "/wAAAP8A",
+        "#f00#0f0",
+        bytearray(_RED_GREEN),
+        memoryview(_RED_GREEN),
+        None,
+        5,
+        {"a": 1, "b": 2},
+        {"#f00", "#0f0"},
+        iter(["#f00", "#0f0"]),
+        ["#f00", None],
+        ["#f00", "red"],
+        ["#f00", True],
+        ["#f00", [1, 2]],
+        ["#f00", "palette"],
+        [["#f00"], ["#0f0"]],
+    ],
+)
+def test_data_of_another_kind_is_refused(data: Any) -> None:
+    with pytest.raises(ValidationError):
+        _bitmap(data=data)
+
+
+@pytest.mark.parametrize("length", [0, 1, 2, 3, 4, 5, 7, 8, 9, 60])
+def test_bytes_of_another_length_than_three_for_each_pixel_are_refused(
+    length: int,
+) -> None:
+    with pytest.raises(ValidationError, match="needs 6 bytes"):
+        _bitmap(data=bytes(length))
+
+
+@pytest.mark.parametrize("length", [0, 1, 3, 4, 100])
+def test_colors_of_another_number_than_one_for_each_pixel_are_refused(
+    length: int,
+) -> None:
+    with pytest.raises(ValidationError, match="needs 2 colors"):
+        _bitmap(data=["#f00"] * length)
+
+
+def test_the_length_follows_the_size() -> None:
+    assert DrawBitmap(x=0, y=0, w=3, h=2, data=bytes(18))._wire()[3:5] == [3, 2]
+    assert DrawBitmap(x=0, y=0, w=3, h=2, data=["#f00"] * 6)._wire()[3:5] == [3, 2]
+    with pytest.raises(ValidationError):
+        DrawBitmap(x=0, y=0, w=3, h=2, data=bytes(12))
+    with pytest.raises(ValidationError):
+        DrawBitmap(x=0, y=0, w=2, h=3, data=bytes(12))
+
+
+@pytest.mark.parametrize("size", [0, -1, -2, 2**31, 2**32 + 3, 1.0, True, None, "2"])
+@pytest.mark.parametrize("name", ["w", "h"])
+def test_a_size_below_one_or_not_a_whole_number_is_refused(
+    name: str, size: Any
+) -> None:
+    with pytest.raises(ValidationError):
+        _bitmap(**{name: size, "data": bytes(3 * 4)})
+
+
+@pytest.mark.parametrize("size", [0, -1, 2**31 - 1])
+def test_a_size_that_is_refused_is_not_sent_with_empty_data(size: int) -> None:
+    with pytest.raises(ValidationError):
+        _bitmap(w=size, data=b"")
+    with pytest.raises(ValidationError):
+        _bitmap(w=size, data=[])
+
+
+@pytest.mark.parametrize("number", [0, -1, 2**31 - 1, -(2**31)])
+@pytest.mark.parametrize("name", ["x", "y"])
+def test_a_bitmap_takes_a_position_of_32_bits(name: str, number: int) -> None:
+    assert number in _bitmap(**{name: number})._wire()
+
+
+@pytest.mark.parametrize("number", [2**31, -(2**31) - 1, 2**32 + 3, 1.0, True, None])
+@pytest.mark.parametrize("name", ["x", "y"])
+def test_a_bitmap_refuses_a_bad_position(name: str, number: Any) -> None:
+    with pytest.raises(ValidationError):
+        _bitmap(**{name: number})
+
+
+def test_a_bitmap_has_no_color() -> None:
+    with pytest.raises(ValidationError):
+        _bitmap(color="#f00")
+
+
+@pytest.mark.parametrize("name", ["x", "y", "w", "h", "data"])
+def test_a_bitmap_needs_every_value(name: str) -> None:
+    values: dict[str, Any] = {"x": 1, "y": 2, "w": 2, "h": 1, "data": _RED_GREEN}
+    del values[name]
+
+    with pytest.raises(ValidationError):
+        DrawBitmap(**values)
+
+
+def test_a_bitmap_is_immutable_equal_and_hashable() -> None:
+    command = _bitmap()
+
+    with pytest.raises(ValidationError):
+        command.data = b"x"  # type: ignore[misc]
+    assert command == _bitmap()
+    assert hash(command) == hash(_bitmap())
+    assert command != _bitmap(x=0)
+    assert command != _bitmap(data=["#f00", "#0f0"])
+
+
+def test_a_bitmap_is_checked_again_by_a_copy() -> None:
+    command = _bitmap()
+
+    assert command.model_copy(update={"x": 5})._wire()[1] == 5
+    with pytest.raises(ValidationError):
+        command.model_copy(update={"w": 3})
+    with pytest.raises(ValidationError):
+        command.model_copy(update={"data": bytes(5)})
+    assert command.model_copy(update={"w": 1, "data": bytes(3)}).w == 1
+
+
+def test_a_bitmap_of_the_whole_display_is_sent() -> None:
+    command = DrawBitmap(x=0, y=0, w=52, h=16, data=bytes(52 * 16 * 3))
+
+    assert len(command._wire()[5]) == 52 * 16 * 4
