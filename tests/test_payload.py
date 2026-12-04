@@ -1352,6 +1352,39 @@ def test_an_effect_speed_that_is_changed_in_place_cannot_be_sent() -> None:
         _wire_dump(payload)
 
 
+@pytest.mark.parametrize("effect", ["Plasma", "fade", " ", "unknown"])
+def test_a_background_with_any_non_empty_effect_is_refused(effect: str) -> None:
+    with pytest.raises(ValidationError, match="background_color cannot be set"):
+        Payload(background_color="#f00", effect=effect)
+    with pytest.raises(ValidationError, match="background_color cannot be set"):
+        Payload(effect=effect, background_color=0)
+
+
+def test_a_background_with_an_empty_effect_is_sent() -> None:
+    payload = Payload(background_color="#f00", effect="")
+
+    assert _wire_dump(payload) == {"backgroundColor": "#FF0000", "effect": ""}
+
+
+def test_a_background_with_an_effect_is_refused_by_assignment_and_copy() -> None:
+    payload = Payload(background_color="#f00")
+
+    with pytest.raises(ValidationError, match="the clock draws the effect"):
+        payload.effect = "Plasma"
+    with pytest.raises(ValidationError, match="the clock draws the effect"):
+        Payload(effect="Plasma").model_copy(update={"background_color": "#f00"})
+    assert Payload(background_color="#f00", effect="").model_copy(
+        update={"effect": ""}
+    ) == Payload(background_color="#f00", effect="")
+
+
+def test_a_background_with_an_effect_set_without_validation_is_refused() -> None:
+    payload = Payload.model_construct(background_color=Color(1, 2, 3), effect="Fade")
+
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(payload)
+
+
 def test_a_background_with_an_effect_is_refused() -> None:
     with pytest.raises(ValidationError, match="the clock draws the effect"):
         Payload(background_color="#f00", effect="Plasma")
