@@ -51,6 +51,7 @@ from awtrixng.models.capabilities import (
 from awtrixng.models.colors import Color, ColorValue, Hsv
 from awtrixng.models.display import DisplayState, MoodlightState, OverlaySettings
 from awtrixng.models.draw import (
+    DrawBitmap,
     DrawCircle,
     DrawCircleFill,
     DrawCommand,
@@ -111,6 +112,7 @@ __all__ = [
     "DisplayCapabilities",
     "DisplayResource",
     "DisplayState",
+    "DrawBitmap",
     "DrawCircle",
     "DrawCircleFill",
     "DrawCommand",

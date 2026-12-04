@@ -1,12 +1,20 @@
 """Drawing commands in requests."""
 
+import base64
 from collections.abc import Sequence
-from typing import Annotated, Any, ClassVar
+from typing import Annotated, Any, ClassVar, Self
 
-from pydantic import ConfigDict, PlainValidator
+from pydantic import ConfigDict, Field, PlainValidator, model_validator
 
 from awtrixng.models.base import _NULLABLE, RequestModel
-from awtrixng.models.colors import ColorValue, _color_to_wire, _is_whole_number
+from awtrixng.models.colors import (
+    Color,
+    ColorValue,
+    Hsv,
+    _color_to_wire,
+    _is_whole_number,
+    _parse_color_value,
+)
 from awtrixng.models.types import _INT32_MAX, _INT32_MIN, _Int32
 
 
@@ -259,3 +267,83 @@ class DrawText(DrawCommand):
 
     def _wire(self) -> list[Any]:
         return [self._NAME, self.x, self.y, self.text, *_color_part(self.color)]
+
+
+def _parse_bitmap_data(value: object) -> bytes | tuple[Color | Hsv, ...]:
+    # A subclass of bytes may write itself differently, so its buffer is copied.
+    if isinstance(value, bytes):
+        return bytes(memoryview(value))
+    if isinstance(value, list | tuple):
+        return tuple(_parse_color_value(item) for item in value)
+    raise ValueError("the data of a bitmap must be bytes, or a list or tuple of colors")
+
+
+# The size of a bitmap, which must be at least 1, as it is the number of pixels
+# that the data has to fill.
+_BitmapSize = Annotated[int, Field(ge=1, le=_INT32_MAX)]
+
+# The data of a bitmap. It is bytes of three values for each pixel, which are red,
+# green and blue, or a list or tuple of colors. The static type is wide, so that a
+# list of any color form is accepted by the type checker. A str is refused when
+# it is validated, as it could stand for a color or for base64.
+_BitmapData = Annotated[
+    bytes | Sequence[ColorValue],
+    PlainValidator(_parse_bitmap_data),
+]
+
+
+class DrawBitmap(DrawCommand):
+    """An image of ``w`` by ``h`` pixels with its upper left corner at ``x``, ``y``.
+
+    ``data`` is either ``bytes`` with the red, green and blue value of each
+    pixel, row by row from the upper left, or a list or tuple of colors of any form
+    that ``ColorValue`` takes, in the same order. The bytes are sent as base64,
+    which is much shorter than a list of colors. A ``str``, a ``bytearray`` and
+    a ``memoryview`` are refused, as is a color that cannot be read. There is
+    no color to give, as the pixels bring their own.
+
+    The data must be ``w * h * 3`` bytes, or ``w * h`` colors, and ``w`` and
+    ``h`` must be at least 1. On awtrix-linux, data that was too short left
+    the pixels that it did not reach unlit and data that was too long was
+    dropped at the end, both without an error. A size that was not positive
+    drew nothing. These are all refused here, as they are silent. A pixel of
+    black did not light the pixel. A bitmap that is partly or wholly beyond the
+    area was cut off, and one that was wider than the display was drawn as far
+    as the display goes.
+
+    Not observed on awtrix-linux, and taken from the upstream release notes: a
+    large bitmap could restart a clock when its memory was short. How large a
+    request a clock takes is not checked here.
+    """
+
+    _NAME: ClassVar[str] = "bitmap"
+
+    x: _Int32
+    y: _Int32
+    w: _BitmapSize
+    h: _BitmapSize
+    data: _BitmapData
+
+    @model_validator(mode="after")
+    def _check_the_length(self) -> Self:
+        pixels = self.w * self.h
+        if isinstance(self.data, bytes):
+            if len(self.data) != pixels * 3:
+                raise ValueError(
+                    f"a bitmap of {self.w} by {self.h} needs {pixels * 3} bytes of "
+                    f"data, not {len(self.data)}"
+                )
+        elif len(self.data) != pixels:
+            raise ValueError(
+                f"a bitmap of {self.w} by {self.h} needs {pixels} colors, "
+                f"not {len(self.data)}"
+            )
+        return self
+
+    def _wire(self) -> list[Any]:
+        data: str | list[Any]
+        if isinstance(self.data, bytes):
+            data = base64.b64encode(self.data).decode("ascii")
+        else:
+            data = [_color_to_wire(color) for color in self.data]
+        return [self._NAME, self.x, self.y, self.w, self.h, data]
