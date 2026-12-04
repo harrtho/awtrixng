@@ -161,3 +161,29 @@ All notable changes to this package are listed here. The format follows
   numbers longer than the probe waited, with no other request answered. That is
   not checked here, since nothing is drawn wrong. The size of the request is left
   to the clock.
+- `Sound` and `SoundInput` for the sound of a request, and the alias `SoundKind`.
+  A `Sound` is built with `Sound.file()`, `Sound.rtttl()`, `Sound.song()`,
+  `Sound.speech()`, `Sound.track()` or `Sound.station()`, and each but the last
+  takes `loop`. `Sound.station()` has no `loop`, as `awtrix-linux` refused it
+  with a station. A sound is immutable, and its dump is the object that is sent.
+  `SoundInput` is a `str`, a `Sound` or a list or tuple of 1 to 4 of them. These
+  raise an error without sending anything for:
+  - a value of a wrong type: a `track` that is not a whole number, text that is
+    not a `str`, a `loop` that is not a `bool`, and `None` for a value, or for
+    the `loop` of the constructor (the factories take `loop=None` as unset);
+  - an empty list, a list of more than 4 entries, a list in a list, and an entry
+    that is not a `str` or a `Sound`;
+  - a `station` in a list, which the clock refused.
+
+  The limits that the clock answers with an error are left to it: the name of a
+  file, the length of a melody or a text that is spoken, and the numbers of a
+  track and a station. A `track` of 4294967297 did not wrap around on
+  `awtrix-linux`, but was refused. A `str` is sent as it is, and a `Sound` with
+  `loop` and a station is not checked. `awtrix-linux` has no audio, so only the
+  checks of the body were seen and no sound was heard. The platform of a clock
+  decides which kinds it knows, which is not checked here. The upstream
+  documentation says that a list is played from its first entry that the clock
+  can play, which was not seen. `nextBar` is not offered, as the upstream
+  documentation limits it to scripts. The routes that take a sound follow with
+  later releases, and a later release of the notification will refuse a lone
+  station.

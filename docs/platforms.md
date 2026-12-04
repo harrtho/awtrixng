@@ -240,6 +240,68 @@ What follows was seen by hand, and no test checks it:
   the light was gone when the light was cleared 8 s later. A held notification
   was still shown after such a wait.
 
+#### Sounds
+
+Sounds were sent to `POST /api/v1/audio/play`. The container has no audio output,
+and every audio flag of its capabilities is false, so nothing was played or
+heard. Only the checks of the body could be seen: a body that passed them was
+answered with 503, and a body that did not with 422.
+
+- A string, a file, an RTTTL melody, a song, a speech, a track and a station
+  each passed the checks. So did a list of one, two and four entries, and an
+  entry with `loop` set to `true` or `false`. A name with `Script/` in front
+  passed too.
+- `[]`, a list of five, a list that held a list, a number as an entry, a number
+  or `null` as the sound and an object with two sources led to 422, and so did
+  `nextBar` alone. The field was `[0]` for the entry that was at fault, and
+  `[0].station` or `[1].station` for a station in a list, even as the first
+  entry.
+- A `track` that was `true` or 0 led to 422 with the field `track`, and a
+  `station` that was `true` with the field `station`. So did a `track` of 3000
+  and a `station` of -1, with one of these two fields. A `file` or an `rtttl`
+  that was a number led to 422 with the fields `file` and `rtttl`.
+- `loop` as `1` led to 422 with the field `loop`, and so did `loop` together with
+  a station.
+- A `track` of 4294967297 was refused as well, so a number of 32 bits did not
+  wrap around.
+- `""`, a name with a space in it, one of 33 characters, a `speech` of 513 bytes
+  or an empty one, an `rtttl` of 513 characters, an empty `station` and a list
+  with an empty name in it led to 422.
+
+What follows was seen by hand, and no test checks it:
+
+- A body that passed the checks was answered with the message `no sound output`,
+  `no melody output` or one like it. `GET /api/v1/audio` did not change. The
+  platform keys were all known, and none was answered as unknown. An address that
+  starts with `http://` passed too.
+- A string was taken as the name of a file. A name with a newline in it led to
+  422 with the field `file`, as did `""`, a name with a space and one of 33
+  characters.
+- `{}`, a list of five, `null`, a number or `true` led to 422. An empty entry led
+  to 422 with `[1].file`. An unknown key and `RTTTL` in capitals led to 422.
+- `track` took 1 to 2999. 0, 3000, -1, 3.7, `"3"` and `true` led to 422 with the
+  field `track`, and so did 4294967297.
+- `station` took a name and 0. -1, 1.5, `true` and `""` led to 422 with the field
+  `station`. In a list it led to 422 with the message `not here`. On the route of
+  notifications, `sound` as a `station` led to 422 with `sound.station` as well.
+- `loop` took `true` and `false`. `"true"` and `null` led to 422 with the field
+  `loop`, and a `loop` together with a station was answered with the message
+  `not with station`.
+- An `rtttl` of 512 characters passed the length, and one of 513 led to 422 with
+  the message `at most 512 characters`, also for 300 letters of two bytes each,
+  so characters are counted and not bytes. A `speech` of 512 bytes passed, and
+  one of 513 bytes, one of 300 letters of two bytes and an empty one led to 422
+  with the message `must be 1..512 bytes`.
+- On the route of notifications, `null` and `""` as the sound were accepted.
+- The body was checked before the hardware: a body with a mistake was answered
+  with 422 even though no sound could be played.
+
+Not observed: whether any sound could be heard, what `loop` does, which entry of
+a list was played, and what a clock with audio does with a name that has no file.
+The upstream documentation says that a notification is then still shown, and that
+the first entry that a clock can play is played. The kinds of sound that a TC001
+or a TC002 knows were not seen.
+
 ### Observed by hand
 
 No test checks the following.
