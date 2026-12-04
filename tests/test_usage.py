@@ -51,6 +51,22 @@ _INDICATOR_COLOR_COPIED: _Sent = [
     ("GET", "/api/v1/device", b""),
     ("PUT", "/api/v1/indicators/2", b'{"color":"#10A0F0"}'),
 ]
+_DOORBELL: _Sent = [
+    (
+        "POST",
+        "/api/v1/notifications",
+        (
+            b'{"text":"Doorbell","textColor":"#FF0000","icon":"1234",'
+            b'"name":"doorbell","hold":true,'
+            b'"sound":{"rtttl":"d:d=4,o=5,b=120:c,e,g"}}'
+        ),
+    ),
+    ("DELETE", "/api/v1/notifications/doorbell", b""),
+]
+_NOTIFICATIONS_DISMISSED: _Sent = [
+    ("DELETE", "/api/v1/notifications/active", b""),
+    ("DELETE", "/api/v1/notifications/active", b""),
+]
 
 
 def _patch(body: bytes) -> tuple[str, str, bytes]:
@@ -240,6 +256,44 @@ def test_indicators_are_used(
     ],
 )
 async def test_indicators_are_used_with_the_async_client(
+    function: Callable[[AsyncAwtrixClient], Awaitable[None]], sent: _Sent
+) -> None:
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        await function(clock)
+
+    assert handler.sent == sent
+
+
+@pytest.mark.parametrize(
+    ("function", "sent"),
+    [
+        (usage.send_doorbell, _DOORBELL),
+        (usage.dismiss_notifications, _NOTIFICATIONS_DISMISSED),
+    ],
+)
+def test_notifications_are_used(
+    function: Callable[[AwtrixClient], None], sent: _Sent
+) -> None:
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    with AwtrixClient("clock.invalid", transport=transport) as clock:
+        function(clock)
+
+    assert handler.sent == sent
+
+
+@pytest.mark.parametrize(
+    ("function", "sent"),
+    [
+        (usage.send_doorbell_to_async_clock, _DOORBELL),
+        (usage.dismiss_notifications_of_async_clock, _NOTIFICATIONS_DISMISSED),
+    ],
+)
+async def test_notifications_are_used_with_the_async_client(
     function: Callable[[AsyncAwtrixClient], Awaitable[None]], sent: _Sent
 ) -> None:
     handler = _RecordingClock()

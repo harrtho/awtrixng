@@ -376,6 +376,44 @@ def doorbell() -> Notification:
     )
 
 
+def send_doorbell(clock: AwtrixClient) -> None:
+    clock.notifications.send(
+        Notification(
+            text="Doorbell",
+            icon="1234",
+            text_color="#FF0000",
+            hold=True,
+            name="doorbell",
+            sound=Sound.rtttl("d:d=4,o=5,b=120:c,e,g"),
+        )
+    )
+    clock.notifications.dismiss("doorbell")
+
+
+async def send_doorbell_to_async_clock(clock: AsyncAwtrixClient) -> None:
+    await clock.notifications.send(
+        Notification(
+            text="Doorbell",
+            icon="1234",
+            text_color="#FF0000",
+            hold=True,
+            name="doorbell",
+            sound=Sound.rtttl("d:d=4,o=5,b=120:c,e,g"),
+        )
+    )
+    await clock.notifications.dismiss("doorbell")
+
+
+def dismiss_notifications(clock: AwtrixClient) -> None:
+    clock.notifications.dismiss()
+    clock.notifications.dismiss(name=None)
+
+
+async def dismiss_notifications_of_async_clock(clock: AsyncAwtrixClient) -> None:
+    await clock.notifications.dismiss()
+    await clock.notifications.dismiss(name=None)
+
+
 def colors_as_arguments() -> list[Notification]:
     rgb_list: list[int] = [255, 0, 0]
     rgb_tuple = (255, 0, 0)
