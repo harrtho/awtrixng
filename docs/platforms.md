@@ -1079,8 +1079,9 @@ clock. The display was on, without an overlay and the mood light.
 
 - The display was 32 by 8 pixels, as `capabilities.display` said. That size can
   differ per device: this clock's capabilities said that the width can be
-  configured. `enlargeApps` was not present in its settings.
-  `display.screen()` answered with `width`, `height` and `pixels`, and with no
+  configured.
+- `enlargeApps` was not present in its settings.
+- `display.screen()` answered with `width`, `height` and `pixels`, and with no
   other key, in every read. There were 256 values, all ints from 0 to 16777215.
 - Black was 0.
 - Full white (16777215) was among the values while the brightness setting was
@@ -1088,6 +1089,26 @@ clock. The display was on, without an overlay and the mood light.
 - The answer was about 1.4 kB, with a `Content-Length`, and took 0.1 seconds.
 - Not observed: the indicators, the mood light and the display switched off, as
   nothing on the clock was to be changed. Every answer had the status 200.
+
+Still to check by hand on this clock, which no test has done yet:
+
+- that the screen picture matches what was sent, for a text, a drawing and a
+  progress bar;
+- how the mood light looks with a `kelvin`, and whether the mood light, a
+  notification and an app cover each other as they did on `awtrix-linux`;
+- the overlay picture, `blend` and the priority of the overlay of an app over
+  the global one;
+- indicators with `blink_ms` and `fade_ms` both above 0, and the display
+  switched off and on, with the answer of `display.screen()` meanwhile;
+- the frame of a pushed app with `lifetime_expiry` set to `"mark"`, and whether
+  `lifetime_expiry` does anything without a lifetime;
+- what `hold`, `stack` and `wakeup` do, and whether pushed apps are lost by a
+  restart;
+- the limit of 50 pushed apps and the answer 507 beyond it;
+- a body of more than 8192 bytes, which the client refuses for this platform
+  without sending it;
+- the sound, as far as the capabilities say that the clock has audio (take care,
+  it can be loud).
 
 ## TC002 (`tc002`, firmware 1.3.0)
 
@@ -1105,3 +1126,24 @@ clock. The display was on, without an overlay and the mood light.
   seconds.
 - Not observed: the indicators, the mood light and the display switched off, as
   nothing on the clock was to be changed. Every answer had the status 200.
+
+Still to check by hand on this clock, which no test has done yet:
+
+- that the screen picture matches what was sent, for a text, a drawing and a
+  progress bar;
+- how the mood light looks with a `kelvin`, and whether the mood light, a
+  notification and an app cover each other as they did on `awtrix-linux`;
+- the overlay picture, `blend` and the priority of the overlay of an app over
+  the global one;
+- indicators with `blink_ms` and `fade_ms` both above 0, and the display
+  switched off and on, with the answer of `display.screen()` meanwhile;
+- the frame of a pushed app with `lifetime_expiry` set to `"mark"`, and whether
+  `lifetime_expiry` does anything without a lifetime;
+- what `hold`, `stack` and `wakeup` do, and whether pushed apps are lost by a
+  restart;
+- the limit of 50 pushed apps and the answer 507 beyond it;
+- the knob and the brightness that it sets;
+- the grid of 26 by 8 for drawing with `enlargeApps` on;
+- a body between 8192 bytes and 2 MiB, which the client sends to this platform;
+- the sound, as far as the capabilities say that the clock has audio (take care,
+  it can be loud).
