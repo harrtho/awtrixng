@@ -210,5 +210,27 @@ All notable changes to this package are listed here. The format follows
   documentation says that a list is played from its first entry that the clock
   can play, which was not seen. `nextBar` is not offered, as the upstream
   documentation limits it to scripts. The routes that take a sound follow with
-  later releases, and a later release of the notification will refuse a lone
-  station.
+  later releases. `Notification` refuses a lone station.
+- `Notification`, a `Payload` with the fields `name`, `hold`, `stack`, `wakeup`
+  and `sound`. The request that sends it follows with a later release.
+  - The `name` raises an error if it is empty, is `active`, holds a slash or a
+    line break, or is `.` or `..`. On `awtrix-linux`, a notification named
+    `active` could not be dismissed by name, as that name dismissed the one that
+    was shown, and an empty name was not a route. A slash, `.` and `..` could be
+    addressed with percent encoding there, but they are refused to keep the path
+    of a request plain. A line feed or a carriage return could not be dismissed
+    in any way there: the clock answered 404 with percent encoding and kept the
+    notification. A space, a name of spaces, spaces around a name (also
+    ` active`), a tab, a NUL and other control characters were sent and
+    dismissed by percent encoded name, so they are allowed; other line
+    separators such as U+2028 were not probed. `active` was case sensitive, so
+    `Active` is allowed.
+  - The `sound` can be `""` or `None`, which `awtrix-linux` accepted as no
+    sound. A lone `Sound.station()` raises an error, as that clock answered it
+    with 422 on the route of notifications. Other sounds were accepted there
+    with 200, also those that it could not play, but no sound was heard.
+  - There are no `lifetime_ms` and `lifetime_expiry`. By the upstream
+    documentation, which was not observed, a notification accepts and ignores
+    them, so passing them is an error here.
+  - The `hold`, `stack` and `wakeup` behavior is that of the upstream
+    documentation. It was not observed on a clock.
