@@ -199,24 +199,82 @@ of the clock such as `Battery`, so a typo goes unnoticed. A pushed app with the
 name `Time` or `Date` took the place of that app on `awtrix-linux`, until it was
 deleted.
 
-These raise `ValueError`, and nothing is sent:
-
-- a name that is empty, longer than 32 characters, or `active`, `next`,
-  `previous` or `order`, or that holds a character other than letters, digits,
-  `_` and `-`, which includes a dot, a space, a slash and any character beyond
-  ASCII; the same holds for the name of `delete`;
-- an app that holds nothing to show: it needs a value in `text`, `icon`,
-  `icons`, a chart, `progress`, `draw`, `background_color`, `effect` or
-  `overlay`. A duration, a repeat or a lifetime alone does not count;
-- a negative `lifetime_ms`, one that is not a whole number, and a
-  `lifetime_expiry` other than `"remove"` and `"mark"`;
-- for `push_many`, anything but a non-empty list of `PushedApp` (a text and a
-  single app are refused too), and a name that, with the index of the last app,
-  has more than 32 characters. The message names the index of the app.
+A name, an app or a list that the library refuses raises `ValueError`, and nothing
+is sent. The table under Inputs that the library refuses lists what is refused.
 
 The apps are in the memory of the clock, by the upstream description, and are gone
 after a restart; this was not tried. What was seen of them is in
 [`docs/platforms.md`](docs/platforms.md).
+
+### Inputs that the library refuses
+
+The library refuses the inputs below before it sends anything. A refused call
+raises `ValueError`, unless the second column names another error. A model that
+is built with a wrong value raises `pydantic.ValidationError`, which is a
+subclass of `ValueError`. The third column says why: *awtrix-linux* means that
+the firmware as a Linux program took the input without an error and did
+something else with it, so the library does not pass it on, and *upstream* means
+that the rule comes from the documentation of the firmware and was not observed.
+*A choice of this library* means that no clock check is behind the rule.
+The library converts no types, so a value of the wrong type is a refusal too. The
+last column says where to read more.
+
+| Input | Error | Why | More |
+| --- | --- | --- | --- |
+| **Names** | | | |
+| An app name that is empty, longer than 32 characters, `active`, `next`, `previous` or `order`, or that has a character other than letters, digits, `_` and `-`. This holds for `push`, `push_many` and `delete`, and a name that is no `str` is refused too | `ValueError` | The name becomes a part of the request path, and the four words are routes of their own below the apps (upstream). | Pushed apps |
+| A notification name that is empty, `active`, `.` or `..`, or that holds a slash or a line break. This holds for `Notification` and for `dismiss` | `ValueError` | An empty name is no route, and `active` stands for the notification that is shown. On awtrix-linux, a name with a line break could not be dismissed by name, and the other three would make the path unclear. | Notifications |
+| A `push_many` name that has more than 32 characters once the index of the last app is added | `ValueError` | The clock adds the index. awtrix-linux took such a name, but refused to delete an app by a name of more than 32 characters. | Pushed apps |
+| **Combinations** | | | |
+| `text_blink_ms` together with `text_fade_ms` | `ValueError` | The fade beats the blinking (upstream), so one of them would do nothing. | `docs/payload.md` |
+| `text_color` other than `"palette"` together with a non-empty list of `TextFragment` | `ValueError` | awtrix-linux ignored the color. | `docs/payload.md` |
+| `background_color` together with an `effect` that is not empty | `ValueError` | awtrix-linux drew the effect and no background. | `docs/payload.md` |
+| `color` together with `kelvin` in `set_moodlight` | `ValueError` | awtrix-linux ignored the color. | Mood light |
+| A `Sound.station` as the `sound` of a notification, alone or in a list | `ValueError` | awtrix-linux answered both with 422. | Notifications |
+| Colors and `PaletteStop` in one palette, and a `dict` in place of a stop | `ValueError` | A choice of this library: a palette is a list of colors or a list of stops. | Display, `docs/payload.md` |
+| **Ranges** | | | |
+| `text_blink_ms`, `text_fade_ms` and `repeat` outside 0 to 2147483647, and `speed`, `gap` and `hold_ms` of a `Scroll` above 2147483647 | `ValueError` | awtrix-linux wrapped a larger number around: 4294967298 acted as 2. A negative period turned the effect off, and a negative repeat gave varying times. | `docs/payload.md` |
+| `duration_ms` and `lifetime_ms` below 0 | `ValueError` | awtrix-linux used the usual duration for a negative one and kept the app for good. There is no upper limit. | `docs/payload.md`, Pushed apps |
+| `progress` above 100 or below -2147483648 | `ValueError` | awtrix-linux drew a value above 100 as 100 and wrapped a number beyond 32 bits around. | `docs/payload.md` |
+| `bar_chart` and `line_chart` with more than 16 values, or a value beyond 32 bits | `ValueError` | awtrix-linux dropped the values after the 16th and wrapped a larger one around. | `docs/payload.md` |
+| An offset, a position, a size or a radius beyond 32 bits (-2147483648 to 2147483647), and a bitmap with a `w` or `h` below 1 | `ValueError` | awtrix-linux wrapped a larger number around, and a bitmap without a size drew nothing. | `docs/payload.md` |
+| `effect_speed` and the `speed` of `set_overlay` outside 0.1 to 10 | `ValueError` | The clock took 0 and below as 0.1, and above 10 as 10 (upstream). | Display, `docs/payload.md` |
+| `palette_speed` outside 0 to 10 and `palette_span` below 0 | `ValueError` | awtrix-linux took a negative speed and a negative span as 0, and 10 is the top of the documented range (upstream). | `docs/payload.md` |
+| An indicator other than 1, 2 and 3, and a `blink_ms` or `fade_ms` of an indicator outside 0 to 65535 | `ValueError` | awtrix-linux stored a time outside the range as 0. | Indicators |
+| A `kelvin` outside 1000 to 40000 and a `brightness` outside 0 to 255 of the mood light | `ValueError` | awtrix-linux used other numbers: 256 acted as 0. | Mood light |
+| A color with a channel outside 0 to 255, a packed number above 16777215, a hex string that is not `#RRGGBB` or `#RGB`, a saturation or value of `Hsv` outside 0 to 100, and a hue beyond 32 bits | `ValueError` | awtrix-linux refused some of these and changed others to another color. | Colors |
+| A list of sounds with no entry or with more than four | `ValueError` | awtrix-linux answered 422. | Notifications |
+| **Empty content** | | | |
+| `notifications.send` of a `Notification` that holds nothing to show or play | `ValueError` | awtrix-linux took it and showed a blank screen. | Notifications |
+| `apps.push` of a `PushedApp` that holds nothing to show | `ValueError` | awtrix-linux took it and made a blank app of it. | Pushed apps |
+| `apps.push_many` with an empty list, or with anything but a list of `PushedApp` | `ValueError` | A choice of this library: there is nothing to push, and a text or a single app is no list. | Pushed apps |
+| `DrawPixels` without a point, and a `DrawBitmap` whose data is not `w * h * 3` bytes or `w * h` colors | `ValueError` | awtrix-linux refused the first, and left pixels unlit or dropped data for the second, without an error. | `docs/payload.md` |
+| **Types** | | | |
+| A value of another type than the field takes: `None` for a field that cannot be `None`, a `float` or a `bool` for an `int`, a `str` for a `bool`, a field that does not exist | `ValueError` | awtrix-linux cut, converted or ignored such a value without an error. | `docs/payload.md` |
+| A `duration_ms` or `lifetime_ms` that is a `float`, or a `timedelta` that is not whole milliseconds | `ValueError` | awtrix-linux cut a fraction to a whole number: 1.5 acted as 1. | `docs/payload.md`, Pushed apps |
+| An argument that is no `PushedApp`, no `Notification` or no `str` name where the method needs one | `ValueError` | A choice of this library: nothing is converted, and nothing is sent. | Pushed apps, Notifications |
+| `"palette"` as a draw color, as the `background_color` or as the `progress_track_color` | `ValueError` | awtrix-linux refused it. | `docs/payload.md` |
+| `icon_data_url` of an image that is no GIF or JPEG, such as a PNG, or of more than 2 MiB | `ValueError` | The clock supports GIF and JPEG only (upstream). The size only keeps a huge file out of memory. | `docs/payload.md` |
+| `icon_data_url` of a `str`, and anything but a command in a `Drawing` | `TypeError` | A choice of this library: a `str` could be a path, an icon ID or base64, so it is not guessed. | `docs/payload.md` |
+| A word that a field does not take, such as a `lifetime_expiry` other than `"remove"` and `"mark"` | `ValueError` | awtrix-linux answered 422. | Pushed apps |
+| A host, port, user name, password, timeout or `max_retries` of a client that is invalid, or of the wrong type | `ValueError`, `TypeError` | A choice of this library: the arguments of a client are checked when it is made, and nothing is converted. | Usage |
+| **Size** | | | |
+| A request body of more than 2 MiB, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3` | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took more. | Connections |
+
+That is all that the library checks on its own. What the clock checks itself is
+left to it. It answers an unknown name of an effect, an overlay or a palette, the
+`pos` of a `PaletteStop` outside 0 to 100, an empty palette or one of more than
+16 colors, more than four `icons`, an `icon_gap` outside 0 to 128, the position
+of a `PlacedIcon` outside -65535 to 65535, and a `loop` together with a station,
+which the constructor of `Sound` does not check, with an error. That is
+`InvalidValueError`, which is no `ValueError`, or another `ApiError`. The names
+of a font and of a sound are not checked either, and an icon ID that no file has
+leaves out the icon without an error. A rectangle or circle with a size that is
+not positive draws nothing, and a very large filled shape is no error, but it can
+keep the clock busy for a long time.
+
+A list that mixes names and `Sound` values needs the annotation
+`list[str | Sound]`, as is shown under Notifications.
 
 ### Display
 
@@ -412,29 +470,14 @@ Errors from talking to the clock derive from `AwtrixError`:
 - `PayloadTooLargeError`, an `ApiError`, for a request body that is too large, as
   the clock says it or as the client sees it before sending.
 
-Mistakes in the calling code raise other errors. Wrong arguments of a client
-raise `ValueError` or `TypeError`. The indicator methods raise `ValueError`, and
-send nothing, for a wrong value of an argument, such as the indicator number 4,
-and `set` also for a call with none of `color`, `blink_ms` and `fade_ms`.
-`display.set_overlay` raises `ValueError`, and sends nothing, for a call without
-an argument, an overlay of another type than `str` or `None`, a speed other than
-a number from 0.1 to 10, a `blend` other than a `bool`, and a palette other than
-`None`, a `str` or a list or tuple of valid colors or of `PaletteStop`, and for a
-list that holds both. It does not check overlay and palette names: the clock
-refuses an unknown one with `InvalidValueError`, which is no `ValueError`, and
-`awtrix-linux` does the same with an empty palette, one of more than 16 colors
-and a position outside 0 to 100. `display.set_moodlight` raises `ValueError`,
-and sends nothing, for a call with none of `color`, `kelvin` and `brightness`,
-`color` together with `kelvin`, an invalid color, a `kelvin` other than an `int`
-from 1000 to 40000 and a `brightness` other than an `int` from 0 to 255.
-`display.screen` raises `InvalidResponseError` for an answer without a width, a
-height or pixels, or with another count of pixels than the width times the
-height, or with a pixel that is not an `int` from 0 to 16777215.
-The methods of `Screen` raise `ValueError` for a pixel outside the picture, a
-`scale` that is not an `int` from 1 to 64, and a list of pixels that was changed
-to no longer fit. A request with a closed client raises `RuntimeError`, and a
-value that a model or a name type rejects raises `pydantic.ValidationError`,
-which is a subclass of `ValueError`.
+Mistakes in the calling code raise other errors, and send nothing. The inputs
+that the library refuses are listed under Inputs that the library refuses. The
+methods of `Screen` raise `ValueError` for a pixel outside the picture, a `scale`
+that is not an `int` from 1 to 64, and a list of pixels that was changed to no
+longer fit. `display.screen` raises `InvalidResponseError` for an answer without
+a width, a height or pixels, or with another count of pixels than the width times
+the height, or with a pixel that is not an `int` from 0 to 16777215. A request
+with a closed client raises `RuntimeError`.
 
 ## Security
 
