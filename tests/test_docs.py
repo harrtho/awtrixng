@@ -1,0 +1,384 @@
+"""Tests that keep the readme and the docs in step with the code."""
+
+import re
+from collections.abc import Callable
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from awtrixng import (
+    AwtrixClient,
+    Color,
+    DrawBitmap,
+    Drawing,
+    DrawPixel,
+    DrawPixels,
+    Hsv,
+    Notification,
+    PaletteStop,
+    Payload,
+    PayloadTooLargeError,
+    PushedApp,
+    Scroll,
+    Sound,
+    TextFragment,
+    icon_data_url,
+)
+from awtrixng._requests.apps import delete_app, push_app, push_apps
+from awtrixng._requests.base import BodyLimit
+from awtrixng._requests.display import update_moodlight, update_overlay
+from awtrixng._requests.indicators import clear_indicator, set_indicator
+from awtrixng._requests.limits import LARGE_LIMIT, check_size, payload_too_large
+from awtrixng._requests.notifications import dismiss_notification, send_notification
+
+_ROOT = Path(__file__).parent.parent
+_README = (_ROOT / "README.md").read_text(encoding="utf-8")
+_SECTION = "### Inputs that the library refuses"
+
+
+def _bad(value: object) -> Any:
+    """Return a value that the type checker takes for any type."""
+    return value
+
+
+def _app() -> PushedApp:
+    return PushedApp(text="Hi")
+
+
+def _too_large() -> None:
+    assert check_size(BodyLimit.PLATFORM, LARGE_LIMIT + 1).name == "REFUSE"
+    raise payload_too_large(BodyLimit.PLATFORM, LARGE_LIMIT + 1)
+
+
+# A phrase of a row of the table in the readme, a call that the row says is
+# refused, and the error that it raises.
+_Case = tuple[str, Callable[[], object], type[Exception]]
+
+_CASES: list[_Case] = [
+    # Names.
+    *(
+        ("An app name that is empty, longer than 32", call, ValueError)
+        for call in (
+            lambda: push_app("", _app()),
+            lambda: push_app("a" * 33, _app()),
+            lambda: push_app("a.b", _app()),
+            lambda: push_app("a b", _app()),
+            lambda: push_app("ä", _app()),
+            lambda: push_apps("order", [_app()]),
+            lambda: delete_app("active"),
+            lambda: delete_app("next"),
+            lambda: delete_app("previous"),
+            lambda: delete_app(_bad(1)),
+        )
+    ),
+    *(
+        ("A notification name that is empty", call, ValueError)
+        for call in (
+            lambda: Notification(name=""),
+            lambda: Notification(name="active"),
+            lambda: Notification(name="."),
+            lambda: Notification(name=".."),
+            lambda: Notification(name="a/b"),
+            lambda: Notification(name="a\nb"),
+            lambda: Notification(name="a\rb"),
+            lambda: dismiss_notification(""),
+            lambda: dismiss_notification("active"),
+            lambda: dismiss_notification("a/b"),
+        )
+    ),
+    (
+        "A `push_many` name that has more than 32 characters",
+        lambda: push_apps("a" * 31, [_app()] * 11),
+        ValueError,
+    ),
+    # Combinations.
+    (
+        "`text_blink_ms` together with `text_fade_ms`",
+        lambda: Payload(text_blink_ms=1, text_fade_ms=1),
+        ValueError,
+    ),
+    (
+        '`text_color` other than `"palette"` together with',
+        lambda: Payload(text=[TextFragment(text="a")], text_color="#FF0000"),
+        ValueError,
+    ),
+    (
+        "`background_color` together with an `effect`",
+        lambda: Payload(background_color="#FF0000", effect="Fade"),
+        ValueError,
+    ),
+    (
+        "`color` together with `kelvin` in `set_moodlight`",
+        lambda: update_moodlight(color="#FF0000", kelvin=3000),
+        ValueError,
+    ),
+    *(
+        ("A `Sound.station` as the `sound` of a notification", call, ValueError)
+        for call in (
+            lambda: Notification(sound=Sound.station("radio")),
+            lambda: Notification(sound=["ding", Sound.station("radio")]),
+        )
+    ),
+    *(
+        ("Colors and `PaletteStop` in one palette", call, ValueError)
+        for call in (
+            lambda: Payload(palette=["#FF0000", PaletteStop(color="#00FF00", pos=1)]),
+            lambda: Payload(palette=_bad([{"color": "#00FF00", "pos": 1}])),
+        )
+    ),
+    # Ranges.
+    *(
+        ("`text_blink_ms`, `text_fade_ms` and `repeat` outside", call, ValueError)
+        for call in (
+            lambda: Payload(text_blink_ms=-1),
+            lambda: Payload(text_blink_ms=2**31),
+            lambda: Payload(text_fade_ms=-1),
+            lambda: Payload(text_fade_ms=2**31),
+            lambda: Payload(repeat=-1),
+            lambda: Payload(repeat=2**31),
+            lambda: Scroll(speed=2**31),
+            lambda: Scroll(gap=2**31),
+            lambda: Scroll(hold_ms=2**31),
+        )
+    ),
+    *(
+        ("`duration_ms` and `lifetime_ms` below 0", call, ValueError)
+        for call in (
+            lambda: Payload(duration_ms=-1),
+            lambda: PushedApp(lifetime_ms=-1),
+        )
+    ),
+    *(
+        ("`progress` above 100 or below -2147483648", call, ValueError)
+        for call in (
+            lambda: Payload(progress=101),
+            lambda: Payload(progress=-(2**31) - 1),
+        )
+    ),
+    *(
+        ("`bar_chart` and `line_chart` with more than 16 values", call, ValueError)
+        for call in (
+            lambda: Payload(bar_chart=list(range(17))),
+            lambda: Payload(line_chart=list(range(17))),
+            lambda: Payload(bar_chart=[2**31]),
+        )
+    ),
+    *(
+        ("An offset, a position, a size or a radius beyond 32 bits", call, ValueError)
+        for call in (
+            lambda: Payload(text_offset_x=2**31),
+            lambda: Payload(icon_offset_x=-(2**31) - 1),
+            lambda: DrawPixel(x=2**31, y=0),
+            lambda: Drawing().circle(0, 0, 2**31),
+            lambda: DrawBitmap(x=0, y=0, w=0, h=1, data=b""),
+        )
+    ),
+    *(
+        ("`effect_speed` and the `speed` of `set_overlay`", call, ValueError)
+        for call in (
+            lambda: Payload(effect_speed=0.09),
+            lambda: Payload(effect_speed=10.1),
+            lambda: update_overlay(speed=0.09),
+            lambda: update_overlay(speed=10.1),
+        )
+    ),
+    *(
+        ("`palette_speed` outside 0 to 10", call, ValueError)
+        for call in (
+            lambda: Payload(palette_speed=-1),
+            lambda: Payload(palette_speed=10.1),
+            lambda: Payload(palette_span=-1),
+        )
+    ),
+    *(
+        ("An indicator other than 1, 2 and 3", call, ValueError)
+        for call in (
+            lambda: set_indicator(0, color="#FF0000"),
+            lambda: clear_indicator(4),
+            lambda: set_indicator(1, blink_ms=-1),
+            lambda: set_indicator(1, blink_ms=65536),
+            lambda: set_indicator(1, fade_ms=65536),
+        )
+    ),
+    *(
+        ("A `kelvin` outside 1000 to 40000", call, ValueError)
+        for call in (
+            lambda: update_moodlight(kelvin=999),
+            lambda: update_moodlight(kelvin=40001),
+            lambda: update_moodlight(brightness=-1),
+            lambda: update_moodlight(brightness=256),
+        )
+    ),
+    *(
+        ("A color with a channel outside 0 to 255", call, ValueError)
+        for call in (
+            lambda: Color(256, 0, 0),
+            lambda: Color.from_int(2**24),
+            lambda: Color.from_hex("red"),
+            lambda: Hsv(0, 101, 0),
+            lambda: Hsv(0, 0, 101),
+            lambda: Hsv(2**31, 0, 0),
+        )
+    ),
+    *(
+        ("A list of sounds with no entry or with more than four", call, ValueError)
+        for call in (
+            lambda: Notification(sound=[]),
+            lambda: Notification(sound=["a"] * 5),
+        )
+    ),
+    # Empty content.
+    *(
+        (
+            "`notifications.send` of a `Notification` that holds nothing",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: send_notification(Notification()),
+            lambda: send_notification(Notification(text="", duration_ms=1000)),
+        )
+    ),
+    *(
+        ("`apps.push` of a `PushedApp` that holds nothing", call, ValueError)
+        for call in (
+            lambda: push_app("a", PushedApp()),
+            lambda: push_app("a", PushedApp(lifetime_ms=1000)),
+        )
+    ),
+    *(
+        ("`apps.push_many` with an empty list", call, ValueError)
+        for call in (
+            lambda: push_apps("a", []),
+            lambda: push_apps("a", _bad("text")),
+            lambda: push_apps("a", _bad(_app())),
+            lambda: push_apps("a", [PushedApp()]),
+        )
+    ),
+    *(
+        ("`DrawPixels` without a point", call, ValueError)
+        for call in (
+            lambda: DrawPixels(color=None, points=[]),
+            lambda: DrawBitmap(x=0, y=0, w=2, h=1, data=b"\x00" * 5),
+            lambda: DrawBitmap(x=0, y=0, w=2, h=1, data=["#FF0000"]),
+        )
+    ),
+    # Types.
+    *(
+        ("A value of another type than the field takes", call, ValueError)
+        for call in (
+            lambda: Payload(text=None),
+            lambda: Payload(progress=_bad(1.5)),
+            lambda: Payload(progress=_bad(True)),
+            lambda: Payload(text_in_front=_bad("yes")),
+            lambda: Payload.model_validate({"unknown": 1}),
+        )
+    ),
+    *(
+        ("A `duration_ms` or `lifetime_ms` that is a `float`", call, ValueError)
+        for call in (
+            lambda: Payload(duration_ms=_bad(1.5)),
+            lambda: PushedApp(lifetime_ms=_bad(1.5)),
+            lambda: Payload(duration_ms=timedelta(microseconds=1500)),
+            lambda: PushedApp(lifetime_ms=timedelta(microseconds=1)),
+        )
+    ),
+    *(
+        ("An argument that is no `PushedApp`, no `Notification`", call, ValueError)
+        for call in (
+            lambda: push_app("a", _bad(Notification(text="Hi"))),
+            lambda: send_notification(_bad(Payload(text="Hi"))),
+            lambda: dismiss_notification(_bad(1)),
+        )
+    ),
+    *(
+        ('`"palette"` as a draw color', call, ValueError)
+        for call in (
+            lambda: DrawPixel(x=0, y=0, color="palette"),
+            lambda: Payload(background_color="palette"),
+            lambda: Payload(progress_track_color="palette"),
+        )
+    ),
+    *(
+        ("`icon_data_url` of an image that is no GIF or JPEG", call, ValueError)
+        for call in (
+            lambda: icon_data_url(b"\x89PNG\r\n\x1a\n"),
+            lambda: icon_data_url(b""),
+            lambda: icon_data_url(b"GIF89a" + bytes(2 * 1024 * 1024)),
+        )
+    ),
+    *(
+        ("`icon_data_url` of a `str`", call, TypeError)
+        for call in (
+            lambda: icon_data_url(_bad("icon.gif")),
+            lambda: Drawing().add(_bad(1)),
+            lambda: Drawing([_bad(1)]),
+        )
+    ),
+    (
+        "A word that a field does not take",
+        lambda: PushedApp(lifetime_expiry=_bad("hide")),
+        ValueError,
+    ),
+    *(
+        ("A host, port, user name, password, timeout", call, error)
+        for call, error in (
+            (lambda: AwtrixClient(""), ValueError),
+            (lambda: AwtrixClient("awtrix.local", port=0), ValueError),
+            (lambda: AwtrixClient("awtrix.local", timeout=0), ValueError),
+            (lambda: AwtrixClient("awtrix.local", max_retries=-1), ValueError),
+            (lambda: AwtrixClient("awtrix.local", username="a"), ValueError),
+            (lambda: AwtrixClient("awtrix.local", timeout=_bad("1")), TypeError),
+            (lambda: AwtrixClient("awtrix.local", port=_bad("80")), TypeError),
+        )
+    ),
+    # Size.
+    ("A request body of more than 2 MiB", _too_large, PayloadTooLargeError),
+]
+
+
+def _section() -> str:
+    start = _README.index(_SECTION)
+    return _README[start : _README.index("\n### ", start + 1)]
+
+
+def _rows(section: str) -> list[list[str]]:
+    """Return the cells of the rows of the table that are no group heading."""
+    lines = [line for line in section.splitlines() if line.startswith("| ")]
+    cells = [[cell.strip() for cell in line.strip("|").split(" | ")] for line in lines]
+    return [row for row in cells[2:] if not row[0].startswith("**")]
+
+
+@pytest.mark.parametrize(("phrase", "call", "error"), _CASES)
+def test_a_refusal_of_the_readme_is_raised(
+    phrase: str, call: Callable[[], object], error: type[Exception]
+) -> None:
+    assert phrase in _section()
+
+    with pytest.raises(error):
+        call()
+
+
+def test_every_row_of_the_table_has_a_refusal() -> None:
+    rows = _rows(_section())
+
+    assert len(rows) > 20
+    for row in rows:
+        assert any(phrase in row[0] for phrase, _, _ in _CASES), row[0][:60]
+
+
+def test_the_error_column_names_the_errors_of_the_cases() -> None:
+    for row in _rows(_section()):
+        raised = {error.__name__ for phrase, _, error in _CASES if phrase in row[0]}
+        assert set(re.findall(r"`(\w+)`", row[1])) == raised, row[0][:60]
+
+
+# What the column of reasons names: a firmware, or this library.
+_SOURCES = ("awtrix-linux", "upstream", "A choice of this library")
+
+
+def test_the_reason_of_every_row_names_its_source() -> None:
+    for row in _rows(_section()):
+        assert any(source in row[2] for source in _SOURCES), row[0][:60]
