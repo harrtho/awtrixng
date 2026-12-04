@@ -19,7 +19,8 @@ What is said here holds for a new clock in that setup.
 
 The tests check what this section says, apart from what it quotes from the
 documentation of the firmware. They use these routes with both clients, to read
-from the clock and to change its indicators and its display:
+from the clock and to change its indicators, its display, its notifications
+and its pushed apps:
 
 | Feature | Route | Observed |
 | --- | --- | --- |
@@ -37,6 +38,8 @@ from the clock and to change its indicators and its display:
 | F16 | `POST /api/v1/notifications` | queues a notification |
 | F17 | `DELETE /api/v1/notifications/{name}` | dismisses a notification by name |
 | F18 | `DELETE /api/v1/notifications/active` | dismisses the notification that is shown |
+| F19 | `PUT /api/v1/apps/pushed/{name}` | pushes an app, or a list of apps |
+| F20 | `DELETE /api/v1/apps/{name}` | deletes an app |
 | F29 | `GET /api/v1/settings` | answers with the brightness setting |
 
 #### Capabilities
@@ -397,6 +400,61 @@ time and the date in turn.
   notification with a black `background_color`. The library refuses a
   notification that holds nothing else, and counts the black background as
   content, so it sends the latter.
+
+#### Pushed apps
+
+The tests read the list of the apps with `GET /api/v1/apps`, which the library
+has no method for yet, and read the screen only to see that an app that was made
+active with `PUT /api/v1/apps/active` is drawn. They poll, and never measure
+how long an app lasts. Every test ends without a pushed app. The library
+refuses some pushes before they are sent, and the tests check that nothing
+reaches the list then.
+
+- A pushed app was listed with the origin `pushed` and as present, and was
+  drawn once it was made active. Apps were listed in the order they were pushed.
+- Pushing to a name again replaced the app completely: an icon that the first
+  push had was gone from the list after a push without one.
+- Names are case sensitive: `Weather` and `weather` were two apps.
+- A name of a built-in app was accepted. With `Time`, the entry of the built-in
+  app was replaced by the pushed one, so that the list held one entry of that
+  name, and deleting it brought the built-in app back. `delete` with a name
+  that no app had, and with `Battery` and `Time` while no pushed app had the
+  name, was answered with 200 and changed nothing, twice in a row.
+- A list pushed to `name` made the apps `name0`, `name1` and so on, in the
+  order of the list, also with 12 apps, and one app made `name0`. A list that
+  had an app that the clock refused, here an unknown effect, was answered with
+  422 and the field `effect`, and stored none of its apps and left those that
+  were there.
+- A shorter list pushed to the name of a longer one left the apps of the longer
+  one that had no counterpart: after three and then two apps, `w0`, `w1` and
+  `w2` were there.
+- A child was deleted by its name and left the others. Deleting the base name
+  removed the children, also when one in the middle was gone, and left an app
+  that was pushed on its own, such as `other`. After a list of three apps, the
+  deletion of `sk1`, and pushes of `sk3` and `sk1` on their own, deleting `sk`
+  left `sk1` and `sk3`, the apps that were pushed on their own.
+- A `lifetime_ms` of 1000 or 1500 removed the app, with and without
+  `lifetime_expiry` set to `remove`; the tests waited until it was gone, for up
+  to 8 seconds. A push of the same name without a lifetime, which came before it
+  was over, kept the app. A `lifetime_ms` of 0, of 4294969296 (2^32 + 2000) and
+  of 9223372036854775807 kept the app for at least 2.7 seconds, so the last two
+  did not wrap around.
+- With `lifetime_expiry` set to `mark`, the app was still listed as present
+  after the lifetime had passed, and a delete removed it. The tests do not look
+  at how it was drawn.
+- The clock held 50 pushed apps. The 51st was answered with 507, and the app was
+  not stored. Replacing one of the 50 was answered with 200, and so was a push
+  after one had been deleted.
+- The library refuses before it sends: names that are empty, hold a dot, a
+  space, a slash or a character beyond ASCII, have more than 32 characters, or
+  are `active`, `next`, `previous` or `order`; an app with nothing to show; and a list whose
+  longest name would have more than 32 characters.
+- Raw requests, which the library does not build, were answered with 422 and
+  the field that was named: a `lifetimeExpiry` of `"Mark"` or `null`; the keys
+  `hold`, `name` and `stack`, which a notification has and a pushed app has not;
+  and an empty object as the body. Nothing was stored. A notification with a
+  `lifetimeExpiry` of `"bogus"` was refused with 422 too, so the clock checks
+  the word on that route, although it does not keep an app there.
 
 ### Observed by hand
 
@@ -895,9 +953,124 @@ capture. No test checks it, apart from what the section above lists.
 What was not seen: that a sound is played, as the container has no audio; what
 `hold`, `stack` and `wakeup` do on a clock, which was seen only on the screen of
 the container, where `wakeup` was not tried at all; the order of the queue on a
-clock; the limit of 32 on a clock; whether `lifetimeMs` and `lifetimeExpiry`
-are ignored on the notification route, as the upstream documentation says; and
-any of this on a TC001 or a TC002.
+clock; the limit of 32 on a clock; and any of this on a TC001 or a TC002. The
+upstream documentation says that `lifetimeMs` and `lifetimeExpiry` are ignored
+on the notification route. On `awtrix-linux`, `lifetimeMs` was, but a wrong
+`lifetimeExpiry` was refused, see Pushed apps.
+
+#### Pushed apps
+
+Seen by hand, with raw requests to the routes of the apps, the
+list from `GET /api/v1/apps` and the screen capture, in a new container. No test
+checks it, apart from what the section above lists. Every app was deleted
+afterwards.
+
+Lifetime:
+
+- `lifetimeMs` of 1 and 100 removed the app within 0.2 seconds, and 2000 had
+  removed it by 3.7 seconds. A negative number (-1, -2147483648), 0,
+  2147483647, 2147483648, 4294969296, 2^40, 2^63-1, 2^63 and 2^64+5 all left
+  the app there after 8.7 seconds, and each was answered with 200. A wrap at
+  32 bits would have removed 4294969296 after 2 seconds.
+- A fraction was cut: 1.5 acted as 1. A text (`"2000"`), `true`, `null` and a
+  list were answered with 200 and the app stayed, so they were ignored.
+- A push of the same name with a new `lifetimeMs` of 3000, 2 seconds after the
+  first, started the count again. A push without a lifetime of an app that had
+  one of 1500 made it stay for good.
+- A `lifetimeExpiry` of `remove` and `mark` was accepted, also without a
+  `lifetimeMs`, where the app stayed. `Mark`, `MARK`, `""`, `null`, `keep`, 1
+  and `true` were answered with 422, `validationFailed`, the message `must be
+  one of: remove mark` and the field `lifetimeExpiry`.
+- `remove`: the app was gone from the list. A list of the order that had named
+  it still had an entry for it, with `present` false, `origin` null and
+  `inLoop` false, and its slot. If the app was the one that was shown, the screen
+  showed something else afterwards.
+- `mark`: after the lifetime, the list still had the app, as present, without
+  another key. On a screen of 52 by 16 pixels, a frame of the color `#6E0700`
+  (7210752) was drawn around the app while it was shown, 2 pixels thick, which is
+  one pixel of the half-size grid that the program draws on, with 256 pixels
+  of that color. The text was drawn
+  inside it, and an app with an icon had the same 256 pixels. Pushing the app
+  again without `lifetimeExpiry` removed the frame, and none was there before
+  the lifetime had passed. This was seen only on `awtrix-linux`, not on a TC001
+  or a TC002.
+- On the notification route, `lifetimeMs` of 500, -5 and `"abc"` were answered
+  with 200 and made no app, and `lifetimeExpiry` of `mark` with 200. A
+  `lifetimeExpiry` of `"bogus"` was answered with 422, as above, so the word is
+  checked there. This closes the question that was left open for notifications.
+  An unknown key such as `duration` was refused with 422 and `unknown field`.
+
+Keys and bodies:
+
+- `name`, `hold`, `stack`, `wakeup`, `sound` and an invented key were answered
+  with 422, `unknown field` and that key as the field, and nothing was stored.
+- `layout` exists on this platform: `{"layout": {"x": 1}}` with a `text` was
+  answered with 422, `not allowed with layout` and the field `text`.
+- An empty body and `{}` were answered with 422, `body required`, also for a
+  name that had an app, which stayed as it was. `null`, text that is not JSON,
+  `"a"` and 5 were answered with 400 and `invalidJson`, and a body that was
+  not JSON by its content type (`text/plain`, none) with 415.
+- The clock took `{"durationMs": 5000}`, `{"lifetimeMs": 5000}`, `{"repeat": 2}`,
+  a `text` of `""`, an `icon` of `""`, a `draw` of `[]` and a lone
+  `backgroundColor` of `#000000`, and made an app of each. The library refuses
+  the first four kinds, the ones that hold nothing to show, and sends a black
+  background.
+- More than 4 icons were answered with 422, `at most 4 icons` and the field
+  `icons`, and 4 with 200. A text of 8 KB, 100 KB and 1024 KB was answered with
+  200 and made one app, and the version route answered afterwards. The
+  upstream documentation names 8192 bytes for an ESP32, which was not tried.
+- An `[]` made no app and was answered with 200, `[1]` and `["a"]` too, and
+  `[{}]` made a blank app `name0`. A list with an element that was not an object
+  next to one that was made the object's app only.
+
+Names:
+
+- Refused with 400 and `invalidName`, with the field `name`, on a push and on a
+  delete: `a.b`, `.`, `..`, a space, `%20`, a slash and `%2F`, 33 characters,
+  `%C3%A4` (a character beyond ASCII), `%00`, `~`, `:` and `+`. 32 characters were
+  accepted, and `%41` was decoded to `A`. `%0A` (a line feed) was answered with 404.
+  An empty name was refused with 400 on a push and was an unknown route on a
+  delete.
+- `active`, `next`, `previous` and `order` were refused on a push with 400. A
+  delete was answered with 405, `methodNotAllowed`, also written with `%6E` or
+  `%61`, since the clock has routes of its own for them. `Active`, `ORDER` and
+  `Next` were names like any other, and pushing them was answered with 200.
+- `Time`, `Date`, `Temperature`, `Humidity`, `Battery`, `Status` and the names
+  `time` and `TIME` were accepted on a push. `Time` and `Date` replaced the
+  built-in entry in the list, and a delete brought it back. The others were
+  one more pushed app. Nothing was seen go wrong, so the library has no list
+  of built-in names.
+- A list pushed to `stocks`, after an app `stocks0` had been pushed on its own,
+  replaced `stocks0` by the child and added `stocks1`. An object pushed to a name
+  after a list left the children and added the app of that name; a list pushed
+  after an object did the same.
+- The names of the children were taken up to 34 characters: a name of 31
+  characters made children of 32 characters for 0 to 9 and of 33 for 10, a name
+  of 32 made 33 and 34, all answered with 200. A child with more than 32
+  characters could not be deleted by its name (400, `invalidName`), but a
+  delete of the base name removed it. The library refuses such a list.
+
+Order, delete and replace:
+
+- The route `PUT /api/v1/apps/order` took `{"disabled": [], "order": [...]}`.
+  A bare list and an object with only `order` were answered with 400 and
+  `invalidJson`. The library has no method for it yet.
+- A pushed app that a list of the order named kept its entry after a delete, with
+  `present` false, as above. After a push of the same name, the app had the slot
+  it had had. Pushed again after a delete, an app was added at the end of the
+  pushed apps: after `a1` had been deleted and pushed, the order was `a2`, `a3`,
+  `a1`.
+- A delete while the app was shown was answered with 200, and the screen showed
+  another app afterwards.
+- With 49 or 50 apps in a list, the push was answered with 200, and with 51 with
+  507, `insufficientStorage` and `storage full`, which stored none of the apps.
+  A list of 50 next to one app was answered with 507 as well, and the app stayed.
+
+By the upstream documentation and not seen: that the pushed apps are in the
+memory of the clock and are gone after a restart, which was not tried; that the
+frame of `mark` on a clock, as only the program was watched; and
+the 50 apps and the 8192 bytes on a clock. Nothing of this was seen on a TC001 or
+a TC002, which were only read.
 
 ## TC001 (`esp32`, firmware 1.3.0)
 

@@ -149,6 +149,75 @@ What `hold`, `stack` and `wakeup` do on a clock, and whether a sound is played,
 was not observed here: `awtrix-linux` has no audio and the three follow the
 upstream documentation.
 
+### Pushed apps
+
+A pushed app is an app that you send to the clock, which then shows it in its
+rotation. It is a `PushedApp`, which takes the fields of a payload and two of
+its own, `lifetime_ms` and `lifetime_expiry`. It has no `name`, `hold`, `stack`,
+`wakeup` or `sound`: the name is the argument of the method.
+
+```python
+from awtrixng import AwtrixClient, PushedApp
+
+with AwtrixClient("awtrix.local") as clock:
+    clock.apps.push("weather", PushedApp(text="21 C", icon="1234"))
+    # Several at once: the clock names them stocks0 and stocks1.
+    clock.apps.push_many("stocks", [PushedApp(text="ABC 12"), PushedApp(text="XYZ 34")])
+    clock.apps.delete("weather")
+    clock.apps.delete("stocks1")
+```
+
+`push` replaces the app of the same name completely: a field that is left out
+goes back to its default. `push_many` sends a non-empty list in one request,
+which is stored in full or not at all. It makes the names `name0`, `name1` and so
+on, and a list of one app makes `name0`. It does not replace the apps of an
+earlier list as a set: after three apps and then two, `name2` is still there, so
+delete it by name. Deleting the base name, `stocks` above, removes the apps that
+a list made, and the app of that name. An app that was pushed on its own under
+such a name, such as `stocks1`, stays. A deleted app that is pushed again goes
+to the end. The clock keeps 50 pushed apps, and a push beyond that raises
+`InsufficientStorageError`; replacing an app still works then.
+
+`lifetime_ms` is how long the app lasts, counted from the push, in milliseconds
+or as a `timedelta`. 0 or leaving it out means no limit, and pushing again
+starts the count anew. With `lifetime_expiry="remove"`, the default, the app is
+deleted when the time is over. With `"mark"` it stays in the list and the clock
+marks it. The upstream description speaks of a thin frame in dark red; on
+`awtrix-linux`, a frame of `#6E0700` was seen, and none on a clock.
+`lifetime_expiry` can be set without a lifetime, where it did nothing that was
+seen.
+
+```python
+from awtrixng import PushedApp
+
+PushedApp(text="Back soon", lifetime_ms=60_000)
+PushedApp(text="Old value", lifetime_ms=60_000, lifetime_expiry="mark")
+```
+
+`delete` raises nothing for a name that no app has, nor for the name of an app
+of the clock such as `Battery`, so a typo goes unnoticed. A pushed app with the
+name `Time` or `Date` took the place of that app on `awtrix-linux`, until it was
+deleted.
+
+These raise `ValueError`, and nothing is sent:
+
+- a name that is empty, longer than 32 characters, or `active`, `next`,
+  `previous` or `order`, or that holds a character other than letters, digits,
+  `_` and `-`, which includes a dot, a space, a slash and any character beyond
+  ASCII; the same holds for the name of `delete`;
+- an app that holds nothing to show: it needs a value in `text`, `icon`,
+  `icons`, a chart, `progress`, `draw`, `background_color`, `effect` or
+  `overlay`. A duration, a repeat or a lifetime alone does not count;
+- a negative `lifetime_ms`, one that is not a whole number, and a
+  `lifetime_expiry` other than `"remove"` and `"mark"`;
+- for `push_many`, anything but a non-empty list of `PushedApp` (a text and a
+  single app are refused too), and a name that, with the index of the last app,
+  has more than 32 characters. The message names the index of the app.
+
+The apps are in the memory of the clock, by the upstream description, and are gone
+after a restart; this was not tried. What was seen of them is in
+[`docs/platforms.md`](docs/platforms.md).
+
 ### Display
 
 ```python
