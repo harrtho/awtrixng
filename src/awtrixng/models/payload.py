@@ -226,6 +226,35 @@ class Payload(RequestModel):
     any other type are refused here. The three settings do nothing without a
     palette, and they are sent all the same.
 
+    Drawing:
+
+    ``draw`` is a ``Drawing``, or a list or tuple of drawing commands, such as
+    ``DrawRectFill`` and ``DrawText``. It is held as a tuple of the commands, so
+    a list that is changed later is not seen, and it reads back as that tuple
+    and not as the ``Drawing`` that was given. The commands are immutable
+    models, and building the request checks each of them again. An empty drawing
+    is sent as ``[]``. The clock answered ``null`` with an error, so ``None`` is
+    refused here, and a ``str``, a ``dict`` and any list that holds another
+    thing than commands are refused too.
+
+    The commands are drawn in order, and a later one covers an earlier one. On
+    awtrix-linux, the drawing lay under the icon, the progress bar and the
+    charts, which covered it, and under the text unless ``text_in_front`` was
+    set. It lay over the background color and an effect, which a drawing as
+    large as the display hid. An overlay of the clock was drawn over it. A
+    command that has no color is drawn in the text color, as the commands say.
+    The positions are those of the area that is drawn on, which for a payload is
+    the display. With the setting ``enlargeApps`` on, its grid is 26 by 8, as
+    ``DrawCommand`` says. A very large filled shape or a long line can keep a
+    clock busy and unresponsive, as it did on awtrix-linux. Drawings were not
+    tried on hardware, where a watchdog reset is possible.
+
+    A pushed app that was sent again without ``draw`` lost its drawing. How
+    large a request a clock takes is not checked here. awtrix-linux took 100000
+    commands in one request of 2.8 MB without a limit, and the upstream
+    documentation gives a limit by the size of the request, which is 8192 bytes
+    on an ESP32 and 2 MiB on a TC002. That was not observed on those clocks.
+
     ``model_copy()`` without ``update`` is shallow, so the copy shares the list
     of fragments and of icons; ``model_copy(deep=True)`` copies them.
     """
