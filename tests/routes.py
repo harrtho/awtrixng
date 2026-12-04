@@ -21,6 +21,8 @@ from awtrixng._requests.display import (
     update_power,
 )
 from awtrixng._requests.indicators import clear_indicator, set_indicator
+from awtrixng._requests.notifications import send_notification
+from awtrixng.models.notification import Notification
 
 
 @dataclass(frozen=True)
@@ -62,5 +64,12 @@ ROUTES: Final = (
     ),
     Route(
         "F15", "DELETE", "/api/v1/indicators/{id}", clear_indicator, {"indicator": 1}
+    ),
+    Route(
+        "F16",
+        "POST",
+        "/api/v1/notifications",
+        send_notification,
+        {"notification": Notification(text="x")},
     ),
 )

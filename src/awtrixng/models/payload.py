@@ -1,7 +1,7 @@
 """The payload of an app or a notification."""
 
-from collections.abc import Sequence
-from typing import Annotated, Literal, Self, TypeAlias
+from collections.abc import Sequence, Sized
+from typing import Annotated, Final, Literal, Self, TypeAlias
 
 from pydantic import AfterValidator, Field, model_validator
 
@@ -107,6 +107,39 @@ def _check_payload(payload: "Payload") -> None:
             "background_color cannot be set together with an effect: "
             "the clock draws the effect and not the color"
         )
+
+
+# The fields that show something by themselves. The others only say how the
+# payload is shown, such as ``duration_ms``, or hold a setting for another one.
+_CONTENT_FIELDS: Final = (
+    "text",
+    "icon",
+    "icons",
+    "bar_chart",
+    "line_chart",
+    "progress",
+    "draw",
+    "background_color",
+    "effect",
+    "overlay",
+)
+
+
+def _filled_fields(model: RequestModel, names: Sequence[str]) -> list[str]:
+    """Return those of the named fields that hold a value, in the order given.
+
+    ``None``, an empty text and an empty list or drawing hold none. A number
+    does, also 0, as does a color, also black. A request builder uses this to
+    tell whether a payload holds anything to show, as awtrix-linux took an
+    empty one and showed a blank screen for it.
+    """
+    filled = []
+    for name in names:
+        value = getattr(model, name, None)
+        if value is None or (isinstance(value, Sized) and len(value) == 0):
+            continue
+        filled.append(name)
+    return filled
 
 
 class Payload(RequestModel):

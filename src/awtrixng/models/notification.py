@@ -5,7 +5,7 @@ from typing import Annotated, Self
 from pydantic import AfterValidator, model_validator
 
 from awtrixng.models.base import _NULLABLE
-from awtrixng.models.payload import Payload
+from awtrixng.models.payload import _CONTENT_FIELDS, Payload, _filled_fields
 from awtrixng.models.sound import SoundInput, _holds_station
 
 # The name that stands for the notification that is shown. On awtrix-linux the
@@ -97,3 +97,22 @@ class Notification(Payload):
                 "awtrix-linux refused it with 422"
             )
         return self
+
+
+def _check_notification_content(notification: Notification) -> None:
+    """Raise ``ValueError`` if the notification holds nothing to show or play.
+
+    The clock took such a notification, also ``{}``, and showed a blank screen
+    for it, so a request refuses it. What counts is a value in ``text``,
+    ``icon``, ``icons``, ``bar_chart``, ``line_chart``, ``progress``, ``draw``,
+    ``background_color``, ``effect``, ``overlay`` or ``sound``. An empty text,
+    list, drawing or sound does not, and ``None`` does not, but a number does,
+    also 0. ``name``, ``hold``, ``stack``, ``wakeup``, ``duration_ms`` and
+    ``repeat`` do not, as they only say how a notification is handled.
+    """
+    fields = (*_CONTENT_FIELDS, "sound")
+    if not _filled_fields(notification, fields):
+        raise ValueError(
+            "a notification must hold something to show or play: "
+            f"give a value for at least one of {', '.join(fields)}"
+        )
