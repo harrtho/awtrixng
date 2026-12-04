@@ -909,3 +909,47 @@ def test_forwarded_payload_leaves_out_what_is_not_given() -> None:
         "scroll": "wrap",
         "textBlinkMs": 600,
     }
+
+
+def test_notification_sounds_are_sent() -> None:
+    sent = [_wire_dump(item) for item in usage.notification_sounds()]
+
+    assert sent == [
+        {"sound": "ding"},
+        {"sound": {"file": "ding", "loop": True}},
+        {"sound": {"rtttl": "a:d=4,o=5,b=100:c"}},
+        {"sound": {"song": "x"}},
+        {"sound": {"speech": "Hello", "loop": False}},
+        {"sound": {"track": 3}},
+        {"sound": {"station": "jazz"}},
+        {"sound": {"station": 0}},
+        {"sound": {"file": "ding", "loop": True}},
+        {"sound": ["ding", "dong"]},
+        {"sound": ["ding", {"rtttl": "a:d=4,o=5,b=100:c", "loop": True}]},
+        {"sound": [{"file": "ding"}, {"track": 3}]},
+        {"sound": ["ding", "dong"]},
+        {"sound": [{"file": "a"}, "b"]},
+        {"sound": [{"song": "x"}, "ding"]},
+    ]
+
+
+def test_a_forwarded_sound_leaves_out_what_is_not_given() -> None:
+    assert _wire_dump(usage.notification_sound_forwarded()) == {}
+    assert _wire_dump(usage.notification_sound_forwarded("")) == {"sound": ""}
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        usage.notification_sound_of_a_number,
+        usage.notification_sound_of_a_dict,
+        usage.notification_sound_of_a_list_of_numbers,
+        usage.notification_sound_without_a_value,
+        usage.sound_of_a_station_with_loop,
+    ],
+)
+def test_sounds_that_mypy_refuses_are_refused_at_runtime(
+    build: Callable[[], object],
+) -> None:
+    with pytest.raises((ValidationError, TypeError)):
+        build()

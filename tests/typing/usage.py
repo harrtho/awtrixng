@@ -49,6 +49,8 @@ from awtrixng import (
     ScrollMode,
     ScrollWhenFits,
     SecretValue,
+    Sound,
+    SoundInput,
     TextAlign,
     TextCase,
     TextFragment,
@@ -67,6 +69,7 @@ class Notification(RequestModel):
     duration_ms: DurationValue | None = None
     hold: bool | None = None
     name: str | None = None
+    sound: SoundInput | None = None
 
 
 class Login(RequestModel):
@@ -795,3 +798,55 @@ def payload_forwarded(
     return Payload(
         **{name: value for name, value in given.items() if value is not None}
     )
+
+
+def notification_sounds() -> list[Notification]:
+    names: list[str] = ["ding", "dong"]
+    mixed: list[str | Sound] = ["ding", Sound.rtttl("a:d=4,o=5,b=100:c", loop=True)]
+    sounds: list[Sound] = [Sound.file("ding"), Sound.track(3)]
+    sequence: Sequence[str] = ("ding", "dong")
+    assigned = Notification()
+    assigned.sound = Sound.speech("Hello")
+    assigned.sound = (Sound.song("x"), "ding")
+    return [
+        Notification(sound="ding"),
+        Notification(sound=Sound.file("ding", loop=True)),
+        Notification(sound=Sound.rtttl("a:d=4,o=5,b=100:c")),
+        Notification(sound=Sound.song("x")),
+        Notification(sound=Sound.speech("Hello", loop=False)),
+        Notification(sound=Sound.track(3)),
+        Notification(sound=Sound.station("jazz")),
+        Notification(sound=Sound.station(0)),
+        Notification(sound=Sound(kind="file", value="ding", loop=True)),
+        Notification(sound=names),
+        Notification(sound=mixed),
+        Notification(sound=sounds),
+        Notification(sound=sequence),
+        Notification(sound=(Sound.file("a"), "b")),
+        assigned,
+    ]
+
+
+def notification_sound_forwarded(sound: SoundInput | None = None) -> Notification:
+    given: dict[str, Any] = {"sound": sound}
+    return Notification(**{k: v for k, v in given.items() if v is not None})
+
+
+def notification_sound_of_a_number() -> Notification:
+    return Notification(sound=5)  # type: ignore[arg-type]
+
+
+def notification_sound_of_a_dict() -> Notification:
+    return Notification(sound={"file": "ding"})  # type: ignore[arg-type]
+
+
+def notification_sound_of_a_list_of_numbers() -> Notification:
+    return Notification(sound=[1, 2])  # type: ignore[list-item]
+
+
+def notification_sound_without_a_value() -> Notification:
+    return Notification(sound=Sound(kind="file"))  # type: ignore[call-arg]
+
+
+def sound_of_a_station_with_loop() -> Sound:
+    return Sound.station("jazz", loop=True)  # type: ignore[call-arg]
