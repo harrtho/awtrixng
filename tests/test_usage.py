@@ -668,6 +668,16 @@ def test_payload_numbers_are_sent() -> None:
     ]
 
 
+def test_payload_timing_is_sent() -> None:
+    sent = [_wire_dump(payload) for payload in usage.payload_timing()]
+
+    assert sent == [
+        {"durationMs": 5000, "repeat": 2},
+        {"durationMs": 10000, "repeat": 3},
+        {"durationMs": 2000, "repeat": 1},
+    ]
+
+
 def test_payload_colors_are_sent() -> None:
     sent = [_wire_dump(payload) for payload in usage.payload_colors()]
 

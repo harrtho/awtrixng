@@ -548,6 +548,18 @@ def payload_numbers() -> list[Payload]:
     ]
 
 
+def payload_timing() -> list[Payload]:
+    whole: int = 3
+    assigned = Payload()
+    assigned.duration_ms = timedelta(seconds=2)
+    assigned.repeat = 1
+    return [
+        Payload(duration_ms=5000, repeat=2),
+        Payload(duration_ms=timedelta(seconds=10), repeat=whole),
+        assigned,
+    ]
+
+
 def payload_color(color: ColorValue) -> Payload:
     return Payload(text="Door", text_color=color)
 

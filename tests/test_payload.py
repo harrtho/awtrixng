@@ -335,6 +335,14 @@ def test_text_of_another_kind_is_refused(text: object) -> None:
         {"text_fade_ms": True},
         {"text_fade_ms": 1.5},
         {"text_fade_ms": timedelta(microseconds=1500)},
+        {"duration_ms": True},
+        {"duration_ms": 1.5},
+        {"duration_ms": "5000"},
+        {"duration_ms": timedelta(microseconds=1500)},
+        {"repeat": True},
+        {"repeat": 1.5},
+        {"repeat": "2"},
+        {"repeat": timedelta(seconds=1)},
         {"text_offset_x": True},
         {"text_offset_x": 1.5},
         {"text_offset_x": "3"},
@@ -570,6 +578,62 @@ def test_periods_outside_the_range_are_refused(field: str, period: object) -> No
     with pytest.raises(ValidationError):
         setattr(payload, field, period)
     assert _wire_dump(payload) == {}
+
+
+@pytest.mark.parametrize("duration", [0, 1, 2**31, 2**32 + 1000, 2**63 - 1])
+def test_durations_inside_the_range_are_sent(duration: int) -> None:
+    assert _wire_dump(Payload(duration_ms=duration)) == {"durationMs": duration}
+
+
+def test_a_duration_is_sent_as_milliseconds() -> None:
+    payload = Payload(duration_ms=timedelta(seconds=2, milliseconds=500))
+
+    assert _wire_dump(payload) == {"durationMs": 2500}
+
+
+@pytest.mark.parametrize("duration", [-1, -(2**31), timedelta(milliseconds=-1)])
+def test_negative_durations_are_refused(duration: object) -> None:
+    with pytest.raises(ValidationError, match="must not be negative"):
+        _payload(duration_ms=duration)
+    payload = Payload(duration_ms=3000)
+    with pytest.raises(ValidationError):
+        payload.duration_ms = duration  # type: ignore[assignment]
+    with pytest.raises(ValidationError):
+        payload.model_copy(update={"duration_ms": duration})
+    assert _wire_dump(payload) == {"durationMs": 3000}
+
+
+def test_a_duration_that_is_changed_in_place_cannot_be_sent() -> None:
+    payload = Payload(duration_ms=3000)
+    payload.__dict__["duration_ms"] = -1
+
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(payload)
+
+
+@pytest.mark.parametrize("repeat", [0, 1, 2**31 - 1])
+def test_repeats_inside_the_range_are_sent(repeat: int) -> None:
+    assert _wire_dump(Payload(repeat=repeat)) == {"repeat": repeat}
+
+
+@pytest.mark.parametrize("repeat", [-1, -(2**31), 2**31, 2**32 + 2])
+def test_repeats_outside_the_range_are_refused(repeat: int) -> None:
+    with pytest.raises(ValidationError):
+        Payload(repeat=repeat)
+    payload = Payload(repeat=2)
+    with pytest.raises(ValidationError):
+        payload.repeat = repeat
+    with pytest.raises(ValidationError):
+        payload.model_copy(update={"repeat": repeat})
+    assert _wire_dump(payload) == {"repeat": 2}
+
+
+def test_a_repeat_that_is_changed_in_place_cannot_be_sent() -> None:
+    payload = Payload(repeat=2)
+    payload.__dict__["repeat"] = 2**32 + 2
+
+    with pytest.raises(ValueError, match="invalid value"):
+        _wire_dump(payload)
 
 
 @pytest.mark.parametrize("offset", [-(2**31), 2**31 - 1])
@@ -892,6 +956,12 @@ def test_both_charts_are_sent_in_the_order_of_the_fields() -> None:
     payload = Payload(chart_color="#fff", line_chart=[2], bar_chart=[1])
 
     assert list(_wire_dump(payload)) == ["barChart", "lineChart", "chartColor"]
+
+
+def test_the_timing_fields_come_after_the_icons_and_before_the_charts() -> None:
+    payload = Payload(bar_chart=[1], repeat=2, duration_ms=5000, icons=[])
+
+    assert list(_wire_dump(payload)) == ["icons", "durationMs", "repeat", "barChart"]
 
 
 def test_the_chart_fields_come_after_the_icons() -> None:
