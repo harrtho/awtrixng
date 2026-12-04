@@ -73,5 +73,5 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
     "integration: needs a running awtrix-linux (AWTRIX_LINUX_URL)",
-    "hardware: needs a real clock (AWTRIX_TC001_URL or AWTRIX_TC002_URL)",
+    "hardware: needs --hardware and a real clock (AWTRIX_TC001_URL or AWTRIX_TC002_URL)",
 ]
