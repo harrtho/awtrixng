@@ -22,7 +22,7 @@ import pytest
 
 import awtrixng
 from awtrixng import _requests
-from awtrixng._requests.base import Operation
+from awtrixng._requests.base import BodyLimit, Operation
 from tests.routes import ROUTES, Route
 
 _PARAMETER = re.compile(r"\{[a-z_]+\}")
@@ -169,6 +169,28 @@ def test_builder_requests_its_route(route: Route) -> None:
 
     assert operation.method == route.method
     assert _matches(route.path, operation.path), operation.path
+
+
+# The body limit of a route that does not keep the default for JSON bodies. A
+# route that sends raw or multipart content must be listed here.
+_BODY_LIMITS: dict[Callable[..., Operation[object]], BodyLimit | int] = {}
+
+
+@pytest.mark.parametrize(
+    "route", ROUTES, ids=[f"{route.method} {route.path}" for route in ROUTES]
+)
+def test_route_has_its_body_limit(route: Route) -> None:
+    operation = route.builder(**route.arguments)
+
+    expected = _BODY_LIMITS.get(route.builder, BodyLimit.PLATFORM)
+    assert operation.body_limit == expected
+    if operation.content is not None or operation.files:
+        assert route.builder in _BODY_LIMITS
+        assert operation.body_limit is not BodyLimit.PLATFORM
+
+
+def test_body_limits_are_of_routes() -> None:
+    assert set(_BODY_LIMITS) <= {route.builder for route in ROUTES}
 
 
 def test_every_builder_has_a_route() -> None:
