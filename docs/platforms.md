@@ -302,6 +302,53 @@ The upstream documentation says that a notification is then still shown, and tha
 the first entry that a clock can play is played. The kinds of sound that a TC001
 or a TC002 knows were not seen.
 
+#### Request size
+
+The tests send bodies to `POST /api/v1/audio/play`, with spaces after the JSON
+to make a body as large as they need. A body of 8193 bytes was taken, and as
+with a small body, the answer was 503, as there is no audio output. A body of
+2 MiB and one byte was refused by the client before it was sent. The tests send
+nothing larger than 8193 bytes.
+
+By hand, on 4 December 2026 with the same release, one request at a time to a
+container of its own, the same route and the same padding:
+
+- Bodies of 8191, 8192, 8193, 9000, 65536, 65537, 1 MiB, 2 MiB less one byte,
+  2 MiB, 2 MiB and one byte, and 3000000 bytes were all taken, with the answer
+  503 as above. Neither the limit of 8192 bytes nor the one of 2 MiB that the
+  documentation gives was seen.
+- A body of 8 MiB (8388608 bytes) was taken, and one of 16 MiB was answered with
+  413, `payloadTooLarge` and the message `body exceeds 8388608 bytes`. The size
+  between these two was not tried, so it is not known whether 8388609 bytes is
+  refused.
+- A body of 2 MiB and one byte sent in chunks, without a `Content-Length`, was
+  taken too, and so was a body of 9000 bytes in chunks.
+- Text with `é`, `€` and an emoji, with more than 2 MiB in bytes and fewer in
+  characters, was answered with 422 for its length, not 413, so it was not
+  refused for its size. A body that was not JSON was answered with 400 for 100,
+  9000 and 2 MiB and one byte alike, so the size was not looked at first. The
+  connection was kept afterwards.
+
+So `awtrix-linux` takes more than the client allows. The client refuses a body of
+more than 2 MiB on every platform, awtrix-linux included, as the documentation
+gives no larger size for any clock. This was not observed on a clock. If a
+Linux build is meant to take such bodies, the client has to be told, which it
+does not do yet. This is a known limitation: with this client a body of more
+than 2 MiB is refused for every clock, including awtrix-linux, which took up to
+8 MiB in the probe, and there is no option to lift it yet.
+
+The client checks the size of a JSON body as the documentation of the firmware
+says it is limited: up to 8192 bytes are always sent, more than 2 MiB are never
+sent, and a body in between is refused only on `esp32` and `esp32s3`. Its
+platform is read once with `GET /api/v1/capabilities`, which is cached, so this
+is one more request before the first such body. If that request is answered with
+an error, the body is sent, and the clock decides. None of this was observed on
+a TC001, a TC002 or an ESP32-S3: that those clocks answer with 413 and take what
+the documentation says, and whether a body of exactly 8192 bytes is taken, are
+not known. The size counted is that of the body as it is sent, in bytes. The
+check trusts the platform id in the cached capabilities, so a clock whose firmware
+was swapped is noticed only after the cache is dropped.
+
 ### Observed by hand
 
 No test checks the following.

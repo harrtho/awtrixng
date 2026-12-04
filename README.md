@@ -258,16 +258,39 @@ request, not the request as a whole.
 The client reads the capabilities once and keeps them. Use
 `clock.device.capabilities(refresh=True)` to read them again.
 
+A request body that the clock cannot take is not sent. According to the
+documentation of the firmware, an ESP32 takes a JSON body of up to 8192 bytes and
+a TC002 one of up to 2 MiB. Up to 8192 bytes are always sent, and more than
+2 MiB never, for any clock. A body in between needs the platform of the clock,
+which is read with the capabilities, one request that is kept like the others.
+It is refused on `esp32` and `esp32s3`. The error is `PayloadTooLargeError`, the
+same as for an answer with the status 413, and its message says that the body was
+not sent. If the clock answers the request for its capabilities with an error, the
+body is sent, and the clock decides. None of this was observed on an ESP32 or a
+TC002, and `awtrix-linux` took larger bodies than 2 MiB, see
+`docs/platforms.md`.
+
+Known limitation: with this client a body of more than 2 MiB is refused for every
+clock, including `awtrix-linux`, which took up to 8 MiB in the probe. There is no
+option to lift this limit yet. The check trusts the platform id in the cached
+capabilities, so a clock whose firmware was swapped is noticed only after the
+cache is dropped.
+
 ### Errors
 
 Errors from talking to the clock derive from `AwtrixError`:
 
 - `ConnectionFailed` or `RequestTimeout` if the clock cannot be reached or does
-  not answer in time.
+  not answer in time. This also holds for a call with a body of 8193 bytes to
+  2 MiB, which can issue one hidden `GET /api/v1/capabilities` under the same
+  timeout, once per client or again after the cache was dropped, for example by a
+  reboot.
 - `ApiError` or a subclass of it, such as `AuthenticationError`, for an error
   answer, with the attributes `status`, `code`, `message` and `field`.
 - `InvalidResponseError` for an answer that cannot be read.
 - `UnsupportedFeatureError` for a feature that the clock does not have.
+- `PayloadTooLargeError`, an `ApiError`, for a request body that is too large, as
+  the clock says it or as the client sees it before sending.
 
 Mistakes in the calling code raise other errors. Wrong arguments of a client
 raise `ValueError` or `TypeError`. The indicator methods raise `ValueError`, and

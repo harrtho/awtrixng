@@ -18,6 +18,15 @@ All notable changes to this package are listed here. The format follows
   for the first hue beyond either end, `awtrix-linux` showed another color than
   that of its angle.
 - `device.state()` and `device.version()`.
+- A check of the size of a request body before it is sent. A body of more than
+  2 MiB is refused with `PayloadTooLargeError` for every clock, and one of more
+  than 8192 bytes is refused for `esp32` and `esp32s3`, whose platform is read
+  once with the capabilities if it is not known yet. A request whose capabilities
+  cannot be read because the clock answers with an error is sent. These sizes
+  are those of the upstream documentation. They were not observed on a clock,
+  and `awtrix-linux` took bodies of up to 8 MiB. Known limitation: the limit of
+  2 MiB holds for every clock, `awtrix-linux` included, and there is no option to
+  lift it yet.
 - `device.capabilities()`, which is read once and then cached, and the checks
   that refuse a request for a feature that the clock does not have with
   `UnsupportedFeatureError`.

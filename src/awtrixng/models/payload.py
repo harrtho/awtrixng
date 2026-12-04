@@ -249,11 +249,14 @@ class Payload(RequestModel):
     clock busy and unresponsive, as it did on awtrix-linux. Drawings were not
     tried on hardware, where a watchdog reset is possible.
 
-    A pushed app that was sent again without ``draw`` lost its drawing. How
-    large a request a clock takes is not checked here. awtrix-linux took 100000
-    commands in one request of 2.8 MB without a limit, and the upstream
-    documentation gives a limit by the size of the request, which is 8192 bytes
-    on an ESP32 and 2 MiB on a TC002. That was not observed on those clocks.
+    A pushed app that was sent again without ``draw`` lost its drawing. The
+    client refuses a request of more than 2 MiB, and one of more than 8192 bytes
+    on an ESP32, before sending it. These caps are the client's, after the
+    upstream documentation, which gives these sizes for the whole request; the
+    clock decides how large a request it takes, and the client checks only its
+    own limits. That was not observed on those clocks. awtrix-linux took 100000
+    commands in one request of 2.8 MB without such a limit, though the client
+    would refuse it. What a clock can draw in time is not checked.
 
     ``model_copy()`` without ``update`` is shallow, so the copy shares the list
     of fragments and of icons; ``model_copy(deep=True)`` copies them.
