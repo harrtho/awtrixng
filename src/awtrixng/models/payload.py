@@ -34,6 +34,26 @@ def _check_period(milliseconds: int) -> int:
 # 600.
 _Period: TypeAlias = Annotated[DurationValue, AfterValidator(_check_period)]
 
+
+def _check_duration(milliseconds: int) -> int:
+    if milliseconds < 0:
+        raise ValueError("a duration must not be negative")
+    return milliseconds
+
+
+# How long a notification stays. On awtrix-linux, a negative duration was
+# replaced by the usual one without an error, 0 acted as the usual one too, and
+# a number that is not whole or not a number was cut or ignored. A duration
+# beyond 32 bits did not wrap around: 4294968796 stayed for more than 15
+# seconds, and so did 9223372036854775807. No upper limit was seen up to
+# 2**63-1, so none is set here.
+_Duration: TypeAlias = Annotated[DurationValue, AfterValidator(_check_duration)]
+
+# How often scrolling text runs. On awtrix-linux, a negative number gave
+# varying durations, none of them an off switch, and one above 2147483647
+# wrapped around: 4294967298 acted as 2.
+_Repeat: TypeAlias = Annotated[int, Field(ge=0, le=_INT32_MAX)]
+
 # The most values that a chart draws.
 _CHART_MAX = 16
 
@@ -277,6 +297,8 @@ class Payload(RequestModel):
     icon_offset_x: _Offset | None = None
     icon_gap: int | None = None
     icons: Sequence[PlacedIcon] | None = None
+    duration_ms: _Duration | None = None
+    repeat: _Repeat | None = None
     bar_chart: _Chart | None = None
     line_chart: _Chart | None = None
     chart_autoscale: bool | None = None
