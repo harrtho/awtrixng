@@ -7,11 +7,11 @@ what they are. Whether a picture looks right can only be judged by eye, so some
 tests say what to look for, with ``-s`` or ``-rP``.
 
 These tests passed on the owner's TC001 on 2026-12-07, run one by one for the
-synchronous variants, and the owner watched the clock: the blink time that is
-read back, the color of the mood light, the first overlay name that the clock
-accepts and the icon of the example are verified there. They are still
-unverified on a TC002. A first failure may be a wrong expectation and not a bug
-of the library: report it.
+synchronous variants, and on the owner's TC002 on the same day (run details not
+recorded here). The owner watched the clocks: the blink time that is read back,
+the color of the mood light, the first overlay name that the clock accepts and
+the icon of the example are verified there. A first failure on another clock may
+be a wrong expectation and not a bug of the library: report it.
 
 The tests do not need the clock to be in a certain state. The color and the
 brightness that the clock remembers for the mood light cannot be restored
@@ -56,7 +56,7 @@ async def test_an_indicator_is_set_and_cleared(clock: Clock) -> None:
     state = await resolve(clock.device.state())
     assert state.indicators is not None
     assert state.indicators[0].on is True
-    # Verified on the owner's TC001 on 2026-12-07; still unverified on a TC002.
+    # Verified on the owner's TC001 and TC002 on 2026-12-07.
     assert state.indicators[0].blink_ms == 500
     # The owner's observation on a TC001: indicator 1 is the green arrow at the
     # right edge.
@@ -173,7 +173,7 @@ async def test_the_mood_light_is_set_and_cleared(clock: Clock) -> None:
     await resolve(clock.display.set_moodlight(color=_BLUE, brightness=40))
     light = (await resolve(clock.display.state())).moodlight
     assert light is not None
-    # Verified on the owner's TC001 on 2026-12-07; still unverified on a TC002.
+    # Verified on the owner's TC001 and TC002 on 2026-12-07.
     assert light.color == _BLUE
     _look("the whole display is dim blue")
     await _wait()

@@ -87,13 +87,12 @@ Run these on the commit that you will tag, in this order.
    ```
 
    Do it with someone looking at the clocks, with `-s` to see the lines that start
-   with `LOOK:`. The tests passed on the owner's TC001 on 2026-12-07 and
-   were never run on a TC002, so a first failure on the TC002 may be a wrong
-   expectation. Put what you find in `docs/platforms.md` and fix the test or
-   the library before you go on.
+   with `LOOK:`. The tests passed on the owner's TC001 and TC002 on 2026-12-07,
+   so a first failure may be a wrong expectation or a change since. Put what you
+   find in `docs/platforms.md` and fix the test or the library before you go on.
 4. The example of section 3.3 of the specification, on the TC001 and on the
    TC002. It is one of the hardware tests, and it is sent without its sound. It
-   was seen on the TC001 on 2026-12-07; the TC002 is still to do.
+   was seen on the TC001 and the TC002 on 2026-12-07.
 5. Set the date of the release in the heading `## [0.1.0] - YYYY-MM-DD` of
    `CHANGELOG.md`, as `2026-12-31` for example. On a tag, the release workflow
    fails unless that heading has a date of the form `YYYY-MM-DD` with digits. On a
@@ -115,7 +114,7 @@ Each needs the clock named in brackets, and a person who looks at it.
   global one (both).
 - Indicators with `blink_ms` and `fade_ms` both above 0 (both).
 - The answer of `display.screen()` while the display is switched off (both).
-  Switching it off and on was seen on the TC001 on 2026-12-07.
+  Switching it off and on was seen on the TC001 and the TC002 on 2026-12-07.
 - The frame of a pushed app with `lifetime_expiry` set to `"mark"`, and whether
   `lifetime_expiry` does anything without a lifetime (both).
 - What `hold`, `stack` and `wakeup` do, and whether pushed apps are lost by a
