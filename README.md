@@ -624,13 +624,15 @@ overrides the method. A name that contains a refused word, such as `update`, is
 refused too. The
 tests of the transport, the configuration and the check of a clock use no network.
 
-None of these tests has run on a real clock yet. Their expectations are unverified
-on a real clock: the sizes of the displays (32 by 8 for the TC001 and 52 by 16 for
-the TC002), the platform names, the number of indicators, the values that are read
-back after a change and the lists of fonts and overlays. A first failure may be a
-wrong expectation, not a bug of the library, so look at what the clock answered and
-report it. The example of section 3.3 of the specification is one of the tests; it
-is sent without its sound, as no test makes a noise.
+The whole set passed on the TC001 of the owner on 2026-12-07, run test by test
+with `--hardware --hardware-writes` while the owner watched the clock (the
+synchronous variants; the asynchronous ones were not reported separately). None
+of these tests has run on a TC002 yet, so their expectations for it are
+unverified: the size of its display (52 by 16), its platform name, the values
+that are read back after a change and the lists of fonts and overlays. A first
+failure may be a wrong expectation, not a bug of the library, so look at what the
+clock answered and report it. The example of section 3.3 of the specification is
+one of the tests; it is sent without its sound, as no test makes a noise.
 
 What a picture on the display should look like can only be judged by eye. The
 tests that change the display print a line that starts with `LOOK:`; see them with
