@@ -1090,6 +1090,26 @@ clock. The display was on, without an overlay and the mood light.
 - Not observed: the indicators, the mood light and the display switched off, as
   nothing on the clock was to be changed. Every answer had the status 200.
 
+Checked on a clock by hand, on 7 December 2026. This was the owner's own run,
+firmware version not recorded here. The owner ran
+`uv run pytest --hardware --hardware-writes` test by test and watched the clock;
+all tests passed and every change was visible. The synchronous variants were run
+one by one; the asynchronous variants were not reported separately.
+
+- The whole of `tests/hardware/test_writes.py` passed.
+- Indicator 1 set blinking green at 500 ms: the green arrow at the right edge
+  blinked, and the read-back (on, blink 500 ms) matched.
+- A notification was sent and dismissed, and the example of section 3.3 of the
+  specification was shown.
+- An app was pushed, several apps were pushed with `push_many`, and an app was
+  deleted. A pushed app was visible only after the Time app had had its turn:
+  with only the Time app in the loop, the clock changed apps every 7 s.
+- The display was switched off and on, an overlay was set and removed, and the
+  mood light was set and cleared.
+- The read-only tests and the guard passed: the platform, a firmware of at
+  least 1.3.0 and the sizes, as the tests assert them, so the 32 by 8 assumed in
+  `tests/hardware/test_read_only.py` held.
+
 Still to check by hand on this clock, which no test has done yet:
 
 - that the screen picture matches what was sent, for a text, a drawing and a
@@ -1098,8 +1118,8 @@ Still to check by hand on this clock, which no test has done yet:
   notification and an app cover each other as they did on `awtrix-linux`;
 - the overlay picture, `blend` and the priority of the overlay of an app over
   the global one;
-- indicators with `blink_ms` and `fade_ms` both above 0, and the display
-  switched off and on, with the answer of `display.screen()` meanwhile;
+- indicators with `blink_ms` and `fade_ms` both above 0, and the answer of
+  `display.screen()` while the display is switched off;
 - the frame of a pushed app with `lifetime_expiry` set to `"mark"`, and whether
   `lifetime_expiry` does anything without a lifetime;
 - what `hold`, `stack` and `wakeup` do, and whether pushed apps are lost by a

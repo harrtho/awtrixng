@@ -3,12 +3,12 @@
 They run with ``--hardware``, once for each clock that is configured, and
 change nothing.
 
-None of them has ever run on a real clock. Every expectation below is
-unverified on a real clock: the display sizes (52 by 16 comes from the Linux
-container in ``docs/platforms.md``, and 32 by 8 for the TC001 is a guess that
-appears nowhere there), the platform ids, the three indicators and the lists
-that are not empty. A first failure may be a wrong expectation and not a bug of
-the library, so look at what the clock answers before you change the library.
+The expectations for the TC001 (the size of 32 by 8, the platform id, the three
+indicators, the lists that are not empty) were verified on the owner's TC001 on
+2026-12-07. They are still unverified on a TC002: the size of 52 by 16 comes
+from the Linux container in ``docs/platforms.md``. A first failure may be a wrong expectation and
+not a bug of the library, so look at what the clock answers before you change
+the library.
 """
 
 from tests.clients import resolve
@@ -24,7 +24,7 @@ async def test_the_state_is_read(clock: Clock) -> None:
     assert unknown_fields(state) == []
     assert parse_version(state.version) >= parse_version(MINIMUM_VERSION)
     assert state.indicators is not None
-    # Unverified on a real clock.
+    # Verified on the owner's TC001 on 2026-12-07; still unverified on a TC002.
     assert len(state.indicators) == 3
 
 
@@ -40,14 +40,15 @@ async def test_the_capabilities_are_those_of_the_model(
     capabilities = await resolve(clock.device.capabilities())
 
     assert unknown_fields(capabilities) == []
-    # Unverified on a real clock: the platform ids, and the sizes of the display.
+    # Verified on the owner's TC001 on 2026-12-07 (platform id and size);
+    # still unverified on a TC002.
     assert capabilities.platform.id == device_spec.platform
     assert capabilities.display is not None
     assert (capabilities.display.width, capabilities.display.height) == (
         device_spec.width,
         device_spec.height,
     )
-    # Unverified on a real clock.
+    # Verified on the owner's TC001 on 2026-12-07; still unverified on a TC002.
     assert capabilities.fonts
     assert capabilities.overlays
 
@@ -64,7 +65,7 @@ async def test_the_screen_has_the_size_of_the_display(
 ) -> None:
     screen = await resolve(clock.display.screen())
 
-    # Unverified on a real clock.
+    # Verified on the owner's TC001 on 2026-12-07; still unverified on a TC002.
     assert (screen.width, screen.height) == (device_spec.width, device_spec.height)
     assert len(screen.pixels) == screen.width * screen.height
     assert all(0 <= pixel <= 0xFFFFFF for pixel in screen.pixels)
