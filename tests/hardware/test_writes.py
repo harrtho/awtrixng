@@ -29,6 +29,13 @@ _GREEN = Color(0, 255, 0)
 _BLUE = Color(0, 0, 255)
 # A change shows after a moment, and the owner needs time to see it.
 _LOOK = 1.5
+# A pushed app shows only when its turn comes in the rotation. The owner saw
+# 7 s per app on a TC001 with only the Time app running. This is what was
+# observed on one clock, not a verified general value. One Time turn plus one
+# turn of the pushed app is about 16 s.
+_ONE_APP_TURN = 16.0
+# The same, with two pushed apps: one Time turn plus two turns, about 23 s.
+_TWO_APPS_TURN = 23.0
 
 pytestmark = pytest.mark.usefixtures("restored")
 
@@ -49,7 +56,9 @@ async def test_an_indicator_is_set_and_cleared(clock: Clock) -> None:
     assert state.indicators[0].on is True
     # Unverified on a real clock.
     assert state.indicators[0].blink_ms == 500
-    _look("the top indicator blinks green")
+    # The owner's observation on a TC001: indicator 1 is the green arrow at the
+    # right edge.
+    _look("indicator 1, the arrow at the right edge, blinks green")
     await _wait()
 
     await resolve(clock.indicators.clear(1))
@@ -101,8 +110,11 @@ async def test_an_app_is_pushed_and_deleted(clock: Clock, names: Names) -> None:
     name = names.app("one")
 
     await resolve(clock.apps.push(name, PushedApp(text="one", text_color=_GREEN)))
-    _look("an app 'one' in green is among the apps")
-    await _wait()
+    _look(
+        "after the clock has shown the Time app for its turn, the app 'one' in "
+        f"green shows for a few seconds (waiting {_ONE_APP_TURN:.0f} s)"
+    )
+    await asyncio.sleep(_ONE_APP_TURN)
 
     await resolve(clock.apps.delete(name))
 
@@ -119,8 +131,12 @@ async def test_several_apps_are_pushed_and_deleted(clock: Clock, names: Names) -
             ],
         )
     )
-    _look("two apps, 'a' in red and 'b' in blue, are among the apps")
-    await _wait()
+    _look(
+        "after the clock has shown the Time app for its turn, the app 'a' in "
+        "red and then the app 'b' in blue show for a few seconds each "
+        f"(waiting {_TWO_APPS_TURN:.0f} s)"
+    )
+    await asyncio.sleep(_TWO_APPS_TURN)
 
     await resolve(clock.apps.delete(name))
 
