@@ -624,15 +624,17 @@ overrides the method. A name that contains a refused word, such as `update`, is
 refused too. The
 tests of the transport, the configuration and the check of a clock use no network.
 
-The whole set passed on the TC001 of the owner on 2026-12-07, run test by test
-with `--hardware --hardware-writes` while the owner watched the clock (the
-synchronous variants; the asynchronous ones were not reported separately). None
-of these tests has run on a TC002 yet, so their expectations for it are
-unverified: the size of its display (52 by 16), its platform name, the values
-that are read back after a change and the lists of fonts and overlays. A first
-failure may be a wrong expectation, not a bug of the library, so look at what the
-clock answered and report it. The example of section 3.3 of the specification is
-one of the tests; it is sent without its sound, as no test makes a noise.
+The whole set passed on the TC001 and on the TC002 of the owner on 2026-12-07,
+while the owner watched the clocks. On the TC001 it was run test by test with
+`--hardware --hardware-writes` (the synchronous variants; the asynchronous ones
+were not reported separately). For the TC002 the owner reported that the read-only
+tests with the guard and the whole of `tests/hardware/test_writes.py` passed and
+that everything was visible on the screen; the run details and the firmware
+version are not recorded here. Nothing else on a clock is verified by these
+tests. A first failure may be a wrong expectation, not a bug of the library, so
+look at what the clock answered and report it. The example of section 3.3 of the
+specification is one of the tests; it is sent without its sound, as no test makes
+a noise.
 
 What a picture on the display should look like can only be judged by eye. The
 tests that change the display print a line that starts with `LOOK:`; see them with

@@ -1147,6 +1147,19 @@ clock. The display was on, without an overlay and the mood light.
 - Not observed: the indicators, the mood light and the display switched off, as
   nothing on the clock was to be changed. Every answer had the status 200.
 
+Checked on a clock by hand, on 7 December 2026. This was the owner's own run,
+firmware version and run details not recorded here. The owner watched the clock
+and reported that all hardware tests for the TC002 passed, the read-only set with
+the guard and the whole of `tests/hardware/test_writes.py`, and that everything
+was visible on the screen.
+
+- The read-only tests and the guard passed, so the platform id `tc002`, the
+  size of 52 by 16 and the number of indicators held, as the tests assert them.
+- The whole of `tests/hardware/test_writes.py` passed: indicator 1 set
+  blinking with a read-back of 500 ms, notifications, pushed and deleted apps,
+  the display switched off and on, an overlay, the mood light and the example
+  of section 3.3 of the specification with its icon.
+
 Still to check by hand on this clock, which no test has done yet:
 
 - that the screen picture matches what was sent, for a text, a drawing and a
@@ -1155,8 +1168,8 @@ Still to check by hand on this clock, which no test has done yet:
   notification and an app cover each other as they did on `awtrix-linux`;
 - the overlay picture, `blend` and the priority of the overlay of an app over
   the global one;
-- indicators with `blink_ms` and `fade_ms` both above 0, and the display
-  switched off and on, with the answer of `display.screen()` meanwhile;
+- indicators with `blink_ms` and `fade_ms` both above 0, and the answer of
+  `display.screen()` while the display is switched off;
 - the frame of a pushed app with `lifetime_expiry` set to `"mark"`, and whether
   `lifetime_expiry` does anything without a lifetime;
 - what `hold`, `stack` and `wakeup` do, and whether pushed apps are lost by a
