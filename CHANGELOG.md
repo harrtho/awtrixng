@@ -6,7 +6,7 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
-## [0.1.0] - YYYY-MM-DD
+## [0.1.0] - 2026-12-06
 
 This is the first release. It is alpha software for AWTRIX NG firmware 1.3.0 or
 newer and Python 3.11 or newer. It covers the state, version and capabilities of
