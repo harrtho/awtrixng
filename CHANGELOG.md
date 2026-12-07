@@ -322,8 +322,8 @@ the tag when tagging, see `docs/releasing.md`.
   the tag, the version and the changelog, builds the distributions, and
   publishes them to PyPI with trusted publishing in the environment `pypi`. A
   manual run is a dry run that never publishes. The actions that upload and
-  download the artifact are marked `TODO-OWNER-SHA` until the owner has pinned
-  them, see `docs/releasing.md`.
+  download the artifact are pinned to the commits of public tags, see
+  `docs/releasing.md`.
 - A configuration for Dependabot, which updates the actions and the
   dependencies weekly.
 - Tests that read the workflows and the Dependabot configuration and check what

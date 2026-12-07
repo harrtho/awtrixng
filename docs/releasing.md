@@ -1,15 +1,18 @@
 # Releasing
 
 This page is the checklist of the owner for a release. An agent never tags,
-pushes or publishes, and nothing here has been run yet: the release workflow, the
-changed CI workflow and the Dependabot configuration were written without a remote
-and are checked by tests that read the files only.
+pushes or publishes. The one-time setup below is done, and the dry run of the
+release workflow succeeded; the release itself is still open.
 
 ## One-time setup
 
-1. Create the repository `https://github.com/harrtho/awtrixng` and set it as the
-   remote of this clone. Push `main` and `development`.
-2. Pin the two actions that carry the placeholder `TODO-OWNER-SHA`, see the list
+1. Create the repository `https://github.com/harrtho/awtrixng` as a normal SHA-1
+   repository, which is what the GitHub web page creates, and set it as the
+   remote of this clone. Push `main` and `development`. A SHA-256 repository
+   refuses pushes from this clone. The sign is `object-format=sha256` in the
+   output of `git ls-remote origin` or of a command run with
+   `GIT_TRACE_PACKET=1`.
+2. The two actions of the release workflow are pinned, see "Pinned actions"
    below.
 3. In the repository settings, create the environment `pypi` and name yourself as
    a required reviewer. The publish job waits for your approval there. Add a
@@ -34,27 +37,33 @@ and are checked by tests that read the files only.
    gets its own pull request and commit, titled `ci: Bump ...` for an action and
    `chore: Bump ...` for a dependency of uv. The pull requests aim at `main`.
 
-## Actions to pin
+### Done by the owner
 
-The release workflow uses two actions of which no commit could be checked when it
-was written. Each is marked `TODO-OWNER-SHA` with the version that was meant. For
-each, open the release of that version in the repository of the action, copy the
-full 40-character SHA of its commit, and replace the placeholder, so that the line
-reads like those in `ci.yml`: the SHA, then the version as a comment.
+The owner reported on 2026-12-07: created as SHA-1, environment `pypi`, trusted
+publisher, Dependabot, dry run succeeded. Tagging, pushing, approving the publish
+and checking PyPI, see "Release", are still open.
 
-| File | Action | Version in the comment |
+## Pinned actions
+
+The two actions of `.github/workflows/release.yml` are pinned to the commit of a
+public tag, like the actions in `ci.yml`: the SHA, then the version as a comment.
+This table is the record:
+
+| Action | Version | Commit |
 | --- | --- | --- |
-| `.github/workflows/release.yml` | `actions/upload-artifact` | `v4` |
-| `.github/workflows/release.yml` | `actions/download-artifact` | `v4` |
+| `actions/upload-artifact` | v4.6.2 | `ea165f8d65b6e75b540449e92b4886f43607fa02` |
+| `actions/download-artifact` | v4.3.0 | `d3f86a106a0bac45b974a628896c90dbdf5c8093` |
 
-The release workflow does not run at all while `TODO-OWNER-SHA` is in it, as
-GitHub refuses a workflow with such a `uses:` line, so pin the two actions before
-the dry run.
+To check a pin again, list the tag in the public repository of the action and
+compare the commit. For an annotated tag, the line with the suffix `^{}` holds the
+commit:
 
-A test fails for any other `uses:` line that is not pinned to a SHA, and it
-allows the placeholder only for these two actions. After pinning, remove the
-`TODO-OWNER-SHA` comment lines above them. The test then still passes, and the
-table above may be emptied.
+```sh
+git ls-remote --tags https://github.com/actions/upload-artifact 'refs/tags/v4.6.2*'
+git ls-remote --tags https://github.com/actions/download-artifact 'refs/tags/v4.3.0*'
+```
+
+A test fails for any `uses:` line that is not pinned to a SHA.
 
 ## Keeping uv in step
 
@@ -71,8 +80,32 @@ To keep the history of `main` linear, set this up once:
 
 - In the repository settings under General, Pull Requests, untick merge commits
   and squash merging, and keep rebase merging.
-- Add a branch ruleset for `main` with "Require linear history" and the required
-  status checks.
+- Protect `main` with a ruleset, see below.
+
+### Rulesets
+
+A repository ruleset keeps `main` safe and its history linear. Create it under
+Settings, Rules, Rulesets, New branch ruleset:
+
+- Name: for example `main`. Enforcement status: Active.
+- Target branches: Add target, Include default branch, which is `main`.
+- Rules to tick: Restrict deletions, Block force pushes, Require linear history,
+  Require a pull request before merging, and Require status checks to pass.
+- Pull request: set the required approvals to 0 for a single maintainer, as
+  nobody else can approve. The consequence is that the owner also needs a pull
+  request for their own changes to `main`, unless the owner is added to the bypass
+  list as a repository admin.
+- Allowed merge methods of the pull request rule: Rebase only.
+- Status checks: tick "Require branches to be up to date before merging" and add
+  the jobs of `ci.yml` by their names: `Python 3.11`, `Python 3.12`,
+  `Python 3.13`, `Python 3.14` (the `gate` job of the matrix) and `awtrix-linux`
+  (the `integration` job). A check can only be added after it has run once.
+- Bypass list: leave it empty to bind everyone, or add the repository admin role
+  to let the owner push to `main` directly.
+
+Tags are not covered by this ruleset. Create a second ruleset, New tag ruleset,
+with the target `v*` and the rules Restrict deletions and Block force pushes, so
+that a release tag cannot be moved or removed.
 
 GitHub's "Rebase and merge" makes new commits with new hashes. The history stays
 linear, but it is not a true fast-forward. A true fast-forward needs the command
@@ -122,8 +155,8 @@ Run these on the commit that you will tag, in this order.
    manual run the placeholder passes, so the dry run does not catch a missing
    date: look at the heading yourself.
 6. Run the release workflow by hand once (Actions, Release, Run workflow) on the
-   branch, after the actions are pinned. It builds and tests and never publishes.
-   Fix what fails.
+   branch. It builds and tests and never publishes. It succeeded on 2026-12-07,
+   so run it again only if the workflow changed since.
 
 ### Hardware checks that are still open
 
