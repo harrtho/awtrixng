@@ -14,6 +14,7 @@ from pydantic import SecretStr, TypeAdapter
 
 from awtrixng import (
     UNSET,
+    AppInfo,
     AppName,
     AsyncAwtrixClient,
     AwtrixClient,
@@ -435,6 +436,24 @@ async def push_weather_to_async_clock(clock: AsyncAwtrixClient) -> None:
     await clock.apps.push("weather", weather_app())
     await clock.apps.push("clouds", PushedApp(text="Cloudy", lifetime_ms=60_000))
     await clock.apps.delete("weather")
+
+
+def list_apps(clock: AwtrixClient) -> list[str]:
+    apps = clock.apps.list()
+    assert_type(apps, list[AppInfo])
+    first = apps[0]
+    assert_type(first, AppInfo)
+    assert_type(first.name, str)
+    return [app.name for app in apps if app.present]
+
+
+async def list_apps_of_async_clock(clock: AsyncAwtrixClient) -> list[str]:
+    apps = await clock.apps.list()
+    assert_type(apps, list[AppInfo])
+    first = apps[0]
+    assert_type(first, AppInfo)
+    assert_type(first.name, str)
+    return [app.name for app in apps if app.present]
 
 
 def colors_as_arguments() -> list[Notification]:

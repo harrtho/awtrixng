@@ -22,6 +22,7 @@ from awtrixng import (
 )
 from awtrixng.models.base import _wire_dump
 from tests.answers import (
+    APP_LIST,
     DISPLAY_STATE,
     ESP32_STATE,
     PLAIN_DISPLAY_STATE,
@@ -335,6 +336,27 @@ async def test_apps_are_used_with_the_async_client() -> None:
         await usage.push_weather_to_async_clock(clock)
 
     assert handler.sent == _WEATHER_PUSHED
+
+
+def test_apps_are_listed() -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=APP_LIST)
+
+    with AwtrixClient("clock.invalid", transport=httpx.MockTransport(answer)) as clock:
+        names = usage.list_apps(clock)
+
+    assert names == [entry["name"] for entry in APP_LIST if entry.get("present")]
+
+
+async def test_apps_are_listed_with_the_async_client() -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=APP_LIST)
+
+    transport = httpx.MockTransport(answer)
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        names = await usage.list_apps_of_async_clock(clock)
+
+    assert names == [entry["name"] for entry in APP_LIST if entry.get("present")]
 
 
 def test_app_of_the_example_is_sent() -> None:

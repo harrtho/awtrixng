@@ -11,6 +11,7 @@ import pytest
 import awtrixng
 from awtrixng import (
     ApiError,
+    AppInfo,
     AuthenticationError,
     BadRequestError,
     DeviceBusyError,
@@ -22,9 +23,15 @@ from awtrixng import (
     PushedApp,
     UnavailableError,
 )
-from awtrixng._requests.apps import delete_app, push_app, push_apps
+from awtrixng._requests.apps import delete_app, list_apps, push_app, push_apps
 from awtrixng._requests.limits import LARGE_LIMIT, SMALL_LIMIT
-from tests.answers import ESP32_CAPABILITIES, TC002_CAPABILITIES
+from tests.answers import (
+    APP_LIST,
+    BUILTIN_APP,
+    ESP32_CAPABILITIES,
+    PUSHED_APP,
+    TC002_CAPABILITIES,
+)
 from tests.clients import Connect, Driver, error_answer, ok_answer, resolve
 
 _LOGIN = {"username": "admin", "password": "pass-word"}
@@ -823,3 +830,124 @@ async def test_a_list_above_two_mebibytes_is_refused(connect: Connect) -> None:
         await _push_many(clock, _list_of_size(LARGE_LIMIT + 1))
 
     assert handler.requests == []
+
+
+async def _list(clock: Driver) -> list[AppInfo]:
+    return await resolve(clock.client.apps.list())
+
+
+async def test_the_apps_are_read_with_a_get(connect: Connect) -> None:
+    handler = _Clock(httpx.Response(200, json=[BUILTIN_APP]))
+    clock = connect(handler, **_LOGIN)
+
+    await _list(clock)
+
+    (request,) = handler.requests
+    assert request.method == "GET"
+    assert request.url.raw_path == b"/api/v1/apps"
+    assert request.read() == b""
+    assert "Content-Type" not in request.headers
+    assert request.headers["Authorization"] == f"Basic {_BASIC}"
+
+
+async def test_the_apps_are_returned_in_the_order_of_the_clock(
+    connect: Connect,
+) -> None:
+    clock = connect(_Clock(httpx.Response(200, json=APP_LIST)))
+
+    apps = await _list(clock)
+
+    assert type(apps) is list
+    assert all(type(app) is AppInfo for app in apps)
+    assert [app.name for app in apps] == [entry["name"] for entry in APP_LIST]
+    assert apps[0].origin == PUSHED_APP["origin"]
+    assert apps[1].present is False
+    assert apps[1].origin is None
+
+
+async def test_a_list_without_apps_is_valid(connect: Connect) -> None:
+    clock = connect(_Clock(httpx.Response(200, json=[])))
+
+    assert await _list(clock) == []
+
+
+async def test_no_capabilities_are_asked_for_the_list(connect: Connect) -> None:
+    handler = _CapableClock(ESP32_CAPABILITIES)
+    handler.answers = [httpx.Response(200, json=[BUILTIN_APP])]
+    clock = connect(handler)
+
+    await _list(clock)
+
+    assert _sent(handler.requests) == [("GET", b"/api/v1/apps")]
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"",
+        b"<html></html>",
+        b"{}",
+        b'{"apps":[]}',
+        b'{"ok":true}',
+        b"[1]",
+        b'["Time"]',
+        b"[null]",
+        b"[[]]",
+    ],
+)
+async def test_an_invalid_list_raises(connect: Connect, content: bytes) -> None:
+    clock = connect(_Clock(httpx.Response(200, content=content)))
+
+    with pytest.raises(awtrixng.InvalidResponseError):
+        await _list(clock)
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "expected"),
+    [
+        (401, "unauthorized", AuthenticationError),
+        (500, "internalError", ApiError),
+    ],
+)
+async def test_an_error_answer_of_the_list_raises(
+    connect: Connect, status: int, code: str, expected: type[ApiError]
+) -> None:
+    handler = _Clock(error_answer(status, code))
+    clock = connect(handler)
+
+    with pytest.raises(expected) as caught:
+        await _list(clock)
+
+    assert type(caught.value) is expected
+    assert (caught.value.status, caught.value.code) == (status, code)
+    assert _sent(handler.requests) == [("GET", b"/api/v1/apps")]
+
+
+async def test_the_list_is_retried_while_the_clock_is_busy(
+    connect: Connect,
+) -> None:
+    handler = _Clock(error_answer(503, "serviceBusy"), httpx.Response(200, json=[]))
+    clock = connect(handler)
+
+    assert await _list(clock) == []
+
+    assert _sent(handler.requests) == [("GET", b"/api/v1/apps")] * 2
+    assert len(clock.sleeps) == 1
+
+
+async def test_a_busy_clock_is_given_up_on_for_the_list(connect: Connect) -> None:
+    handler = _Clock(error_answer(503, "serviceBusy"))
+    clock = connect(handler, max_retries=2)
+
+    with pytest.raises(DeviceBusyError):
+        await _list(clock)
+
+    assert _sent(handler.requests) == [("GET", b"/api/v1/apps")] * 3
+
+
+def test_the_builder_of_the_list_makes_a_plain_operation() -> None:
+    operation = list_apps()
+
+    assert (operation.method, operation.path) == ("GET", "/api/v1/apps")
+    assert operation.requires is None
+    assert operation.content is None
