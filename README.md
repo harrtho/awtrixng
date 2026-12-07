@@ -647,7 +647,8 @@ refused too. The
 tests of the transport, the configuration and the check of a clock use no network.
 
 The whole set passed on the TC001 and on the TC002 of the owner on 2026-12-07,
-while the owner watched the clocks. On the TC001 it was run test by test with
+while the owner watched the clocks. The read of the app list was added later and
+has not been run on a clock yet. On the TC001 it was run test by test with
 `--hardware --hardware-writes` (the synchronous variants; the asynchronous ones
 were not reported separately). For the TC002 the owner reported that the read-only
 tests with the guard and the whole of `tests/hardware/test_writes.py` passed and
