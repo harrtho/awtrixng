@@ -55,7 +55,7 @@ The job `github-release` reuses the pinned `actions/checkout` and
 | Action | Version | Commit |
 | --- | --- | --- |
 | `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
-| `actions/download-artifact` | v4.3.0 | `d3f86a106a0bac45b974a628896c90dbdf5c8093` |
+| `actions/download-artifact` | v8.0.2 | `9000827ccba6bdab643e8b6fd33ac0654aef8333` |
 
 To check a pin again, list the tag in the public repository of the action and
 compare the commit. For an annotated tag, the line with the suffix `^{}` holds the
@@ -63,7 +63,7 @@ commit:
 
 ```sh
 git ls-remote --tags https://github.com/actions/upload-artifact 'refs/tags/v7.0.2*'
-git ls-remote --tags https://github.com/actions/download-artifact 'refs/tags/v4.3.0*'
+git ls-remote --tags https://github.com/actions/download-artifact 'refs/tags/v8.0.2*'
 ```
 
 A test fails for any `uses:` line that is not pinned to a SHA.
