@@ -276,3 +276,116 @@ def screen_answer(width: int, height: int) -> dict[str, Any]:
             (index * 66051 + 658188) % 0x1000000 for index in range(width * height)
         ],
     }
+
+
+# A built-in app and a pushed app with an icon.
+BUILTIN_APP: dict[str, Any] = {
+    "name": "Date",
+    "enabled": True,
+    "inLoop": True,
+    "slot": None,
+    "present": True,
+    "origin": "builtin",
+    "config": True,
+}
+PUSHED_APP: dict[str, Any] = {
+    "name": "rain",
+    "enabled": True,
+    "inLoop": True,
+    "slot": 2,
+    "present": True,
+    "origin": "pushed",
+    "icon": "4711",
+}
+# A name that the order holds for an app that is gone.
+ABSENT_APP: dict[str, Any] = {
+    "name": "gone",
+    "enabled": True,
+    "inLoop": False,
+    "slot": 0,
+    "present": False,
+    "origin": None,
+}
+# A module has few of the fields. The upstream documentation lists ``config`` for
+# modules in its table of fields but not in its sentence about them, so the
+# fixture leaves it out.
+MODULE_APP: dict[str, Any] = {
+    "name": "mathx",
+    "import": "mathx",
+    "origin": "module",
+    "error": None,
+    "meta": {
+        "name": "Math extras",
+        "desc": "",
+        "author": "Tester",
+        "version": "1.2",
+        "icons": [],
+        "requires": [],
+        "needs": [],
+        "display": None,
+    },
+}
+# A script that works, and a script that stopped on an error.
+SCRIPT_APP: dict[str, Any] = {
+    "name": "clockface",
+    "enabled": True,
+    "inLoop": True,
+    "slot": 1,
+    "present": True,
+    "origin": "script",
+    "skipped": False,
+    "config": True,
+    "error": None,
+    "meta": {
+        "name": "Clock face",
+        "desc": "Draws the time",
+        "author": "Tester",
+        "version": "0.3",
+        "icons": ["sun", "moon"],
+        "requires": [
+            {"name": "mathx", "hub": "AbCdEf123456", "missing": False},
+            {"name": "helper", "missing": True},
+        ],
+        "needs": [{"name": "audio.rtttl", "missing": True}],
+        "display": {"width": 32, "height": 8, "fits": True},
+    },
+}
+FAILED_SCRIPT_APP: dict[str, Any] = {
+    "name": "broken",
+    "enabled": True,
+    "inLoop": False,
+    "slot": None,
+    "present": True,
+    "origin": "script",
+    "skipped": True,
+    "error": {"message": "bad argument", "line": 12, "hook": "draw"},
+}
+# A script without a screen, and one that runs when it is asked for.
+HEADLESS_SCRIPT_APP: dict[str, Any] = {
+    "name": "listener",
+    "enabled": True,
+    "inLoop": False,
+    "slot": None,
+    "present": True,
+    "origin": "script",
+    "headless": True,
+}
+ON_DEMAND_SCRIPT_APP: dict[str, Any] = {
+    "name": "oneshot",
+    "enabled": True,
+    "inLoop": False,
+    "slot": None,
+    "present": True,
+    "origin": "script",
+    "ondemand": True,
+}
+APP_LIST: list[dict[str, Any]] = [
+    PUSHED_APP,
+    ABSENT_APP,
+    BUILTIN_APP,
+    MODULE_APP,
+    SCRIPT_APP,
+    FAILED_SCRIPT_APP,
+    HEADLESS_SCRIPT_APP,
+    ON_DEMAND_SCRIPT_APP,
+]
