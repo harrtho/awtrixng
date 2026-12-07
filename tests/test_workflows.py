@@ -383,8 +383,8 @@ def test_the_release_check_accepts_the_placeholder_on_a_branch(tmp_path: Path) -
     assert result.returncode == 0, result.stderr
 
 
-def test_the_release_check_accepts_a_manual_run_on_a_branch() -> None:
-    result = _run_check("branch", "development", _ROOT)
+def test_the_release_check_accepts_a_manual_run_on_a_branch(tmp_path: Path) -> None:
+    result = _run_check("branch", "development", _project(tmp_path, _DATED))
 
     assert result.returncode == 0, result.stderr
 
@@ -431,11 +431,48 @@ def test_the_release_check_refuses_a_changelog_without_the_section(
     assert "no section" in result.stderr
 
 
+def test_the_release_check_refuses_the_tag_of_a_development_version(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nversion = "0.2.0.dev0"\n', encoding="utf-8"
+    )
+    (tmp_path / "CHANGELOG.md").write_text(
+        f"## [Unreleased]\n\n{_DATED}\n", encoding="utf-8"
+    )
+
+    result = _run_check("tag", "v0.2.0.dev0", tmp_path)
+
+    assert result.returncode == 1
+    assert "no section" in result.stderr
+
+
+def _release_tuple(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def test_the_changelog_has_an_unreleased_section_above_the_latest_release() -> None:
+    lines = (_ROOT / "CHANGELOG.md").read_text("utf-8").splitlines()
+    headings = [line for line in lines if line.startswith("## [")]
+
+    assert headings[0] == "## [Unreleased]"
+    assert re.fullmatch(r"## \[\d+\.\d+\.\d+\] - \d{4}-\d{2}-\d{2}", headings[1])
+
+
 def test_the_changelog_has_the_section_of_this_version_below_an_unreleased_one() -> (
     None
 ):
     lines = (_ROOT / "CHANGELOG.md").read_text("utf-8").splitlines()
     headings = [line for line in lines if line.startswith("## [")]
+    version = _version()
 
     assert headings[0] == "## [Unreleased]"
-    assert headings[1].startswith(f"## [{_version()}] - ")
+    match = re.fullmatch(r"(\d+\.\d+\.\d+)\.dev\d+", version)
+    if match is None:
+        assert headings[1].startswith(f"## [{version}] - ")
+        return
+    # Between releases the version is a development version. A tag needs the final
+    # version and its dated section first, as docs/releasing.md says.
+    latest = re.fullmatch(r"## \[(\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}", headings[1])
+    assert latest
+    assert _release_tuple(latest.group(1)) < _release_tuple(match.group(1))
