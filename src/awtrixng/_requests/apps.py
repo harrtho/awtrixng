@@ -3,7 +3,8 @@
 from collections.abc import Sequence
 from typing import Final
 
-from awtrixng._requests.base import Operation, parse_ok, quote_segment
+from awtrixng._requests.base import Operation, list_parser, parse_ok, quote_segment
+from awtrixng.models.apps import AppInfo
 from awtrixng.models.base import _wire_dump
 from awtrixng.models.names import _check_app_name
 from awtrixng.models.payload import _check_payload
@@ -11,6 +12,11 @@ from awtrixng.models.pushed_app import PushedApp, _check_pushed_app_content
 
 _PATH: Final = "/api/v1/apps"
 _MAX_NAME_LENGTH: Final = 32
+
+
+def list_apps() -> Operation[list[AppInfo]]:
+    """Read the list of the apps."""
+    return Operation(method="GET", path=_PATH, parse=list_parser(AppInfo))
 
 
 def _checked(name: str) -> str:

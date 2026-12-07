@@ -49,6 +49,7 @@ _READS = [
     "/api/v1/capabilities",
     "/api/v1/display",
     "/api/v1/display/screen",
+    "/api/v1/apps",
 ]
 # Never allowed, whatever the options.
 _REFUSED_PATHS = [
@@ -261,6 +262,7 @@ def test_allowed_routes_are_found_whatever_their_spelling(
         ("POST", "/api/v1/display/screen"),
         ("PUT", "/api/v1/device"),
         ("POST", "/api/v1/apps"),
+        ("PUT", "/api/v1/apps"),
     ],
 )
 def test_changes_that_are_not_on_the_list_are_refused_with_writes(
@@ -280,7 +282,7 @@ def test_what_cannot_be_undone_is_always_refused(
 
 @pytest.mark.parametrize("writes", [False, True])
 @pytest.mark.parametrize(
-    "path", ["/api/v1/notifications", "/api/v1/apps", "/api/v1/indicators/1", "/api/v1"]
+    "path", ["/api/v1/notifications", "/api/v1/indicators/1", "/api/v1"]
 )
 def test_only_the_routes_of_the_library_are_read(path: str, writes: bool) -> None:
     assert not _passes("GET", path, writes=writes)

@@ -9,7 +9,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Final
 
-from awtrixng._requests.apps import delete_app, push_app, push_apps
+from awtrixng._requests.apps import delete_app, list_apps, push_app, push_apps
 from awtrixng._requests.base import Operation
 from awtrixng._requests.capabilities import get_capabilities
 from awtrixng._requests.device import get_plain_version, get_state, get_version
@@ -97,4 +97,5 @@ ROUTES: Final = (
         {"name": "x", "apps": [PushedApp(text="x")]},
     ),
     Route("F20", "DELETE", "/api/v1/apps/{name}", delete_app, {"name": "x"}),
+    Route("F21", "GET", "/api/v1/apps", list_apps),
 )

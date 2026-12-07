@@ -34,6 +34,14 @@ from awtrixng.exceptions import (
     UnsupportedFeatureError,
     WebUiRoutesDisabledError,
 )
+from awtrixng.models.apps import (
+    AppInfo,
+    ScriptDisplayRequirement,
+    ScriptErrorInfo,
+    ScriptMeta,
+    ScriptNeed,
+    ScriptRequirement,
+)
 from awtrixng.models.base import (
     UNSET,
     RequestModel,
@@ -99,6 +107,7 @@ from awtrixng.models.types import DurationValue
 __all__ = [
     "UNSET",
     "ApiError",
+    "AppInfo",
     "AppName",
     "AppsResource",
     "AsyncAppsResource",
@@ -172,7 +181,12 @@ __all__ = [
     "ReservedPins",
     "ResponseModel",
     "Screen",
+    "ScriptDisplayRequirement",
     "ScriptError",
+    "ScriptErrorInfo",
+    "ScriptMeta",
+    "ScriptNeed",
+    "ScriptRequirement",
     "Scroll",
     "ScrollDirection",
     "ScrollEntry",
