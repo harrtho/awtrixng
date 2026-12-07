@@ -1,9 +1,11 @@
 """The ``apps`` methods of the clients."""
 
+import builtins
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.apps import delete_app, push_app, push_apps
+from awtrixng._requests.apps import delete_app, list_apps, push_app, push_apps
+from awtrixng.models.apps import AppInfo
 from awtrixng.models.pushed_app import PushedApp
 
 if TYPE_CHECKING:
@@ -17,6 +19,29 @@ class AppsResource:
 
     def __init__(self, client: "AwtrixClient") -> None:
         self._client = client
+
+    def list(self) -> builtins.list[AppInfo]:
+        """Read the apps of the clock.
+
+        There is one entry per app, in the order of the clock: the apps of an
+        arrangement come first, with their slots from 0 on, and the others
+        follow with no slot. On awtrix-linux, the others were the built-in apps
+        and the pushed apps in the order of their push. Nothing is sorted
+        here, and the list is not paginated: the clock answers with all
+        entries at once. An empty list is a valid answer.
+
+        A name that the clock holds a place for in its arrangement while the
+        app is away, because it was deleted or never pushed, is listed with
+        ``present`` false and ``origin`` ``None``, as seen on awtrix-linux. An
+        app that was pushed under the name of a built-in app replaces the
+        built-in one in the list, as seen there, until it is deleted. The
+        fields of scripts and modules follow the upstream documentation. They
+        were not seen on awtrix-linux, which showed none of them.
+
+        ``InvalidResponseError`` is raised if the answer is not a list of
+        objects.
+        """
+        return self._client._send(list_apps())
 
     def push(self, name: str, app: PushedApp) -> None:
         """Push an app to the clock, which shows it in its rotation.
@@ -102,6 +127,29 @@ class AsyncAppsResource:
 
     def __init__(self, client: "AsyncAwtrixClient") -> None:
         self._client = client
+
+    async def list(self) -> builtins.list[AppInfo]:
+        """Read the apps of the clock.
+
+        There is one entry per app, in the order of the clock: the apps of an
+        arrangement come first, with their slots from 0 on, and the others
+        follow with no slot. On awtrix-linux, the others were the built-in apps
+        and the pushed apps in the order of their push. Nothing is sorted
+        here, and the list is not paginated: the clock answers with all
+        entries at once. An empty list is a valid answer.
+
+        A name that the clock holds a place for in its arrangement while the
+        app is away, because it was deleted or never pushed, is listed with
+        ``present`` false and ``origin`` ``None``, as seen on awtrix-linux. An
+        app that was pushed under the name of a built-in app replaces the
+        built-in one in the list, as seen there, until it is deleted. The
+        fields of scripts and modules follow the upstream documentation. They
+        were not seen on awtrix-linux, which showed none of them.
+
+        ``InvalidResponseError`` is raised if the answer is not a list of
+        objects.
+        """
+        return await self._client._send(list_apps())
 
     async def push(self, name: str, app: PushedApp) -> None:
         """Push an app to the clock, which shows it in its rotation.
