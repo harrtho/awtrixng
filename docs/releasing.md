@@ -54,7 +54,7 @@ The job `github-release` reuses the pinned `actions/checkout` and
 
 | Action | Version | Commit |
 | --- | --- | --- |
-| `actions/upload-artifact` | v4.6.2 | `ea165f8d65b6e75b540449e92b4886f43607fa02` |
+| `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
 | `actions/download-artifact` | v4.3.0 | `d3f86a106a0bac45b974a628896c90dbdf5c8093` |
 
 To check a pin again, list the tag in the public repository of the action and
@@ -62,7 +62,7 @@ compare the commit. For an annotated tag, the line with the suffix `^{}` holds t
 commit:
 
 ```sh
-git ls-remote --tags https://github.com/actions/upload-artifact 'refs/tags/v4.6.2*'
+git ls-remote --tags https://github.com/actions/upload-artifact 'refs/tags/v7.0.2*'
 git ls-remote --tags https://github.com/actions/download-artifact 'refs/tags/v4.3.0*'
 ```
 
