@@ -6,6 +6,18 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `apps.list()` on both clients reads the apps of the clock as a list of
+  `AppInfo`, in the order of the clock, with the models `ScriptErrorInfo`,
+  `ScriptMeta`, `ScriptRequirement`, `ScriptNeed` and `ScriptDisplayRequirement`
+  for the fields of scripts. On `awtrix-linux`, built-in and pushed apps carried
+  `origin` and `present`, the apps of an order came first with their `slot`, and
+  a name of the order that no app had was listed with `origin` as `None`. No
+  script or module was seen there, so their fields follow the upstream
+  documentation and were checked with mock data only. The list was not read from
+  a TC001 or a TC002.
+
 ## [0.1.0] - 2026-12-06
 
 This is the first release. It is alpha software for AWTRIX NG firmware 1.3.0 or
