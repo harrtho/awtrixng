@@ -23,10 +23,12 @@ class AppsResource:
     def list(self) -> builtins.list[AppInfo]:
         """Read the apps of the clock.
 
-        There is one entry per app, in the order of the clock: the apps of an
-        arrangement come first, with their slots from 0 on, and the others
-        follow with no slot. On awtrix-linux, the others were the built-in apps
-        and the pushed apps in the order of their push. Nothing is sorted
+        There is one entry per app, in the order of the clock. The upstream
+        guide shows the slots counting from 0 and the apps that were not
+        arranged coming last, with no slot. On awtrix-linux, the apps of an
+        arrangement came first with their slots from 0 on, and the others
+        followed with no slot: the built-in apps and the pushed apps in the
+        order of their push. Nothing is sorted
         here, and the list is not paginated: the clock answers with all
         entries at once. An empty list is a valid answer.
 
@@ -131,10 +133,12 @@ class AsyncAppsResource:
     async def list(self) -> builtins.list[AppInfo]:
         """Read the apps of the clock.
 
-        There is one entry per app, in the order of the clock: the apps of an
-        arrangement come first, with their slots from 0 on, and the others
-        follow with no slot. On awtrix-linux, the others were the built-in apps
-        and the pushed apps in the order of their push. Nothing is sorted
+        There is one entry per app, in the order of the clock. The upstream
+        guide shows the slots counting from 0 and the apps that were not
+        arranged coming last, with no slot. On awtrix-linux, the apps of an
+        arrangement came first with their slots from 0 on, and the others
+        followed with no slot: the built-in apps and the pushed apps in the
+        order of their push. Nothing is sorted
         here, and the list is not paginated: the clock answers with all
         entries at once. An empty list is a valid answer.
 
