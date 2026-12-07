@@ -30,7 +30,9 @@ and are checked by tests that read the files only.
    | Environment name | `pypi` |
 
 5. Enable Dependabot version updates and alerts for the repository. Its
-   configuration is `.github/dependabot.yml`.
+   configuration is `.github/dependabot.yml`. It has no groups: each dependency
+   gets its own pull request and commit, titled `ci: Bump ...` for an action and
+   `chore: Bump ...` for a dependency of uv. The pull requests aim at `main`.
 
 ## Actions to pin
 
@@ -57,9 +59,30 @@ table above may be emptied.
 ## Keeping uv in step
 
 Dependabot updates the `uses:` lines of the workflows and the dependencies of
-`uv.lock`. It does not change the `version` input of the `setup-uv` steps in
-`ci.yml` and `release.yml`, nor the bound of `uv_build` in `pyproject.toml`.
-Change all of them by hand, in one commit. A test fails if they differ.
+`uv.lock`. Each dependency gets its own pull request and commit, titled
+`ci: Bump ...` or `chore: Bump ...`, aimed at `main`. It does not change the
+`version` input of the `setup-uv` steps in `ci.yml` and `release.yml`, nor the
+bound of `uv_build` in `pyproject.toml`. Change all of them by hand, in one
+commit. A test fails if they differ.
+
+## Merging dependency updates
+
+To keep the history of `main` linear, set this up once:
+
+- In the repository settings under General, Pull Requests, untick merge commits
+  and squash merging, and keep rebase merging.
+- Add a branch ruleset for `main` with "Require linear history" and the required
+  status checks.
+
+GitHub's "Rebase and merge" makes new commits with new hashes. The history stays
+linear, but it is not a true fast-forward. A true fast-forward needs the command
+line:
+
+```sh
+git fetch
+git merge --ff-only origin/<branch>
+git push
+```
 
 ## Before tagging
 
