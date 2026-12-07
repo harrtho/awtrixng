@@ -316,8 +316,9 @@ the tag when tagging, see `docs/releasing.md`.
   address of a clock in the environment. They read by default, and change only
   what can be undone with `--hardware-writes`. They send through a transport
   that refuses a reboot, a reset, firmware updates, settings and anything that is
-  not a route of the library, whatever the options. No agent or CI job runs them,
-  and none of them has run on a real clock yet.
+  not a route of the library, whatever the options. No agent or CI job runs them.
+  The owner ran them by hand on a TC001 and a TC002 on 2026-12-07, and they
+  passed.
 - A workflow that releases the package on a tag that starts with `v`. It checks
   the tag, the version and the changelog, builds the distributions, and
   publishes them to PyPI with trusted publishing in the environment `pypi`. A
@@ -342,9 +343,9 @@ the tag when tagging, see `docs/releasing.md`.
 ### Not run
 
 The release workflow, the changed CI workflow and the Dependabot configuration
-were never run: no remote existed when they were written, and they were checked
-by tests that read the files only. Do a dry run of the release workflow by hand
-before the first tag.
+were written without a remote and checked by tests that read the files only. The
+owner reported a successful dry run of the release workflow on 2026-12-07. A real
+release, with a tag, has not been made yet.
 
 [Unreleased]: https://github.com/harrtho/awtrixng/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/harrtho/awtrixng/releases/tag/v0.1.0
