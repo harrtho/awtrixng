@@ -2,14 +2,22 @@
 # the `version` input of every astral-sh/setup-uv step in the workflows, and
 # the bound of uv_build in the build-system table of pyproject.toml. The
 # test in tests/test_workflows.py fails if the three disagree.
+#
+# There are no groups, so each dependency is its own pull request and commit.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
+    target-branch: main
     schedule:
       interval: weekly
+    commit-message:
+      prefix: "ci"
 
   - package-ecosystem: uv
     directory: /
+    target-branch: main
     schedule:
       interval: weekly
+    commit-message:
+      prefix: "chore"

@@ -289,10 +289,13 @@ def test_dependabot_updates_the_actions_and_uv() -> None:
     assert document["version"] == 2
     updates = {u["package-ecosystem"]: u for u in document["updates"]}
     assert set(updates) == {"github-actions", "uv"}
-    for update in updates.values():
+    prefixes = {"github-actions": "ci", "uv": "chore"}
+    for ecosystem, update in updates.items():
         assert update["directory"] == "/"
+        assert update["target-branch"] == "main"
         assert update["schedule"] == {"interval": "weekly"}
-        assert update["groups"]
+        assert "groups" not in update
+        assert update["commit-message"] == {"prefix": prefixes[ecosystem]}
 
 
 def test_setup_uv_has_one_version_in_all_workflows() -> None:
