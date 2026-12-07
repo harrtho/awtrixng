@@ -1,7 +1,7 @@
 """Tests of the pushed apps against awtrix-linux.
 
-The list of the apps and the choice of the app that is shown have no method in
-the library yet, so the tests read and change them with raw requests. A test
+The choice of the app that is shown (I28) and the order of the apps (I29) have
+no method in the library yet, so the tests change them with raw requests. A test
 that needs the screen makes its app active and marks it with a background color
 that the idle clock does not draw.
 
@@ -16,14 +16,14 @@ generous deadline. The tests run one after the other.
 """
 
 import asyncio
-import json
 import time
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 import pytest
 
 from awtrixng import (
+    AppInfo,
     AsyncAwtrixClient,
     AwtrixClient,
     Color,
@@ -47,40 +47,28 @@ _APPS = "/api/v1/apps"
 _PUSHED = f"{_APPS}/pushed"
 
 
-def _parse_list(
-    status: int, headers: Mapping[str, str], content: bytes
-) -> list[dict[str, Any]]:
-    answer = json.loads(content)
-    if not isinstance(answer, list) or not all(isinstance(a, dict) for a in answer):
-        raise ValueError("expected a list of objects")
-    return answer
-
-
-def _list_operation() -> Operation[list[dict[str, Any]]]:
-    return Operation(method="GET", path=_APPS, parse=_parse_list)
-
-
 def _raw(method: str, path: str, body: object = None) -> Operation[None]:
     """Return a request that the library does not build, or refuses to build."""
     return Operation(method=method, path=path, json_body=body, parse=parse_ok)
 
 
-async def _entries(clock: _Clock) -> list[dict[str, Any]]:
-    return await resolve(clock._send(_list_operation()))
+async def _entries(clock: _Clock) -> list[AppInfo]:
+    return await resolve(clock.apps.list())
 
 
 async def _pushed(clock: _Clock) -> list[str]:
     """Return the names of the pushed apps, in the order of the list."""
-    return [a["name"] for a in await _entries(clock) if a["origin"] == "pushed"]
+    return [a.name for a in await _entries(clock) if a.origin == "pushed"]
 
 
-async def _entry(clock: _Clock, name: str) -> dict[str, Any] | None:
+async def _entry(clock: _Clock, name: str) -> AppInfo | None:
     for entry in await _entries(clock):
-        if entry["name"] == name:
+        if entry.name == name:
             return entry
     return None
 
 
+# Raw until the active app has a method: replaced by I28.
 async def _make_active(clock: _Clock, name: str) -> None:
     await resolve(
         clock._send(_raw("PUT", f"{_APPS}/active", {"name": name, "fast": True}))
@@ -138,8 +126,8 @@ async def test_a_pushed_app_is_listed_and_shown(clock: _Clock) -> None:
 
     entry = await _entry(clock, "shown")
     assert entry is not None
-    assert entry["origin"] == "pushed"
-    assert entry["present"] is True
+    assert entry.origin == "pushed"
+    assert entry.present is True
     await _make_active(clock, "shown")
 
     async def shows() -> bool:
@@ -152,13 +140,14 @@ async def test_pushing_again_replaces_the_app_completely(clock: _Clock) -> None:
     await resolve(clock.apps.push("same", PushedApp(text="a", icon="1")))
     entry = await _entry(clock, "same")
     assert entry is not None
-    assert entry["icon"] == "1"
+    assert entry.icon == "1"
 
     await resolve(clock.apps.push("same", PushedApp(text="b")))
 
     entry = await _entry(clock, "same")
     assert entry is not None
-    assert "icon" not in entry
+    assert entry.icon is None
+    assert "icon" not in entry.model_fields_set
     assert await _pushed(clock) == ["same"]
 
 
@@ -192,19 +181,19 @@ async def test_deleting_an_unknown_or_built_in_app_is_answered(
 
 
 async def test_a_pushed_app_takes_the_place_of_a_built_in_one(clock: _Clock) -> None:
-    before = sorted(e["name"] for e in await _entries(clock))
+    before = sorted(e.name for e in await _entries(clock))
 
     await resolve(clock.apps.push("Time", _app()))
 
     entry = await _entry(clock, "Time")
     assert entry is not None
-    assert entry["origin"] == "pushed"
+    assert entry.origin == "pushed"
     # One entry of that name, not two. Its place in the list is not checked.
-    assert sorted(e["name"] for e in await _entries(clock)) == before
+    assert sorted(e.name for e in await _entries(clock)) == before
     await resolve(clock.apps.delete("Time"))
     entry = await _entry(clock, "Time")
     assert entry is not None
-    assert entry["origin"] == "builtin"
+    assert entry.origin == "builtin"
 
 
 async def test_names_are_case_sensitive(clock: _Clock) -> None:
@@ -263,7 +252,7 @@ async def test_a_marked_app_stays_in_the_list(clock: _Clock) -> None:
 
     entry = await _entry(clock, "marked")
     assert entry is not None
-    assert entry["present"] is True
+    assert entry.present is True
     await resolve(clock.apps.delete("marked"))
     assert await _entry(clock, "marked") is None
 
@@ -420,3 +409,109 @@ async def test_a_notification_with_a_wrong_expiry_is_refused(clock: _Clock) -> N
 
     assert error.value.field == "lifetimeExpiry"
     assert await _pushed(clock) == []
+
+
+async def _set_order(clock: _Clock, order: list[str]) -> None:
+    # Raw until the order has a method: replaced by I29.
+    body = {"disabled": [], "order": order}
+    await resolve(clock._send(_raw("PUT", f"{_APPS}/order", body)))
+
+
+@pytest.fixture
+async def _order_reset(clock: _Clock) -> AsyncIterator[None]:
+    await _set_order(clock, [])
+    yield
+    await _set_order(clock, [])
+
+
+async def test_a_fresh_clock_lists_its_built_in_apps(clock: _Clock) -> None:
+    entries = await _entries(clock)
+
+    built_in = {e.name: e for e in entries if e.origin == "builtin"}
+    assert {"Time", "Date"} <= built_in.keys()
+    for entry in built_in.values():
+        assert entry.present is True
+        assert entry.slot is None
+
+
+async def test_no_entry_has_a_field_the_library_does_not_know(clock: _Clock) -> None:
+    await resolve(clock.apps.push("extra", _app(icon="1")))
+
+    entries = await _entries(clock)
+
+    assert entries
+    assert [e.name for e in entries if e.model_extra] == []
+
+
+async def test_a_pushed_app_has_an_icon_only_if_it_was_pushed_with_one(
+    clock: _Clock,
+) -> None:
+    await resolve(clock.apps.push("with", _app(icon="1")))
+    await resolve(clock.apps.push("without", _app()))
+
+    with_icon = await _entry(clock, "with")
+    without_icon = await _entry(clock, "without")
+
+    assert with_icon is not None
+    assert with_icon.origin == "pushed"
+    assert with_icon.icon == "1"
+    assert without_icon is not None
+    assert without_icon.origin == "pushed"
+    assert without_icon.icon is None
+    assert "icon" not in without_icon.model_fields_set
+
+
+async def test_the_names_of_the_entries_are_unique(clock: _Clock) -> None:
+    await resolve(clock.apps.push("Time", _app()))
+    await resolve(clock.apps.push("other", _app()))
+
+    names = [e.name for e in await _entries(clock)]
+
+    assert len(names) == len(set(names))
+
+
+async def test_a_deleted_app_stays_in_the_order_as_absent(
+    clock: _Clock, _order_reset: None
+) -> None:
+    await resolve(clock.apps.push("kept", _app()))
+    await _set_order(clock, ["kept"])
+
+    await resolve(clock.apps.delete("kept"))
+
+    entry = await _entry(clock, "kept")
+    assert entry is not None
+    assert entry.present is False
+    assert entry.origin is None
+    assert entry.slot == 0
+
+
+async def test_no_entry_of_awtrix_linux_has_script_or_module_fields(
+    clock: _Clock,
+) -> None:
+    # Not seen on this platform: scripts and modules follow the upstream docs.
+    await resolve(clock.apps.push("plain", _app()))
+
+    for entry in await _entries(clock):
+        assert entry.error is None
+        assert entry.meta is None
+        assert entry.import_name is None
+        assert entry.skipped is None
+        assert entry.headless is None
+        assert entry.ondemand is None
+
+
+async def test_an_order_is_listed_with_its_slots_first(
+    clock: _Clock, _order_reset: None
+) -> None:
+    await resolve(clock.apps.push("p1", _app()))
+    await resolve(clock.apps.push("p2", _app()))
+    await _set_order(clock, ["p2", "ghost", "p1"])
+
+    entries = await _entries(clock)
+
+    assert [(e.name, e.slot) for e in entries[:3]] == [
+        ("p2", 0),
+        ("ghost", 1),
+        ("p1", 2),
+    ]
+    assert all(e.slot is None for e in entries[3:])
