@@ -222,4 +222,6 @@ yet. Do not re-tag once the publish job has run.
 
 Bump `project.version` to the next version, add an empty `## [Unreleased]` section
 above the released one in `CHANGELOG.md` if it is not there, and update the
-compare links at its end.
+compare links at its end. Between releases the version is a development version
+`X.Y.Z.devN`, for example `0.2.0.dev0`. Set the final version before tagging,
+because the release check requires the tag to match `project.version`.
