@@ -18,8 +18,8 @@ mood light and a picture of the screen. A notification or an app can hold text,
 icons, charts, a progress bar, a palette, a drawing and, for a notification, a
 sound.
 
-The rest of the API of the firmware is not covered yet, for example the list of
-apps and the settings of the clock. By the rules of semantic versioning, the
+The rest of the API of the firmware is not covered yet, for example the order of
+the apps and the settings of the clock. By the rules of semantic versioning, the
 interface can change between versions as long as the major version is 0. It has
 been tried against `awtrix-linux`, the firmware as a Linux program, and has been
 checked with a TC001 and a TC002 by reading only, see
@@ -218,6 +218,28 @@ is sent. The table under Inputs that the library refuses lists what is refused.
 
 The apps are in the memory of the clock, by the upstream description, and are gone
 after a restart; this was not tried. What was seen of them is in
+[`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
+
+### App list
+
+`apps.list()` reads the apps that the clock has, in the order of the clock, as a
+list of `AppInfo`.
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    for app in clock.apps.list():
+        print(app.name, app.origin, app.present)
+```
+
+An entry has a `name`, and the clock sends most of the other fields as well:
+`enabled`, `in_loop`, `slot`, `present` and `origin` (`"builtin"` or `"pushed"`),
+and `config` for the built-in apps only. A name that the order of the apps holds, though no app has it, is
+listed with `present` false and `origin` `None`. Scripts and modules carry more
+fields, such as `meta` and `error`. These follow the upstream documentation and
+were only checked with mock data, as `awtrix-linux` had no script or module and
+no clock was asked. What was seen is in
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
 ### Inputs that the library refuses
