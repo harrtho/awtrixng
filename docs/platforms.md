@@ -40,6 +40,7 @@ and its pushed apps:
 | F18 | `DELETE /api/v1/notifications/active` | dismisses the notification that is shown |
 | F19 | `PUT /api/v1/apps/pushed/{name}` | pushes an app, or a list of apps |
 | F20 | `DELETE /api/v1/apps/{name}` | deletes an app |
+| F21 | `GET /api/v1/apps` | lists the apps |
 | F29 | `GET /api/v1/settings` | answers with the brightness setting |
 
 #### Capabilities
@@ -403,9 +404,10 @@ time and the date in turn.
 
 #### Pushed apps
 
-The tests read the list of the apps with `GET /api/v1/apps`, which the library
-has no method for yet, and read the screen only to see that an app that was made
-active with `PUT /api/v1/apps/active` is drawn. They poll, and never measure
+The tests read the list of the apps with `apps.list()`, and read the screen only
+to see that an app that was made active with `PUT /api/v1/apps/active` is drawn.
+That route stays a raw request until the library has a method for it, and so
+does the order route. They poll, and never measure
 how long an app lasts. Every test ends without a pushed app. The library
 refuses some pushes before they are sent, and the tests check that nothing
 reaches the list then.
@@ -456,10 +458,44 @@ reaches the list then.
   `lifetimeExpiry` of `"bogus"` was refused with 422 too, so the clock checks
   the word on that route, although it does not keep an app there.
 
+#### App list
+
+The tests read the list with `apps.list()` and check what `awtrix-linux`
+returned:
+
+- A new clock listed the built-in apps `Time` and `Date` as present, with the
+  origin `builtin` and `slot` as `null`.
+- A pushed app was listed with the origin `pushed`. `icon` came only if the push
+  had an icon that was not empty.
+- A pushed app named `Time` took the place of the built-in entry: there was one
+  entry of that name, with the origin `pushed`. After a delete the built-in one
+  was back. Its place in the list is not checked.
+- After an order such as `["p2", "ghost", "p1"]`, the apps of the order came
+  first with the slots 0, 1 and 2, and the rest followed with `slot` as `null`.
+  The library returns this order unchanged.
+- A pushed app that was part of the order stayed in the list after a delete, with
+  its slot, `present` false and `origin` as `null`.
+- None of the fields of scripts and modules (`import`, `error`, `meta`,
+  `skipped`, `headless`, `ondemand`) was sent, as no script or module was
+  installed. They are modelled from the upstream documentation and were checked
+  with mock data only.
+
+Nothing of this was seen on a clock: the list has not been read from a TC001 or
+a TC002 yet.
+
 ### Observed by hand
 
 No test checks the following.
 
+- In the list of the apps, `config` was true for the built-in apps and was not
+  sent for a pushed app, also for one named like a built-in app. A pushed app
+  that was not part of an order had `slot` as `null`.
+- A name of the order that no app had (`ghost`) was listed with `enabled` true,
+  `inLoop` false, its slot, `present` false, `origin` as `null`, and with no
+  `config` or `icon`. A pushed app that was deleted while it was in the order
+  kept its entry the same way, with `inLoop` false and no icon.
+- When a pushed app that took the place of a built-in app was deleted, the
+  built-in one came back in another position of the list than before.
 - A new clock had its display on, with neither an overlay nor the mood light,
   and the default overlay settings.
 - On a new clock, a request with only a brightness switched on a white light, and
@@ -1106,8 +1142,9 @@ one by one; the asynchronous variants were not reported separately.
   with only the Time app in the loop, the clock changed apps every 7 s.
 - The display was switched off and on, an overlay was set and removed, and the
   mood light was set and cleared.
-- The read-only tests and the guard passed: the platform, a firmware of at
-  least 1.3.0 and the sizes, as the tests assert them, so the 32 by 8 assumed in
+- The read-only tests and the guard passed, apart from the read of the app list,
+  which has not run on a clock yet: the platform, a firmware of at least 1.3.0
+  and the sizes, as the tests assert them, so the 32 by 8 assumed in
   `tests/hardware/test_read_only.py` held.
 
 Still to check by hand on this clock, which no test has done yet:
@@ -1153,8 +1190,9 @@ and reported that all hardware tests for the TC002 passed, the read-only set wit
 the guard and the whole of `tests/hardware/test_writes.py`, and that everything
 was visible on the screen.
 
-- The read-only tests and the guard passed, so the platform id `tc002`, the
-  size of 52 by 16 and the number of indicators held, as the tests assert them.
+- The read-only tests and the guard passed, apart from the read of the app list,
+  which has not run on a clock yet, so the platform id `tc002`, the size of 52 by
+  16 and the number of indicators held, as the tests assert them.
 - The whole of `tests/hardware/test_writes.py` passed: indicator 1 set
   blinking with a read-back of 500 ms, notifications, pushed and deleted apps,
   the display switched off and on, an overlay, the mood light and the example

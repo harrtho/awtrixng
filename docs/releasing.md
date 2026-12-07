@@ -144,7 +144,8 @@ Run these on the commit that you will tag, in this order.
 
    Do it with someone looking at the clocks, with `-s` to see the lines that start
    with `LOOK:`. The tests passed on the owner's TC001 and TC002 on 2026-12-07,
-   so a first failure may be a wrong expectation or a change since. Put what you
+   apart from the read of the app list, which has not run on a clock yet, so a
+   first failure may be a wrong expectation or a change since. Put what you
    find in `docs/platforms.md` and fix the test or the library before you go on.
 4. The example of section 3.3 of the specification, on the TC001 and on the
    TC002. It is one of the hardware tests, and it is sent without its sound. It
