@@ -35,7 +35,7 @@ from awtrixng import (
     TextFragment,
     icon_data_url,
 )
-from awtrixng._requests.apps import delete_app, push_app, push_apps
+from awtrixng._requests.apps import delete_app, push_app, push_apps, show_app
 from awtrixng._requests.base import BodyLimit
 from awtrixng._requests.display import update_moodlight, update_overlay
 from awtrixng._requests.indicators import clear_indicator, set_indicator
@@ -80,6 +80,21 @@ _CASES: list[_Case] = [
             lambda: delete_app("next"),
             lambda: delete_app("previous"),
             lambda: delete_app(_bad(1)),
+        )
+    ),
+    *(
+        ("An app name for `show` that is empty", call, ValueError)
+        for call in (
+            lambda: show_app(""),
+            lambda: show_app("a" * 33),
+            lambda: show_app("a b"),
+            lambda: show_app("ä"),
+            lambda: show_app("active"),
+            lambda: show_app("next"),
+            lambda: show_app("previous"),
+            lambda: show_app("order"),
+            lambda: show_app(_bad(1)),
+            lambda: show_app(_bad(None)),
         )
     ),
     *(
@@ -275,6 +290,15 @@ _CASES: list[_Case] = [
         )
     ),
     # Types.
+    *(
+        ("A `fast` of `show` that is no `bool`", call, ValueError)
+        for call in (
+            lambda: show_app("a", fast=_bad(1)),
+            lambda: show_app("a", fast=_bad(0)),
+            lambda: show_app("a", fast=_bad("true")),
+            lambda: show_app("a", fast=_bad(None)),
+        )
+    ),
     *(
         ("A value of another type than the field takes", call, ValueError)
         for call in (

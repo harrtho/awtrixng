@@ -41,6 +41,9 @@ and its pushed apps:
 | F19 | `PUT /api/v1/apps/pushed/{name}` | pushes an app, or a list of apps |
 | F20 | `DELETE /api/v1/apps/{name}` | deletes an app |
 | F21 | `GET /api/v1/apps` | lists the apps |
+| F22 | `PUT /api/v1/apps/active` | shows an app |
+| F23 | `POST /api/v1/apps/next` | moves to the next app |
+| F24 | `POST /api/v1/apps/previous` | moves to the previous app |
 | F29 | `GET /api/v1/settings` | answers with the brightness setting |
 
 #### Capabilities
@@ -482,6 +485,63 @@ returned:
 
 Nothing of this was seen on a clock: the list has not been read from a TC001 or
 a TC002 yet.
+
+#### Show, next, previous
+
+Observed on `awtrix-linux` with a probe and by the integration tests of
+`apps.show()`, `apps.next()` and `apps.previous()`. On 2026-12-09, the hardware
+test of these calls showed an app and moved to the next and the previous one on
+a TC001 and a TC002, and the `LOOK` lines matched what was seen, according to the
+owner; run details are not recorded. The 404 and `fast` behaviour below, and the
+rest of this block, were not seen on a clock.
+
+- `show` was answered with 200 after about 25 ms, and the screen and the
+  `currentApp` of the device state changed to the app that was named. With `fast`
+  true, the screen showed the app 0.08 s after the request. With `fast` false or
+  left out, the old app was still there at that time and the new one showed
+  within about half a second, with the transition taking 0.75 s.
+- The app that was shown stayed about 7.6 to 8 s, then the rotation went on to
+  the next one. The time started anew with the `show`.
+- `Time` and `Date` were taken as names. `time` and `DATE` were answered with 404,
+  as was `Battery`, which awtrix-linux does not have. The base name of a list was
+  answered with 404, and the name of one of its apps (`grp0`) with 200.
+- An unknown name and a deleted app were answered with 404 and `app not found`.
+  The screen and the current app did not change.
+- An app that was switched off in the order was answered with 404 and nothing
+  changed. An app that was not in the order and not switched off was shown. With
+  every app switched off, `show` of a pushed app and of `Time` was answered with
+  404.
+- A name in the body that was null, a number, empty, 33 characters long,
+  non-ASCII, `active`, `next`, `order`, `Ra` or ` ra` was answered with 404. A
+  missing name, a body that was not an object, broken JSON and no body were
+  answered with 404 too, not with 400 or 422.
+- Only the JSON `true` for `fast` was fast. `1`, `"true"`, `"false"`, `null`, `[]`,
+  `2.5`, `0` and a missing key were answered with 200 and shown with the
+  transition, without an error. The library refuses a `fast` that is no `bool`
+  for that reason. Other keys of the body were ignored.
+- A body of plain text, `gb`, with the type `application/json` was read as the
+  name `gb` and the app was shown. `"gb"` as a JSON string was answered with 404.
+  The library always sends an object.
+- Another content type than JSON, or none, was answered with 415. The other
+  methods on the route were answered with 405, `allowed: PUT`.
+- While a notification was held, `show` was answered with 200 and the current
+  app changed, but the screen kept the notification until it was dismissed, and
+  then showed the state of the notification time (`Time`).
+- `next` and `previous` were answered with 200 and ignored a body, and the other
+  methods were answered with 405, `allowed: POST`. With the apps `ra`, `gb` and
+  `bc` pushed, the order was `Time`, `Date`, `ra`, `gb`, `bc`. `next` went from
+  `bc` to `Time` and `previous` from `Time` to `bc`.
+- An app that was switched off was skipped. Apps with an order came first, then
+  the others. With the built-in apps only, `next` and `previous` alternated
+  between `Time` and `Date`. With one app that was enabled, they changed nothing,
+  and with none, nothing was seen.
+- `currentApp` followed `next`, `previous` and `show`. While a notification was
+  held, `next` was answered with 200 and `currentApp` stayed.
+- A call showed on the screen after about a second with the transition, and at
+  once after `show` with `fast` true.
+- No new error class is needed: 404 raised `NotFoundError`. The statuses 415 and
+  405 cannot come from the library. The upstream documentation lists 503 and 507
+  for `show`, and neither was seen.
 
 ### Observed by hand
 

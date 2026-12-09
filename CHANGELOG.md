@@ -17,6 +17,16 @@ All notable changes to this package are listed here. The format follows
   script or module was seen there, so their fields follow the upstream
   documentation and were checked with mock data only. The list was not read from
   a TC001 or a TC002.
+- `apps.show()`, `apps.next()` and `apps.previous()` on both clients switch the
+  display to an app and move to the next and the previous one. `show` takes a
+  `fast` flag that must be a `bool`, and it refuses the names `active`, `next`,
+  `previous` and `order`. On `awtrix-linux`, an unknown name was answered with 404
+  and raised `NotFoundError`, and only the JSON `true` was read as fast, so any
+  other value would have been slowed down silently. According to the owner, the
+  hardware test that shows an app and moves to the next and the previous one
+  passed on a TC001 and a TC002 on 2026-12-09, so these calls were seen working
+  on both clocks. The 404 and the `fast` behaviour are from `awtrix-linux` only
+  and were not seen on a clock.
 - The release workflow has a job `github-release`. After the upload to PyPI, it
   makes a GitHub release of the tag, with the changelog section of the version as
   notes, and it uploads the files of the build to it. A release that exists
