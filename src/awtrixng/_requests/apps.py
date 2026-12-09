@@ -138,6 +138,59 @@ def set_app_enabled(name: str, enabled: bool) -> Operation[None]:
     )
 
 
+def _check_names(argument: str, names: object) -> list[str]:
+    """Return a list of app names, after it has been checked.
+
+    Only a list or a tuple is taken: a text would be read as a sequence of
+    letters, and a set or a generator has no order that could be relied on.
+    Errors name the argument and the index of an element, and never the element.
+    """
+    if not isinstance(names, list | tuple):
+        raise ValueError(  # noqa: TRY004
+            f"{argument} must be a list or a tuple of names, not {type(names).__name__}"
+        )
+    checked = []
+    for index, name in enumerate(names):
+        if not isinstance(name, str):
+            raise ValueError(  # noqa: TRY004
+                f"{argument}[{index}] must be a str, not {type(name).__name__}"
+            )
+        try:
+            checked.append(_check_app_name(name))
+        except ValueError:
+            # The reason is not given, as it can hold the name.
+            raise ValueError(
+                f"{argument}[{index}] must be an app name of 1 to 32 letters, "
+                "digits, - or _, and not active, next, previous or order"
+            ) from None
+    return checked
+
+
+def set_app_order(
+    disabled: Sequence[str], order: Sequence[str] | None = None
+) -> Operation[None]:
+    """Set the apps that are switched off, and the order of the apps.
+
+    ``disabled`` is the complete list of the apps that are switched off: the
+    clock switches on every app that it does not name. ``order`` is the list of
+    the apps that come first, in that order. Without it, the key is left out and
+    the clock keeps the order that it has, while an empty list clears it.
+
+    ``ValueError`` is raised for a ``disabled`` or an ``order`` that is not a
+    list or a tuple (a text, a set and a generator are refused, ``None`` is
+    refused for ``disabled``), for an element that is not text, and for an
+    element that ``AppName`` refuses. Names are not made unique, as the clock
+    gives each name of ``order`` a slot of its own. ``disabled`` is checked
+    first, and then ``order``.
+    """
+    body: dict[str, object] = {"disabled": _check_names("disabled", disabled)}
+    if order is not None:
+        body["order"] = _check_names("order", order)
+    return Operation(
+        method="PUT", path=f"{_PATH}/order", json_body=body, parse=parse_ok
+    )
+
+
 def push_apps(name: str, apps: Sequence[PushedApp]) -> Operation[None]:
     """Push a list of apps, which the clock names ``name0``, ``name1`` and so on.
 

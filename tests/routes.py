@@ -17,6 +17,7 @@ from awtrixng._requests.apps import (
     push_app,
     push_apps,
     set_app_enabled,
+    set_app_order,
     show_app,
 )
 from awtrixng._requests.base import Operation
@@ -110,6 +111,13 @@ ROUTES: Final = (
     Route("F22", "PUT", "/api/v1/apps/active", show_app, {"name": "x"}),
     Route("F23", "POST", "/api/v1/apps/next", next_app),
     Route("F24", "POST", "/api/v1/apps/previous", previous_app),
+    Route(
+        "F25",
+        "PUT",
+        "/api/v1/apps/order",
+        set_app_order,
+        {"disabled": [], "order": ["x"]},
+    ),
     Route(
         "F26",
         "PUT",

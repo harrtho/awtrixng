@@ -12,6 +12,7 @@ from awtrixng._requests.apps import (
     push_app,
     push_apps,
     set_app_enabled,
+    set_app_order,
     show_app,
 )
 from awtrixng.models.apps import AppInfo
@@ -232,6 +233,62 @@ class AppsResource:
         """
         self._client._send(set_app_enabled(name, enabled))
 
+    def set_order(
+        self, disabled: Sequence[str], order: Sequence[str] | None = None
+    ) -> None:
+        """Set the apps that are switched off, and the order of the apps.
+
+        ``disabled`` is the complete list of the switched-off apps, and every
+        app that it does not name is switched on, also one that was off
+        before, for example by ``set_enabled``. To change one app, use
+        ``set_enabled``. ``disabled`` is required: the clock refused a body
+        with only ``order`` with 400. Names in ``disabled`` that no app has were
+        kept on awtrix-linux, listed with ``enabled`` and ``present`` false.
+
+        ``order`` is the list of the apps that come first, in that order, with
+        the slots 0, 1 and so on. Apps that it does not name follow with no
+        slot. On awtrix-linux, a name that appeared twice got a slot for each
+        place, and a name that no app had kept its slot, listed with
+        ``present`` false. Without ``order``, the key is left out and the clock
+        kept the order that it had. ``order=[]`` clears the order. An app that
+        is named in both lists is switched off and keeps its slot. By the
+        upstream documentation, and not seen on a clock, the TC002 ignores the
+        apps Date, Temperature, Humidity and Battery in an order. By the
+        upstream description, both lists are kept across restarts, which was
+        not tried on awtrix-linux. Nothing is returned.
+
+        On awtrix-linux, the clock took no more than it was asked for in any
+        size that was tried, 5000 names and 100 KB in a body, and it was atomic:
+        an answer of 400 left the earlier state as it was. By the upstream
+        documentation, and not seen on a clock, a body is limited to 8192
+        bytes on an ESP32. A body beyond the limit of the clock is refused with
+        ``PayloadTooLargeError``, before it is sent, and so is one beyond the
+        2 MiB that the client sends at most.
+
+        ``ValueError`` is raised, and nothing is sent, for a ``disabled`` or an
+        ``order`` that is not a list or a tuple (a text, a set, a dict and a
+        generator are refused, and ``None`` is refused for ``disabled``), for an
+        element that is not text, and for a name that ``AppName`` refuses, which
+        includes ``active``, ``next``, ``previous`` and ``order``. The clock
+        took longer names, names with spaces and these four words in both
+        lists, which the library does not send. The message names the argument
+        and the index, and never the element, not even a reserved word.
+        ``disabled`` is checked first.
+
+        When the clock applied the change but could not save it, it answers
+        with 507 and the text "applied, not saved yet", and
+        ``NotPersistedError`` is raised, a subclass of
+        ``InsufficientStorageError``. On awtrix-linux with a data folder that
+        could not be written to, that answer was seen, and the list of the
+        apps showed both changes. By the upstream description, they are lost
+        with a restart then, which was not tried. The call is idempotent, so
+        it can be repeated after storage was freed. It is not retried. Another
+        507 raises ``InsufficientStorageError``.
+
+        Nothing here was seen on a hardware clock.
+        """
+        self._client._send(set_app_order(disabled, order))
+
 
 class AsyncAppsResource:
     """The apps of the clock. Use it as ``client.apps``."""
@@ -441,3 +498,59 @@ class AsyncAppsResource:
         Nothing here was seen on a hardware clock.
         """
         await self._client._send(set_app_enabled(name, enabled))
+
+    async def set_order(
+        self, disabled: Sequence[str], order: Sequence[str] | None = None
+    ) -> None:
+        """Set the apps that are switched off, and the order of the apps.
+
+        ``disabled`` is the complete list of the switched-off apps, and every
+        app that it does not name is switched on, also one that was off
+        before, for example by ``set_enabled``. To change one app, use
+        ``set_enabled``. ``disabled`` is required: the clock refused a body
+        with only ``order`` with 400. Names in ``disabled`` that no app has were
+        kept on awtrix-linux, listed with ``enabled`` and ``present`` false.
+
+        ``order`` is the list of the apps that come first, in that order, with
+        the slots 0, 1 and so on. Apps that it does not name follow with no
+        slot. On awtrix-linux, a name that appeared twice got a slot for each
+        place, and a name that no app had kept its slot, listed with
+        ``present`` false. Without ``order``, the key is left out and the clock
+        kept the order that it had. ``order=[]`` clears the order. An app that
+        is named in both lists is switched off and keeps its slot. By the
+        upstream documentation, and not seen on a clock, the TC002 ignores the
+        apps Date, Temperature, Humidity and Battery in an order. By the
+        upstream description, both lists are kept across restarts, which was
+        not tried on awtrix-linux. Nothing is returned.
+
+        On awtrix-linux, the clock took no more than it was asked for in any
+        size that was tried, 5000 names and 100 KB in a body, and it was atomic:
+        an answer of 400 left the earlier state as it was. By the upstream
+        documentation, and not seen on a clock, a body is limited to 8192
+        bytes on an ESP32. A body beyond the limit of the clock is refused with
+        ``PayloadTooLargeError``, before it is sent, and so is one beyond the
+        2 MiB that the client sends at most.
+
+        ``ValueError`` is raised, and nothing is sent, for a ``disabled`` or an
+        ``order`` that is not a list or a tuple (a text, a set, a dict and a
+        generator are refused, and ``None`` is refused for ``disabled``), for an
+        element that is not text, and for a name that ``AppName`` refuses, which
+        includes ``active``, ``next``, ``previous`` and ``order``. The clock
+        took longer names, names with spaces and these four words in both
+        lists, which the library does not send. The message names the argument
+        and the index, and never the element, not even a reserved word.
+        ``disabled`` is checked first.
+
+        When the clock applied the change but could not save it, it answers
+        with 507 and the text "applied, not saved yet", and
+        ``NotPersistedError`` is raised, a subclass of
+        ``InsufficientStorageError``. On awtrix-linux with a data folder that
+        could not be written to, that answer was seen, and the list of the
+        apps showed both changes. By the upstream description, they are lost
+        with a restart then, which was not tried. The call is idempotent, so
+        it can be repeated after storage was freed. It is not retried. Another
+        507 raises ``InsufficientStorageError``.
+
+        Nothing here was seen on a hardware clock.
+        """
+        await self._client._send(set_app_order(disabled, order))
