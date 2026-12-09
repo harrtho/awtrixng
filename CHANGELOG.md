@@ -72,6 +72,27 @@ All notable changes to this package are listed here. The format follows
   been run on a clock. The hardware transport passes a `GET` or `HEAD` of exactly
   `/api/v1/settings`, `HEAD` included although awtrix-linux answered 405 to it and
   the library never sends it; every path below it and every change stays refused.
+- `settings.update()` on both clients changes settings of the clock with a
+  `PATCH` of `/api/v1/settings` and returns all settings as a `Settings`. It takes
+  a `SettingsUpdate`, which has the fields of `Settings` and sends only those that
+  are set, and a `WeekdayBarUpdate` for the weekday bars. The seven colors that
+  can be cleared take `None`, which is sent as `null`. The words are the literal
+  types `TransitionDirection`, `TimeSeparatorMode`, `DateOrder`, `DateSeparator`,
+  `DateYearMode`, `ClockFace`, `MusicSource` and `WeekendDay`, in the canonical
+  spelling only. `Settings.to_update()` turns read settings into an update. An
+  update that sets nothing, and a `scroll` or a weekday bar that sets nothing, are
+  refused with `ValueError` before a request is sent. Two numbers are refused
+  because `awtrix-linux` took them without an error and kept another value: an
+  `app_duration_ms` above 9223372036854775807 and a `gamma` of
+  3.4028235677973366e38 or more. Upstream gives no upper limit for either, and the
+  bounds come from `awtrix-linux` only. On `awtrix-linux`, the change was all or
+  nothing, `InvalidValueError.field` named the first wrong key, a `weekday_bar`
+  also changed the bar of the `Date` app, and the answer was the same as a read
+  afterwards. A 200 was no proof that the change was saved: with a data folder
+  that could not be written to, the old value came back after a restart. The
+  answer 507 and the 403 of the setup mode were not seen. Nothing was seen on a
+  TC001 or a TC002, and the hardware transport always refuses the route, so no
+  hardware test writes settings.
 - The release workflow has a job `github-release`. After the upload to PyPI, it
   makes a GitHub release of the tag, with the changelog section of the version as
   notes, and it uploads the files of the build to it. A release that exists
