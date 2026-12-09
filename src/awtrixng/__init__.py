@@ -89,6 +89,18 @@ from awtrixng.models.payload import Payload
 from awtrixng.models.pushed_app import LifetimeExpiry, PushedApp
 from awtrixng.models.screen import Screen
 from awtrixng.models.settings import ScrollSettings, Settings, WeekdayBar
+from awtrixng.models.settings_update import (
+    ClockFace,
+    DateOrder,
+    DateSeparator,
+    DateYearMode,
+    MusicSource,
+    SettingsUpdate,
+    TimeSeparatorMode,
+    TransitionDirection,
+    WeekdayBarUpdate,
+    WeekendDay,
+)
 from awtrixng.models.sound import Sound, SoundInput, SoundKind
 from awtrixng.models.state import (
     ConnectionStatus,
@@ -130,6 +142,7 @@ __all__ = [
     "BuiltinAppConfig",
     "BuiltinAppField",
     "Capabilities",
+    "ClockFace",
     "Color",
     "ColorValue",
     "ConfigWriteResult",
@@ -137,6 +150,9 @@ __all__ = [
     "ConflictError",
     "ConnectionFailed",
     "ConnectionStatus",
+    "DateOrder",
+    "DateSeparator",
+    "DateYearMode",
     "DeviceBusyError",
     "DeviceResource",
     "DeviceState",
@@ -173,6 +189,7 @@ __all__ = [
     "MirrorStatus",
     "MoodlightState",
     "Mp3Name",
+    "MusicSource",
     "NotFoundError",
     "NotPersistedError",
     "Notification",
@@ -206,18 +223,23 @@ __all__ = [
     "SensorCapabilities",
     "Settings",
     "SettingsResource",
+    "SettingsUpdate",
     "Sound",
     "SoundInput",
     "SoundKind",
     "TextAlign",
     "TextCase",
     "TextFragment",
+    "TimeSeparatorMode",
+    "TransitionDirection",
     "UnavailableError",
     "Unset",
     "UnsupportedFeatureError",
     "UpdateStatus",
     "WebUiRoutesDisabledError",
     "WeekdayBar",
+    "WeekdayBarUpdate",
+    "WeekendDay",
     "__version__",
     "icon_data_url",
 ]
