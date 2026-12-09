@@ -49,6 +49,7 @@ its pushed apps, the settings of its built-in apps and its settings:
 | F27 | `GET /api/v1/apps/builtin/{name}/config` | answers with the settings of a built-in app |
 | F28 | `PATCH /api/v1/apps/builtin/{name}/config` | changes the settings of a built-in app |
 | F29 | `GET /api/v1/settings` | answers with all settings |
+| F30 | `PATCH /api/v1/settings` | changes settings and answers with all settings |
 
 #### Capabilities
 
@@ -685,11 +686,10 @@ no hardware test changes them.
 #### Settings of the clock
 
 Observed on `awtrix-linux` with probes (raw answers were kept) and by the
-integration tests of `settings.get()`, which read the settings and change
-`autoTransition` through a raw request, as the change of the settings is not in
-the library yet. Nothing in this block was seen on a clock. The hardware test that
-reads the settings has not been run on a clock, and the hardware transport passes
-the read for exactly `/api/v1/settings` only.
+integration tests of `settings.get()`, which read the settings. The change of the
+settings is described in the next block. Nothing in this block was seen on a
+clock. The hardware test that reads the settings has not been run on a clock, and
+the hardware transport passes the read for exactly `/api/v1/settings` only.
 
 - `GET /api/v1/settings` answered 200 with `application/json` and 1444 bytes of a
   JSON object with 46 keys, in a fixed order. These were exactly the keys of the
@@ -758,6 +758,117 @@ the read for exactly `/api/v1/settings` only.
   By the upstream description, `enlargeApps` draws pushed apps at double size, as
   if the display were 26 by 8 pixels, and some keys exist for some platforms only.
   None of this was seen on a clock.
+
+#### Update of the settings
+
+Observed on `awtrix-linux` with probes whose raw answers were kept, and by the
+integration tests of `settings.update()`. Everything in this block is from
+`awtrix-linux`, with a display of 52 by 16, and none of it was seen on a TC001 or
+a TC002. Where the upstream documentation is the source, the text says so. The
+hardware transport refuses `PATCH /api/v1/settings` with every option, so no
+hardware test writes settings.
+
+- Shapes of the body. `{}`, `[]`, `null`, `"x"` and `1` were answered with 200 and
+  all settings, and nothing changed. An empty body and invalid JSON were answered
+  with 400, code `invalidJson`. A content type of `text/plain` or a form type was
+  answered with 415, code `unsupportedMediaType`, and nothing was applied. A
+  request without a content type was applied, and a query was ignored. A key that
+  was given twice took its last value. The library sends none of these cases.
+- All or nothing. A valid key before or after a wrong one, a wrong nested key, a
+  wrong nested value and a wrong nested member next to a valid one were answered
+  with 422, and the raw settings were byte-identical afterwards. With two wrong
+  keys, the first in the order of the body was named as `field`, for example
+  `volume` or `brightness`, `scroll.nope`, `scroll.speed`, `scroll.gap` and
+  `weekdayBar.activeColor`. An unknown key was answered with 422, "unknown field",
+  and its name. Upstream says that a key that the platform lacks is answered the
+  same way, which was not seen on a clock.
+- `null`. The seven colors `timeColor`, `dateColor`, `temperatureColor`,
+  `humidityColor`, `batteryColor`, `colorCorrection` and `colorTint` took `null`.
+  `null` for every other flat key was answered with 422 and the key. `null` for
+  `scroll`, `weekdayBar` and `dateWeekdayBar` was answered with 200 and changed
+  nothing. `null` for a member of one of them was answered with 422 and the
+  dotted name, and `weekendDays` refused `[null]`, `[1]`, a text and an object.
+  `{"scroll": {}}`, `{"weekdayBar": {}}` and `{"dateWeekdayBar": {}}` were
+  answered with 200 and changed nothing.
+- Ranges. `brightness` took 0 to 255, `saturation`, `volume`, `radioVolume`,
+  `appVolume` and `alertVolume` 0 to 100, and `timeMode` 0 to 6, and everything
+  outside, down to -1 and up to 10 to the power of 30, was answered with 422 and
+  the key. `transitionDurationMs` took 2147483647 and answered 422 for 2147483648
+  and more and for negative numbers. `appDurationMs` took every number up to
+  9223372036854775807, also 4294967306 and 9007199254740993, and answered 422 for
+  a negative number. 9223372036854775808, 18446744073709551616 and 10 to the
+  power of 30 were answered with 200 and read back as 9223372036854775807: the
+  value was changed without an error, so the library refuses a larger number.
+- `scroll.speed`, `scroll.gap` and `scroll.holdMs` took 2147483647 and -1 was
+  answered with 422. 2147483648 read back as -2147483648, 4294967301 as 5 and
+  1099511627776 as 0, without an error, as for a payload.
+- `gamma`. Whole numbers and decimals above 0 were taken, and the clock stored
+  a 32-bit float: 1e-10 read back as 1.000000013e-10 and 3.4e38 as 3.399999952e38.
+  1e-45 was taken, and 1e-46 and 5e-324 were answered with 422, as were `0`, `-1`,
+  `true` and `"2"`. `NaN` and `Infinity` are no JSON and were answered with 400.
+  The float32 maximum 3.4028234663852886e38, 3.4028235e38 and 3.40282356e38 read
+  back as 3.402823466e38. 3.4028235677973366e38, 3.40282357e38, 3.4028236e38,
+  3.5e38, 1e39, 1e300, a whole number of 401 digits (10 to the power of 400) and
+  1e999 were answered with 200 and read back as `null`, while the whole number
+  2 to the power of 70 read back as 1.180591621e21. The library refuses a gamma from
+  3.4028235677973366e38 on. The upstream documentation gives no upper limit for
+  `gamma` or `appDurationMs`.
+- Colors. A list `["HSV", 0, 100, 100]` and `[255, 0, 0]`, `"#RGB"`, `"RRGGBB"`,
+  `"FF0000"` and numbers were taken for `textColor`, `colorTint`, `colorCorrection`,
+  `timeColor` and a bar color, and read back as `"#RRGGBB"`. 16777216 and -1 read
+  back as `#000000`, 4294967301 as `#000005` and `[256, 0, 0]` as `#FF0000`, which
+  the library does not send. `"#000000"` read back as a color and not as `null`.
+  `"palette"`, `"#GGGGGG"`, an object, `true` and 1.5 were answered with 422.
+  `null` for `textColor` and `calendarHeaderColor` was answered with 422.
+- Words. `transitionDirection`, `timeSeparatorMode`, `dateOrder`, `dateSeparator`,
+  `dateYearMode`, `clockFace` and `musicSource` were taken in any case, for
+  example `"BLINK"`, `"monthdayyear"` and `"None"`, and read back in the canonical
+  spelling. The words of `scroll` were not: `"LOOP"`, `""` and `"nope"` were
+  answered with 422 and `field` `scroll`, `{"mode": "LOOP"}` with `scroll.mode`,
+  while `"loop"` was taken and read back as the object with that `mode`. A list, a
+  number and `true` for `scroll` were answered with "must be a mode or an object".
+  The library sends the canonical spelling only. All 22 names of the transitions
+  in the capabilities were taken for `transitionEffect` and read back as listed;
+  `"rain"` and `"RAIN"` read back as `Rain`, and a name with a space, `""`, `"nope"`
+  and `"None"` were answered with 422.
+- Weekday bars. A `weekdayBar` alone also changed `dateWeekdayBar`: the members that
+  it held were copied, and the other members were kept. A `dateWeekdayBar` alone
+  changed only its own bar. With both in one body, `dateWeekdayBar` kept its own
+  values in both orders of the keys, also with partial bars. Upstream describes
+  the side effect for `esp32` and `esp32-s3`, which was not seen on a clock.
+  `weekendDays` was read back in the order of the week from Sunday, without
+  duplicates, `[]` meant no weekend day, and `"Monday"`, `"mon"`, `""` and a
+  name with a space were answered with 422 and `weekdayBar.weekendDays`.
+- Round trip. Sending the whole answer of a `GET` back answered 200 with the same
+  bytes and left the settings byte-identical. That held also when all 46 keys had
+  other values than the defaults, with different bars, `null` colors set to colors
+  and `weekendDays` as `[]`. The answer of a `PATCH` was equal to the next `GET`
+  in every probe.
+- Persistence. A change was written to the data folder about one to three seconds
+  later and was still there after a restart. With a data folder that could not
+  be written to, the answer was still 200, the file kept the old value, the log
+  said that the settings stayed pending after a write failure, and the old value
+  came back after a restart. A settings file that could not be written to, in a
+  folder that could, was replaced and kept the new value. The answer 507, "applied, not saved yet",
+  was not seen on this route, and the upstream description names none for it. The
+  upstream description says that the settings survive a restart. The 403 of the setup mode was not tried:
+  upstream gives none for this route, but lists the routes that are allowed in the
+  setup mode and refuses all others.
+- `enlargeApps`. It was `true` by default. With it on, a pixel of a drawing at
+  (10, 2) was a block of 2 by 2 at columns 20 and 21 and rows 4 and 5, a pixel at
+  (25, 7) was at columns 50 and 51 and rows 14 and 15, and a pixel at (30, 2) was
+  not drawn. With it off, the three pixels were single pixels at their places on
+  the display of 52 by 16. An app that had been pushed before the change was drawn
+  in the new way without a new push, in both directions. The first reading after
+  the push, while the app was still coming in, showed the green pixel at
+  (20, 3), (20, 4), (21, 4) and (21, 5), not a clean block, and the three later
+  readings of the same setting showed the clean block. That was not explained.
+  By the upstream documentation, the setting is for the TC002 and draws pushed
+  apps and notifications at double size on that grid, while apps and
+  notifications with a layout, scripts and the built-in apps keep their size.
+  Only a pushed app was drawn here, and a TC002 was not looked at.
+- Not tried: any key list of a platform other than `linux`, and the behaviour of
+  a TC001 or a TC002 for any item above.
 
 ### Observed by hand
 
