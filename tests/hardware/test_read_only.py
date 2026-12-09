@@ -8,11 +8,11 @@ indicators, the lists that are not empty) were verified on the owner's TC001 and
 TC002 on 2026-12-07, and those of the app list on 2026-12-09, according to the
 owner; run details are not recorded. A first failure on another clock may be a
 wrong expectation and not a bug of the library, so look at what the clock answers before you
-change the library. The test of the settings of the Time app was not run on a
-clock yet.
+change the library. The tests of the settings of the Time app and of the settings
+of the clock were not run on a clock yet.
 """
 
-from awtrixng import AppInfo
+from awtrixng import AppInfo, Color
 from tests.clients import resolve
 from tests.hardware.config import DeviceSpec
 from tests.hardware.conftest import Clock
@@ -125,3 +125,39 @@ async def test_the_time_app_offers_its_fields_for_reading(clock: Clock) -> None:
                 assert all(isinstance(day, str) for day in raw)
         else:
             assert type(field.default) is type(field.value)
+
+
+async def test_the_settings_are_read(clock: Clock, device_spec: DeviceSpec) -> None:
+    """Read the settings of the clock, and change nothing.
+
+    This test was NOT run on a clock yet. The expectations follow the upstream
+    description and what awtrix-linux answered. The model reads leniently, so the
+    check of ``auto_transition`` fails only if the key is missing or null, or if
+    the value is not a bool after parsing. Keys that the upstream documentation
+    lists for the TC002 are expected on a TC002, and nothing is asserted about
+    their absence on another clock, as a clock sends only the keys that it has.
+    """
+    settings = await resolve(clock.settings.get())
+
+    unknown = unknown_fields(settings)
+    assert unknown == [], f"the clock sent keys that the model lacks: {unknown}"
+    assert isinstance(settings.auto_transition, bool), "autoTransition is no bool"
+    assert type(settings.brightness) is int, "brightness is no int"
+    assert 0 <= settings.brightness <= 255, "brightness is out of range"
+    assert isinstance(settings.text_color, Color), "textColor is no color"
+    assert settings.scroll is not None, "the clock sent no scroll object"
+    assert settings.scroll.model_fields_set, "the scroll object is empty"
+    assert settings.weekday_bar is not None, "the clock sent no weekdayBar"
+    assert settings.weekday_bar.model_fields_set, "the weekday bar is empty"
+    if device_spec.platform == "tc002":
+        # Upstream lists these for the TC002 (some also for other platforms);
+        # none was seen on a clock.
+        for name in (
+            "clock_face",
+            "calendar_animation",
+            "enlarge_apps",
+            "boot_sound",
+            "music_source",
+            "radio_volume",
+        ):
+            assert name in settings.model_fields_set, f"the TC002 sent no {name}"
