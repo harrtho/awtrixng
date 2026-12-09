@@ -1,8 +1,18 @@
 """Tests of the pushed apps against awtrix-linux.
 
-The order of the apps (I29) has no method in the library yet, so the tests change
-it with raw requests. A test that needs the screen shows its app and marks it with
-a background color that the idle clock does not draw.
+A test that needs the screen shows its app and marks it with a background color
+that the idle clock does not draw. The tests of the order and of the switched-off
+apps use ``set_order`` and ``set_enabled``, and a few raw requests for what the
+library refuses to build; what they show is marked as observed on awtrix-linux,
+not seen on a clock. Every such test clears the order and the switched-off apps
+at its end.
+
+No test here makes the answer 507 "applied, not saved yet", so none raises
+``NotPersistedError``. The answer was seen on awtrix-linux only with a data
+folder that cannot be written to, which needs a command on the container. The
+harness (``run.sh``) starts a container with a name the tests do not know and
+shares it with all tests, so the case is not set up here. The library tests
+cover the exception with a stand-in clock.
 
 Pushed apps stay in the memory of the program, which all tests of this folder
 share, and an app that is left in the rotation changes what the notification
@@ -25,6 +35,7 @@ from awtrixng import (
     AppInfo,
     AsyncAwtrixClient,
     AwtrixClient,
+    BadRequestError,
     Color,
     InsufficientStorageError,
     InvalidValueError,
@@ -422,17 +433,12 @@ async def test_a_notification_with_a_wrong_expiry_is_refused(clock: _Clock) -> N
     assert await _pushed(clock) == []
 
 
-async def _set_order(clock: _Clock, order: list[str]) -> None:
-    # Raw until the order has a method: replaced by I29.
-    body = {"disabled": [], "order": order}
-    await resolve(clock._send(_raw("PUT", f"{_APPS}/order", body)))
-
-
 @pytest.fixture
 async def _order_reset(clock: _Clock) -> AsyncIterator[None]:
-    await _set_order(clock, [])
+    """Start and end with no order and no app switched off."""
+    await resolve(clock.apps.set_order([], []))
     yield
-    await _set_order(clock, [])
+    await resolve(clock.apps.set_order([], []))
 
 
 async def test_a_fresh_clock_lists_its_built_in_apps(clock: _Clock) -> None:
@@ -485,7 +491,7 @@ async def test_a_deleted_app_stays_in_the_order_as_absent(
     clock: _Clock, _order_reset: None
 ) -> None:
     await resolve(clock.apps.push("kept", _app()))
-    await _set_order(clock, ["kept"])
+    await resolve(clock.apps.set_order([], ["kept"]))
 
     await resolve(clock.apps.delete("kept"))
 
@@ -516,7 +522,7 @@ async def test_an_order_is_listed_with_its_slots_first(
 ) -> None:
     await resolve(clock.apps.push("p1", _app()))
     await resolve(clock.apps.push("p2", _app()))
-    await _set_order(clock, ["p2", "ghost", "p1"])
+    await resolve(clock.apps.set_order([], ["p2", "ghost", "p1"]))
 
     entries = await _entries(clock)
 
@@ -646,3 +652,344 @@ async def test_showing_with_a_fast_that_is_not_a_bool_is_not_sent(
         await resolve(clock.apps.show("other", fast=fast))
 
     assert (await resolve(clock.device.state())).current_app == "shown"
+
+
+def _flags(entry: AppInfo) -> tuple[bool | None, bool | None, int | None, bool | None]:
+    return entry.enabled, entry.in_loop, entry.slot, entry.present
+
+
+async def _flags_of(clock: _Clock, name: str) -> tuple[Any, ...]:
+    entry = await _entry(clock, name)
+    assert entry is not None
+    return _flags(entry)
+
+
+async def test_every_name_in_an_order_gets_a_slot_also_a_repeated_one(
+    clock: _Clock, _order_reset: None
+) -> None:
+    await _push_marked(clock, {"pa": _RED, "pb": _BLUE})
+
+    await resolve(clock.apps.set_order([], ["pa", "pa", "pb"]))
+
+    # Observed on awtrix-linux, not seen on a clock: a repeated name is listed
+    # once for each slot.
+    entries = await _entries(clock)
+    assert [(e.name, e.slot) for e in entries[:3]] == [
+        ("pa", 0),
+        ("pa", 1),
+        ("pb", 2),
+    ]
+    assert all(e.slot is None for e in entries[3:])
+
+
+async def test_set_order_without_an_order_keeps_the_order(
+    clock: _Clock, _order_reset: None
+) -> None:
+    await _push_marked(clock, {"pa": _RED, "pb": _BLUE})
+    await resolve(clock.apps.set_order([], ["pb", "pa"]))
+
+    await resolve(clock.apps.set_order(["pa"]))
+
+    # Observed on awtrix-linux, not seen on a clock.
+    entries = await _entries(clock)
+    assert [(e.name, e.slot) for e in entries[:2]] == [("pb", 0), ("pa", 1)]
+    assert await _flags_of(clock, "pa") == (False, False, 1, True)
+    assert await _flags_of(clock, "pb") == (True, True, 0, True)
+
+
+async def test_an_empty_order_clears_the_order(
+    clock: _Clock, _order_reset: None
+) -> None:
+    await _push_marked(clock, {"pa": _RED, "pb": _BLUE})
+    await resolve(clock.apps.set_order([], ["pb", "ghost"]))
+
+    await resolve(clock.apps.set_order([], []))
+
+    # Observed on awtrix-linux, not seen on a clock.
+    entries = await _entries(clock)
+    assert [e.slot for e in entries] == [None] * len(entries)
+    assert await _entry(clock, "ghost") is None
+
+
+async def test_set_order_switches_on_every_app_that_disabled_does_not_name(
+    clock: _Clock, _order_reset: None
+) -> None:
+    await _push_marked(clock, {"pa": _RED, "pb": _BLUE})
+    await resolve(clock.apps.set_enabled("pa", False))
+    assert await _flags_of(clock, "pa") == (False, False, None, True)
+
+    await resolve(clock.apps.set_order(["pb"]))
+
+    # Observed on awtrix-linux, not seen on a clock: pa was off before, and is on
+    # now, because only the list that was sent counts.
+    assert await _flags_of(clock, "pa") == (True, True, None, True)
+    assert await _flags_of(clock, "pb") == (False, False, None, True)
+
+
+async def test_a_name_in_disabled_that_no_app_has_is_listed_as_absent(
+    clock: _Clock, _order_reset: None
+) -> None:
+    await resolve(clock.apps.set_order(["ghost"], ["gone"]))
+
+    # Observed on awtrix-linux, not seen on a clock.
+    ghost = await _entry(clock, "ghost")
+    assert ghost is not None
+    assert (ghost.enabled, ghost.in_loop, ghost.present) == (False, False, False)
+    assert ghost.origin is None
+    assert ghost.slot is None
+    gone = await _entry(clock, "gone")
+    assert gone is not None
+    assert (gone.enabled, gone.present, gone.slot) == (True, False, 0)
+    await resolve(clock.apps.set_order([], []))
+    assert await _entry(clock, "ghost") is None
+    assert await _entry(clock, "gone") is None
+
+
+async def test_an_app_is_switched_off_and_on_again(
+    clock: _Clock, _order_reset: None
+) -> None:
+    await _push_marked(clock, {"pa": _RED, "pb": _BLUE})
+    before = await _entries(clock)
+
+    await resolve(clock.apps.set_enabled("pa", False))
+
+    # Observed on awtrix-linux, not seen on a clock.
+    assert await _flags_of(clock, "pa") == (False, False, None, True)
+    # No other app changed, and the place in the list is the same.
+    after_off = await _entries(clock)
+    assert [e.name for e in after_off] == [e.name for e in before]
+    assert [e for e in after_off if e.name != "pa"] == [
+        e for e in before if e.name != "pa"
+    ]
+    await resolve(clock.apps.set_enabled("pa", True))
+    assert await _entries(clock) == before
+
+
+async def test_switching_an_app_to_the_state_it_is_in_leaves_the_flags_as_they_are(
+    clock: _Clock, _order_reset: None
+) -> None:
+    await _push_marked(clock, {"pa": _RED})
+
+    # Observed on awtrix-linux, not seen on a clock.
+    await resolve(clock.apps.set_enabled("pa", True))
+    assert await _flags_of(clock, "pa") == (True, True, None, True)
+    await resolve(clock.apps.set_enabled("pa", False))
+    await resolve(clock.apps.set_enabled("pa", False))
+    assert await _flags_of(clock, "pa") == (False, False, None, True)
+    await resolve(clock.apps.set_enabled("pa", True))
+    await resolve(clock.apps.set_enabled("pa", True))
+
+    assert await _flags_of(clock, "pa") == (True, True, None, True)
+
+
+async def test_an_app_switched_off_keeps_its_slot_and_the_order(
+    clock: _Clock, _order_reset: None
+) -> None:
+    await _push_marked(clock, {"pa": _RED, "pb": _BLUE})
+    await resolve(clock.apps.set_order([], ["pb", "pa"]))
+    before = await _entries(clock)
+
+    await resolve(clock.apps.set_enabled("pb", False))
+
+    # Observed on awtrix-linux, not seen on a clock.
+    assert await _flags_of(clock, "pb") == (False, False, 0, True)
+    assert await _flags_of(clock, "pa") == (True, True, 1, True)
+    assert [e.name for e in await _entries(clock)] == [e.name for e in before]
+    await resolve(clock.apps.set_enabled("pb", True))
+    assert await _entries(clock) == before
+
+
+async def test_a_built_in_app_is_switched_off_and_on_again(
+    clock: _Clock, _order_reset: None
+) -> None:
+    await resolve(clock.apps.set_enabled("Date", False))
+
+    # Observed on awtrix-linux, not seen on a clock.
+    assert await _flags_of(clock, "Date") == (False, False, None, True)
+    assert await _flags_of(clock, "Time") == (True, True, None, True)
+    await resolve(clock.apps.set_enabled("Date", True))
+    assert await _flags_of(clock, "Date") == (True, True, None, True)
+
+
+async def test_switching_off_a_name_that_no_app_has_makes_an_absent_entry(
+    clock: _Clock, _order_reset: None
+) -> None:
+    await resolve(clock.apps.set_enabled("ghost", False))
+
+    # Observed on awtrix-linux, not seen on a clock: the entry is there until the
+    # name is switched on again.
+    assert await _flags_of(clock, "ghost") == (False, False, None, False)
+    await resolve(clock.apps.set_enabled("ghost", True))
+    assert await _entry(clock, "ghost") is None
+
+
+async def test_a_deleted_app_that_was_switched_off_starts_switched_off(
+    clock: _Clock, _order_reset: None
+) -> None:
+    await _push_marked(clock, {"pa": _RED})
+    await resolve(clock.apps.set_enabled("pa", False))
+    await resolve(clock.apps.delete("pa"))
+
+    await _push_marked(clock, {"pa": _RED})
+
+    # Observed on awtrix-linux, not seen on a clock.
+    assert await _flags_of(clock, "pa") == (False, False, None, True)
+
+
+async def test_the_rotation_skips_an_app_that_is_switched_off(
+    clock: _Clock, _order_reset: None
+) -> None:
+    await _push_marked(clock, {"pa": _RED, "pb": _BLUE})
+    await resolve(clock.apps.show("Time", fast=True))
+    await _wait_until_current(clock, "Time")
+    await resolve(clock.apps.set_enabled("pb", False))
+    seen: set[str] = set()
+
+    # Observed on awtrix-linux, not seen on a clock. A step that the rotation
+    # makes by itself is unlikely, as an app stays about 8 s, and would do no
+    # harm: the loop goes on until the three apps that are on were seen.
+    for _ in range(12):
+        last = (await resolve(clock.device.state())).current_app
+        await resolve(clock.apps.next())
+
+        async def moved(last: str | None = last) -> bool:
+            return (await resolve(clock.device.state())).current_app != last
+
+        await _wait_until(moved, "the current app to change")
+        current = (await resolve(clock.device.state())).current_app
+        if current is None:
+            pytest.fail("the clock reported no current app")
+        seen.add(current)
+        if {"pa", "Time", "Date"} <= seen:
+            break
+
+    assert {"pa", "Time", "Date"} <= seen
+    assert "pb" not in seen
+
+
+async def test_showing_an_app_that_is_switched_off_is_refused(
+    clock: _Clock, _order_reset: None
+) -> None:
+    await _push_marked(clock, {"pa": _RED})
+    await resolve(clock.apps.set_enabled("pa", False))
+
+    # Observed on awtrix-linux, not seen on a clock: 404, as for an unknown app.
+    with pytest.raises(NotFoundError):
+        await resolve(clock.apps.show("pa", fast=True))
+    await resolve(clock.apps.set_enabled("pa", True))
+    await resolve(clock.apps.show("pa", fast=True))
+    await _wait_until_current(clock, "pa")
+
+
+async def test_the_clock_needs_disabled_in_an_order_request(
+    clock: _Clock, _order_reset: None
+) -> None:
+    await _push_marked(clock, {"pa": _RED})
+    await resolve(clock.apps.set_order(["pa"], ["pa"]))
+    before = await _entries(clock)
+
+    # Observed on awtrix-linux, not seen on a clock: 400 for each of these, and
+    # the order and the switched-off apps stayed as they were.
+    for body in [{"order": ["pa"]}, ["pa"], {}, {"disabled": None}, {"disabled": "pa"}]:
+        with pytest.raises(BadRequestError) as error:
+            await resolve(clock._send(_raw("PUT", f"{_APPS}/order", body)))
+        assert error.value.status == 400
+        assert error.value.code == "invalidJson"
+
+    assert await _entries(clock) == before
+
+
+@pytest.mark.parametrize("key", ["order", "disabled"])
+@pytest.mark.parametrize("element", [1, None, "", ["a"], {"a": 1}, True])
+async def test_the_clock_refuses_a_name_that_is_not_text_in_a_list(
+    clock: _Clock, _order_reset: None, key: str, element: Any
+) -> None:
+    body: dict[str, Any] = {"disabled": [], "order": []}
+    body[key] = ["pa", element]
+    before = await _entries(clock)
+
+    # Observed on awtrix-linux, not seen on a clock.
+    with pytest.raises(BadRequestError) as error:
+        await resolve(clock._send(_raw("PUT", f"{_APPS}/order", body)))
+
+    assert error.value.code == "invalidJson"
+    assert await _entries(clock) == before
+
+
+@pytest.mark.parametrize("name", ["a b", "x" * 33, "active", "order", "é"])
+async def test_the_clock_keeps_a_name_that_the_library_does_not_build(
+    clock: _Clock, _order_reset: None, name: str
+) -> None:
+    body = {"disabled": [name], "order": [name]}
+
+    # Observed on awtrix-linux, not seen on a clock: the name is taken as it is,
+    # and listed once, in its slot, without an app.
+    await resolve(clock._send(_raw("PUT", f"{_APPS}/order", body)))
+
+    entries = [e for e in await _entries(clock) if e.name == name]
+    assert len(entries) == 1
+    entry = entries[0]
+    assert (entry.enabled, entry.present, entry.slot) == (False, False, 0)
+    with pytest.raises(ValueError):
+        await resolve(clock.apps.set_order([name], []))
+    with pytest.raises(ValueError):
+        await resolve(clock.apps.set_order([], [name]))
+
+
+_NOT_BOOLS = [1, 0, "true", None, {}, [], {"enabled": True}]
+
+
+@pytest.mark.parametrize("body", _NOT_BOOLS)
+async def test_the_clock_refuses_an_enabled_that_is_not_a_bool(
+    clock: _Clock, _order_reset: None, body: Any
+) -> None:
+    await _push_marked(clock, {"pa": _RED})
+    before = await _entries(clock)
+
+    # Observed on awtrix-linux, not seen on a clock: 422 for each of these.
+    with pytest.raises(InvalidValueError) as error:
+        await resolve(clock._send(_raw("PUT", f"{_APPS}/pa/enabled", body)))
+
+    assert error.value.status == 422
+    assert error.value.code == "validationFailed"
+    assert await _entries(clock) == before
+
+
+@pytest.mark.parametrize("enabled", _NOT_BOOLS)
+async def test_set_enabled_with_an_enabled_that_is_not_a_bool_is_not_sent(
+    clock: _Clock, _order_reset: None, enabled: Any
+) -> None:
+    await _push_marked(clock, {"pa": _RED})
+    before = await _entries(clock)
+
+    with pytest.raises(ValueError):
+        await resolve(clock.apps.set_enabled("pa", enabled))
+
+    assert await _entries(clock) == before
+
+
+@pytest.mark.parametrize("name", ["a%20b", "x" * 33, "order", "active", "next"])
+async def test_the_clock_refuses_a_name_that_cannot_be_switched(
+    clock: _Clock, _order_reset: None, name: str
+) -> None:
+    before = await _entries(clock)
+
+    # Observed on awtrix-linux, not seen on a clock: 400 invalidName.
+    with pytest.raises(BadRequestError) as error:
+        await resolve(clock._send(_raw("PUT", f"{_APPS}/{name}/enabled", True)))
+
+    assert error.value.code == "invalidName"
+    assert error.value.field == "name"
+    assert await _entries(clock) == before
+
+
+@pytest.mark.parametrize("name", ["a b", "x" * 33, "active", "next", "order", ""])
+async def test_set_enabled_with_a_refused_name_is_not_sent(
+    clock: _Clock, _order_reset: None, name: str
+) -> None:
+    before = await _entries(clock)
+
+    with pytest.raises(ValueError):
+        await resolve(clock.apps.set_enabled(name, False))
+
+    assert await _entries(clock) == before
