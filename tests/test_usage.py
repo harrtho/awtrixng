@@ -80,6 +80,13 @@ _WEATHER_PUSHED: _Sent = [
     ("PUT", "/api/v1/apps/pushed/clouds", b'{"text":"Cloudy","lifetimeMs":60000}'),
     ("DELETE", "/api/v1/apps/weather", b""),
 ]
+_APPS_SWITCHED: _Sent = [
+    ("PUT", "/api/v1/apps/active", b'{"name":"weather","fast":false}'),
+    ("PUT", "/api/v1/apps/active", b'{"name":"weather","fast":true}'),
+    ("PUT", "/api/v1/apps/active", b'{"name":"Time","fast":true}'),
+    ("POST", "/api/v1/apps/next", b""),
+    ("POST", "/api/v1/apps/previous", b""),
+]
 
 
 def _patch(body: bytes) -> tuple[str, str, bytes]:
@@ -336,6 +343,26 @@ async def test_apps_are_used_with_the_async_client() -> None:
         await usage.push_weather_to_async_clock(clock)
 
     assert handler.sent == _WEATHER_PUSHED
+
+
+def test_apps_are_switched() -> None:
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    with AwtrixClient("clock.invalid", transport=transport) as clock:
+        usage.switch_apps(clock)
+
+    assert handler.sent == _APPS_SWITCHED
+
+
+async def test_apps_are_switched_with_the_async_client() -> None:
+    handler = _RecordingClock()
+    transport = httpx.MockTransport(handler)
+
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        await usage.switch_apps_of_async_clock(clock)
+
+    assert handler.sent == _APPS_SWITCHED
 
 
 def test_apps_are_listed() -> None:

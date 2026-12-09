@@ -438,6 +438,22 @@ async def push_weather_to_async_clock(clock: AsyncAwtrixClient) -> None:
     await clock.apps.delete("weather")
 
 
+def switch_apps(clock: AwtrixClient) -> None:
+    clock.apps.show("weather")
+    clock.apps.show("weather", fast=True)
+    clock.apps.show("Time", True)
+    clock.apps.next()
+    clock.apps.previous()
+
+
+async def switch_apps_of_async_clock(clock: AsyncAwtrixClient) -> None:
+    await clock.apps.show("weather")
+    await clock.apps.show("weather", fast=True)
+    await clock.apps.show("Time", True)
+    await clock.apps.next()
+    await clock.apps.previous()
+
+
 def list_apps(clock: AwtrixClient) -> list[str]:
     apps = clock.apps.list()
     assert_type(apps, list[AppInfo])
