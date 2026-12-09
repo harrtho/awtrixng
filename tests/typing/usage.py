@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Literal, assert_type
 
 import httpx
-from pydantic import SecretStr, TypeAdapter
+from pydantic import JsonValue, SecretStr, TypeAdapter
 
 from awtrixng import (
     UNSET,
@@ -18,8 +18,11 @@ from awtrixng import (
     AppName,
     AsyncAwtrixClient,
     AwtrixClient,
+    BuiltinAppConfig,
+    BuiltinAppField,
     Color,
     ColorValue,
+    ConfigWriteResult,
     DeviceState,
     DisplayState,
     DrawCircle,
@@ -476,6 +479,73 @@ async def arrange_apps_of_async_clock(clock: AsyncAwtrixClient) -> None:
     await clock.apps.set_enabled("Date", enabled=True)
     assert_type(await clock.apps.set_order(["a"]), None)
     assert_type(await clock.apps.set_enabled("weather", True), None)
+
+
+def show_settings_of_a_built_in_app(clock: AwtrixClient) -> list[str]:
+    config = clock.apps.builtin_config("Time")
+    assert_type(config, BuiltinAppConfig)
+    assert_type(config.fields, list[BuiltinAppField])
+    assert_type(config.warnings, list[str])
+    one = config.field("weekdayBar.show")
+    assert_type(one, BuiltinAppField)
+    assert_type(one.path, list[str])
+    assert_type(one.value, JsonValue)
+    colors = []
+    for field in config.fields:
+        assert_type(field.key, str)
+        assert_type(field.nullable, bool | None)
+        if field.type == "color":
+            assert_type(field.value_as_color(), Color | None)
+            assert_type(field.default_as_color(), Color | None)
+            colors.append(field.key)
+    return colors
+
+
+async def show_settings_of_a_built_in_app_of_async_clock(
+    clock: AsyncAwtrixClient,
+) -> list[str]:
+    config = await clock.apps.builtin_config("Time")
+    assert_type(config, BuiltinAppConfig)
+    assert_type(config.fields, list[BuiltinAppField])
+    one = config.field("weekdayBar.show")
+    assert_type(one, BuiltinAppField)
+    return [field.key for field in config.fields if field.type == "color"]
+
+
+def change_settings_of_a_built_in_app(clock: AwtrixClient) -> None:
+    changes: dict[str, object] = {
+        "time24h": False,
+        "timeMode": 2,
+        "timeSeparatorMode": "blink",
+        "timeColor": Color(255, 0, 0),
+        "calendarHeaderColor": Hsv(120, 100, 50),
+        "calendarTextColor": "#00FF00",
+        "calendarBodyColor": None,
+        "weekdayBar.show": True,
+        "weekdayBar": {"weekendDays": ["saturday"], "activeColor": 0xFF0000},
+    }
+    result = clock.apps.update_builtin_config("Time", changes)
+    assert_type(result, ConfigWriteResult)
+    assert_type(result.ok, bool)
+    assert_type(result.name, str)
+    result.raise_for_error()
+    clock.apps.update_builtin_config("Date", {"dateShowWeekday": True})
+    clock.apps.update_builtin_config(name="Date", changes={"dateColor": None})
+    assert_type(clock.apps.update_builtin_config("Time", {"a": 1}), ConfigWriteResult)
+
+
+async def change_settings_of_a_built_in_app_of_async_clock(
+    clock: AsyncAwtrixClient,
+) -> None:
+    changes: dict[str, object] = {"time24h": False, "weekdayBar.show": True}
+    result = await clock.apps.update_builtin_config("Time", changes)
+    assert_type(result, ConfigWriteResult)
+    result.raise_for_error()
+    await clock.apps.update_builtin_config("Date", {"dateShowWeekday": True})
+    await clock.apps.update_builtin_config(name="Date", changes={"dateColor": None})
+    assert_type(
+        await clock.apps.update_builtin_config("Time", {"a": 1}), ConfigWriteResult
+    )
 
 
 def list_apps(clock: AwtrixClient) -> list[str]:
