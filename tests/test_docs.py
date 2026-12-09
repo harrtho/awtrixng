@@ -31,6 +31,7 @@ from awtrixng import (
     PayloadTooLargeError,
     PushedApp,
     Scroll,
+    SettingsResource,
     Sound,
     TextFragment,
     icon_data_url,
@@ -608,6 +609,7 @@ _RESOURCES = {
     "display": DisplayResource,
     "indicators": IndicatorsResource,
     "notifications": NotificationsResource,
+    "settings": SettingsResource,
 }
 
 

@@ -23,9 +23,9 @@ mood light and a picture of the screen. A notification or an app can hold text,
 icons, charts, a progress bar, a palette, a drawing and, for a notification, a
 sound.
 
-The rest of the API of the firmware is not covered yet, for example the order of
-the apps and the settings of the clock. By the rules of semantic versioning, the
-interface can change between versions as long as the major version is 0. It has
+The rest of the API of the firmware is not covered yet, for example the change
+of the settings of the clock and the reset of them. By the rules of semantic
+versioning, the interface can change between versions as long as the major version is 0. It has
 been tried against `awtrix-linux`, the firmware as a Linux program, and has been
 checked with a TC001 and a TC002 by reading only, see
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md)
@@ -409,6 +409,58 @@ What was seen on `awtrix-linux`, and not on a TC001 or a TC002:
 
 By the upstream description, the TC002 offers the settings of `Time` only. Nothing
 here was seen on a clock. What was seen is in
+[`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
+
+### Settings of the clock
+
+`settings.get()` reads all settings of the clock with one request and returns a
+`Settings`. Its `scroll` is a `ScrollSettings`, and `weekday_bar` and
+`date_weekday_bar` are each a `WeekdayBar`. Whether the clock changes the app by
+itself is `auto_transition`:
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    settings = clock.settings.get()
+    if settings.auto_transition is True:
+        print("the apps change by themselves")
+    elif settings.auto_transition is False:
+        print("the clock stays on an app until a button or a call changes it")
+    else:
+        print("the clock did not send the setting")
+    print(settings.text_color, settings.app_duration_ms)
+    switches = {name: value for name, value in settings if isinstance(value, bool)}
+```
+
+A clock sends only the settings that it has, and a field that was not sent is
+`None`. So test a switch with `is True` or `is False`, and never with `not
+settings.auto_transition`, as `None` is neither. `model_fields_set` tells a key
+that was not sent from a `null` that was sent: a color such as `time_color` or
+`color_tint` that is not set is `null`, which `awtrix-linux` sent for each of
+them, and reads as `None` with the key in `model_fields_set`. Colors are `Color`
+values, whatever the clock sends. Text fields such as `transition_effect` are a
+`str`, and the library does not check the words. `gamma` is a float. Keys that the
+model does not know stay in `model_extra`. The parsing is lax, so a value that
+cannot be read as the type of its field raises `InvalidResponseError`, while some
+values are converted: a switch that the clock sent as `"yes"` or `1` reads as
+`True`.
+
+These are the same global settings that `apps.update_builtin_config` changes: the
+weekday bar of `Time` is `weekday_bar` and the one of `Date` is `date_weekday_bar`,
+and the keys of the clock face, the calendar and the date are top-level settings.
+`brightness` is the setting, which is not the brightness in use that the
+`brightness` of `DeviceState` holds. The apps rotate only if two or more are in the
+loop. `awtrix-linux` changed the app by itself with `auto_transition` on and two
+apps, stayed on it with the setting off and with one app, and the upstream
+description says the same. The keys that upstream lists for some platforms only,
+such as `clock_face`, `enlarge_apps` and `boot_sound` for the TC002, `radio_volume`
+for the ESP32-S3 and the TC002, and `time_mode`, which it lists for the ESP32 clocks
+and as having no effect on the TC002, were not seen on a clock: `awtrix-linux`
+sent all of them. Changing
+the settings of the clock and resetting them are not part of the library yet.
+
+What was seen on `awtrix-linux`, and not on a TC001 or a TC002, is in
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
 ### Inputs that the library refuses
@@ -845,7 +897,13 @@ of any built-in app, as it changes nothing, but not for a name with a refused
 word, a slash or a control character. Changing them (`update_builtin_config`) is always
 refused, with every option, as the settings are global and belong to no app of
 the tests. The test that reads the settings of `Time` has not been run on a
-clock.
+clock. Reading the settings of the clock (`settings.get`) is passed for exactly
+`/api/v1/settings`, with `GET` and `HEAD` only: the path is the only one that is
+let past the refused word "settings", so a path below it, such as the reset, and
+every change of the settings stay refused, with every option. `HEAD` is passed
+as well, although `awtrix-linux` answered 405 to it and the library never sends
+it. The test that reads the settings of the clock has not been run on a clock.
+
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.
 
