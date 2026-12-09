@@ -1,6 +1,6 @@
 """Requests about the apps that are pushed to the clock."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Final
 
 from awtrixng._requests.base import (
@@ -12,6 +12,7 @@ from awtrixng._requests.base import (
 )
 from awtrixng.models.apps import AppInfo, BuiltinAppConfig
 from awtrixng.models.base import _wire_dump
+from awtrixng.models.colors import MAX_PACKED_COLOR, Color, Hsv, _color_to_wire
 from awtrixng.models.names import _check_app_name
 from awtrixng.models.payload import _check_payload
 from awtrixng.models.pushed_app import PushedApp, _check_pushed_app_content
@@ -209,6 +210,119 @@ def get_builtin_config(name: str) -> Operation[BuiltinAppConfig]:
         path=f"{_PATH}/builtin/{_checked(name)}/config",
         parse=model_parser(BuiltinAppConfig),
     )
+
+
+_BOTH: Final = "is both a value and the start of the path of other settings"
+
+
+def _dotted(path: tuple[str, ...]) -> str:
+    return ".".join(path)
+
+
+def _check_leaf(value: object, path: tuple[str, ...]) -> object:
+    """Return the value of one setting as it is sent, or raise ``ValueError``.
+
+    The message names the setting and never shows the value.
+    """
+    where = _dotted(path)
+    if value is None or isinstance(value, bool | str):
+        return value
+    if isinstance(value, int):
+        if not 0 <= value <= MAX_PACKED_COLOR:
+            raise ValueError(
+                f"{where}: a number must be from 0 to {MAX_PACKED_COLOR}: the clock "
+                "changed such numbers silently for color settings, and the limit "
+                "holds for every setting as its type is not known here"
+            )
+        return value
+    if isinstance(value, Color | Hsv):
+        return _color_to_wire(value)
+    if isinstance(value, list | tuple):
+        if all(isinstance(item, str) for item in value):
+            return list(value)
+        if len(value) in (3, 4) and not any(isinstance(i, list | dict) for i in value):
+            raise ValueError(
+                f"{where}: not a list of day names, and a color needs Color or Hsv"
+            )
+        raise ValueError(f"{where}: a list must hold only str, such as day names")
+    if isinstance(value, float):
+        raise ValueError(  # noqa: TRY004
+            f"{where}: a float is not accepted by any setting"
+        )
+    raise ValueError(f"{where}: a {type(value).__name__} cannot be sent")
+
+
+def _merge_changes(
+    target: dict[str, object],
+    changes: Mapping[str, object],
+    prefix: tuple[str, ...],
+) -> None:
+    """Put each of the changes at its path in ``target``, see ``_expand_changes``."""
+    if not changes:
+        raise ValueError(
+            f"{_dotted(prefix)}: a nested mapping must hold at least one setting"
+            if prefix
+            else "changes must hold at least one setting"
+        )
+    for key, value in changes.items():
+        if not isinstance(key, str) or not key:
+            raise ValueError(
+                f"{_dotted(prefix) or 'changes'}: a key must be a non-empty str"
+            )
+        path = (*prefix, *key.split("."))
+        if "" in path[len(prefix) :]:
+            raise ValueError(f"{_dotted(path)}: a key must not have an empty part")
+        node = target
+        for index in range(len(prefix), len(path) - 1):
+            part = path[index]
+            child = node.setdefault(part, {})
+            if not isinstance(child, dict):
+                raise ValueError(  # noqa: TRY004
+                    f"{_dotted(path[: index + 1])}: {_BOTH}"
+                )
+            node = child
+        last = path[-1]
+        if isinstance(value, Mapping):
+            child = node.setdefault(last, {})
+            if not isinstance(child, dict):
+                raise ValueError(f"{_dotted(path)}: {_BOTH}")  # noqa: TRY004
+            _merge_changes(child, value, path)
+        elif last in node:
+            raise ValueError(
+                f"{_dotted(path)}: "
+                + (_BOTH if isinstance(node[last], dict) else "given twice")
+            )
+        else:
+            node[last] = _check_leaf(value, path)
+
+
+def _expand_changes(changes: Mapping[str, object]) -> dict[str, object]:
+    """Return the body of a change of settings, nested as the clock reads it.
+
+    A dotted key such as ``"weekdayBar.show"`` becomes the nested objects that
+    the clock reads, as it took no dotted key at the top. The same is done in
+    nested mappings, and mappings that reach the same object are merged.
+    ``ValueError`` is raised for anything but a mapping, for an empty one at any
+    level, for a key that is not a non-empty ``str`` or has an empty part, for
+    a path that is given twice or both as a value and as a prefix, and for a
+    value that is not ``None``, a ``bool``, a ``str``, a ``Color``, an ``Hsv``,
+    a list or tuple of ``str`` or a mapping, or a whole number from 0 to
+    16777215. The clock changed a number beyond that range silently for a color
+    setting, and the type of a setting is not known here, so the range holds
+    for every setting. A number that needs a wider range cannot be sent.
+    The messages name the key path and never the value. The input is not
+    changed. Keys are not checked against the settings of any app.
+    """
+    if not isinstance(changes, Mapping):
+        raise ValueError(  # noqa: TRY004
+            f"changes must be a mapping, not {type(changes).__name__}"
+        )
+    body: dict[str, object] = {}
+    try:
+        _merge_changes(body, changes, ())
+    except RecursionError:
+        raise ValueError("changes are nested too deeply or hold themselves") from None
+    return body
 
 
 def push_apps(name: str, apps: Sequence[PushedApp]) -> Operation[None]:
