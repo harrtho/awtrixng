@@ -17,6 +17,10 @@ raw requests show what the clock does with what the library refuses to send
 (floats, numbers beyond the range of a color, a dotted key at the top), and the
 library's refusal is checked next to it.
 
+The tests at the end read the typed settings of the clock with ``settings.get()``
+next to these settings, to show that both views are the same data. Their reads
+of the raw answer are the ones above, so they are not repeated.
+
 No test raises ``NotPersistedError``: the answer "applied, not saved yet" was not
 seen on this route of awtrix-linux. The answer 403 of the setup mode is not
 tested either, as the harness cannot put the program in that mode. The tests run
@@ -38,6 +42,7 @@ from awtrixng import (
     InvalidValueError,
     NotFoundError,
     PushedApp,
+    Settings,
 )
 from awtrixng._requests.base import Operation
 from tests.clients import resolve
@@ -676,3 +681,130 @@ async def test_the_clock_refuses_a_select_number_that_the_library_also_refuses(
             await resolve(
                 clock.apps.update_builtin_config("Time", {"timeMode": number})
             )
+
+
+async def _settings(clock: _Clock) -> Settings:
+    return await resolve(clock.settings.get())
+
+
+async def test_a_change_of_a_built_in_app_shows_in_the_typed_settings(
+    clock: _Clock,
+) -> None:
+    # Observed on awtrix-linux, not seen on a clock.
+    before = await _settings(clock)
+    assert before.time_24h is not None
+    assert before.time_show_seconds is not None
+    flipped24 = not before.time_24h
+    flipped_seconds = not before.time_show_seconds
+
+    await _change(
+        clock, "Time", {"time24h": flipped24, "timeShowSeconds": flipped_seconds}
+    )
+
+    after = await _settings(clock)
+    assert after.time_24h is flipped24
+    assert after.time_show_seconds is flipped_seconds
+    assert after.time_leading_zero is before.time_leading_zero
+
+
+async def test_a_color_is_the_same_in_both_views(clock: _Clock) -> None:
+    # Observed on awtrix-linux, not seen on a clock.
+    await _change(clock, "Time", {"calendarHeaderColor": "#123456"})
+    await _change(clock, "Date", {"dateColor": Color(0xAB, 0xCD, 0xEF)})
+
+    settings = await _settings(clock)
+    config = await _config(clock, "Time")
+
+    assert settings.calendar_header_color == Color(0x12, 0x34, 0x56)
+    assert (
+        config.field("calendarHeaderColor").value_as_color()
+        == settings.calendar_header_color
+    )
+    assert settings.date_color == Color(0xAB, 0xCD, 0xEF)
+    assert (await _config(clock, "Date")).field(
+        "dateColor"
+    ).value_as_color() == settings.date_color
+
+
+async def test_a_nullable_color_that_is_cleared_is_set_and_none(clock: _Clock) -> None:
+    # Observed on awtrix-linux, not seen on a clock.
+    await _change(clock, "Time", {"timeColor": Color(1, 2, 3)})
+    assert (await _settings(clock)).time_color == Color(1, 2, 3)
+
+    await _change(clock, "Time", {"timeColor": None})
+
+    settings = await _settings(clock)
+    assert settings.time_color is None
+    assert "time_color" in settings.model_fields_set
+
+
+async def test_the_weekday_bars_of_time_and_date_stay_apart_in_the_typed_settings(
+    clock: _Clock,
+) -> None:
+    # Observed on awtrix-linux, not seen on a clock: "weekdayBar" is the bar of
+    # Time and "dateWeekdayBar" the one of Date.
+    # Both bars are shown from the default state, so only Time's changes first.
+    before = await _settings(clock)
+    assert before.weekday_bar is not None
+    assert before.date_weekday_bar is not None
+    assert before.weekday_bar.show is True
+    assert before.date_weekday_bar.show is True
+
+    await _change(clock, "Time", {"weekdayBar.show": False})
+    settings = await _settings(clock)
+    assert settings.weekday_bar is not None
+    assert settings.date_weekday_bar is not None
+    assert settings.weekday_bar.show is False
+    assert settings.date_weekday_bar.show is True
+
+    await _change(
+        clock,
+        "Date",
+        {"weekdayBar.weekendDays": ["monday", "friday"], "weekdayBar.activeColor": 5},
+    )
+    settings = await _settings(clock)
+    assert settings.weekday_bar is not None
+    assert settings.date_weekday_bar is not None
+    assert settings.date_weekday_bar.weekend_days == ["monday", "friday"]
+    assert settings.date_weekday_bar.active_color == Color(0, 0, 5)
+    assert settings.weekday_bar.weekend_days != ["monday", "friday"]
+    assert settings.weekday_bar.active_color != Color(0, 0, 5)
+
+
+async def test_both_views_agree_for_every_setting_of_every_built_in_app(
+    clock: _Clock,
+) -> None:
+    # Observed on awtrix-linux, not seen on a clock: every setting that the
+    # built-in apps list is a key of the settings, at the top or in the bar of
+    # the app, with the same value.
+    settings = await _settings(clock)
+    names = {
+        (field.validation_alias or field.alias): name
+        for name, field in Settings.model_fields.items()
+    }
+    bars = {"Time": settings.weekday_bar, "Date": settings.date_weekday_bar}
+    compared = 0
+    for app in await _built_in_names(clock):
+        config = await _config(clock, app)
+        for field in config.fields:
+            if len(field.path) == 1:
+                holder: Any = settings
+                attribute = names[field.path[0]]
+            else:
+                assert len(field.path) == 2
+                assert field.path[0] == "weekdayBar"
+                holder = bars[app]
+                assert holder is not None
+                attribute = "".join(
+                    ("_" + c.lower() if c.isupper() else c) for c in field.path[1]
+                )
+            typed = getattr(holder, attribute)
+            if field.type == "color":
+                assert typed == field.value_as_color(), (app, field.key)
+            else:
+                assert typed == field.value, (app, field.key)
+                assert type(typed) is type(field.value), (app, field.key)
+            compared += 1
+    # Time listed 17 settings and Date 13 on awtrix-linux, so 30 are compared.
+    # The number keeps the loop from passing without comparing anything.
+    assert compared == 30
