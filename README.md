@@ -1,5 +1,10 @@
 # awtrixng
 
+[![GitHub Version][shield-version]][gh-releases]
+[![GitHub All Releases][shield-downloads-gh]][gh-releases]
+[![PyPI Monthly][shield-downloads-pypi]][pypi-releases]
+[![GitHub][shield-license]][license-mit]
+
 A Python package for interacting with pixel clocks that run
 [AWTRIX NG](https://blueforcer.github.io/awtrix-ng/), a free firmware for LED
 matrix clocks that can show the time, messages, smart-home data and small custom
@@ -696,3 +701,11 @@ in [`docs/releasing.md`](https://github.com/harrtho/awtrixng/blob/main/docs/rele
 This package is released under the [MIT License](https://github.com/harrtho/awtrixng/blob/main/LICENSE). The license covers
 this package only, not the AWTRIX NG firmware, which has its
 [own license](https://github.com/Blueforcer/awtrix-ng/blob/main/LICENSE.md).
+
+[gh-releases]: https://github.com/harrtho/awtrixng/releases
+[license-mit]: https://opensource.org/licenses/MIT
+[shield-downloads-gh]: https://img.shields.io/github/downloads/harrtho/awtrixng/total.svg
+[shield-downloads-pypi]: https://img.shields.io/pypi/dm/awtrixng
+[shield-license]: https://img.shields.io/github/license/harrtho/awtrixng.svg
+[shield-version]: https://img.shields.io/github/v/release/harrtho/awtrixng.svg
+[pypi-releases]: https://pypi.org/project/awtrixng/
