@@ -2,7 +2,9 @@
 
 This page is the checklist of the owner for a release. An agent never tags,
 pushes or publishes. The one-time setup below is done, and the dry run of the
-release workflow succeeded; the release itself is still open.
+release workflow succeeded. The owner reported that version 0.1.0 was tagged and
+published to PyPI, and that its GitHub release was made by hand. The steps under
+"Release" are the template for the next release.
 
 ## One-time setup
 
@@ -41,13 +43,14 @@ release workflow succeeded; the release itself is still open.
 
 The owner reported on 2026-12-07: created as SHA-1, environment `pypi`, trusted
 publisher, Dependabot, dry run succeeded. Tagging, pushing, approving the publish
-and checking PyPI, see "Release", are still open.
+and checking PyPI, see "Release", are reported as done for version 0.1.0.
 
 ## Pinned actions
 
 The two actions of `.github/workflows/release.yml` are pinned to the commit of a
 public tag, like the actions in `ci.yml`: the SHA, then the version as a comment.
-This table is the record:
+The job `github-release` reuses the pinned `actions/checkout` and
+`actions/download-artifact`, so it adds no action. This table is the record:
 
 | Action | Version | Commit |
 | --- | --- | --- |
@@ -191,29 +194,68 @@ Write the results into the sections of the TC001 and the TC002 in
 
 1. Check that `project.version` in `pyproject.toml` is the version to release and
    that the working tree is clean.
-2. Create a signed tag and push it. Only you do this:
+2. Create a signed tag and push it. Only the owner does this:
 
    ```sh
-   git tag -s v0.1.0
-   git push origin v0.1.0
+   git tag -s vX.Y.Z
+   git push origin vX.Y.Z
    ```
 
 3. Open the run of the Release workflow. Approve the environment `pypi` when the
    publish job waits for it.
-4. Look at the page of the project on PyPI: the readme renders, the links work,
+4. The job `github-release` runs after the publish job. It makes a GitHub release
+   of the tag, see "The GitHub release" below, and needs no approval.
+5. Look at the page of the project on PyPI: the readme renders, the links work,
    the classifiers and the license are right.
-5. In a clean environment, install the release and import it:
+6. In a clean environment, install the release and import it:
 
    ```sh
    python -m venv /tmp/awtrixng-check
-   /tmp/awtrixng-check/bin/pip install awtrixng==0.1.0
+   /tmp/awtrixng-check/bin/pip install awtrixng==X.Y.Z
    /tmp/awtrixng-check/bin/python -I -c "import awtrixng; print(awtrixng.__version__)"
    ```
+
+### The GitHub release
+
+The job `github-release` of `.github/workflows/release.yml` needs the job
+`publish`, so a GitHub release exists only after PyPI has accepted the files. It
+runs for a pushed tag that starts with `v` only, never for a manual run. It
+makes these steps:
+
+- It reads the section `## [X.Y.Z] - date` of the tag's version from
+  `CHANGELOG.md`, up to the next section, as the release notes. It fails if the
+  section is empty.
+- If no release of the tag exists, it creates one with the `gh` CLI that the
+  runner has, with the title `awtrixng X.Y.Z` and the notes, and without files.
+  A version with a PEP 440 pre-release segment (`a1`, `b2`, `rc1`, `.dev1`) makes
+  a prerelease; `0.2.0.post1` and `0.2.0` do not. The option `--verify-tag`
+  makes sure that the tag exists, so the job never creates a tag.
+- In any case, it then uploads the files of the `dist` artifact with
+  `--clobber`. A run that is repeated after a failed upload completes the files,
+  and a green run means that they are there.
+- If a release of the tag exists already, it logs that line, leaves the title and
+  the notes as they are, and replaces the files of the same name. A release that
+  was made by hand has its files replaced by the ones of the run. The release
+  `v0.1.0` was made by hand, and the job does not run for it, as it runs on a new
+  tag only.
+
+The job needs no setup besides the permission: it sets `contents: write` at job
+level, and nothing else, and the default permissions of the workflows of the
+repository must not forbid that. Settings, Actions, General, Workflow
+permissions may stay on read-only for the rest, as a permission set at job level
+is allowed by it. A tag is not created by the job, so the tag ruleset is not
+affected. The job has never run: it was checked by tests that read the file and
+run its scripts with a fake `gh`, and not on GitHub.
 
 ## If a release is wrong
 
 Do not delete it from PyPI. Yank it there, which keeps the version but stops
 installers from choosing it, and fix the fault forward as version 0.1.1.
+
+If the job `github-release` fails after PyPI accepted the files, the publish job
+is not to be run again. Use "Re-run failed jobs" on the run, which runs the
+failed job only, or create the release by hand with the same title, notes and
+files. Never tag again.
 
 A failed run publishes nothing. If the check or the build fails, fix the cause,
 delete the tag on the remote and in the clone, and tag again; no file reached PyPI
