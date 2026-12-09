@@ -34,10 +34,10 @@ is 0.
 Most of the features of the apps and of the settings were seen on `awtrix-linux`,
 the firmware as a Linux program, and not on a clock. On a TC001 and a TC002, the
 owner reported that the hardware tests passed: the whole set on 2026-12-07,
-writes included, and the read of the app list and the test of showing an app on
-2026-12-09. The tests that switch an app and that read the settings of `Time` and
-of the clock were not run on a clock, and no test changes or resets the settings
-of a clock. See
+writes included, and again on 2026-12-09 with the tests of the app list, of
+showing an app, of switching an app off and on, and of reading the settings of
+`Time` and of the clock. No test changes or resets the settings of a clock, or
+changes the settings of a built-in app, so none of that was seen on a clock. See
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md)
 for what was seen on each. What the library refuses to send is listed under
 Inputs that the library refuses.
@@ -1067,18 +1067,16 @@ the apps of the owner. Showing (F22) and switching (F26) are the routes that are
 limited to the apps of the tests. The exception is the next and the previous
 app: they are passed without a body and move the display to whatever app is
 next, which can be `Time`, `Date` or an app of the owner. This can be undone, as
-the rotation goes on. The test that switches an app has not been run on a clock.
-Reading the settings of a built-in app (`builtin_config`) is passed for the name
-of any built-in app, as it changes nothing, but not for a name with a refused
-word, a slash or a control character. Changing them (`update_builtin_config`) is always
-refused, with every option, as the settings are global and belong to no app of
-the tests. The test that reads the settings of `Time` has not been run on a
-clock. Reading the settings of the clock (`settings.get`) is passed for exactly
-`/api/v1/settings`, with `GET` and `HEAD` only: the path is the only one that is
-let past the refused word "settings", so a path below it, such as the reset, and
-every change of the settings stay refused, with every option. `HEAD` is passed
-as well, although `awtrix-linux` answered 405 to it and the library never sends
-it. The test that reads the settings of the clock has not been run on a clock.
+the rotation goes on. Reading the settings of a built-in app (`builtin_config`) is
+passed for the name of any built-in app, as it changes nothing, but not for a name
+with a refused word, a slash or a control character. Changing them
+(`update_builtin_config`) is always refused, with every option, as the settings
+are global and belong to no app of the tests. Reading the settings of the clock
+(`settings.get`) is passed for exactly `/api/v1/settings`, with `GET` and `HEAD`
+only: the path is the only one that is let past the refused word "settings", so a
+path below it, such as the reset, and every change of the settings stay refused,
+with every option. `HEAD` is passed as well, although `awtrix-linux` answered 405
+to it and the library never sends it.
 Changing the settings of the clock (`settings.update`) is always refused, with
 every option, for the same reason as the settings of a built-in app: no hardware
 test writes settings. The reset of the settings (`settings.reset`) is always
@@ -1089,15 +1087,19 @@ A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.
 
 The whole set passed on the TC001 and on the TC002 of the owner on 2026-12-07,
-while the owner watched the clocks. The read of the app list and the test that
-shows an app and moves to the next and the previous one were added later and
-passed on both clocks on 2026-12-09, according to the owner, with the `LOOK`
-lines matching what was seen; the run details are not recorded. On 2026-12-07 on
-the TC001 it was run test by test with `--hardware --hardware-writes` (the
-synchronous variants; the asynchronous ones were not reported separately). For
-the TC002 the owner reported that the read-only tests with the guard and the
-whole of `tests/hardware/test_writes.py` passed and that everything was visible
-on the screen; the run details and the firmware version are not recorded here.
+while the owner watched the clocks. On the TC001 it was run test by test with
+`--hardware --hardware-writes` (the synchronous variants; the asynchronous ones
+were not reported separately). For the TC002 the owner reported that the read-only
+tests with the guard and the whole of `tests/hardware/test_writes.py` passed and
+that everything was visible on the screen. The read of the app list and the test
+that shows an app and moves to the next and the previous one were added later. On
+2026-12-09, according to the owner, the whole set, run with `--hardware
+--hardware-writes`, passed on both clocks with the `LOOK` lines matching what was
+seen. It then included the app list, the showing of an app, the test that switches
+an app off and on again, and the tests that read the settings of `Time` and of the
+clock. On the TC001, a first asynchronous run failed with a connection timeout on
+a `DELETE` in the test that pushes several apps, and the rerun passed; the cause
+was not recorded. The run details and the firmware versions are not recorded here.
 Nothing else on a clock is verified by these tests. A first failure may be a
 wrong expectation, not a bug of the library, so look at what the clock answered
 and report it. The example of section 3.3 of the specification is one of the
