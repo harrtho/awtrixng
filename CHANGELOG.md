@@ -6,6 +6,14 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-09
+
+This release adds the apps and the settings: the list of apps, showing, switching
+and ordering them, the settings of the built-in apps, and reading, changing and
+resetting the settings of the clock. The guides `docs/apps.md` and
+`docs/settings.md` describe them. It is alpha software, and most of what is
+written about the clock was seen on `awtrix-linux` only.
+
 ### Added
 
 - `apps.list()` on both clients reads the apps of the clock as a list of
@@ -15,8 +23,10 @@ All notable changes to this package are listed here. The format follows
   `origin` and `present`, the apps of an order came first with their `slot`, and
   a name of the order that no app had was listed with `origin` as `None`. No
   script or module was seen there, so their fields follow the upstream
-  documentation and were checked with mock data only. The list was not read from
-  a TC001 or a TC002.
+  documentation and were checked with mock data only. The hardware test that
+  reads the list ran on a TC001 and a TC002 on 2026-12-09 and passed, according
+  to the owner; run details are not recorded. The fields of scripts and modules
+  were not seen on a clock.
 - `apps.show()`, `apps.next()` and `apps.previous()` on both clients switch the
   display to an app and move to the next and the previous one. `show` takes a
   `fast` flag that must be a `bool`, and it refuses the names `active`, `next`,
@@ -115,6 +125,15 @@ All notable changes to this package are listed here. The format follows
   notes, and it uploads the files of the build to it. A release that exists
   already keeps its notes and gets its files replaced. The job has never run: it was checked by tests that read the file and run its
   scripts with a fake `gh`, not on GitHub.
+
+### Not yet run on a clock
+
+These hardware tests are written, and were not run on a TC001 or a TC002:
+`test_an_app_is_switched_off_and_on_again` in `tests/hardware/test_writes.py`,
+which needs `--hardware-writes`, and `test_the_time_app_offers_its_fields_for_reading`
+and `test_the_settings_are_read` in `tests/hardware/test_read_only.py`. The hardware
+transport refuses the change and the reset of the settings with every option, so
+no hardware test changes the settings.
 
 ## [0.1.0] - 2026-12-06
 
@@ -457,5 +476,6 @@ were written without a remote and checked by tests that read the files only. The
 owner reported a successful dry run of the release workflow on 2026-12-07. A real
 release, with a tag, has not been made yet.
 
-[Unreleased]: https://github.com/harrtho/awtrixng/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/harrtho/awtrixng/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/harrtho/awtrixng/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/harrtho/awtrixng/releases/tag/v0.1.0
