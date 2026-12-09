@@ -6,10 +6,11 @@ change nothing.
 The expectations (the sizes of 32 by 8 and 52 by 16, the platform ids, the three
 indicators, the lists that are not empty) were verified on the owner's TC001 and
 TC002 on 2026-12-07, and those of the app list on 2026-12-09, according to the
-owner; run details are not recorded. A first failure on another clock may be a
-wrong expectation and not a bug of the library, so look at what the clock answers before you
-change the library. The tests of the settings of the Time app and of the settings
-of the clock were not run on a clock yet.
+owner; run details are not recorded. The tests of the settings of the Time app
+and of the settings of the clock passed on both clocks on 2026-12-09, according
+to the owner. A first failure on another clock may be a
+wrong expectation and not a bug of the library, so look at what the clock answers
+before you change the library.
 """
 
 from awtrixng import AppInfo, Color
@@ -92,7 +93,8 @@ async def test_the_app_list_is_read(clock: Clock) -> None:
 async def test_the_time_app_offers_its_fields_for_reading(clock: Clock) -> None:
     """Read the settings of ``Time``, and change nothing.
 
-    This test was NOT run on a clock yet. The expectations follow the upstream
+    This test passed on the owner's TC001 and TC002 on 2026-12-09, according to
+    the owner; run details are not recorded. The expectations follow the upstream
     description (the Time app offers settings, the colors are numbers from 0 to
     16777215 or null, the days are names) and what awtrix-linux answered. No
     hardware test changes the settings of a built-in app.
@@ -130,7 +132,8 @@ async def test_the_time_app_offers_its_fields_for_reading(clock: Clock) -> None:
 async def test_the_settings_are_read(clock: Clock, device_spec: DeviceSpec) -> None:
     """Read the settings of the clock, and change nothing.
 
-    This test was NOT run on a clock yet. The expectations follow the upstream
+    This test passed on the owner's TC001 and TC002 on 2026-12-09, according to
+    the owner; run details are not recorded. The expectations follow the upstream
     description and what awtrix-linux answered. The model reads leniently, so the
     check of ``auto_transition`` fails only if the key is missing or null, or if
     the value is not a bool after parsing. Keys that the upstream documentation
@@ -150,8 +153,8 @@ async def test_the_settings_are_read(clock: Clock, device_spec: DeviceSpec) -> N
     assert settings.weekday_bar is not None, "the clock sent no weekdayBar"
     assert settings.weekday_bar.model_fields_set, "the weekday bar is empty"
     if device_spec.platform == "tc002":
-        # Upstream lists these for the TC002 (some also for other platforms);
-        # none was seen on a clock.
+        # Upstream lists these for the TC002 (some also for other platforms).
+        # The TC002 sent them, according to the owner's pass of 2026-12-09.
         for name in (
             "clock_face",
             "calendar_animation",

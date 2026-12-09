@@ -20,10 +20,11 @@ seen, according to the owner; run details are not recorded. What to look for is
 printed with ``-s`` or ``-rP``, and a first failure may be a wrong expectation.
 
 The test that switches an app off and on
-(``test_an_app_is_switched_off_and_on_again``) has NOT been run on a clock. What
-it expects follows the probes of awtrix-linux and the upstream description. What
-to look for is printed with ``-s`` or ``-rP``, and a failure may be a wrong
-expectation.
+(``test_an_app_is_switched_off_and_on_again``) passed on the owner's TC001 and
+TC002 on 2026-12-09, and the ``LOOK`` lines matched what was seen, according to
+the owner; run details are not recorded. What it expects follows the probes of
+awtrix-linux and the upstream description. What to look for is printed with
+``-s`` or ``-rP``, and a failure may be a wrong expectation.
 
 The tests do not need the clock to be in a certain state. The color and the
 brightness that the clock remembers for the mood light cannot be restored
