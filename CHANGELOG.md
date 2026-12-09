@@ -42,6 +42,23 @@ All notable changes to this package are listed here. The format follows
   or a TC002, and the hardware test that switches an app of the tests, which the
   safety transport allows, has not been run on a clock. The route of
   `set_order` is always refused by that transport.
+- `apps.builtin_config()` and `apps.update_builtin_config()` on both clients read
+  and change the settings of a built-in app, with the models `BuiltinAppConfig`,
+  `BuiltinAppField` and `ConfigWriteResult`. A field offers `value_as_color()`
+  and `default_as_color()`, and `BuiltinAppConfig.field(key)` finds one. A
+  change takes each setting at its place or as a dotted key, which is expanded
+  because awtrix-linux refused a dotted key at the top, and it takes `Color`,
+  `Hsv`, `"#RRGGBB"` texts and numbers. The settings are global, and the change
+  is all or nothing. The library refuses an empty change, a float, a list of
+  numbers and a whole number below 0 or above 16777215 for every setting, as
+  awtrix-linux altered such numbers for colors without an error. On
+  `awtrix-linux`, the settings of `Time` and `Date`, the answers 400, 404 and 422
+  with `field`, and the persistence of a change were seen; 507 and 403 were not,
+  so `NotPersistedError` is not raised for this route. Nothing was seen on a
+  TC001 or a TC002, and the hardware test that reads the settings of `Time` has
+  not been run on a clock. The hardware transport passes the read for the name
+  of any built-in app, but not for a name with a refused word, a slash or a
+  control character, and always refuses the change.
 - The release workflow has a job `github-release`. After the upload to PyPI, it
   makes a GitHub release of the tag, with the changelog section of the version as
   notes, and it uploads the files of the build to it. A release that exists
