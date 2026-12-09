@@ -20,7 +20,7 @@ What is said here holds for a new clock in that setup.
 The tests check what this section says, apart from what it quotes from the
 documentation of the firmware. They use these routes with both clients, to read
 from the clock and to change its indicators, its display, its notifications,
-its pushed apps and the settings of its built-in apps:
+its pushed apps, the settings of its built-in apps and its settings:
 
 | Feature | Route | Observed |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ its pushed apps and the settings of its built-in apps:
 | F26 | `PUT /api/v1/apps/{name}/enabled` | switches one app on or off |
 | F27 | `GET /api/v1/apps/builtin/{name}/config` | answers with the settings of a built-in app |
 | F28 | `PATCH /api/v1/apps/builtin/{name}/config` | changes the settings of a built-in app |
-| F29 | `GET /api/v1/settings` | answers with the brightness setting |
+| F29 | `GET /api/v1/settings` | answers with all settings |
 
 #### Capabilities
 
@@ -681,6 +681,83 @@ no hardware test changes them.
   has no test for either. `NotPersistedError` is not raised for this route.
 - By the upstream description, the TC002 offers the settings of `Time` only. This
   was not seen anywhere.
+
+#### Settings of the clock
+
+Observed on `awtrix-linux` with probes (raw answers were kept) and by the
+integration tests of `settings.get()`, which read the settings and change
+`autoTransition` through a raw request, as the change of the settings is not in
+the library yet. Nothing in this block was seen on a clock. The hardware test that
+reads the settings has not been run on a clock, and the hardware transport passes
+the read for exactly `/api/v1/settings` only.
+
+- `GET /api/v1/settings` answered 200 with `application/json` and 1444 bytes of a
+  JSON object with 46 keys, in a fixed order. These were exactly the keys of the
+  specification, those that upstream lists for some platforms only included (`clockFace`,
+  `calendarAnimation`, `enlargeApps`, `bootSound`, `musicSource`, `radioVolume`
+  and `timeMode`), and no other key. The platform was `linux` with a display of
+  52 by 16.
+- Types: the switches were JSON booleans, `brightness`, `saturation`, the four
+  volumes, `timeMode`, `appDurationMs` and `transitionDurationMs` whole numbers,
+  `gamma` a number (`1.899999976`, a float), and the enum-like settings texts.
+  `transitionEffect` was `"Rain"`, spelled as in the transitions of the
+  capabilities. The colors were `"#RRGGBB"` with capitals, and seven of them,
+  `timeColor`, `dateColor`, `humidityColor`, `temperatureColor`, `batteryColor`,
+  `colorCorrection` and `colorTint`, were `null` while they were not set, with
+  the key present. `scroll` had `mode`, `direction`, `entry`, `whenFits`, `speed`,
+  `gap` and `holdMs`. `weekdayBar` and `dateWeekdayBar` each had `show`,
+  `startOnMonday`, `weekendDays` and four colors, and `weekendDays` held lowercase
+  names from Sunday on.
+- Two reads gave the same bytes. A query and a body on the `GET` were ignored.
+  `HEAD` was answered with 405, and a trailing slash was answered with 404 for
+  both `GET` and `HEAD`. Another case of the path (`/api/v1/Settings`) was tried
+  with `GET` only and was answered with 404.
+  `POST`, `PUT` and `DELETE` were answered with 405 and the text "allowed: GET,
+  PATCH", without an `Allow` header. `OPTIONS` was answered with 204. A `PATCH`
+  with `{}` answered 200 with all settings and changed nothing, and an empty body
+  was answered with 400, code `invalidJson`.
+- The settings agreed with the built-in apps. A change of `time24h`, a color, the
+  date keys and the weekend days through `apps.update_builtin_config` showed in
+  the settings at once, a color given as a number was read as `"#RRGGBB"`, and
+  clearing `timeColor` left the key with `null`. The bar of `Time` was
+  `weekdayBar` and the bar of `Date` was `dateWeekdayBar`, and changing one left
+  the other as it was. `weekendDays` was listed in the order of the week from
+  Sunday, also for days that a change had given in another order. Writing the
+  snapshots of `Time` and `Date` back gave byte-identical settings.
+- A raw `PATCH` of the settings answered 200 with all settings, equal to the next
+  `GET`. `autoTransition` took `true` and `false` and answered 422 for `0`, a text
+  and `null`, with the key as `field`. `transitionEffect` was taken without regard
+  to case and read back as in the capabilities, `Random` was taken, and an unknown
+  name was answered with 422, as was `""` and a number. The other enum-like
+  settings were taken in any case and read back in lower case or in their own
+  spelling. `gamma` took `2` and `2.5`, and the clock read `2` back as a whole
+  number, while `0`, `-1` and `"2"` were answered with 422. `colorCorrection` and
+  `colorTint` took `null`, `"#FFFFFF"`, `"#ffffff"`, `"#F00"` and a number, and
+  refused `"red"` and an object. `textColor` took the same forms and refused `null`
+  and `"green"`. A `scroll` that was a text, such as `"loop"`, was read back as
+  the object with that `mode`, and a partial `scroll` changed only its members.
+  `appDurationMs` took 0, 1 and 99999999999 and refused -1. `transitionDurationMs`
+  took 2147483647 and answered 422 for 2147483648 and -1. `brightness` took 0 to 255,
+  `saturation` and `volume` 0 to 100 and `timeMode` 0 to 6, and the next value
+  beyond each was answered with 422. An unknown key was answered with 422 and
+  "unknown field". Writing the whole answer of the `GET` back as a `PATCH` was
+  answered with 200 and gave the same bytes as before, so every value that the
+  clock listed was taken again.
+- `autoTransition` was seen at work with `appDurationMs` at 1500: with it on and
+  `Time` and `Date` in the loop, the shown app changed about every 1.7 seconds;
+  with it off, it did not change; with it on and only one app in the loop, it did
+  not change either. This agrees with the upstream description that the apps rotate
+  only with two or more in the loop.
+- A change of `autoTransition` and `appDurationMs` was still there after the
+  container was restarted.
+- `POST /api/v1/settings/reset` was answered with 200 and `{"ok": true}` on the
+  container of the probe, and the settings differed afterwards. A `GET` of that
+  path was answered with 405 ("allowed: POST"). The library does not use this
+  route, and the hardware transport refuses it with every option.
+- Not tried: a `403` in the setup mode, which upstream describes for these routes.
+  By the upstream description, `enlargeApps` draws pushed apps at double size, as
+  if the display were 26 by 8 pixels, and some keys exist for some platforms only.
+  None of this was seen on a clock.
 
 ### Observed by hand
 
