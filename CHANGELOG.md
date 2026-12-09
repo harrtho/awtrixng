@@ -59,6 +59,19 @@ All notable changes to this package are listed here. The format follows
   not been run on a clock. The hardware transport passes the read for the name
   of any built-in app, but not for a name with a refused word, a slash or a
   control character, and always refuses the change.
+- `settings.get()` on both clients reads all settings of the clock as a
+  `Settings`, with the models `ScrollSettings` and `WeekdayBar`. A key that the
+  clock did not send is `None`, and `model_fields_set` tells that from a `null`
+  that was sent, which `awtrix-linux` used for colors that were not set. Test a
+  switch such as `auto_transition` with `is True` or `is False`. Colors are
+  `Color` values, enum-like settings stay `str`, and unknown keys stay in
+  `model_extra`. On `awtrix-linux`, all 46 keys of the specification were sent,
+  the settings agreed with those of the built-in apps, and the apps changed by
+  themselves with `auto_transition` on and two apps in the loop. Nothing was seen
+  on a TC001 or a TC002, and the hardware test that reads the settings has not
+  been run on a clock. The hardware transport passes a `GET` or `HEAD` of exactly
+  `/api/v1/settings`, `HEAD` included although awtrix-linux answered 405 to it and
+  the library never sends it; every path below it and every change stays refused.
 - The release workflow has a job `github-release`. After the upload to PyPI, it
   makes a GitHub release of the tag, with the changelog section of the version as
   notes, and it uploads the files of the build to it. A release that exists
