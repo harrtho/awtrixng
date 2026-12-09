@@ -23,8 +23,8 @@ mood light and a picture of the screen. A notification or an app can hold text,
 icons, charts, a progress bar, a palette, a drawing and, for a notification, a
 sound.
 
-The rest of the API of the firmware is not covered yet, for example the change
-of the settings of the clock and the reset of them. By the rules of semantic
+The rest of the API of the firmware is not covered yet, for example the system
+configuration, the scripts and the factory reset. By the rules of semantic
 versioning, the interface can change between versions as long as the major version is 0. It has
 been tried against `awtrix-linux`, the firmware as a Linux program, and has been
 checked with a TC001 and a TC002 by reading only, see
@@ -457,8 +457,8 @@ description says the same. The keys that upstream lists for some platforms only,
 such as `clock_face`, `enlarge_apps` and `boot_sound` for the TC002, `radio_volume`
 for the ESP32-S3 and the TC002, and `time_mode`, which it lists for the ESP32 clocks
 and as having no effect on the TC002, were not seen on a clock: `awtrix-linux`
-sent all of them. Resetting the settings of the clock is not part of the library
-yet.
+sent all of them. The reset of the settings is described under "Resetting the
+settings".
 
 #### Changing the settings
 
@@ -573,6 +573,49 @@ from `awtrix-linux` only, and a clock can behave differently, which was not seen
 What was seen on `awtrix-linux`, and not on a TC001 or a TC002, is in
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
+#### Resetting the settings
+
+`settings.reset()` sets all settings of the clock back to their defaults and
+restarts the clock. It returns `None`. The call takes the keyword `confirm`, which
+must be `True` itself:
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    clock.settings.reset(confirm=True)
+```
+
+Without `confirm=True`, also with `False`, `1`, `"yes"` or `None`,
+`ConfirmationRequiredError` is raised and nothing is sent. Its message names the
+action and `confirm=True` and holds no data of the clock. `confirm` cannot be
+given by position.
+
+The clock answers with 200 and `{"ok":true}` before it restarts. The library
+waits for nothing and does not poll, so the next call can fail until the clock is
+back. On `awtrix-linux`, a call that followed at once raised `ConnectionFailed`,
+and with the synchronous client an answer of 200 with an empty body was seen too,
+which raises `InvalidResponseError`. A failed call is not repeated. The cached
+capabilities are dropped once the request has been sent, also if it failed, and
+are read again by the next call that needs them.
+
+A 401 raises `AuthenticationError`, and a 503 is retried and then raises
+`DeviceBusyError`. An answer that does not say `{"ok":true}` raises
+`InvalidResponseError`. Upstream lists only 405 for this route, and a 403 of the
+setup mode was not tried.
+
+By the upstream description, the system configuration, such as Wi-Fi and MQTT,
+stays as it is. On `awtrix-linux`, all settings read back as those of a new
+clock, and the `/system` configuration, the installed scripts and the lists of
+the order and of the switched-off apps were kept. A pushed app is kept in memory
+only, and it was gone after the restart.
+
+A 200 is no proof that the settings were reset: with a data folder that could not
+be written to, `awtrix-linux` answered 200 and restarted, and the saved settings
+stayed as they were. Nothing here was seen on a TC001 or a TC002, and no test
+resets a clock. What was seen on `awtrix-linux` is in
+[`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
+
 ### Inputs that the library refuses
 
 The library refuses the inputs below before it sends anything. A refused call
@@ -643,6 +686,7 @@ last column says where to read more.
 | A word outside the literal types of `SettingsUpdate`, or a word in another case, such as `"BLINK"` | `ValidationError` | Upstream lists the words. awtrix-linux took any case for them, except for the words of `scroll`, so refusing another case is a choice of this library. | Settings of the clock |
 | An `app_duration_ms` above 9223372036854775807 and a `gamma` of 3.4028235677973366e38 or more | `ValidationError` | awtrix-linux took them without an error and read back 9223372036854775807 and `null`. Upstream gives no upper limit. | Settings of the clock |
 | `Settings.to_update` of settings that hold `null` for a field that cannot be sent as `null`, or a value that `SettingsUpdate` refuses | `ValueError`, `ValidationError` | A choice of this library: such a value could not be sent back as it was read. | Settings of the clock |
+| `settings.reset()` without `confirm=True`, also with `confirm=False`, `1`, `"yes"` or `None` | `ConfirmationRequiredError` | A choice of this library: the call restarts the clock, so it is not sent without the explicit confirmation. | Resetting the settings |
 | **Size** | | | |
 | A request body of more than 2 MiB, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3` | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took more. | Connections |
 
@@ -851,6 +895,8 @@ Errors from talking to the clock derive from `AwtrixError`:
 - `ApiError` or a subclass of it, such as `AuthenticationError`, for an error
   answer, with the attributes `status`, `code`, `message` and `field`.
 - `InvalidResponseError` for an answer that cannot be read.
+- `ConfirmationRequiredError` for a destructive call without `confirm=True`, such
+  as `settings.reset()`. Nothing is sent.
 - `UnsupportedFeatureError` for a feature that the clock does not have.
 - `NotPersistedError`, a subclass of `InsufficientStorageError`, if the clock
   applied `set_order` or `set_enabled` but could not save it (507, "applied, not
@@ -1021,7 +1067,9 @@ as well, although `awtrix-linux` answered 405 to it and the library never sends
 it. The test that reads the settings of the clock has not been run on a clock.
 Changing the settings of the clock (`settings.update`) is always refused, with
 every option, for the same reason as the settings of a built-in app: no hardware
-test writes settings.
+test writes settings. The reset of the settings (`settings.reset`) is always
+refused too, with every option, as it restarts the clock, and no test resets a
+clock. The integration tests of the reset start a container of their own.
 
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.

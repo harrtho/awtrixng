@@ -15,6 +15,7 @@ from awtrixng import (
     AppsResource,
     AwtrixClient,
     Color,
+    ConfirmationRequiredError,
     DeviceResource,
     DisplayResource,
     DrawBitmap,
@@ -54,7 +55,7 @@ from awtrixng._requests.display import update_moodlight, update_overlay
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.limits import LARGE_LIMIT, check_size, payload_too_large
 from awtrixng._requests.notifications import dismiss_notification, send_notification
-from awtrixng._requests.settings import update_settings
+from awtrixng._requests.settings import reset_settings, update_settings
 
 _ROOT = Path(__file__).parent.parent
 _README = (_ROOT / "README.md").read_text(encoding="utf-8")
@@ -573,6 +574,16 @@ _CASES: list[_Case] = [
         "`Settings.to_update` of settings that hold `null`",
         lambda: Settings.model_validate({"dateOrder": "someNewWord"}).to_update(),
         ValidationError,
+    ),
+    *(
+        ("`settings.reset()` without `confirm=True`", call, ConfirmationRequiredError)
+        for call in (
+            lambda: reset_settings(),
+            lambda: reset_settings(confirm=False),
+            lambda: reset_settings(confirm=_bad(1)),
+            lambda: reset_settings(confirm=_bad("yes")),
+            lambda: reset_settings(confirm=_bad(None)),
+        )
     ),
     # Size.
     ("A request body of more than 2 MiB", _too_large, PayloadTooLargeError),
