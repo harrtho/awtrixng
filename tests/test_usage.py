@@ -26,6 +26,8 @@ from tests.answers import (
     DISPLAY_STATE,
     ESP32_STATE,
     PLAIN_DISPLAY_STATE,
+    SETTINGS_LINUX,
+    SETTINGS_T,
     screen_answer,
 )
 from tests.clients import ok_answer
@@ -1105,3 +1107,31 @@ def test_sounds_that_mypy_refuses_are_refused_at_runtime(
 ) -> None:
     with pytest.raises((ValidationError, TypeError)):
         build()
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        (SETTINGS_LINUX, "still"),
+        ({**SETTINGS_T, "autoTransition": True}, "rotating"),
+        ({"brightness": 5}, "unknown"),
+    ],
+)
+def test_the_settings_are_read(answer: dict[str, Any], expected: str) -> None:
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=answer))
+
+    with AwtrixClient("clock.invalid", transport=transport) as clock:
+        assert usage.read_the_settings(clock) == expected
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [(SETTINGS_LINUX, False), ({"autoTransition": True}, True), ({}, None)],
+)
+async def test_the_settings_are_read_with_the_async_client(
+    answer: dict[str, Any], expected: bool | None
+) -> None:
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=answer))
+
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        assert await usage.read_the_settings_of_async_clock(clock) is expected

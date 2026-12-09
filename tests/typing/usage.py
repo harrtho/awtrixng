@@ -51,14 +51,17 @@ from awtrixng import (
     ScrollDirection,
     ScrollEntry,
     ScrollMode,
+    ScrollSettings,
     ScrollWhenFits,
     SecretValue,
+    Settings,
     Sound,
     SoundInput,
     TextAlign,
     TextCase,
     TextFragment,
     Unset,
+    WeekdayBar,
     icon_data_url,
 )
 
@@ -546,6 +549,47 @@ async def change_settings_of_a_built_in_app_of_async_clock(
     assert_type(
         await clock.apps.update_builtin_config("Time", {"a": 1}), ConfigWriteResult
     )
+
+
+def read_the_settings(clock: AwtrixClient) -> str:
+    settings = clock.settings.get()
+    assert_type(settings, Settings)
+    assert_type(settings.auto_transition, bool | None)
+    assert_type(settings.brightness, int | None)
+    assert_type(settings.gamma, float | None)
+    assert_type(settings.transition_effect, str | None)
+    assert_type(settings.text_color, Color | None)
+    assert_type(settings.time_color, Color | None)
+    assert_type(settings.time_24h, bool | None)
+    assert_type(settings.scroll, ScrollSettings | None)
+    assert_type(settings.weekday_bar, WeekdayBar | None)
+    assert_type(settings.date_weekday_bar, WeekdayBar | None)
+    assert_type(settings.model_extra, dict[str, Any] | None)
+    assert_type(settings.model_fields_set, set[str])
+    if settings.scroll is not None:
+        assert_type(settings.scroll.hold_ms, int | None)
+        assert_type(settings.scroll.mode, str | None)
+    if settings.weekday_bar is not None:
+        assert_type(settings.weekday_bar.weekend_days, list[str] | None)
+        assert_type(settings.weekday_bar.active_color, Color | None)
+    switches = {name: value for name, value in settings if isinstance(value, bool)}
+    assert_type(switches, dict[str, bool])
+    if settings.auto_transition is True:
+        return "rotating"
+    if settings.auto_transition is False:
+        return "still"
+    return "unknown"
+
+
+async def read_the_settings_of_async_clock(clock: AsyncAwtrixClient) -> bool | None:
+    settings = await clock.settings.get()
+    assert_type(settings, Settings)
+    assert_type(settings.auto_transition, bool | None)
+    assert_type(settings.text_color, Color | None)
+    assert_type(settings.scroll, ScrollSettings | None)
+    assert_type(settings.weekday_bar, WeekdayBar | None)
+    assert_type(settings.model_extra, dict[str, Any] | None)
+    return settings.auto_transition
 
 
 def list_apps(clock: AwtrixClient) -> list[str]:
