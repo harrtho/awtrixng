@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from awtrixng._requests.apps import (
     delete_app,
+    get_builtin_config,
     list_apps,
     next_app,
     previous_app,
@@ -15,7 +16,7 @@ from awtrixng._requests.apps import (
     set_app_order,
     show_app,
 )
-from awtrixng.models.apps import AppInfo
+from awtrixng.models.apps import AppInfo, BuiltinAppConfig
 from awtrixng.models.pushed_app import PushedApp
 
 if TYPE_CHECKING:
@@ -289,6 +290,41 @@ class AppsResource:
         """
         self._client._send(set_app_order(disabled, order))
 
+    def builtin_config(self, name: str) -> BuiltinAppConfig:
+        """Read the settings of a built-in app, and their values now.
+
+        The answer lists each setting with its type, its factory value and its
+        current value, see ``BuiltinAppConfig``. Built-in apps are named as in
+        ``list``, such as ``Time`` and ``Date``, and names are case sensitive.
+        Which settings there are depends on the clock and its profile, so
+        nothing here is fixed. On awtrix-linux, ``Time`` listed 17 settings and
+        ``Date`` 13, and neither had a ``clockFace``. By the upstream
+        description, and not seen on a clock, a TC002 offers ``Time`` only. A
+        built-in app without settings is answered with an empty ``fields``,
+        which upstream names for ``Status`` on a TC002.
+
+        ``NotFoundError`` is raised for a name that is not a built-in app of
+        this clock. On awtrix-linux, that was the case for ``Temperature``,
+        ``Humidity``, ``Battery`` and ``Status``, which the clock lacks, for
+        a name in another case and for a made-up name. Upstream also names a
+        missing sensor. A pushed app with the name of a built-in app hides its
+        settings: awtrix-linux answered 404 until the pushed app was deleted.
+        An app that is switched off can be read, as seen there. The values
+        are global settings of the clock: on awtrix-linux, a change made here
+        showed in the raw settings of the clock. Reading changes nothing.
+
+        ``ValueError`` is raised, and nothing is sent, for a name that is not
+        text or that ``AppName`` refuses, which includes ``active``, ``next``,
+        ``previous`` and ``order``. The message does not repeat a name that is
+        not reserved, and shows a reserved one. An answer that is not an
+        object raises ``InvalidResponseError``. There is no 507 answer in the
+        upstream description of this route, so one raises
+        ``InsufficientStorageError`` as for any request.
+
+        Nothing here was seen on a hardware clock.
+        """
+        return self._client._send(get_builtin_config(name))
+
 
 class AsyncAppsResource:
     """The apps of the clock. Use it as ``client.apps``."""
@@ -554,3 +590,38 @@ class AsyncAppsResource:
         Nothing here was seen on a hardware clock.
         """
         await self._client._send(set_app_order(disabled, order))
+
+    async def builtin_config(self, name: str) -> BuiltinAppConfig:
+        """Read the settings of a built-in app, and their values now.
+
+        The answer lists each setting with its type, its factory value and its
+        current value, see ``BuiltinAppConfig``. Built-in apps are named as in
+        ``list``, such as ``Time`` and ``Date``, and names are case sensitive.
+        Which settings there are depends on the clock and its profile, so
+        nothing here is fixed. On awtrix-linux, ``Time`` listed 17 settings and
+        ``Date`` 13, and neither had a ``clockFace``. By the upstream
+        description, and not seen on a clock, a TC002 offers ``Time`` only. A
+        built-in app without settings is answered with an empty ``fields``,
+        which upstream names for ``Status`` on a TC002.
+
+        ``NotFoundError`` is raised for a name that is not a built-in app of
+        this clock. On awtrix-linux, that was the case for ``Temperature``,
+        ``Humidity``, ``Battery`` and ``Status``, which the clock lacks, for
+        a name in another case and for a made-up name. Upstream also names a
+        missing sensor. A pushed app with the name of a built-in app hides its
+        settings: awtrix-linux answered 404 until the pushed app was deleted.
+        An app that is switched off can be read, as seen there. The values
+        are global settings of the clock: on awtrix-linux, a change made here
+        showed in the raw settings of the clock. Reading changes nothing.
+
+        ``ValueError`` is raised, and nothing is sent, for a name that is not
+        text or that ``AppName`` refuses, which includes ``active``, ``next``,
+        ``previous`` and ``order``. The message does not repeat a name that is
+        not reserved, and shows a reserved one. An answer that is not an
+        object raises ``InvalidResponseError``. There is no 507 answer in the
+        upstream description of this route, so one raises
+        ``InsufficientStorageError`` as for any request.
+
+        Nothing here was seen on a hardware clock.
+        """
+        return await self._client._send(get_builtin_config(name))

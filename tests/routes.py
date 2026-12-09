@@ -11,6 +11,7 @@ from typing import Final
 
 from awtrixng._requests.apps import (
     delete_app,
+    get_builtin_config,
     list_apps,
     next_app,
     previous_app,
@@ -124,5 +125,12 @@ ROUTES: Final = (
         "/api/v1/apps/{name}/enabled",
         set_app_enabled,
         {"name": "x", "enabled": True},
+    ),
+    Route(
+        "F27",
+        "GET",
+        "/api/v1/apps/builtin/{name}/config",
+        get_builtin_config,
+        {"name": "x"},
     ),
 )

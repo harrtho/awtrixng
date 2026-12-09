@@ -3,8 +3,14 @@
 from collections.abc import Sequence
 from typing import Final
 
-from awtrixng._requests.base import Operation, list_parser, parse_ok, quote_segment
-from awtrixng.models.apps import AppInfo
+from awtrixng._requests.base import (
+    Operation,
+    list_parser,
+    model_parser,
+    parse_ok,
+    quote_segment,
+)
+from awtrixng.models.apps import AppInfo, BuiltinAppConfig
 from awtrixng.models.base import _wire_dump
 from awtrixng.models.names import _check_app_name
 from awtrixng.models.payload import _check_payload
@@ -188,6 +194,20 @@ def set_app_order(
         body["order"] = _check_names("order", order)
     return Operation(
         method="PUT", path=f"{_PATH}/order", json_body=body, parse=parse_ok
+    )
+
+
+def get_builtin_config(name: str) -> Operation[BuiltinAppConfig]:
+    """Read the settings of a built-in app, by its name.
+
+    ``ValueError`` is raised for a name that is not text or that ``AppName``
+    refuses. Nothing else is checked here: which built-in apps there are, is
+    for the clock to say.
+    """
+    return Operation(
+        method="GET",
+        path=f"{_PATH}/builtin/{_checked(name)}/config",
+        parse=model_parser(BuiltinAppConfig),
     )
 
 
