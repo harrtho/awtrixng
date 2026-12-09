@@ -454,6 +454,30 @@ async def switch_apps_of_async_clock(clock: AsyncAwtrixClient) -> None:
     await clock.apps.previous()
 
 
+def arrange_apps(clock: AwtrixClient) -> None:
+    clock.apps.set_order(["a"], ["b"])
+    clock.apps.set_order(["a"])
+    clock.apps.set_order(["a"], order=None)
+    clock.apps.set_order(disabled=[], order=[])
+    clock.apps.set_order(("a", "b"), ("c",))
+    clock.apps.set_enabled("weather", False)
+    clock.apps.set_enabled("Date", enabled=True)
+    assert_type(clock.apps.set_order(["a"]), None)
+    assert_type(clock.apps.set_enabled("weather", True), None)
+
+
+async def arrange_apps_of_async_clock(clock: AsyncAwtrixClient) -> None:
+    await clock.apps.set_order(["a"], ["b"])
+    await clock.apps.set_order(["a"])
+    await clock.apps.set_order(["a"], order=None)
+    await clock.apps.set_order(disabled=[], order=[])
+    await clock.apps.set_order(("a", "b"), ("c",))
+    await clock.apps.set_enabled("weather", False)
+    await clock.apps.set_enabled("Date", enabled=True)
+    assert_type(await clock.apps.set_order(["a"]), None)
+    assert_type(await clock.apps.set_enabled("weather", True), None)
+
+
 def list_apps(clock: AwtrixClient) -> list[str]:
     apps = clock.apps.list()
     assert_type(apps, list[AppInfo])
