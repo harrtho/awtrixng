@@ -15,19 +15,29 @@ apps.
 
 ## Status
 
-This is the first release, version 0.1.0, and it is alpha software. It reads the
-state, the firmware version and the capabilities of a clock, sets and clears its
-indicators, sends and dismisses notifications, pushes and deletes apps, and reads
-and switches its display, including the weather overlay that all apps share, the
-mood light and a picture of the screen. A notification or an app can hold text,
-icons, charts, a progress bar, a palette, a drawing and, for a notification, a
-sound.
+This is version 0.2.0, and it is alpha software. It reads the state, the
+firmware version and the capabilities of a clock, sets and clears its indicators,
+sends and dismisses notifications, and reads and switches its display, including
+the weather overlay that all apps share, the mood light and a picture of the
+screen. A notification or an app can hold text, icons, charts, a progress bar, a
+palette, a drawing and, for a notification, a sound.
+
+It also works with the apps: it pushes, deletes, lists, shows, switches and orders
+them, and reads and changes the settings of the built-in apps. It reads, changes
+and resets the settings of the clock.
 
 The rest of the API of the firmware is not covered yet, for example the system
 configuration, the scripts and the factory reset. By the rules of semantic
-versioning, the interface can change between versions as long as the major version is 0. It has
-been tried against `awtrix-linux`, the firmware as a Linux program, and has been
-checked with a TC001 and a TC002 by reading only, see
+versioning, the interface can change between versions as long as the major version
+is 0.
+
+Most of the features of the apps and of the settings were seen on `awtrix-linux`,
+the firmware as a Linux program, and not on a clock. On a TC001 and a TC002, the
+owner reported that the hardware tests passed: the whole set on 2026-12-07,
+writes included, and the read of the app list and the test of showing an app on
+2026-12-09. The tests that switch an app and that read the settings of `Time` and
+of the clock were not run on a clock, and no test changes or resets the settings
+of a clock. See
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md)
 for what was seen on each. What the library refuses to send is listed under
 Inputs that the library refuses.
