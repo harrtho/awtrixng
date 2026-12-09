@@ -389,3 +389,107 @@ APP_LIST: list[dict[str, Any]] = [
     HEADLESS_SCRIPT_APP,
     ON_DEMAND_SCRIPT_APP,
 ]
+
+
+def _setting(
+    key: str,
+    type_: str,
+    group: str,
+    default: Any,
+    value: Any,
+    **extra: Any,
+) -> dict[str, Any]:
+    return {
+        "key": key,
+        "type": type_,
+        "group": group,
+        "path": key.split("."),
+        "default": default,
+        "value": value,
+        **extra,
+    }
+
+
+def _weekday_bar_settings() -> list[dict[str, Any]]:
+    return [
+        _setting("weekdayBar.show", "bool", "weekday", True, True),
+        _setting("weekdayBar.startOnMonday", "bool", "weekday", True, True),
+        _setting(
+            "weekdayBar.weekendDays",
+            "days",
+            "weekday",
+            ["sunday", "saturday"],
+            ["sunday", "saturday"],
+        ),
+        _setting("weekdayBar.activeColor", "color", "weekday", 16777215, 16777215),
+        _setting("weekdayBar.inactiveColor", "color", "weekday", 6710886, 6710886),
+        _setting(
+            "weekdayBar.weekendActiveColor", "color", "weekday", 16777215, 16777215
+        ),
+        _setting(
+            "weekdayBar.weekendInactiveColor", "color", "weekday", 6710886, 6710886
+        ),
+    ]
+
+
+# The settings of Time and Date as awtrix-linux listed them, and the answer for
+# a built-in app that has none. Which settings a clock lists depends on it.
+TIME_CONFIG: dict[str, Any] = {
+    "name": "Time",
+    "fields": [
+        _setting("timeMode", "select", "time", 1, 1, options=[0, 1, 2, 3, 4, 5, 6]),
+        _setting("time24h", "bool", "time", True, True),
+        _setting("timeLeadingZero", "bool", "time", True, True),
+        _setting("timeShowSeconds", "bool", "time", False, False),
+        _setting("timeShowAmPm", "bool", "time", False, False),
+        _setting(
+            "timeSeparatorMode",
+            "select",
+            "time",
+            "pulse",
+            "pulse",
+            options=["steady", "blink", "pulse"],
+        ),
+        _setting("timeColor", "color", "time", None, None, nullable=True),
+        _setting("calendarHeaderColor", "color", "calendar", 16711680, 16711680),
+        _setting("calendarTextColor", "color", "calendar", 0, 0),
+        _setting("calendarBodyColor", "color", "calendar", 16777215, 16777215),
+        *_weekday_bar_settings(),
+    ],
+    "warnings": [],
+}
+DATE_CONFIG: dict[str, Any] = {
+    "name": "Date",
+    "fields": [
+        _setting(
+            "dateOrder",
+            "select",
+            "date",
+            "dayMonthYear",
+            "dayMonthYear",
+            options=["dayMonthYear", "monthDayYear", "yearMonthDay"],
+        ),
+        _setting(
+            "dateSeparator",
+            "select",
+            "date",
+            "dot",
+            "dot",
+            options=["dot", "slash", "dash"],
+        ),
+        _setting(
+            "dateYearMode",
+            "select",
+            "date",
+            "twoDigit",
+            "twoDigit",
+            options=["none", "twoDigit", "fourDigit"],
+        ),
+        _setting("dateShowWeekday", "bool", "date", False, False),
+        _setting("dateMonthNames", "bool", "date", False, False),
+        _setting("dateColor", "color", "date", None, None, nullable=True),
+        *_weekday_bar_settings(),
+    ],
+    "warnings": [],
+}
+NO_SETTINGS_CONFIG: dict[str, Any] = {"name": "Status", "fields": [], "warnings": []}
