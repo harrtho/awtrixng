@@ -49,26 +49,28 @@ written about the clock was seen on `awtrix-linux` only.
   calls, a switched-off app that is skipped by `next` and refused by `show`, the
   names that the clock keeps, the answers of 400 and 422 and the 507 with a data
   folder that could not be written to were seen. None of it was seen on a TC001
-  or a TC002, and the hardware test that switches an app of the tests, which the
-  safety transport allows, has not been run on a clock. The route of
-  `set_order` is always refused by that transport.
-- `apps.builtin_config()` and `apps.update_builtin_config()` on both clients read
-  and change the settings of a built-in app, with the models `BuiltinAppConfig`,
-  `BuiltinAppField` and `ConfigWriteResult`. A field offers `value_as_color()`
-  and `default_as_color()`, and `BuiltinAppConfig.field(key)` finds one. A
-  change takes each setting at its place or as a dotted key, which is expanded
-  because awtrix-linux refused a dotted key at the top, and it takes `Color`,
-  `Hsv`, `"#RRGGBB"` texts and numbers. The settings are global, and the change
-  is all or nothing. The library refuses an empty change, a float, a list of
-  numbers and a whole number below 0 or above 16777215 for every setting, as
-  awtrix-linux altered such numbers for colors without an error. On
-  `awtrix-linux`, the settings of `Time` and `Date`, the answers 400, 404 and 422
-  with `field`, and the persistence of a change were seen; 507 and 403 were not,
-  so `NotPersistedError` is not raised for this route. Nothing was seen on a
-  TC001 or a TC002, and the hardware test that reads the settings of `Time` has
-  not been run on a clock. The hardware transport passes the read for the name
-  of any built-in app, but not for a name with a refused word, a slash or a
-  control character, and always refuses the change.
+  or a TC002. The hardware test that switches an `awtrixng-hw-` app off and on
+  with `set_enabled` passed on both clocks on 2026-12-09, according to the
+  owner, with run details not recorded. The route of `set_order` is always
+  refused by the hardware transport, so it was not run on a clock.
+- `apps.builtin_config()` and `apps.update_builtin_config()` on both clients
+  read and change the settings of a built-in app, with the models
+  `BuiltinAppConfig`, `BuiltinAppField` and `ConfigWriteResult`. A field offers
+  `value_as_color()` and `default_as_color()`, and `BuiltinAppConfig.field(key)`
+  finds one. A change takes each setting at its place or as a dotted key, which
+  is expanded because awtrix-linux refused a dotted key at the top, and it takes
+  `Color`, `Hsv`, `"#RRGGBB"` texts and numbers. The settings are global, and
+  the change is all or nothing. The library refuses an empty change, a float, a
+  list of numbers and a whole number below 0 or above 16777215 for every
+  setting, as awtrix-linux altered such numbers for colors without an error. On
+  `awtrix-linux`, the settings of `Time` and `Date`, the answers 400, 404 and
+  422 with `field`, and the persistence of a change were seen; 507 and 403 were
+  not, so `NotPersistedError` is not raised for this route. The hardware test
+  that reads the settings of `Time` passed on a TC001 and a TC002 on 2026-12-09,
+  according to the owner, with run details not recorded; the change of the
+  settings of a built-in app was not seen on a clock. The hardware transport
+  passes the read for the name of any built-in app, but not for a name with a
+  refused word, a slash or a control character, and always refuses the change.
 - `settings.get()` on both clients reads all settings of the clock as a
   `Settings`, with the models `ScrollSettings` and `WeekdayBar`. A key that the
   clock did not send is `None`, and `model_fields_set` tells that from a `null`
@@ -77,11 +79,12 @@ written about the clock was seen on `awtrix-linux` only.
   `Color` values, enum-like settings stay `str`, and unknown keys stay in
   `model_extra`. On `awtrix-linux`, all 46 keys of the specification were sent,
   the settings agreed with those of the built-in apps, and the apps changed by
-  themselves with `auto_transition` on and two apps in the loop. Nothing was seen
-  on a TC001 or a TC002, and the hardware test that reads the settings has not
-  been run on a clock. The hardware transport passes a `GET` or `HEAD` of exactly
-  `/api/v1/settings`, `HEAD` included although awtrix-linux answered 405 to it and
-  the library never sends it; every path below it and every change stays refused.
+  themselves with `auto_transition` on and two apps in the loop. The hardware
+  test that reads the settings passed on a TC001 and a TC002 on 2026-12-09,
+  according to the owner, with run details not recorded. The hardware transport
+  passes a `GET` or `HEAD` of exactly `/api/v1/settings`, `HEAD` included
+  although awtrix-linux answered 405 to it and the library never sends it; every
+  path below it and every change stays refused.
 - `settings.update()` on both clients changes settings of the clock with a
   `PATCH` of `/api/v1/settings` and returns all settings as a `Settings`. It takes
   a `SettingsUpdate`, which has the fields of `Settings` and sends only those that
@@ -126,14 +129,20 @@ written about the clock was seen on `awtrix-linux` only.
   already keeps its notes and gets its files replaced. The job has never run: it was checked by tests that read the file and run its
   scripts with a fake `gh`, not on GitHub.
 
-### Not yet run on a clock
+### Hardware tests of 2026-12-09
 
-These hardware tests are written, and were not run on a TC001 or a TC002:
-`test_an_app_is_switched_off_and_on_again` in `tests/hardware/test_writes.py`,
-which needs `--hardware-writes`, and `test_the_time_app_offers_its_fields_for_reading`
-and `test_the_settings_are_read` in `tests/hardware/test_read_only.py`. The hardware
-transport refuses the change and the reset of the settings with every option, so
-no hardware test changes the settings.
+According to the owner, the whole hardware set, run with `--hardware
+--hardware-writes`, passed on a TC001 and a TC002 on 2026-12-09, and everything
+was visible as the `LOOK` lines described. This includes
+`test_an_app_is_switched_off_and_on_again`,
+`test_the_time_app_offers_its_fields_for_reading` and
+`test_the_settings_are_read`. Run details and the firmware versions are not
+recorded. A first asynchronous run on the TC001 failed with a connection timeout
+on a `DELETE` in `test_several_apps_are_pushed_and_deleted` and passed on a
+rerun; the cause was not recorded. The hardware transport refuses the change and
+the reset of the settings with every option, so no hardware test changes or
+resets the settings or changes the settings of a built-in app, and none of that
+was seen on a clock.
 
 ## [0.1.0] - 2026-12-06
 
