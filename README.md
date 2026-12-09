@@ -279,6 +279,61 @@ seen on `awtrix-linux` and not on a TC001 or a TC002. A notification that is
 held keeps the screen, so the new app shows after it. What was seen is in
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
+### Order and switching apps
+
+`apps.set_enabled()` switches one app on or off, and `apps.set_order()` sets the
+apps that are switched off and the order of the apps. Each returns `None`.
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    clock.apps.set_enabled("Date", False)
+    clock.apps.set_enabled("Date", True)
+    clock.apps.set_order(["Date"], ["weather", "Time"])
+    clock.apps.set_order([], [])
+```
+
+**`disabled` is the complete list of the switched-off apps.** Every app that it
+does not name is switched on, also one that was switched off before, for example
+with `set_enabled`. `set_order(["Date"])` leaves `Date` as the only app that is
+off. To change one app, use `set_enabled`. `disabled` is required: on
+`awtrix-linux`, a request with only an order was answered with 400. `order` is
+the list of the apps that come first, in that order. Without `order`, the order
+that the clock had stays, and `order=[]` clears it. `disabled` and `order` must
+be a `list` or a `tuple` of names, and a name is checked as for `push`, see
+Inputs that the library refuses.
+
+What was seen on `awtrix-linux`, and not on a TC001 or a TC002:
+
+- A switched-off app stayed in the list with `enabled` and `in_loop` false, kept
+  its slot and its place, and was skipped by `next` and `previous`. `show` of it
+  was answered with 404, which raises `NotFoundError`. Switched on again, it was
+  in the rotation as before.
+- Switching on or off an app that was in that state already was answered with
+  success. The built-in apps, such as `Date`, could be switched too.
+- A name that no app had was kept: in `disabled` it was listed with `enabled`
+  false and `present` false, and `set_enabled(name, False)` made such an entry
+  that `set_enabled(name, True)` removed. An app that was deleted while it was
+  switched off started switched off when it was pushed again.
+- A name that was repeated in `order` got a slot for each place.
+- The clock took names that the library does not send: longer than 32
+  characters, with a space, and `active`, `next`, `previous` or `order`. It
+  answered 400 for an element that was no text, and the state stayed as it was.
+- Up to 5000 names and a body of 100 KB were taken.
+
+Upstream, both are kept across restarts, which was not tried. When the clock
+applied a change but could not save it, it answers 507 with the text "applied,
+not saved yet", and the library raises `NotPersistedError`, a subclass of
+`InsufficientStorageError`. On `awtrix-linux` with a data folder that could not be
+written to, that answer was seen, and the list showed the change. By the upstream
+description, a restart loses the change then. Both calls are idempotent, so the
+call can be repeated after storage was freed, and it is not retried. No clock
+was seen to give this answer. By the upstream documentation, and not seen on a
+clock, the TC002 ignores the apps Date, Temperature, Humidity and Battery in an
+order. What was seen is in
+[`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
+
 ### Inputs that the library refuses
 
 The library refuses the inputs below before it sends anything. A refused call
@@ -297,6 +352,8 @@ last column says where to read more.
 | **Names** | | | |
 | An app name that is empty, longer than 32 characters, `active`, `next`, `previous` or `order`, or that has a character other than letters, digits, `_` and `-`. This holds for `push`, `push_many` and `delete`, and a name that is no `str` is refused too | `ValueError` | The name becomes a part of the request path, and the four words are routes of their own below the apps (upstream). | Pushed apps |
 | An app name for `show` that is empty, longer than 32 characters, `active`, `next`, `previous` or `order`, or that has a character other than letters, digits, `_` and `-`. A name that is no `str` is refused too | `ValueError` | No app can have these names, and the four words are routes of their own below the apps (upstream). A name that no app has is sent, and the clock answers 404. | Showing an app |
+| An app name for `set_enabled` that is empty, longer than 32 characters, `active`, `next`, `previous` or `order`, or that has a character other than letters, digits, `_` and `-`. A name that is no `str` is refused too | `ValueError` | The name becomes a part of the request path. awtrix-linux answered 400 for an empty name, one of 33 characters, one with a space and the four words; other characters were not tried on this route. A name that no app has is sent. | Order and switching apps |
+| A name in `disabled` or `order` of `set_order` that is empty, longer than 32 characters, `active`, `next`, `previous` or `order`, or that has a character other than letters, digits, `_` and `-` | `ValueError` | awtrix-linux took these names and kept each as an entry of an app that is not there, so a typo would stay in the list. | Order and switching apps |
 | A notification name that is empty, `active`, `.` or `..`, or that holds a slash or a line break. This holds for `Notification` and for `dismiss` | `ValueError` | An empty name is no route, and `active` stands for the notification that is shown. On awtrix-linux, a name with a line break could not be dismissed by name, and the other three would make the path unclear. | Notifications |
 | A `push_many` name that has more than 32 characters once the index of the last app is added | `ValueError` | The clock adds the index. awtrix-linux took such a name, but refused to delete an app by a name of more than 32 characters. | Pushed apps |
 | **Combinations** | | | |
@@ -325,6 +382,9 @@ last column says where to read more.
 | `DrawPixels` without a point, and a `DrawBitmap` whose data is not `w * h * 3` bytes or `w * h` colors | `ValueError` | awtrix-linux refused the first, and left pixels unlit or dropped data for the second, without an error. | `docs/payload.md` |
 | **Types** | | | |
 | A `fast` of `show` that is no `bool`, such as `1`, `0`, `"true"` or `None` | `ValueError` | awtrix-linux took only `true` as fast and read every other value as false, without an error, so `1` would have been slow. | Showing an app |
+| A `disabled` or `order` of `set_order` that is no `list` or `tuple`, such as a `str`, `bytes`, a `set`, a `dict` or a generator, and `None` as `disabled` | `ValueError` | A choice of this library: a text would be read as a list of letters, and a set or a generator has no order that can be told. awtrix-linux answered 400 for `null`, a text and an object. | Order and switching apps |
+| An element of `disabled` or `order` that is no `str` | `ValueError` | awtrix-linux answered 400 for a number, `null`, a list, an object and a bool, and nothing was changed. | Order and switching apps |
+| An `enabled` of `set_enabled` that is no `bool`, such as `1`, `0`, `"true"` or `None` | `ValueError` | awtrix-linux answered 422 for each of them, so the clock would have refused a mistake that the library finds first. | Order and switching apps |
 | A value of another type than the field takes: `None` for a field that cannot be `None`, a `float` or a `bool` for an `int`, a `str` for a `bool`, a field that does not exist | `ValueError` | awtrix-linux cut, converted or ignored such a value without an error. | `docs/payload.md` |
 | A `duration_ms` or `lifetime_ms` that is a `float`, or a `timedelta` that is not whole milliseconds | `ValueError` | awtrix-linux cut a fraction to a whole number: 1.5 acted as 1. | `docs/payload.md`, Pushed apps |
 | An argument that is no `PushedApp`, no `Notification` or no `str` name where the method needs one | `ValueError` | A choice of this library: nothing is converted, and nothing is sent. | Pushed apps, Notifications |
@@ -542,6 +602,11 @@ Errors from talking to the clock derive from `AwtrixError`:
   answer, with the attributes `status`, `code`, `message` and `field`.
 - `InvalidResponseError` for an answer that cannot be read.
 - `UnsupportedFeatureError` for a feature that the clock does not have.
+- `NotPersistedError`, a subclass of `InsufficientStorageError`, if the clock
+  applied `set_order` or `set_enabled` but could not save it (507, "applied, not
+  saved yet"). The change is active and is lost with a restart, by the upstream
+  description. This was seen on `awtrix-linux` with a data folder that could not
+  be written to, and on no clock.
 - `PayloadTooLargeError`, an `ApiError`, for a request body that is too large, as
   the clock says it or as the client sees it before sending.
 
@@ -666,45 +731,50 @@ uv run pytest tests/hardware --hardware --hardware-writes
   skipped with a reason that names neither its address nor its login.
 - `--hardware-writes` needs `--hardware`, or pytest stops with an error. It lets
   the tests change what can be undone: indicators, notifications, pushed apps,
-  which app is shown, the power switch, the overlay and the mood light. Each test
-  puts the clock back in a `finally`. The apps and notifications are named
+  which app is shown, whether an app of the tests is switched on, the power
+  switch, the overlay and the mood light. Each test puts the clock back in a
+  `finally`. The apps and notifications are named
   `awtrixng-hw-...`, and no test plays a sound. The color and the brightness that
   the clock remembers for the mood light cannot be read while it is off, so they
   cannot be restored exactly.
 
 The clients of these tests send through a transport that checks every request
-before a byte leaves the computer, whatever the options. It passes only the routes
-of `tests/routes.py`, which are reads without `--hardware-writes` and the
+before a byte leaves the computer, whatever the options. It passes only the
+routes of `tests/routes.py`, which are reads without `--hardware-writes` and the
 reversible changes with it. It always refuses what cannot be undone: a reboot, a
 factory reset, firmware updates and uploads, a restore, system and settings
 changes, secrets, the script host and any path that is not one of the library,
 however the path is written (case, slashes, percent-encoding, a query). With
 `--hardware-writes`, it also lets only apps and notifications named
-`awtrixng-hw-...` be pushed, deleted or dismissed, never the notification that is
-shown, and it refuses a body with `sound` or `wakeup`, a read with a body and a
-header that overrides the method. Showing an app is passed only for an app named
-`awtrixng-hw-...` and a body with exactly `name` and a `bool` `fast`. Only that
-route is limited to the apps of the tests: the next and the previous app are
-passed without a body and move the display to whatever app is next, which can be
-`Time`, `Date` or an app of the owner. This can be undone, as the rotation goes
-on. A name that contains a refused word, such as `update`, is refused too. The
-tests of the transport, the configuration and the check of a clock use no
-network.
+`awtrixng-hw-...` be pushed, deleted or dismissed, never the notification that
+is shown, and it refuses a body with `sound` or `wakeup`, a read with a body and
+a header that overrides the method. Showing an app is passed only for an app
+named `awtrixng-hw-...` and a body with exactly `name` and a `bool` `fast`.
+Switching one app on or off (`set_enabled`) is passed only for an app named
+`awtrixng-hw-...`, with a body that is exactly `true` or `false` and no query.
+The route of `set_order` is always refused, with every option, as it can change
+the apps of the owner. Showing (F22) and switching (F26) are the routes that are
+limited to the apps of the tests. The exception is the next and the previous
+app: they are passed without a body and move the display to whatever app is
+next, which can be `Time`, `Date` or an app of the owner. This can be undone, as
+the rotation goes on. The test that switches an app has not been run on a clock.
+A name that contains a refused word, such as `update`, is refused too. The tests
+of the transport, the configuration and the check of a clock use no network.
 
 The whole set passed on the TC001 and on the TC002 of the owner on 2026-12-07,
 while the owner watched the clocks. The read of the app list and the test that
 shows an app and moves to the next and the previous one were added later and
-passed on both clocks on 2026-12-09, according to the owner, with the `LOOK` lines
-matching what was seen; the run details are not recorded. On 2026-12-07 on the TC001 it was run test by test with
-`--hardware --hardware-writes` (the synchronous variants; the asynchronous ones
-were not reported separately). For the TC002 the owner reported that the read-only
-tests with the guard and the whole of `tests/hardware/test_writes.py` passed and
-that everything was visible on the screen; the run details and the firmware
-version are not recorded here. Nothing else on a clock is verified by these
-tests. A first failure may be a wrong expectation, not a bug of the library, so
-look at what the clock answered and report it. The example of section 3.3 of the
-specification is one of the tests; it is sent without its sound, as no test makes
-a noise.
+passed on both clocks on 2026-12-09, according to the owner, with the `LOOK`
+lines matching what was seen; the run details are not recorded. On 2026-12-07 on
+the TC001 it was run test by test with `--hardware --hardware-writes` (the
+synchronous variants; the asynchronous ones were not reported separately). For
+the TC002 the owner reported that the read-only tests with the guard and the
+whole of `tests/hardware/test_writes.py` passed and that everything was visible
+on the screen; the run details and the firmware version are not recorded here.
+Nothing else on a clock is verified by these tests. A first failure may be a
+wrong expectation, not a bug of the library, so look at what the clock answered
+and report it. The example of section 3.3 of the specification is one of the
+tests; it is sent without its sound, as no test makes a noise.
 
 What a picture on the display should look like can only be judged by eye. The
 tests that change the display print a line that starts with `LOOK:`; see them with

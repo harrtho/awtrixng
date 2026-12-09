@@ -35,7 +35,14 @@ from awtrixng import (
     TextFragment,
     icon_data_url,
 )
-from awtrixng._requests.apps import delete_app, push_app, push_apps, show_app
+from awtrixng._requests.apps import (
+    delete_app,
+    push_app,
+    push_apps,
+    set_app_enabled,
+    set_app_order,
+    show_app,
+)
 from awtrixng._requests.base import BodyLimit
 from awtrixng._requests.display import update_moodlight, update_overlay
 from awtrixng._requests.indicators import clear_indicator, set_indicator
@@ -95,6 +102,39 @@ _CASES: list[_Case] = [
             lambda: show_app("order"),
             lambda: show_app(_bad(1)),
             lambda: show_app(_bad(None)),
+        )
+    ),
+    *(
+        ("An app name for `set_enabled` that is empty", call, ValueError)
+        for call in (
+            lambda: set_app_enabled("", True),
+            lambda: set_app_enabled("a" * 33, True),
+            lambda: set_app_enabled("a b", True),
+            lambda: set_app_enabled("ä", True),
+            lambda: set_app_enabled("active", True),
+            lambda: set_app_enabled("next", True),
+            lambda: set_app_enabled("previous", True),
+            lambda: set_app_enabled("order", True),
+            lambda: set_app_enabled(_bad(1), True),
+            lambda: set_app_enabled(_bad(None), True),
+        )
+    ),
+    *(
+        (
+            "A name in `disabled` or `order` of `set_order` that is empty",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: set_app_order([""], []),
+            lambda: set_app_order(["a" * 33], []),
+            lambda: set_app_order(["a b"], []),
+            lambda: set_app_order(["ä"], []),
+            lambda: set_app_order(["active"], []),
+            lambda: set_app_order([], ["next"]),
+            lambda: set_app_order([], ["previous"]),
+            lambda: set_app_order([], ["order"]),
+            lambda: set_app_order([], ["ok", ""]),
         )
     ),
     *(
@@ -290,6 +330,40 @@ _CASES: list[_Case] = [
         )
     ),
     # Types.
+    *(
+        ("A `disabled` or `order` of `set_order` that is no `list`", call, ValueError)
+        for call in (
+            lambda: set_app_order(_bad("Date"), []),
+            lambda: set_app_order(_bad(b"Date"), []),
+            lambda: set_app_order(_bad({"Date"}), []),
+            lambda: set_app_order(_bad(frozenset({"Date"})), []),
+            lambda: set_app_order(_bad({"Date": 1}), []),
+            lambda: set_app_order(_bad(None), []),
+            lambda: set_app_order(_bad(n for n in ["Date"]), []),
+            lambda: set_app_order([], _bad("Date")),
+            lambda: set_app_order([], _bad({"Date"})),
+            lambda: set_app_order([], _bad(n for n in ["Date"])),
+        )
+    ),
+    *(
+        ("An element of `disabled` or `order` that is no `str`", call, ValueError)
+        for call in (
+            lambda: set_app_order([_bad(1)], []),
+            lambda: set_app_order([_bad(None)], []),
+            lambda: set_app_order([], [_bad(True)]),
+            lambda: set_app_order([], [_bad(["a"])]),
+            lambda: set_app_order([], [_bad(b"a")]),
+        )
+    ),
+    *(
+        ("An `enabled` of `set_enabled` that is no `bool`", call, ValueError)
+        for call in (
+            lambda: set_app_enabled("a", _bad(1)),
+            lambda: set_app_enabled("a", _bad(0)),
+            lambda: set_app_enabled("a", _bad("true")),
+            lambda: set_app_enabled("a", _bad(None)),
+        )
+    ),
     *(
         ("A `fast` of `show` that is no `bool`", call, ValueError)
         for call in (
