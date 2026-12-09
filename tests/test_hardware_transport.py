@@ -122,6 +122,8 @@ def _passes(method: str, path: str, *, writes: bool) -> bool:
         content = _SHOW
     elif method == "POST" and path in _MOVES:
         content = None
+    elif method == "PUT" and path.endswith("/enabled"):
+        content = b"true"
     try:
         check_request(
             httpx.Request(method, f"{_HOST}{path}", content=content), writes=writes

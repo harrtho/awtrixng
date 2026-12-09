@@ -23,6 +23,11 @@ The rules, in this order:
    to the next or the previous app (F23, F24) has no body and no name: it moves
    the display to whatever app is next, which can be Time, Date or an app of the
    owner. It can be undone, as the rotation goes on.
+6. To switch an app on or off (F26) the path must name an app of the tests, which
+   the pattern of the route checks, and the body must be exactly ``true`` or
+   ``false``. It has no query. The route that sets the order and the switched-off
+   apps for all apps (F25) is always refused, as it can change the apps of the
+   owner and cannot be limited to the apps of the tests.
 """
 
 import json
@@ -39,14 +44,27 @@ from tests.routes import ROUTES
 # route that changes something is not allowed until it is added here or to
 # REFUSED_FEATURES.
 REVERSIBLE_FEATURES: Final = frozenset(
-    {"F10", "F11", "F12", "F14", "F15", "F16", "F18", "F19", "F20", "F22", "F23", "F24"}
+    {
+        "F10",
+        "F11",
+        "F12",
+        "F14",
+        "F15",
+        "F16",
+        "F18",
+        "F19",
+        "F20",
+        "F22",
+        "F23",
+        "F24",
+        "F26",
+    }
 )
 # Changes that are decided against: F17 dismisses the notification that is shown,
 # which can be one of the owner. F25 replaces the apps that are switched off and
 # the order of all apps, and so it can change the apps of the owner, and it is
-# refused with every option. F26 switches an app on or off for good, which is
-# not allowed until its path and body are checked.
-REFUSED_FEATURES: Final = frozenset({"F17", "F25", "F26"})
+# refused with every option.
+REFUSED_FEATURES: Final = frozenset({"F17", "F25"})
 # Apps and notifications of the tests have this prefix, and no others may be
 # pushed, deleted or dismissed. The path is lower case when it is compared.
 NAME_PREFIX: Final = "awtrixng-hw-"
@@ -56,8 +74,8 @@ _BODY_FEATURES: Final = frozenset({"F16", "F19", "F22"})
 # The routes that take no body, so a body on them is refused: F23 and F24 move
 # to the next and the previous app.
 _NO_BODY_FEATURES: Final = frozenset({"F23", "F24"})
-# F22 to F24 take no query, so a query on them is refused.
-_SHOWING_FEATURES: Final = frozenset({"F22", "F23", "F24"})
+# F22 to F24 and F26 take no query, so a query on them is refused.
+_NO_QUERY_FEATURES: Final = frozenset({"F22", "F23", "F24", "F26"})
 # What the body that shows an app (F22) has as keys, and no others.
 _SHOW_KEYS: Final = frozenset({"name", "fast"})
 # A key of these in a body would make a noise or wake the clock up.
@@ -241,6 +259,24 @@ def _check_show(method: str, path: str, body: object) -> None:
         raise _refuse(method, path, "only an app of the tests may be shown")
 
 
+def _check_enabled(method: str, path: str, request: httpx.Request) -> None:
+    """Refuse a body that is not exactly ``true`` or ``false`` in plain ASCII.
+
+    The route switches the app that the path names on or off. Anything else,
+    such as a number, a text, ``null``, an object, an empty body or ``NaN``, is
+    refused.
+    """
+    try:
+        # Bytes are read as plain ASCII only: json.loads would detect a byte
+        # order mark and UTF-16 or UTF-32 in them, which no bool needs.
+        text = request.content.decode("ascii")
+        body = json.loads(text, parse_constant=_refuse_constant)
+    except (httpx.RequestNotRead, RecursionError, ValueError):
+        raise _refuse(method, path, "the body is not JSON that can be read") from None
+    if not isinstance(body, bool):
+        raise _refuse(method, path, "the body is not true or false")
+
+
 def _has_body(request: httpx.Request) -> bool:
     # A body could hide another request from the check.
     # A length that is not 0 announces a body, whatever was read.
@@ -277,12 +313,14 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
         raise _refuse(method, path, "only reading is allowed")
     for allowed, pattern, feature in _WRITE_ROUTES:
         if method == allowed and pattern.fullmatch(path):
-            if feature in _SHOWING_FEATURES and b"?" in request.url.raw_path:
+            if feature in _NO_QUERY_FEATURES and b"?" in request.url.raw_path:
                 raise _refuse(method, path, "the route takes no query")
             if feature in _BODY_FEATURES:
                 body = _check_body(request, method, path, feature)
                 if feature == "F22":
                     _check_show(method, path, body)
+            elif feature == "F26":
+                _check_enabled(method, path, request)
             elif feature in _NO_BODY_FEATURES and _has_body(request):
                 raise _refuse(method, path, "this route takes no body")
             return
