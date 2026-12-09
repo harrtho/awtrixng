@@ -14,8 +14,10 @@ The rules, in this order:
 3. Reading (GET and HEAD) is then allowed for the GET routes of
    ``tests/routes.py`` only. A name in a path, such as that of a pushed app, is
    one of the tests there, except for the settings of a built-in app (F27),
-   which may be read for any name, as no change comes with it. Nothing else is
-   widened.
+   which may be read for any name, as no change comes with it. The settings of
+   the clock (F29) may be read at exactly ``/api/v1/settings``: this is the only
+   path that is let past the refused word ``settings``, and only for GET and
+   HEAD. Nothing else is widened.
 4. Anything else needs ``writes`` and a route from ``tests/routes.py`` that is
    known to be reversible.
 5. The body of a change to what is shown and played is read. It must be an
@@ -65,6 +67,9 @@ REVERSIBLE_FEATURES: Final = frozenset(
         "F26",
     }
 )
+# Reminder: the routes that change the settings of the clock (F30) or reset them
+# (F31) must be added here in the same commit as their rows in tests/routes.py,
+# as only the read of the settings (F29) is let past the refused word.
 # Changes that are decided against: F17 dismisses the notification that is shown,
 # which can be one of the owner. F25 replaces the apps that are switched off and
 # the order of all apps, and so it can change the apps of the owner, and it is
@@ -105,7 +110,8 @@ _KNOWN_PREFIXES: Final = ("/api/v1/",)
 _KNOWN_PATHS: Final = frozenset({"/version"})
 # Names of things that cannot be undone, or that concern secrets or the system.
 # Any path with one of them in it is refused, as a substring, so the name of an
-# app or a notification of a test must not contain one either.
+# app or a notification of a test must not contain one either. The only way
+# past is a read of exactly _SETTINGS_READ_PATH, see check_request.
 _FORBIDDEN_WORDS: Final = (
     "reboot",
     "restart",
@@ -125,6 +131,10 @@ _FORBIDDEN_WORDS: Final = (
     "login",
     "password",
 )
+# The one path whose read is let past the word "settings": the settings of the
+# clock (F29). Every later check still applies to it, and the path must be that
+# of a GET route of tests/routes.py to be read.
+_SETTINGS_READ_PATH: Final = "/api/v1/settings"
 _MAX_DECODINGS: Final = 5
 
 
@@ -310,7 +320,10 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
         raise RefusedRequestError(f"{method}: refused, {error}") from None
     if path not in _KNOWN_PATHS and not path.startswith(_KNOWN_PREFIXES):
         raise _refuse(method, path, "not a path of the API")
-    if any(word in path for word in _FORBIDDEN_WORDS):
+    # Only the exact path is let by, so /settings/reset and every other path with
+    # the word, and every method that changes something, stay refused.
+    exempt = method in READ_METHODS and path == _SETTINGS_READ_PATH
+    if not exempt and any(word in path for word in _FORBIDDEN_WORDS):
         raise _refuse(method, path, "it cannot be undone")
     if any(name.casefold() in _OVERRIDE_HEADERS for name in request.headers):
         raise _refuse(method, path, "the method is overridden by a header")

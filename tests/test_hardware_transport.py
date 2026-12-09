@@ -1322,3 +1322,83 @@ async def test_a_change_of_the_settings_with_the_client_is_stopped_before_it_is_
     ) as async_client:
         with pytest.raises(RefusedRequestError):
             await async_client.apps.update_builtin_config("Time", {"time24h": False})
+
+
+# The settings of the clock (F29) are read at exactly this path. What a read is
+# let past is only the refused word, so these are refused whatever happens to
+# the route table.
+_SETTINGS = "/api/v1/settings"
+_NEXT_TO_SETTINGS = [
+    "/api/v1/settings/reset",
+    "/api/v1/settings/reset/",
+    "/api/v1/settings/%72eset",
+    "/api/v1/SETTINGS/reset",
+    "/api/v1/settings/x",
+    "/api/v1/settings/..%2fsystem",
+    "/api/v1/settings/../system",
+    "/api/v1/settings/%2e%2e/system",
+    "/api/v1/settings//reset",
+    "/api/v1/settings/./reset",
+    "/api/v1/settings%2freset",
+    "/api/v1/settings/reset?x=1",
+    "/%73ettings/reset",
+    "/settings",
+    "/api/v1/settingsx",
+    "/api/v1/x/settings",
+]
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
+@pytest.mark.parametrize("path", _NEXT_TO_SETTINGS)
+def test_a_path_next_to_the_settings_of_the_clock_is_refused_with_every_option(
+    path: str, method: str, writes: bool
+) -> None:
+    assert not _passes(method, path, writes=writes)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
+@pytest.mark.parametrize("path", [_SETTINGS, _SETTINGS + "/", "/api/v1/%73ettings"])
+def test_the_settings_of_the_clock_are_not_changed(
+    path: str, method: str, writes: bool
+) -> None:
+    assert not _passes(method, path, writes=writes)
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+@pytest.mark.parametrize("content", [b"x", b"{}", b'{"autoTransition": false}'])
+def test_a_read_of_the_settings_of_the_clock_with_a_body_is_refused(
+    method: str, content: bytes
+) -> None:
+    with pytest.raises(RefusedRequestError):
+        _config_request(method, _SETTINGS, writes=True, content=content)
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+@pytest.mark.parametrize(
+    "header",
+    [
+        "X-HTTP-Method-Override",
+        "x-method-override",
+        "X-HTTP-Method",
+        "X-Original-Method",
+        "Content-Encoding",
+        "Transfer-Encoding",
+    ],
+)
+def test_a_read_of_the_settings_of_the_clock_with_a_hiding_header_is_refused(
+    method: str, header: str
+) -> None:
+    with pytest.raises(RefusedRequestError):
+        _config_request(method, _SETTINGS, writes=True, headers={header: "PATCH"})
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
+@pytest.mark.parametrize("path", [_SETTINGS, "/api/v1/settings/reset"])
+async def test_a_refused_request_for_the_settings_does_not_reach_the_transport_below(
+    kind: str, method: str, path: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError):
+        await _send(kind, _NeverCalled(), method, path, writes=writes, content=b"{}")
