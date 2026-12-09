@@ -116,6 +116,28 @@ def previous_app() -> Operation[None]:
     return Operation(method="POST", path=f"{_PATH}/previous", parse=parse_ok)
 
 
+def set_app_enabled(name: str, enabled: bool) -> Operation[None]:
+    """Switch one app on or off, by its name.
+
+    ``ValueError`` is raised for a name that is not text or that ``AppName``
+    refuses, and for an ``enabled`` that is not a ``bool``: the clock answers a
+    number, a text or ``null`` with an error, so a value that is not a ``bool``
+    is a mistake. The name is checked before ``enabled``. The body is the bare
+    ``true`` or ``false``.
+    """
+    segment = _checked(name)
+    if not isinstance(enabled, bool):
+        raise ValueError(  # noqa: TRY004
+            f"enabled must be a bool, not {type(enabled).__name__}"
+        )
+    return Operation(
+        method="PUT",
+        path=f"{_PATH}/{segment}/enabled",
+        json_body=enabled,
+        parse=parse_ok,
+    )
+
+
 def push_apps(name: str, apps: Sequence[PushedApp]) -> Operation[None]:
     """Push a list of apps, which the clock names ``name0``, ``name1`` and so on.
 

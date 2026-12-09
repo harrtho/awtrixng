@@ -11,6 +11,7 @@ from awtrixng._requests.apps import (
     previous_app,
     push_app,
     push_apps,
+    set_app_enabled,
     show_app,
 )
 from awtrixng.models.apps import AppInfo
@@ -187,6 +188,50 @@ class AppsResource:
         """
         self._client._send(previous_app())
 
+    def set_enabled(self, name: str, enabled: bool) -> None:
+        """Switch one app on or off.
+
+        Switched off, an app stays in the list of ``list`` with ``enabled`` and
+        ``in_loop`` false, and the rotation skips it, as seen on awtrix-linux,
+        where ``show`` also raised ``NotFoundError`` for it. It keeps its slot
+        in an order and its place in the list. Switched on again, it is in the
+        rotation as before. The call is idempotent: the clock answered with
+        success when the app was already in the state that was asked for. This
+        works for the built-in apps too, such as ``Date``. Names are case
+        sensitive.
+
+        The name need not belong to an app that is there. On awtrix-linux, a
+        switch off for such a name made an entry with ``present`` false in the
+        list, and the switch on removed the entry. An app that was deleted
+        while it was switched off kept that state: pushed again, it started
+        switched off. A name is not checked before the request, so a typo is not
+        noticed. A switch off by this call does not change an order. Writing
+        ``disabled`` in ``set_order`` switches on every app that it does not
+        name, also one that was switched off here, see ``set_order``.
+
+        By the upstream description, the change is kept across restarts. When
+        the clock applied the change but could not save it, it answers with 507
+        and the text "applied, not saved yet", and ``NotPersistedError`` is
+        raised, a subclass of ``InsufficientStorageError``. On awtrix-linux
+        with a data folder that could not be written to, that answer was seen,
+        and the list of the apps showed the change. By the upstream
+        description, the change is lost with a restart then, which was not
+        tried. The call is idempotent, so it can be repeated after storage was
+        freed. It is not retried. Another 507 raises
+        ``InsufficientStorageError``.
+
+        ``ValueError`` is raised, and nothing is sent, for a name that is not
+        text or that ``AppName`` refuses, which includes ``active``, ``next``,
+        ``previous`` and ``order``, and for an ``enabled`` that is not a
+        ``bool``. The name is checked first. The check is strict because
+        awtrix-linux answered a number, a text, ``null``, an object, a list
+        or an empty body with 422 ``validationFailed``, which the library
+        raises as ``InvalidValueError``, so each would be a mistake.
+
+        Nothing here was seen on a hardware clock.
+        """
+        self._client._send(set_app_enabled(name, enabled))
+
 
 class AsyncAppsResource:
     """The apps of the clock. Use it as ``client.apps``."""
@@ -352,3 +397,47 @@ class AsyncAppsResource:
         that this call has shown.
         """
         await self._client._send(previous_app())
+
+    async def set_enabled(self, name: str, enabled: bool) -> None:
+        """Switch one app on or off.
+
+        Switched off, an app stays in the list of ``list`` with ``enabled`` and
+        ``in_loop`` false, and the rotation skips it, as seen on awtrix-linux,
+        where ``show`` also raised ``NotFoundError`` for it. It keeps its slot
+        in an order and its place in the list. Switched on again, it is in the
+        rotation as before. The call is idempotent: the clock answered with
+        success when the app was already in the state that was asked for. This
+        works for the built-in apps too, such as ``Date``. Names are case
+        sensitive.
+
+        The name need not belong to an app that is there. On awtrix-linux, a
+        switch off for such a name made an entry with ``present`` false in the
+        list, and the switch on removed the entry. An app that was deleted
+        while it was switched off kept that state: pushed again, it started
+        switched off. A name is not checked before the request, so a typo is not
+        noticed. A switch off by this call does not change an order. Writing
+        ``disabled`` in ``set_order`` switches on every app that it does not
+        name, also one that was switched off here, see ``set_order``.
+
+        By the upstream description, the change is kept across restarts. When
+        the clock applied the change but could not save it, it answers with 507
+        and the text "applied, not saved yet", and ``NotPersistedError`` is
+        raised, a subclass of ``InsufficientStorageError``. On awtrix-linux
+        with a data folder that could not be written to, that answer was seen,
+        and the list of the apps showed the change. By the upstream
+        description, the change is lost with a restart then, which was not
+        tried. The call is idempotent, so it can be repeated after storage was
+        freed. It is not retried. Another 507 raises
+        ``InsufficientStorageError``.
+
+        ``ValueError`` is raised, and nothing is sent, for a name that is not
+        text or that ``AppName`` refuses, which includes ``active``, ``next``,
+        ``previous`` and ``order``, and for an ``enabled`` that is not a
+        ``bool``. The name is checked first. The check is strict because
+        awtrix-linux answered a number, a text, ``null``, an object, a list
+        or an empty body with 422 ``validationFailed``, which the library
+        raises as ``InvalidValueError``, so each would be a mistake.
+
+        Nothing here was seen on a hardware clock.
+        """
+        await self._client._send(set_app_enabled(name, enabled))
