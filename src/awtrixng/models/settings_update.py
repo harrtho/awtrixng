@@ -124,11 +124,13 @@ class SettingsUpdate(RequestModel):
     esp32-s3 platforms, which was not seen on a hardware clock.
 
     ``enlarge_apps`` is documented upstream for the TC002, where it is on by
-    default. With it on, a pushed app or notification without a layout, a script
-    and the built-in apps are drawn at double size, as if the display were 26 by
-    8 pixels, and the coordinates of ``draw`` refer to that grid. With it off,
-    the grid is the display of 52 by 16 pixels. awtrix-linux had the setting on
-    by default and drew apps that were pushed before the change in the new way.
+    default. By that documentation, pushed apps and notifications are drawn at
+    double size with it on, as if the display were 26 by 8 pixels, while apps and
+    notifications with a layout, scripts and the built-in apps keep their size.
+    The coordinates of ``draw`` refer to that grid. With it off, the grid is the
+    display of 52 by 16 pixels. awtrix-linux had the setting on by default and
+    drew a pushed app in the new way, also one that was pushed before the change.
+    Scripts and built-in apps were not looked at.
     """
 
     # Brightness and color
@@ -143,8 +145,8 @@ class SettingsUpdate(RequestModel):
     text_color: ColorValue | None = None
     uppercase: bool | None = None
     scroll: ScrollMode | Scroll | None = None
-    # TC002, on by default upstream: draws apps at double size on a grid of 26
-    # by 8, so that the coordinates of a drawing refer to that grid (Q17).
+    # TC002, on by default upstream: draws pushed apps at double size on a grid
+    # of 26 by 8, so that the coordinates of a drawing refer to that grid (Q17).
     enlarge_apps: bool | None = None
 
     # Rotation of the apps
