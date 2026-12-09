@@ -22,6 +22,7 @@ from awtrixng._resources.device import DeviceResource
 from awtrixng._resources.display import DisplayResource
 from awtrixng._resources.indicators import IndicatorsResource
 from awtrixng._resources.notifications import NotificationsResource
+from awtrixng._resources.settings import SettingsResource
 from awtrixng._transport import (
     RequestArguments,
     client_config,
@@ -104,6 +105,7 @@ class AwtrixClient:
         self.display = DisplayResource(self)
         self.indicators = IndicatorsResource(self)
         self.notifications = NotificationsResource(self)
+        self.settings = SettingsResource(self)
 
     def __enter__(self) -> Self:
         return self

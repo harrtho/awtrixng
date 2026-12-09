@@ -51,6 +51,8 @@ _READS = [
     "/api/v1/display",
     "/api/v1/display/screen",
     "/api/v1/apps",
+    "/api/v1/settings",
+    "/api/v1/settings/",
 ]
 # Never allowed, whatever the options.
 _REFUSED_PATHS = [
@@ -64,7 +66,6 @@ _REFUSED_PATHS = [
     "/api/v1/upload",
     "/api/v1/restore",
     "/api/v1/system",
-    "/api/v1/settings",
     "/api/v1/secrets",
     "/api/v1/secrets/mqtt",
     "/api/v1/scripts",
@@ -97,7 +98,6 @@ _DISGUISED_PATHS = [
     "/api/v1/%2572eboot",
     "/api/v1\\reboot",
     "/api/v1/notifications/..\\reboot",
-    "/api/v1/settings/",
     "/api/v1/%73ecrets",
     "/%61pi/v1/update",
     "/api/v1/display/%0d%0areboot",

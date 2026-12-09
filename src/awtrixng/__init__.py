@@ -10,6 +10,7 @@ from awtrixng._resources.notifications import (
     AsyncNotificationsResource,
     NotificationsResource,
 )
+from awtrixng._resources.settings import AsyncSettingsResource, SettingsResource
 from awtrixng.aio import AsyncAwtrixClient
 from awtrixng.client import AwtrixClient
 from awtrixng.exceptions import (
@@ -120,6 +121,7 @@ __all__ = [
     "AsyncDisplayResource",
     "AsyncIndicatorsResource",
     "AsyncNotificationsResource",
+    "AsyncSettingsResource",
     "AudioCapabilities",
     "AuthenticationError",
     "AwtrixClient",
@@ -203,6 +205,7 @@ __all__ = [
     "SecretValue",
     "SensorCapabilities",
     "Settings",
+    "SettingsResource",
     "Sound",
     "SoundInput",
     "SoundKind",
