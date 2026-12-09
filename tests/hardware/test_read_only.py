@@ -8,7 +8,8 @@ indicators, the lists that are not empty) were verified on the owner's TC001 and
 TC002 on 2026-12-07, and those of the app list on 2026-12-09, according to the
 owner; run details are not recorded. A first failure on another clock may be a
 wrong expectation and not a bug of the library, so look at what the clock answers before you
-change the library.
+change the library. The test of the settings of the Time app was not run on a
+clock yet.
 """
 
 from awtrixng import AppInfo
@@ -86,3 +87,41 @@ async def test_the_app_list_is_read(clock: Clock) -> None:
     assert all(isinstance(app, AppInfo) for app in apps)
     names = [app.name for app in apps]
     assert len(names) == len(set(names))
+
+
+async def test_the_time_app_offers_its_fields_for_reading(clock: Clock) -> None:
+    """Read the settings of ``Time``, and change nothing.
+
+    This test was NOT run on a clock yet. The expectations follow the upstream
+    description (the Time app offers settings, the colors are numbers from 0 to
+    16777215 or null, the days are names) and what awtrix-linux answered. No
+    hardware test changes the settings of a built-in app.
+    """
+    apps = await resolve(clock.apps.list())
+    entries = [app for app in apps if app.name == "Time"]
+    assert entries, "the clock lists no app named Time"
+    config = await resolve(clock.apps.builtin_config("Time"))
+
+    assert unknown_fields(config) == []
+    assert entries[0].config is True
+    assert config.name == "Time"
+    assert config.fields
+    assert config.warnings == []
+    for field in config.fields:
+        assert field.path
+        assert field.key
+        if field.type == "color":
+            for raw in (field.value, field.default):
+                assert raw is None or (
+                    isinstance(raw, int)
+                    and not isinstance(raw, bool)
+                    and 0 <= raw <= 0xFFFFFF
+                )
+            assert (field.value_as_color() is None) == (field.value is None)
+            assert (field.default_as_color() is None) == (field.default is None)
+        elif field.type == "days":
+            for raw in (field.value, field.default):
+                assert isinstance(raw, list)
+                assert all(isinstance(day, str) for day in raw)
+        else:
+            assert type(field.default) is type(field.value)
