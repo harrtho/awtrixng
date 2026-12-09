@@ -1,9 +1,37 @@
 """The settings of the clock."""
 
-from pydantic import Field
+from typing import Any, Final
 
-from awtrixng.models.base import ResponseModel
+from pydantic import BaseModel, Field
+
+from awtrixng.models.base import _NULLABLE, ResponseModel
 from awtrixng.models.colors import Color
+from awtrixng.models.settings_update import SettingsUpdate
+
+# The fields that SettingsUpdate can set to None, which are sent as null.
+_NULLABLE_FIELDS: Final = frozenset(
+    name
+    for name, field in SettingsUpdate.model_fields.items()
+    if _NULLABLE in field.metadata
+)
+
+
+def _received(model: BaseModel, parent: str | None = None) -> dict[str, Any]:
+    """Return the known fields that the clock sent, by name.
+
+    ``ValueError`` names the field of a ``null`` that is not a color that can be
+    cleared, and never shows a value.
+    """
+    values: dict[str, Any] = {}
+    for name in type(model).model_fields:
+        if name not in model.model_fields_set:
+            continue
+        value = getattr(model, name)
+        if value is None and (parent is not None or name not in _NULLABLE_FIELDS):
+            path = name if parent is None else f"{parent}.{name}"
+            raise ValueError(f"{path} was null and cannot be sent as null")
+        values[name] = value
+    return values
 
 
 class ScrollSettings(ResponseModel):
@@ -139,3 +167,42 @@ class Settings(ResponseModel):
     boot_sound: bool | None = None
     music_source: str | None = None
     block_navigation: bool | None = None
+
+    def to_update(self) -> SettingsUpdate:
+        """Return an update that sets what the clock sent, to change it later.
+
+        The idiom is ``settings = client.settings.get()``, a change of the
+        update that this returns, and ``client.settings.update(update)``. The
+        update sets exactly the known keys that the clock sent, also at the two
+        levels of ``scroll`` and the weekday bars. Keys that the clock did not
+        send stay unset, so a change leaves them alone, and unknown keys are
+        dropped. A color that was sent as ``null`` is set to ``None``, which
+        clears it again. A nested object that has no known member is left out.
+        The update does not share its nested objects with this model, and this
+        model is not changed.
+
+        ``ValueError`` names the field that was sent as ``null`` although
+        ``SettingsUpdate`` cannot set it to ``None``, and ``ValidationError``
+        names a field whose value ``SettingsUpdate`` refuses, such as a word
+        that a newer firmware added. Neither shows the value.
+
+        The clock can answer 422 for the update if it is for another platform,
+        as keys that a platform lacks are not accepted by it. ``gamma`` is a
+        float32 on the clock, so a gamma that was sent back differs a little from
+        the one that was read: compare it with ``pytest.approx``. Nothing here
+        was seen on a hardware clock.
+        """
+        values = _received(self)
+        for name in ("scroll", "weekday_bar", "date_weekday_bar"):
+            nested = values.get(name)
+            if nested is None:
+                continue
+            members = _received(nested, name)
+            if members:
+                values[name] = {
+                    key: list(member) if isinstance(member, list) else member
+                    for key, member in members.items()
+                }
+            else:
+                del values[name]
+        return SettingsUpdate(**values)
