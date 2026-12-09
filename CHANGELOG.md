@@ -27,6 +27,21 @@ All notable changes to this package are listed here. The format follows
   passed on a TC001 and a TC002 on 2026-12-09, so these calls were seen working
   on both clocks. The 404 and the `fast` behaviour are from `awtrix-linux` only
   and were not seen on a clock.
+- `apps.set_enabled()` and `apps.set_order()` on both clients switch one app on
+  or off and set the switched-off apps and the order. `set_order(disabled,
+  order=None)` takes the complete list of the switched-off apps: every app that
+  `disabled` does not name is switched on, also one that `set_enabled` switched
+  off. Both lists must be a `list` or a `tuple` of names that pass the same check
+  as for `push`, and `enabled` must be a `bool`; otherwise `ValueError` is
+  raised and nothing is sent. A 507 with the text "applied, not saved yet"
+  raises the new case `NotPersistedError`, a subclass of
+  `InsufficientStorageError`, and is not retried. On `awtrix-linux`, the
+  calls, a switched-off app that is skipped by `next` and refused by `show`, the
+  names that the clock keeps, the answers of 400 and 422 and the 507 with a data
+  folder that could not be written to were seen. None of it was seen on a TC001
+  or a TC002, and the hardware test that switches an app of the tests, which the
+  safety transport allows, has not been run on a clock. The route of
+  `set_order` is always refused by that transport.
 - The release workflow has a job `github-release`. After the upload to PyPI, it
   makes a GitHub release of the tag, with the changelog section of the version as
   notes, and it uploads the files of the build to it. A release that exists
