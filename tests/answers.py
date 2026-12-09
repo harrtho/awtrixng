@@ -493,3 +493,106 @@ DATE_CONFIG: dict[str, Any] = {
     "warnings": [],
 }
 NO_SETTINGS_CONFIG: dict[str, Any] = {"name": "Status", "fields": [], "warnings": []}
+
+
+def _bar(**changes: Any) -> dict[str, Any]:
+    return {
+        "show": True,
+        "startOnMonday": True,
+        "weekendDays": ["sunday", "saturday"],
+        "activeColor": "#FFFFFF",
+        "inactiveColor": "#666666",
+        "weekendActiveColor": "#FFFFFF",
+        "weekendInactiveColor": "#666666",
+        **changes,
+    }
+
+
+# The settings of awtrix-linux, with the keys in the order that it sent them.
+# The values are changed from what it sent, so that no field keeps its default.
+SETTINGS_LINUX: dict[str, Any] = {
+    "autoBrightness": True,
+    "brightness": 90,
+    "autoTransition": False,
+    "textColor": "#33CC99",
+    "transitionEffect": "Zoom",
+    "transitionDirection": "reverse",
+    "transitionDurationMs": 450,
+    "appDurationMs": 5200,
+    "timeMode": 3,
+    "calendarHeaderColor": "#0000FF",
+    "calendarTextColor": "#111111",
+    "calendarBodyColor": "#EEEEEE",
+    "time24h": False,
+    "timeLeadingZero": False,
+    "timeShowSeconds": True,
+    "timeShowAmPm": True,
+    "timeSeparatorMode": "blink",
+    "dateOrder": "yearMonthDay",
+    "dateSeparator": "dash",
+    "dateYearMode": "fourDigit",
+    "dateShowWeekday": True,
+    "dateMonthNames": True,
+    "useCelsius": False,
+    "blockNavigation": True,
+    "uppercase": False,
+    "timeColor": None,
+    "dateColor": "#ABCDEF",
+    "humidityColor": None,
+    "temperatureColor": "#FF8800",
+    "batteryColor": None,
+    "volume": 35,
+    "radioVolume": 45,
+    "appVolume": 55,
+    "alertVolume": 65,
+    "saturation": 80,
+    "gamma": 2.25,
+    "colorCorrection": None,
+    "colorTint": "#FFE0C0",
+    "clockFace": "ring",
+    "musicSource": "playback",
+    "calendarAnimation": False,
+    "bootSound": False,
+    "enlargeApps": False,
+    "scroll": {
+        "mode": "loop",
+        "direction": "right",
+        "entry": "edge",
+        "whenFits": "scroll",
+        "speed": 150,
+        "gap": 12,
+        "holdMs": 400,
+    },
+    "weekdayBar": _bar(show=False, weekendDays=["monday", "friday"]),
+    "dateWeekdayBar": _bar(startOnMonday=False, activeColor="#00FF00"),
+}
+
+# What the upstream documentation lists for one platform only. Neither of the
+# two answers below was seen on a clock: they follow the documentation.
+_TC002_ONLY = {
+    "clockFace",
+    "calendarAnimation",
+    "enlargeApps",
+    "bootSound",
+    "musicSource",
+    "radioVolume",
+}
+# An ESP32 clock without the keys of the TC002 and with its own values.
+SETTINGS_E: dict[str, Any] = {
+    **{k: v for k, v in SETTINGS_LINUX.items() if k not in _TC002_ONLY},
+    "brightness": 200,
+    "autoTransition": True,
+    "gamma": 1,
+    "timeColor": "#102030",
+    "scroll": {**SETTINGS_LINUX["scroll"], "mode": "wrap", "speed": 100},
+}
+# A TC002 clock: the keys of the TC002 and no time mode, which it does not have.
+SETTINGS_T: dict[str, Any] = {
+    **{k: v for k, v in SETTINGS_LINUX.items() if k != "timeMode"},
+    "brightness": 30,
+    "textColor": "#FEDCBA",
+    "enlargeApps": True,
+    "clockFace": "flap",
+    "musicSource": "microphone",
+    "gamma": 1.9,
+}
