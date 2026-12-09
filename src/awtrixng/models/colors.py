@@ -14,6 +14,8 @@ from pydantic import (
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema, core_schema
 
+# The largest packed ``0xRRGGBB`` number.
+MAX_PACKED_COLOR: Final = 0xFFFFFF
 _HEX_COLOR = re.compile(r"#?([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})")
 # The ends of a signed 32-bit number. For the first hue beyond either end,
 # awtrix-linux showed the color of another angle.
@@ -51,7 +53,7 @@ class Color:
     @classmethod
     def from_int(cls, value: int) -> Self:
         """Return the color of a packed ``0xRRGGBB`` number."""
-        _check_range("a packed color", value, 0xFFFFFF)
+        _check_range("a packed color", value, MAX_PACKED_COLOR)
         return cls(value >> 16, value >> 8 & 0xFF, value & 0xFF)
 
     @classmethod
@@ -89,7 +91,7 @@ class Color:
         return {
             "anyOf": [
                 {"type": "string", "pattern": f"^{_HEX_COLOR.pattern}$"},
-                {"type": "integer", "minimum": 0, "maximum": 0xFFFFFF},
+                {"type": "integer", "minimum": 0, "maximum": MAX_PACKED_COLOR},
             ]
         }
 

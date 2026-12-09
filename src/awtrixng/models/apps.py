@@ -1,8 +1,10 @@
 """The apps that a clock lists."""
 
-from pydantic import Field
+from pydantic import Field, JsonValue
 
+from awtrixng.exceptions import ScriptError
 from awtrixng.models.base import ResponseModel
+from awtrixng.models.colors import MAX_PACKED_COLOR, Color
 
 
 class ScriptErrorInfo(ResponseModel):
@@ -112,3 +114,101 @@ class AppInfo(ResponseModel):
     config: bool | None = None
     error: ScriptErrorInfo | None = None
     meta: ScriptMeta | None = None
+
+
+class BuiltinAppField(ResponseModel):
+    """One setting of a built-in app, with its factory value and its value now.
+
+    ``type`` is ``"bool"``, ``"select"``, ``"color"`` or ``"days"``. ``path``
+    says where the value goes in a change: ``["weekdayBar", "show"]`` is
+    ``{"weekdayBar": {"show": ...}}``, and ``key`` is that path joined by dots.
+    ``options`` is sent for ``"select"`` only, and ``nullable`` for a color that
+    may be ``null``, which stands for the global text color. ``group`` is the
+    part of the form that the setting belongs to.
+
+    ``default`` and ``value`` keep their JSON types: a ``bool`` stays a ``bool``,
+    a ``select`` is an ``int`` or a ``str`` as its options are, a ``color`` is an
+    ``int`` from 0 to 16777215 or ``None``, and ``days`` is a list of lowercase
+    weekday names. Seen on ``awtrix-linux``, which sent each key of this model.
+    """
+
+    key: str
+    type: str
+    group: str | None = None
+    path: list[str]
+    nullable: bool | None = None
+    options: list[JsonValue] | None = None
+    default: JsonValue
+    value: JsonValue
+
+    def value_as_color(self) -> Color | None:
+        """Return the value of a color setting as a ``Color``, or ``None`` for null.
+
+        ``ValueError`` is raised if the setting is not a ``color`` or if the
+        value is not a whole number from 0 to 16777215.
+        """
+        return self._color(self.value)
+
+    def default_as_color(self) -> Color | None:
+        """Return the factory value of a color setting as a ``Color``.
+
+        ``None`` is returned for null. ``ValueError`` is raised as for
+        ``value_as_color``.
+        """
+        return self._color(self.default)
+
+    def _color(self, raw: JsonValue) -> Color | None:
+        if self.type != "color":
+            raise ValueError(f"the setting {self.key} is not a color")
+        if raw is None:
+            return None
+        if isinstance(raw, bool) or not isinstance(raw, int):
+            raise ValueError(  # noqa: TRY004
+                f"the setting {self.key} does not hold a color number"
+            )
+        if not 0 <= raw <= MAX_PACKED_COLOR:
+            raise ValueError(f"the color of the setting {self.key} is out of range")
+        return Color.from_int(raw)
+
+
+class BuiltinAppConfig(ResponseModel):
+    """The settings of a built-in app, as the clock lists them.
+
+    ``fields`` is empty for a built-in app without settings. Which settings
+    there are depends on the clock and its profile. ``warnings`` was always
+    empty on ``awtrix-linux``.
+    """
+
+    name: str
+    fields: list[BuiltinAppField] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+    def field(self, key: str) -> BuiltinAppField:
+        """Return the setting with this ``key``, such as ``"weekdayBar.show"``.
+
+        ``KeyError`` is raised if the clock lists no such setting.
+        """
+        for candidate in self.fields:
+            if candidate.key == key:
+                return candidate
+        raise KeyError(key)
+
+
+class ConfigWriteResult(ResponseModel):
+    """The answer to a change of the settings of an app.
+
+    ``error`` is filled only for a script that failed to start with the new
+    settings. ``awtrix-linux`` sent ``null`` for a built-in app.
+    """
+
+    ok: bool
+    name: str
+    error: ScriptErrorInfo | None = None
+
+    def raise_for_error(self) -> None:
+        """Raise ``ScriptError`` if the clock reported an error of the script.
+
+        Nothing happens without an error. ``ok`` is not looked at.
+        """
+        if self.error is not None:
+            raise ScriptError(self.error.message, self.error.line, self.error.hook)

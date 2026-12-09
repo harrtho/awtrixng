@@ -36,6 +36,9 @@ from awtrixng.exceptions import (
 )
 from awtrixng.models.apps import (
     AppInfo,
+    BuiltinAppConfig,
+    BuiltinAppField,
+    ConfigWriteResult,
     ScriptDisplayRequirement,
     ScriptErrorInfo,
     ScriptMeta,
@@ -121,9 +124,12 @@ __all__ = [
     "AwtrixClient",
     "AwtrixError",
     "BadRequestError",
+    "BuiltinAppConfig",
+    "BuiltinAppField",
     "Capabilities",
     "Color",
     "ColorValue",
+    "ConfigWriteResult",
     "ConfirmationRequiredError",
     "ConflictError",
     "ConnectionFailed",
