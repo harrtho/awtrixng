@@ -93,6 +93,23 @@ All notable changes to this package are listed here. The format follows
   answer 507 and the 403 of the setup mode were not seen. Nothing was seen on a
   TC001 or a TC002, and the hardware transport always refuses the route, so no
   hardware test writes settings.
+- `settings.reset()` on both clients resets all settings of the clock to their
+  defaults and restarts it, with a `POST` of `/api/v1/settings/reset`. It returns
+  `None`. The keyword `confirm` must be `True` itself: without it, also with
+  `False`, `1`, `"yes"` or `None`, `ConfirmationRequiredError` is raised and
+  nothing is sent. The clock answers before it restarts, and the library waits for
+  nothing, so the next call can fail until the clock is back. The cached
+  capabilities are dropped once the request has been sent. On `awtrix-linux`, the
+  settings read back as those of a new clock, the `/system` configuration, the
+  scripts and the order lists were kept, and a pushed app was gone. The process
+  ended after the answer, so a container needed a restart policy to come back. A
+  call right after the reset raised `ConnectionFailed`, or `InvalidResponseError`
+  for an answer of 200 with an empty body, which was seen with the synchronous
+  client only. A 200 was no proof that the settings
+  were reset: with a data folder that could not be written to, the saved settings
+  stayed. Nothing was seen on a TC001 or a TC002, and the hardware transport always
+  refuses the route, so no hardware test resets a clock. The integration tests
+  start a container of their own for each reset.
 - The release workflow has a job `github-release`. After the upload to PyPI, it
   makes a GitHub release of the tag, with the changelog section of the version as
   notes, and it uploads the files of the build to it. A release that exists
