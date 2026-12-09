@@ -1,33 +1,60 @@
 """Tests of the settings of the clock against awtrix-linux.
 
-The tests read the settings with ``settings.get()`` on both clients. Everything
-they show about the clock is observed on awtrix-linux, not seen on a clock, and
-so is marked: which keys the clock sends, in which types and within which
-ranges depends on the clock and its firmware. A key that the upstream
-documentation lists for one platform only was sent by awtrix-linux too, so no
-test asserts that a key is absent.
+The tests read the settings with ``settings.get()`` and change them with
+``settings.update()``, on both clients. Everything they show about the clock is
+observed on awtrix-linux, not seen on a clock, and so is marked: which keys the
+clock sends, in which types and within which ranges depends on the clock and its
+firmware. A key that the upstream documentation lists for one platform only was
+sent by awtrix-linux too, so no test asserts that a key is absent.
 
-One test writes, and it is marked: it changes ``autoTransition`` with a raw
-``PATCH``, as ``settings.update`` does not exist yet. The restore was shown to
-be exact beforehand: awtrix-linux accepted the whole raw answer back as the body
-of a ``PATCH`` and then answered with the same bytes as before. The test
-restores in a ``finally`` and compares the raw bytes before and after. The
-settings are global and persist, so an autouse fixture does the same comparison
-for every test of this module and fails a test that leaves them changed. The
-tests of the built-in apps, which share the settings, are in
-``test_builtin_config.py``. The tests run one after the other.
+Several tests write, and each is marked ``WRITE``. The settings are global and
+persist, so an autouse fixture takes the raw bytes of the answer before every
+test and writes them back afterwards with a raw ``PATCH``, in a ``finally``, and
+the restore is awaited. It then asserts that the raw bytes are the ones from
+before. awtrix-linux accepted the whole raw answer back as the body of a
+``PATCH`` and then answered with the same bytes as before, also with all keys at
+other values. The raw route is the witness of what a change did: the tests read
+it next to the typed answer. The tests of the built-in apps, which share the
+settings, are in ``test_builtin_config.py``. The tests run one after the other.
 
 No test provokes the answer 403 of the setup mode, as the harness cannot put the
-program in that mode.
+program in that mode, and none raises ``NotPersistedError``: with a data folder
+that could not be written to, awtrix-linux answered 200 all the same, and the
+answer "applied, not saved yet" was not seen on this route.
 """
 
+import asyncio
 import json
-from collections.abc import AsyncIterator
-from typing import Any
+import time
+from collections.abc import AsyncIterator, Callable
+from contextlib import suppress
+from typing import Any, get_args
 
 import pytest
+from pydantic import ValidationError
 
-from awtrixng import AsyncAwtrixClient, AwtrixClient, Color, Settings
+from awtrixng import (
+    AsyncAwtrixClient,
+    AwtrixClient,
+    ClockFace,
+    Color,
+    DateOrder,
+    DateSeparator,
+    DateYearMode,
+    Drawing,
+    Hsv,
+    InvalidValueError,
+    MusicSource,
+    NotFoundError,
+    PushedApp,
+    Screen,
+    Scroll,
+    Settings,
+    SettingsUpdate,
+    TimeSeparatorMode,
+    TransitionDirection,
+    WeekdayBarUpdate,
+)
 from awtrixng._requests.base import Operation
 from tests.answers import SETTINGS_LINUX
 from tests.clients import resolve
@@ -78,12 +105,19 @@ async def _raw_settings(clock: _Clock) -> dict[str, Any]:
     return answer
 
 
+async def _raw_patch(clock: _Clock, body: object) -> bytes:
+    return await resolve(clock._send(_raw("PATCH", body)))
+
+
 @pytest.fixture(autouse=True)
-async def _settings_unchanged(clock: _Clock) -> AsyncIterator[bytes]:
-    """Fail a test that leaves the settings other than it found them."""
+async def _settings_restored(clock: _Clock) -> AsyncIterator[None]:
+    """Write the settings back after a test, and fail if they are not back."""
     before = await _raw_bytes(clock)
-    yield before
-    assert await _raw_bytes(clock) == before
+    try:
+        yield
+    finally:
+        await _raw_patch(clock, json.loads(before))
+        assert await _raw_bytes(clock) == before
 
 
 async def test_the_settings_are_read_as_a_model(clock: _Clock) -> None:
@@ -244,27 +278,440 @@ async def test_two_reads_give_the_same_settings(clock: _Clock) -> None:
     assert await _raw_bytes(clock) == await _raw_bytes(clock)
 
 
-async def test_write_auto_transition_is_changed_and_restored(clock: _Clock) -> None:
-    # WRITE. Observed on awtrix-linux, not seen on a clock. The change goes
-    # through the raw route, as settings.update does not exist yet. The
-    # snapshot is written back in a finally, and the raw bytes must equal what
-    # they were.
-    before = await _raw_bytes(clock)
-    snapshot = json.loads(before)
-    flipped = not snapshot["autoTransition"]
-    try:
-        await resolve(clock._send(_raw("PATCH", {"autoTransition": flipped})))
+async def _update(clock: _Clock, update: SettingsUpdate) -> Settings:
+    return await resolve(clock.settings.update(update))
 
-        settings = await resolve(clock.settings.get())
-        assert settings.auto_transition is flipped
-        other = json.loads(await _raw_bytes(clock))
-        assert other["autoTransition"] is flipped
-        assert {k: v for k, v in other.items() if k != "autoTransition"} == {
-            k: v for k, v in snapshot.items() if k != "autoTransition"
-        }
-    finally:
-        await resolve(clock._send(_raw("PATCH", snapshot)))
+
+async def test_write_the_settings_that_were_read_can_be_sent_back(
+    clock: _Clock,
+) -> None:
+    # WRITE. Observed on awtrix-linux, not seen on a clock: get, to_update and
+    # update leave the raw bytes as they were, and the answer is what a fresh
+    # read gives.
+    before = await _raw_bytes(clock)
+
+    settings = await resolve(clock.settings.get())
+    answer = await _update(clock, settings.to_update())
 
     assert await _raw_bytes(clock) == before
-    restored = await resolve(clock.settings.get())
-    assert restored.auto_transition is snapshot["autoTransition"]
+    assert answer == await resolve(clock.settings.get())
+    assert answer == settings
+
+
+async def test_write_a_switch_is_changed_with_update(clock: _Clock) -> None:
+    # WRITE. Observed on awtrix-linux, not seen on a clock. The raw route is the
+    # witness: the answer, the raw settings and the dump of the model agree, and
+    # only this key changed.
+    before = json.loads(await _raw_bytes(clock))
+    flipped = not before["autoTransition"]
+
+    answer = await _update(clock, SettingsUpdate(auto_transition=flipped))
+
+    assert answer.auto_transition is flipped
+    after = await _raw_settings(clock)
+    assert after["autoTransition"] is flipped
+    assert {k: v for k, v in after.items() if k != "autoTransition"} == {
+        k: v for k, v in before.items() if k != "autoTransition"
+    }
+    assert answer.model_dump(mode="json", by_alias=True, exclude_unset=True) == after
+
+
+async def test_write_colors_are_read_back_as_colors(clock: _Clock) -> None:
+    # WRITE. Observed on awtrix-linux, not seen on a clock.
+    answer = await _update(
+        clock,
+        SettingsUpdate(
+            text_color=Color(1, 2, 3),
+            calendar_header_color=Hsv(0, 100, 100),
+            calendar_text_color="#0f0",
+            calendar_body_color=0x102030,
+            color_tint="#000000",
+        ),
+    )
+
+    assert answer.text_color == Color(1, 2, 3)
+    assert answer.calendar_header_color == Color(255, 0, 0)
+    assert answer.calendar_text_color == Color(0, 255, 0)
+    assert answer.calendar_body_color == Color(0x10, 0x20, 0x30)
+    assert answer.color_tint == Color(0, 0, 0)
+    raw = await _raw_settings(clock)
+    assert raw["textColor"] == "#010203"
+    assert raw["colorTint"] == "#000000"
+
+
+async def test_write_a_nullable_color_is_set_and_cleared(clock: _Clock) -> None:
+    # WRITE. Observed on awtrix-linux, not seen on a clock.
+    set_to = await _update(clock, SettingsUpdate(time_color=Color(1, 2, 3)))
+    assert set_to.time_color == Color(1, 2, 3)
+
+    cleared = await _update(clock, SettingsUpdate(time_color=None))
+
+    assert cleared.time_color is None
+    assert "time_color" in cleared.model_fields_set
+    assert (await _raw_settings(clock))["timeColor"] is None
+    assert (await resolve(clock.settings.get())).time_color is None
+
+
+async def test_write_a_scroll_word_and_a_partial_scroll_merge(clock: _Clock) -> None:
+    # WRITE. Observed on awtrix-linux, not seen on a clock.
+    before = await resolve(clock.settings.get())
+    assert before.scroll is not None
+
+    by_word = await _update(clock, SettingsUpdate(scroll="loop"))
+    assert by_word.scroll is not None
+    assert by_word.scroll.mode == "loop"
+    assert by_word.scroll.speed == before.scroll.speed
+
+    partial = await _update(clock, SettingsUpdate(scroll=Scroll(gap=3, hold_ms=250)))
+    assert partial.scroll is not None
+    assert (partial.scroll.mode, partial.scroll.gap, partial.scroll.hold_ms) == (
+        "loop",
+        3,
+        250,
+    )
+    assert partial.scroll.direction == before.scroll.direction
+    assert partial.scroll.speed == before.scroll.speed
+
+
+async def test_write_a_partial_weekday_bar_keeps_the_other_members(
+    clock: _Clock,
+) -> None:
+    # WRITE. Observed on awtrix-linux, not seen on a clock.
+    before = await resolve(clock.settings.get())
+    assert before.date_weekday_bar is not None
+
+    answer = await _update(
+        clock,
+        SettingsUpdate(
+            date_weekday_bar=WeekdayBarUpdate(active_color="#112233", show=False)
+        ),
+    )
+
+    assert answer.date_weekday_bar is not None
+    assert answer.date_weekday_bar.active_color == Color(0x11, 0x22, 0x33)
+    assert answer.date_weekday_bar.show is False
+    assert answer.date_weekday_bar.weekend_days == before.date_weekday_bar.weekend_days
+    assert (
+        answer.date_weekday_bar.inactive_color == before.date_weekday_bar.inactive_color
+    )
+
+
+async def test_write_the_weekend_days_come_back_in_the_order_of_the_week(
+    clock: _Clock,
+) -> None:
+    # WRITE. Observed on awtrix-linux, not seen on a clock.
+    answer = await _update(
+        clock,
+        SettingsUpdate(
+            date_weekday_bar=WeekdayBarUpdate(weekend_days=["friday", "monday"])
+        ),
+    )
+    assert answer.date_weekday_bar is not None
+    assert answer.date_weekday_bar.weekend_days == ["monday", "friday"]
+
+    none = await _update(
+        clock, SettingsUpdate(date_weekday_bar=WeekdayBarUpdate(weekend_days=[]))
+    )
+    assert none.date_weekday_bar is not None
+    assert none.date_weekday_bar.weekend_days == []
+
+
+async def test_write_the_weekday_bar_sets_the_bar_of_the_date_app_too(
+    clock: _Clock,
+) -> None:
+    # WRITE. Observed on awtrix-linux, not seen on a clock: the members that
+    # weekday_bar sets were set in date_weekday_bar as well, and a change of
+    # date_weekday_bar alone left weekday_bar as it was.
+    # The Date bar starts as shown and the Time bar is set to hidden, so the
+    # test cannot pass without the side effect.
+    start = await _update(
+        clock, SettingsUpdate(date_weekday_bar=WeekdayBarUpdate(show=True))
+    )
+    assert start.date_weekday_bar is not None
+    assert start.date_weekday_bar.show is True
+
+    both = await _update(
+        clock, SettingsUpdate(weekday_bar=WeekdayBarUpdate(show=False))
+    )
+    assert both.weekday_bar is not None
+    assert both.date_weekday_bar is not None
+    assert both.weekday_bar.show is False
+    assert both.date_weekday_bar.show is False
+
+    alone = await _update(
+        clock,
+        SettingsUpdate(
+            date_weekday_bar=WeekdayBarUpdate(active_color=Color(9, 8, 7)),
+        ),
+    )
+    assert alone.date_weekday_bar is not None
+    assert alone.weekday_bar == both.weekday_bar
+    assert alone.date_weekday_bar.active_color == Color(9, 8, 7)
+
+
+@pytest.mark.parametrize("order", ["bar_first", "date_first"])
+async def test_write_the_date_bar_keeps_its_own_values_when_both_orders_are_sent_raw(
+    clock: _Clock, order: str
+) -> None:
+    # WRITE. Observed on awtrix-linux, not seen on a clock. The library sends
+    # weekdayBar first; the other order is sent raw.
+    bar = {"show": False, "activeColor": "#111111"}
+    date = {"show": True, "activeColor": "#222222"}
+    body = (
+        {"weekdayBar": bar, "dateWeekdayBar": date}
+        if order == "bar_first"
+        else {"dateWeekdayBar": date, "weekdayBar": bar}
+    )
+
+    await _raw_patch(clock, body)
+
+    raw = await _raw_settings(clock)
+    assert raw["weekdayBar"]["show"] is False
+    assert raw["weekdayBar"]["activeColor"] == "#111111"
+    assert raw["dateWeekdayBar"]["show"] is True
+    assert raw["dateWeekdayBar"]["activeColor"] == "#222222"
+
+
+_LITERAL_WORDS = [
+    (name, word)
+    for name, alias in {
+        "transition_direction": TransitionDirection,
+        "time_separator_mode": TimeSeparatorMode,
+        "date_order": DateOrder,
+        "date_separator": DateSeparator,
+        "date_year_mode": DateYearMode,
+        "clock_face": ClockFace,
+        "music_source": MusicSource,
+    }.items()
+    for word in get_args(alias)
+]
+
+
+@pytest.mark.parametrize(("name", "word"), _LITERAL_WORDS)
+async def test_write_every_word_of_the_literal_types_is_accepted(
+    clock: _Clock, name: str, word: str
+) -> None:
+    # WRITE. Observed on awtrix-linux, not seen on a clock.
+    values: dict[str, Any] = {name: word}
+    answer = await _update(clock, SettingsUpdate(**values))
+
+    assert getattr(answer, name) == word
+    assert getattr(await resolve(clock.settings.get()), name) == word
+
+
+async def test_write_the_highest_time_mode_is_accepted(clock: _Clock) -> None:
+    # WRITE. Observed on awtrix-linux, not seen on a clock: 6 was accepted and
+    # read back, and 7 was refused with 422 (see the test of refused values).
+    answer = await _update(clock, SettingsUpdate(time_mode=6))
+
+    assert answer.time_mode == 6
+    assert (await _raw_settings(clock))["timeMode"] == 6
+
+
+async def test_write_every_transition_of_the_capabilities_is_accepted(
+    clock: _Clock,
+) -> None:
+    # WRITE. Observed on awtrix-linux, not seen on a clock: all 22 names.
+    names = (await resolve(clock.device.capabilities())).transitions
+
+    assert names is not None
+    assert len(names) == 22
+    for name in names:
+        answer = await _update(clock, SettingsUpdate(transition_effect=name))
+        assert answer.transition_effect == name
+
+
+@pytest.mark.parametrize(
+    ("update", "field"),
+    [
+        (SettingsUpdate(time_mode=7), "timeMode"),
+        (SettingsUpdate(brightness=256), "brightness"),
+        (SettingsUpdate(brightness=-1), "brightness"),
+        (SettingsUpdate(saturation=101), "saturation"),
+        (SettingsUpdate(volume=101), "volume"),
+        (SettingsUpdate(gamma=0), "gamma"),
+        (SettingsUpdate(transition_effect="nope"), "transitionEffect"),
+        (SettingsUpdate(app_duration_ms=-1), "appDurationMs"),
+        (SettingsUpdate(transition_duration_ms=2**31), "transitionDurationMs"),
+        (SettingsUpdate(scroll=Scroll(speed=-1)), "scroll.speed"),
+    ],
+)
+async def test_the_clock_refuses_what_the_library_does_not_check(
+    clock: _Clock, update: SettingsUpdate, field: str
+) -> None:
+    # The clock changes nothing. Observed on awtrix-linux, not seen on a clock.
+    before = await _raw_bytes(clock)
+
+    with pytest.raises(InvalidValueError) as error:
+        await _update(clock, update)
+
+    assert error.value.status == 422
+    assert error.value.field == field
+    assert await _raw_bytes(clock) == before
+
+
+async def test_a_valid_key_next_to_a_refused_one_changes_nothing(
+    clock: _Clock,
+) -> None:
+    # Observed on awtrix-linux, not seen on a clock: all or nothing, and the
+    # first wrong key in the order of the body is named.
+    before = await _raw_bytes(clock)
+    update = SettingsUpdate(saturation=33, time_mode=7, brightness=256, uppercase=False)
+
+    with pytest.raises(InvalidValueError) as error:
+        await _update(clock, update)
+
+    assert error.value.field == "brightness"
+    assert await _raw_bytes(clock) == before
+
+
+async def test_the_clock_accepts_another_case_for_a_word_and_the_library_does_not(
+    clock: _Clock,
+) -> None:
+    # WRITE. Observed on awtrix-linux, not seen on a clock: the raw route takes
+    # any case and stores the canonical spelling, but not for the words of
+    # scroll. The library sends the canonical spelling only.
+    await _raw_patch(clock, {"timeSeparatorMode": "BLINK", "dateOrder": "yearmonthday"})
+
+    raw = await _raw_settings(clock)
+    assert raw["timeSeparatorMode"] == "blink"
+    assert raw["dateOrder"] == "yearMonthDay"
+    with pytest.raises(ValidationError):
+        SettingsUpdate(time_separator_mode="BLINK")  # type: ignore[arg-type]
+    with pytest.raises(InvalidValueError) as error:
+        await _raw_patch(clock, {"scroll": "LOOP"})
+    assert error.value.field == "scroll"
+
+
+async def test_the_clock_alters_an_app_duration_beyond_int64_and_the_library_refuses_it(
+    clock: _Clock,
+) -> None:
+    # WRITE. Observed on awtrix-linux, not seen on a clock: the answer is 200
+    # and the stored number is not the one that was sent.
+    await _raw_patch(clock, {"appDurationMs": 2**63 - 1})
+    assert (await _raw_settings(clock))["appDurationMs"] == 2**63 - 1
+
+    await _raw_patch(clock, {"appDurationMs": 2**63})
+
+    assert (await _raw_settings(clock))["appDurationMs"] == 2**63 - 1
+    with pytest.raises(ValidationError):
+        SettingsUpdate(app_duration_ms=2**63)
+
+
+@pytest.mark.parametrize("gamma", [3.4028235677973366e38, 3.5e38, 1e39])
+async def test_the_clock_loses_a_gamma_beyond_float32_and_the_library_refuses_it(
+    clock: _Clock, gamma: float
+) -> None:
+    # WRITE. Observed on awtrix-linux, not seen on a clock: the answer is 200
+    # and the gamma reads back as null.
+    await _raw_patch(clock, {"gamma": 3.4028234663852886e38})
+    assert (await _raw_settings(clock))["gamma"] == pytest.approx(3.4028234663852886e38)
+
+    await _raw_patch(clock, {"gamma": gamma})
+
+    assert (await _raw_settings(clock))["gamma"] is None
+    with pytest.raises(ValidationError):
+        SettingsUpdate(gamma=gamma)
+
+
+async def test_the_clock_wraps_a_scroll_number_beyond_int32_and_the_library_refuses_it(
+    clock: _Clock,
+) -> None:
+    # WRITE. Observed on awtrix-linux, not seen on a clock.
+    await _raw_patch(clock, {"scroll": {"speed": 2**32 + 5}})
+
+    assert (await _raw_settings(clock))["scroll"]["speed"] == 5
+    with pytest.raises(ValidationError):
+        Scroll(speed=2**32 + 5)
+
+
+async def test_the_clock_takes_null_for_scroll_and_the_bars_as_nothing(
+    clock: _Clock,
+) -> None:
+    # Observed on awtrix-linux, not seen on a clock: the answer is 200 and
+    # nothing changes. The library cannot send null for them.
+    before = await _raw_bytes(clock)
+
+    await _raw_patch(
+        clock, {"scroll": None, "weekdayBar": None, "dateWeekdayBar": None}
+    )
+
+    assert await _raw_bytes(clock) == before
+    with pytest.raises(ValidationError):
+        SettingsUpdate(scroll=None)
+    with pytest.raises(ValidationError):
+        SettingsUpdate(weekday_bar=None)
+
+
+async def test_the_clock_takes_empty_objects_as_nothing_and_the_library_refuses_them(
+    clock: _Clock,
+) -> None:
+    # Observed on awtrix-linux, not seen on a clock.
+    before = await _raw_bytes(clock)
+
+    await _raw_patch(clock, {})
+    await _raw_patch(clock, {"scroll": {}, "weekdayBar": {}})
+
+    assert await _raw_bytes(clock) == before
+    for update in (
+        SettingsUpdate(),
+        SettingsUpdate(scroll=Scroll()),
+        SettingsUpdate(weekday_bar=WeekdayBarUpdate()),
+    ):
+        with pytest.raises(ValueError, match="sets nothing"):
+            await _update(clock, update)
+
+
+_BLUE = Color(0, 0, 255)
+_GREEN = Color(0, 255, 0)
+_RED = Color(255, 0, 0)
+_Q17_APP = "q17-enlarge-apps"
+
+
+async def _wait_for_screen(
+    clock: _Clock, wanted: Callable[[Screen], bool], what: str
+) -> Screen:
+    end = time.monotonic() + 8.0
+    while True:
+        screen = await resolve(clock.display.screen())
+        if wanted(screen):
+            return screen
+        if time.monotonic() > end:
+            pytest.fail(f"the screen did not show {what}")
+        await asyncio.sleep(0.2)
+
+
+async def test_write_enlarge_apps_changes_the_grid_of_a_drawing(clock: _Clock) -> None:
+    # WRITE. Observed on awtrix-linux, not seen on a clock: with enlarge_apps
+    # on, which was the default, a pixel at (10, 2) was a block of 2 by 2 at
+    # columns 20 and 21 and rows 4 and 5, and a pixel at (30, 2) was outside
+    # the grid of 26 by 8. With it off, every pixel was one pixel of the display
+    # of 52 by 16. An app that was pushed before the change was drawn in the new
+    # way without a new push.
+    drawing = Drawing().pixel(10, 2, _GREEN).pixel(30, 2, _RED)
+    apps_before = [entry.name for entry in await resolve(clock.apps.list())]
+    try:
+        await _update(clock, SettingsUpdate(auto_transition=False, enlarge_apps=True))
+        await resolve(clock.apps.push(_Q17_APP, PushedApp(draw=drawing)))
+        await resolve(clock.apps.show(_Q17_APP))
+
+        enlarged = await _wait_for_screen(
+            clock,
+            lambda s: all(s.pixel(x, y) == _GREEN for x in (20, 21) for y in (4, 5)),
+            "the enlarged pixel",
+        )
+        assert enlarged.pixel(30, 2) != _RED
+        assert _RED not in set(enlarged.rows()[2])
+
+        await _update(clock, SettingsUpdate(enlarge_apps=False))
+        single = await _wait_for_screen(
+            clock,
+            lambda s: s.pixel(10, 2) == _GREEN and s.pixel(30, 2) == _RED,
+            "the single pixels",
+        )
+        assert single.pixel(20, 4) != _GREEN
+    finally:
+        with suppress(NotFoundError):
+            await resolve(clock.apps.delete(_Q17_APP))
+
+    assert [entry.name for entry in await resolve(clock.apps.list())] == apps_before
