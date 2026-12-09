@@ -81,6 +81,41 @@ def delete_app(name: str) -> Operation[None]:
     return Operation(method="DELETE", path=f"{_PATH}/{_checked(name)}", parse=parse_ok)
 
 
+def show_app(name: str, fast: bool = False) -> Operation[None]:
+    """Switch the display to the app of a name.
+
+    ``ValueError`` is raised for a name that is not text or that ``AppName``
+    refuses, and for a ``fast`` that is not a ``bool``: the clock took a number
+    or a text there as no, so the value would be changed without a sign. The
+    name goes in the body, which is always an object with both keys.
+    """
+    if not isinstance(name, str):
+        raise ValueError(  # noqa: TRY004
+            f"a name must be a str, not {type(name).__name__}"
+        )
+    checked = _check_app_name(name)
+    if not isinstance(fast, bool):
+        raise ValueError(  # noqa: TRY004
+            f"fast must be a bool, not {type(fast).__name__}"
+        )
+    return Operation(
+        method="PUT",
+        path=f"{_PATH}/active",
+        json_body={"name": checked, "fast": fast},
+        parse=parse_ok,
+    )
+
+
+def next_app() -> Operation[None]:
+    """Switch the display to the next app of the rotation."""
+    return Operation(method="POST", path=f"{_PATH}/next", parse=parse_ok)
+
+
+def previous_app() -> Operation[None]:
+    """Switch the display to the previous app of the rotation."""
+    return Operation(method="POST", path=f"{_PATH}/previous", parse=parse_ok)
+
+
 def push_apps(name: str, apps: Sequence[PushedApp]) -> Operation[None]:
     """Push a list of apps, which the clock names ``name0``, ``name1`` and so on.
 

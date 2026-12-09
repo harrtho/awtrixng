@@ -4,7 +4,15 @@ import builtins
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.apps import delete_app, list_apps, push_app, push_apps
+from awtrixng._requests.apps import (
+    delete_app,
+    list_apps,
+    next_app,
+    previous_app,
+    push_app,
+    push_apps,
+    show_app,
+)
 from awtrixng.models.apps import AppInfo
 from awtrixng.models.pushed_app import PushedApp
 
@@ -123,6 +131,62 @@ class AppsResource:
         """
         self._client._send(delete_app(name))
 
+    def show(self, name: str, fast: bool = False) -> None:
+        """Switch the display to the app of a name.
+
+        On awtrix-linux, the app was shown at once and stayed for its display
+        time, which started again with the call. By the upstream guide, the
+        rotation goes on after that when automatic transition is on, and it
+        did on awtrix-linux. With ``fast`` the display jumped to the app there.
+        Without it the clock played its transition, which took about half a
+        second. The name of a built-in app such as ``Time`` worked there, and
+        so did a pushed app that was not part of an order. Names were case
+        sensitive. An app of a list was addressed by the name that the clock
+        gave it, such as ``name0``, and not by the base name, see
+        ``push_many``.
+
+        ``NotFoundError`` is raised if the clock has no such app that it can
+        show. On awtrix-linux that was also the case for an app that was turned
+        off in the order, and the display was not changed. A name is not checked
+        before the request, so a typo is found by that error. By the upstream
+        description, an app that runs only on demand is started this way, which
+        can fail with ``InsufficientStorageError`` or ``UnavailableError``; that
+        was not seen on awtrix-linux. While a notification was held on the
+        display there, the call was accepted, and the notification stayed in
+        front until it was dismissed.
+
+        ``ValueError`` is raised, and nothing is sent, for a name that is not
+        text or that ``AppName`` refuses, which includes ``active``, ``next``,
+        ``previous`` and ``order``, and for a ``fast`` that is not a ``bool``.
+        The check of ``fast`` is strict because awtrix-linux read a number, a
+        text or ``null`` there as false, and so changed what was asked for
+        without a sign.
+        """
+        self._client._send(show_app(name, fast))
+
+    def next(self) -> None:
+        """Switch the display to the next app of the rotation.
+
+        On awtrix-linux, the clock played its transition, and after the last
+        app came the first one again. Apps that were turned off were skipped,
+        and the apps of an order came before the others. With one app left in
+        the rotation, nothing changed. The answer was a success in every case,
+        also with no app to show, so nothing is raised for that. A
+        notification that was held on the display kept its place there, and
+        the current app did not change.
+        """
+        self._client._send(next_app())
+
+    def previous(self) -> None:
+        """Switch the display to the previous app of the rotation.
+
+        The same as ``next``, in the other direction: on awtrix-linux, the
+        last app came before the first one. By the upstream guide, the
+        rotation then runs on in its usual direction, starting from the app
+        that this call has shown.
+        """
+        self._client._send(previous_app())
+
 
 class AsyncAppsResource:
     """The apps of the clock. Use it as ``client.apps``."""
@@ -232,3 +296,59 @@ class AsyncAppsResource:
         text or that ``AppName`` refuses.
         """
         await self._client._send(delete_app(name))
+
+    async def show(self, name: str, fast: bool = False) -> None:
+        """Switch the display to the app of a name.
+
+        On awtrix-linux, the app was shown at once and stayed for its display
+        time, which started again with the call. By the upstream guide, the
+        rotation goes on after that when automatic transition is on, and it
+        did on awtrix-linux. With ``fast`` the display jumped to the app there.
+        Without it the clock played its transition, which took about half a
+        second. The name of a built-in app such as ``Time`` worked there, and
+        so did a pushed app that was not part of an order. Names were case
+        sensitive. An app of a list was addressed by the name that the clock
+        gave it, such as ``name0``, and not by the base name, see
+        ``push_many``.
+
+        ``NotFoundError`` is raised if the clock has no such app that it can
+        show. On awtrix-linux that was also the case for an app that was turned
+        off in the order, and the display was not changed. A name is not checked
+        before the request, so a typo is found by that error. By the upstream
+        description, an app that runs only on demand is started this way, which
+        can fail with ``InsufficientStorageError`` or ``UnavailableError``; that
+        was not seen on awtrix-linux. While a notification was held on the
+        display there, the call was accepted, and the notification stayed in
+        front until it was dismissed.
+
+        ``ValueError`` is raised, and nothing is sent, for a name that is not
+        text or that ``AppName`` refuses, which includes ``active``, ``next``,
+        ``previous`` and ``order``, and for a ``fast`` that is not a ``bool``.
+        The check of ``fast`` is strict because awtrix-linux read a number, a
+        text or ``null`` there as false, and so changed what was asked for
+        without a sign.
+        """
+        await self._client._send(show_app(name, fast))
+
+    async def next(self) -> None:
+        """Switch the display to the next app of the rotation.
+
+        On awtrix-linux, the clock played its transition, and after the last
+        app came the first one again. Apps that were turned off were skipped,
+        and the apps of an order came before the others. With one app left in
+        the rotation, nothing changed. The answer was a success in every case,
+        also with no app to show, so nothing is raised for that. A
+        notification that was held on the display kept its place there, and
+        the current app did not change.
+        """
+        await self._client._send(next_app())
+
+    async def previous(self) -> None:
+        """Switch the display to the previous app of the rotation.
+
+        The same as ``next``, in the other direction: on awtrix-linux, the
+        last app came before the first one. By the upstream guide, the
+        rotation then runs on in its usual direction, starting from the app
+        that this call has shown.
+        """
+        await self._client._send(previous_app())

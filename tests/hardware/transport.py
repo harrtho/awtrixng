@@ -31,7 +31,7 @@ from tests.routes import ROUTES
 # route that changes something is not allowed until it is added here or to
 # REFUSED_FEATURES.
 REVERSIBLE_FEATURES: Final = frozenset(
-    {"F10", "F11", "F12", "F14", "F15", "F16", "F18", "F19", "F20"}
+    {"F10", "F11", "F12", "F14", "F15", "F16", "F18", "F19", "F20", "F22", "F23", "F24"}
 )
 # Changes that are decided against: F17 dismisses the notification that is shown,
 # which can be one of the owner.
