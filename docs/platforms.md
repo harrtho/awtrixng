@@ -750,10 +750,8 @@ the hardware transport passes the read for exactly `/api/v1/settings` only.
   only with two or more in the loop.
 - A change of `autoTransition` and `appDurationMs` was still there after the
   container was restarted.
-- `POST /api/v1/settings/reset` was answered with 200 and `{"ok": true}` on the
-  container of the probe, and the settings differed afterwards. A `GET` of that
-  path was answered with 405 ("allowed: POST"). The library does not use this
-  route, and the hardware transport refuses it with every option.
+- `POST /api/v1/settings/reset` is described in the block "Reset of the settings"
+  below.
 - Not tried: a `403` in the setup mode, which upstream describes for these routes.
   By the upstream description, `enlargeApps` draws pushed apps at double size, as
   if the display were 26 by 8 pixels, and some keys exist for some platforms only.
@@ -869,6 +867,72 @@ hardware test writes settings.
   Only a pushed app was drawn here, and a TC002 was not looked at.
 - Not tried: any key list of a platform other than `linux`, and the behaviour of
   a TC001 or a TC002 for any item above.
+
+#### Reset of the settings
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own, and checked
+by `tests/integration/test_settings_reset.py`. The output of the probes is not
+part of the repository. Nothing here was seen on a TC001 or a TC002, and the
+hardware transport refuses `POST /api/v1/settings/reset` with every option, so no
+hardware test resets a clock.
+
+- Answer. `POST` answered 200 with `{"ok":true}` and the content type
+  `application/json`. It did so with no body, with a JSON body, with a query, with
+  a text body, with an Authorization header and with a broken JSON body, and each
+  of these reset the program. `GET`, `PUT`, `PATCH`, `DELETE` and `HEAD` were
+  answered with 405, code `methodNotAllowed` and the message "allowed: POST", and
+  reset nothing. No `Allow` header was among the headers. `OPTIONS` was answered
+  with 204.
+- Restart. The process ended with the exit code 0 shortly after the answer. A
+  container without a restart policy stayed stopped, so the probes and the
+  integration tests use `--restart unless-stopped`. `resetReason` read `unknown`
+  before and after, and `uptimeSeconds` did not start again from 0 with the
+  process.
+- Time until it was back. The connection was refused about 0.1 seconds after the
+  request, and the program answered again after 0.2 seconds in the first reset of
+  a container, in two probes. In a probe of six resets in a row, the sixth took
+  3.39 seconds. Longer waits for later resets in a row were seen too, and are
+  possibly caused by the restart delay of Docker, which was not checked. Whether
+  Docker gives a restarted container another port on the host was not checked
+  either, so the probes and the tests ask for the port again.
+- Settings. In two probes, all 46 keys read as those of a fresh container after a
+  reset. In the probe with the most changes, they were brightness, saturation,
+  gamma, colors, `scroll`, the weekday bars and others, and `settings.json` in
+  the data folder was gone. The defaults were still there after a restart of the
+  container. A first probe changed only `time24h`, through the settings of the
+  `Time` app, because its change of the settings was refused with 422 for an
+  unknown key, and the reset restored it. As in the block above, `weekdayBar` and
+  `dateWeekdayBar` changed together.
+- What stayed. The `/system` configuration (host name, MQTT host and user),
+  `device.json`, an installed script with its file, and the order and the
+  switched-off apps in `apploop.json`. A pushed app is kept in memory only and
+  was gone: the order list still named it, and `apps` listed it with `present`
+  false.
+- The library. `reset(confirm=True)` returned `None` ten times with the
+  synchronous client and ten times with the asynchronous one. Without
+  `confirm=True`, with `False`, `1`, `"yes"` and `None`, `ConfirmationRequiredError`
+  was raised, and a positional argument raised `TypeError`.
+- A call right after the reset. With the synchronous client, `settings.get()`
+  right after the reset raised `InvalidResponseError` in five of five runs of one
+  probe and in three of three runs of another, because the answer was a 200 with
+  `Content-Length` 0, `Keep-Alive` and no content type. Where that answer came
+  from, the program or the port mapping of Docker, was not found out. A raw `GET`
+  of the same path in a loop was refused (connection refused) once and then
+  answered correctly. A client that was used before the reset raised
+  `ConnectionFailed` ("connection closed early") and then, on the next two calls,
+  a refused connection.
+- A data folder that could not be written to. After `chmod a-w /data`, the reset
+  was answered with 200 and the program restarted, but `settings.json` stayed and
+  brightness 44 read as before, so the settings were not reset. There was no 507.
+  With a data folder that could be written to, the file was removed and the
+  default was read.
+- Integration tests. Each test that resets uses a container of its own, with a
+  restart policy, a free loopback port and a deadline of 60 seconds. They check
+  that the raw settings read as those of a fresh container, that the `/system`
+  configuration is the same afterwards and that a pushed app is gone or not
+  present, and that a call without `confirm=True` restarts nothing.
+- Not tried: the answer in the setup mode, and what happens to Wi-Fi and MQTT
+  with a real network, as the container has neither.
 
 ### Observed by hand
 
