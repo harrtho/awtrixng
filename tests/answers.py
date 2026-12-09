@@ -557,7 +557,7 @@ SETTINGS_LINUX: dict[str, Any] = {
     "scroll": {
         "mode": "loop",
         "direction": "right",
-        "entry": "edge",
+        "entry": "offscreen",
         "whenFits": "scroll",
         "speed": 150,
         "gap": 12,
