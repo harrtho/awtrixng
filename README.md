@@ -32,6 +32,10 @@ checked with a TC001 and a TC002 by reading only, see
 for what was seen on each. What the library refuses to send is listed under
 Inputs that the library refuses.
 
+Guides for the apps and for the settings are in
+[`docs/apps.md`](https://github.com/harrtho/awtrixng/blob/main/docs/apps.md) and
+[`docs/settings.md`](https://github.com/harrtho/awtrixng/blob/main/docs/settings.md).
+
 ## Requirements
 
 - Python 3.11 or newer

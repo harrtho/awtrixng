@@ -1,0 +1,117 @@
+# Apps
+
+This guide shows how to work with the apps of a clock: reading the list, pushing
+and deleting apps, showing one, switching apps on and off, ordering them, and
+reading and changing the settings of the built-in apps. It points to the
+[README](../README.md) for the details and to [platforms.md](platforms.md) for what
+was seen on each platform, and does not repeat them. Every observation on this
+page is attributed as it is there: *upstream* is the documentation of the
+firmware, *awtrix-linux* is the firmware as a Linux program, and nothing here was
+seen on a TC001 or a TC002 unless it says so.
+
+On a TC001 and a TC002, the owner reported that the hardware test that reads the
+list and the one that shows an app and moves to the next and the previous one
+passed on 2026-12-09; run details are not recorded. The other calls on this page
+were not seen on a clock.
+
+All methods are on `clock.apps`. The asynchronous client has the same methods,
+which are awaited.
+
+## Reading the list of apps
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    for app in clock.apps.list():
+        print(app.name, app.origin, app.enabled, app.in_loop, app.slot)
+```
+
+`list()` returns an `AppInfo` for each app, in the order of the clock. A name that
+the order holds, though no app has it, is listed with `present` false. The fields
+of scripts and modules follow the upstream documentation and were checked with
+mock data only. See [App list](../README.md#app-list).
+
+## Pushing and deleting apps
+
+```python
+from awtrixng import AwtrixClient, PushedApp
+
+with AwtrixClient("awtrix.local") as clock:
+    clock.apps.push("weather", PushedApp(text="21 C"))
+    clock.apps.push_many("stocks", [PushedApp(text="ABC 12"), PushedApp(text="XYZ 34")])
+    clock.apps.delete("weather")
+```
+
+`push` replaces the app of the same name completely, and `push_many` makes the
+names `stocks0`, `stocks1` and so on. `lifetime_ms` and `lifetime_expiry` limit
+how long an app stays. `delete` raises nothing for a name that no app has, so a
+typo goes unnoticed. By the upstream description, pushed apps are in the memory of
+the clock and are gone after a restart; on awtrix-linux, a pushed app was gone
+after a reset of the settings, which restarts it. See
+[Pushed apps](../README.md#pushed-apps), and
+[payload.md](payload.md) for the fields of an app.
+
+## Showing an app
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    clock.apps.show("weather", fast=True)
+    clock.apps.next()
+    clock.apps.previous()
+```
+
+`show` takes the name of an app, and `fast` must be a `bool`. A name that no app
+has, and an app that is switched off, raise `NotFoundError` on awtrix-linux.
+`next` and `previous` skip an app that is switched off there. See
+[Showing an app](../README.md#showing-an-app).
+
+## Switching apps on and off, and the order
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    clock.apps.set_enabled("Date", False)
+    clock.apps.set_order(["Date"], ["weather", "Time"])
+```
+
+**`disabled` of `set_order` is the complete list of the switched-off apps.** Every
+app that it does not name is switched on, also one that `set_enabled` switched off
+before. `set_order(["Date"])` leaves `Date` as the only app that is off. To change
+one app, use `set_enabled`. `disabled` is required, and `order` lists the apps
+that come first, in that order. If the clock applied a change but could not save
+it, `NotPersistedError` is raised. By the upstream documentation, and not seen on
+a clock, the TC002 ignores the apps Date, Temperature, Humidity and Battery in an
+order. See [Order and switching apps](../README.md#order-and-switching-apps).
+
+## Settings of the built-in apps
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    config = clock.apps.builtin_config("Time")
+    for field in config.fields:
+        print(field.key, field.type, field.value)
+    clock.apps.update_builtin_config("Time", {"time24h": False})
+```
+
+`builtin_config` reads the settings of an app such as `Time` or `Date`, and
+`update_builtin_config` changes them, all or nothing. Which settings an app has
+depends on the clock, so read them and do not assume them. These are the global
+settings of the clock, the same ones that `settings.get()` and `settings.update()`
+read and change, see [settings.md](settings.md). By the upstream description, the
+TC002 offers the settings of `Time` only, and nothing here was seen on a clock.
+See [Settings of the built-in apps](../README.md#settings-of-the-built-in-apps).
+
+## Errors
+
+An error answer raises an `ApiError` or a subclass, such as `NotFoundError`
+for an unknown or switched-off app, `InvalidValueError` for a wrong value, and
+`InsufficientStorageError` for a push beyond the 50 pushed apps of the clock. A
+name or an input that the library refuses raises `ValueError` and sends nothing,
+see [Inputs that the library refuses](../README.md#inputs-that-the-library-refuses)
+and [Errors](../README.md#errors).
