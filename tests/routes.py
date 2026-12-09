@@ -35,7 +35,7 @@ from awtrixng._requests.display import (
 )
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.notifications import dismiss_notification, send_notification
-from awtrixng._requests.settings import get_settings, update_settings
+from awtrixng._requests.settings import get_settings, reset_settings, update_settings
 from awtrixng.models.notification import Notification
 from awtrixng.models.pushed_app import PushedApp
 from awtrixng.models.settings_update import SettingsUpdate
@@ -150,5 +150,12 @@ ROUTES: Final = (
         "/api/v1/settings",
         update_settings,
         {"update": SettingsUpdate(brightness=1)},
+    ),
+    Route(
+        "F31",
+        "POST",
+        "/api/v1/settings/reset",
+        reset_settings,
+        {"confirm": True},
     ),
 )

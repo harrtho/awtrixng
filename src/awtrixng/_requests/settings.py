@@ -2,7 +2,12 @@
 
 from typing import Final
 
-from awtrixng._requests.base import Operation, model_parser
+from awtrixng._requests.base import (
+    Operation,
+    model_parser,
+    parse_ok,
+    require_confirmation,
+)
 from awtrixng.models.base import _wire_dump
 from awtrixng.models.settings import Settings
 from awtrixng.models.settings_update import SettingsUpdate
@@ -48,4 +53,21 @@ def update_settings(update: SettingsUpdate) -> Operation[Settings]:
             raise ValueError(f"{name} sets nothing: set a member or leave it out")
     return Operation(
         method="PATCH", path=_PATH, json_body=body, parse=model_parser(Settings)
+    )
+
+
+def reset_settings(*, confirm: bool = False) -> Operation[None]:
+    """Reset all settings of the clock to their defaults, and restart it.
+
+    ``ConfirmationRequiredError`` is raised unless ``confirm`` is ``True``
+    itself. The request has no body and no query. The clock answers before it
+    restarts, so the cached capabilities are dropped once the request has been
+    sent, whether it succeeds or not.
+    """
+    require_confirmation(confirm, "Resetting the settings")
+    return Operation(
+        method="POST",
+        path=f"{_PATH}/reset",
+        parse=parse_ok,
+        drops_capabilities=True,
     )

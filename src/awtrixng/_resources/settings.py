@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.settings import get_settings, update_settings
+from awtrixng._requests.settings import get_settings, reset_settings, update_settings
 from awtrixng.models.settings import Settings
 from awtrixng.models.settings_update import SettingsUpdate
 
@@ -98,6 +98,42 @@ class SettingsResource:
         """
         return self._client._send(update_settings(update))
 
+    def reset(self, *, confirm: bool = False) -> None:
+        """Reset all settings of the clock to their defaults, and restart it.
+
+        Nothing is sent unless ``confirm`` is ``True`` itself: ``1``, ``"yes"``
+        and ``None`` do not confirm, and ``ConfirmationRequiredError`` is
+        raised, with a message that names the action and ``confirm=True``.
+        ``confirm`` can only be given by keyword.
+
+        The clock answers before it restarts, so the call returns ``None`` when
+        it has answered, and nothing is waited for: a call that follows at once
+        can fail with ``ConnectionFailed`` until the clock is back, or with
+        ``InvalidResponseError``, which was seen with the synchronous client
+        only, and the library does not hide that. The cached
+        capabilities are dropped once the request has been sent, also if it
+        failed, and are fetched again with the next call that needs them. An
+        answer that does not say ``{"ok":true}`` raises ``InvalidResponseError``.
+        ``AuthenticationError`` is raised for a 401, and an answer of 503 is
+        retried and then raises ``DeviceBusyError``.
+
+        By the upstream description, the configuration of the system, such as
+        Wi-Fi and MQTT, stays as it is. On awtrix-linux, the settings read back
+        as those of a new clock, with brightness, colors, scrolling and the
+        weekday bars at their defaults, while the system configuration, the
+        scripts and the lists of the order and of the switched-off apps were
+        kept, and a pushed app, which is only in memory, was gone after the
+        restart. It answered 200 with ``{"ok":true}`` for a request without a
+        body, and with a JSON body, a query, a text body, an Authorization
+        header or a broken JSON body, and the library sends none of these. With
+        a data folder that could not be written to, it answered 200 and
+        restarted all the same, but the saved settings were not reset, so a 200
+        is no proof that they were.
+
+        Nothing here was seen on a hardware clock.
+        """
+        self._client._send(reset_settings(confirm=confirm))
+
 
 class AsyncSettingsResource:
     """The settings of the clock. Use it as ``client.settings``."""
@@ -184,3 +220,39 @@ class AsyncSettingsResource:
         Nothing here was seen on a hardware clock.
         """
         return await self._client._send(update_settings(update))
+
+    async def reset(self, *, confirm: bool = False) -> None:
+        """Reset all settings of the clock to their defaults, and restart it.
+
+        Nothing is sent unless ``confirm`` is ``True`` itself: ``1``, ``"yes"``
+        and ``None`` do not confirm, and ``ConfirmationRequiredError`` is
+        raised, with a message that names the action and ``confirm=True``.
+        ``confirm`` can only be given by keyword.
+
+        The clock answers before it restarts, so the call returns ``None`` when
+        it has answered, and nothing is waited for: a call that follows at once
+        can fail with ``ConnectionFailed`` until the clock is back, or with
+        ``InvalidResponseError``, which was seen with the synchronous client
+        only, and the library does not hide that. The cached
+        capabilities are dropped once the request has been sent, also if it
+        failed, and are fetched again with the next call that needs them. An
+        answer that does not say ``{"ok":true}`` raises ``InvalidResponseError``.
+        ``AuthenticationError`` is raised for a 401, and an answer of 503 is
+        retried and then raises ``DeviceBusyError``.
+
+        By the upstream description, the configuration of the system, such as
+        Wi-Fi and MQTT, stays as it is. On awtrix-linux, the settings read back
+        as those of a new clock, with brightness, colors, scrolling and the
+        weekday bars at their defaults, while the system configuration, the
+        scripts and the lists of the order and of the switched-off apps were
+        kept, and a pushed app, which is only in memory, was gone after the
+        restart. It answered 200 with ``{"ok":true}`` for a request without a
+        body, and with a JSON body, a query, a text body, an Authorization
+        header or a broken JSON body, and the library sends none of these. With
+        a data folder that could not be written to, it answered 200 and
+        restarted all the same, but the saved settings were not reset, so a 200
+        is no proof that they were.
+
+        Nothing here was seen on a hardware clock.
+        """
+        await self._client._send(reset_settings(confirm=confirm))

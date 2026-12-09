@@ -36,7 +36,8 @@ The rules, in this order:
    the settings of a built-in app (F28) is always refused too: the settings are
    global and are not owned by an app of the tests. The route that changes the
    settings of the clock (F30) is always refused as well, with every option, for
-   the same reason.
+   the same reason, and so is the route that resets them (F31), which also
+   restarts the clock.
 """
 
 import json
@@ -69,17 +70,15 @@ REVERSIBLE_FEATURES: Final = frozenset(
         "F26",
     }
 )
-# Reminder: the route that resets the settings of the clock (F31) must be added
-# here in the same commit as its row in tests/routes.py, as only the read of the
-# settings (F29) is let past the refused word.
 # Changes that are decided against: F17 dismisses the notification that is shown,
 # which can be one of the owner. F25 replaces the apps that are switched off and
 # the order of all apps, and so it can change the apps of the owner, and it is
 # refused with every option. F28 changes global settings that cannot be limited
 # to the apps of the tests, and is refused with every option as well. F30
 # changes the same global settings, and is refused with every option too: no
-# hardware test writes settings.
-REFUSED_FEATURES: Final = frozenset({"F17", "F25", "F28", "F30"})
+# hardware test writes settings. F31 resets them and restarts the clock, and is
+# refused with every option as well.
+REFUSED_FEATURES: Final = frozenset({"F17", "F25", "F28", "F30", "F31"})
 # Apps and notifications of the tests have this prefix, and no others may be
 # pushed, deleted or dismissed. The path is lower case when it is compared.
 NAME_PREFIX: Final = "awtrixng-hw-"

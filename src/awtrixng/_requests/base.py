@@ -15,7 +15,11 @@ from urllib.parse import quote
 from pydantic import SecretStr, TypeAdapter
 
 from awtrixng._requests.errors import error_from_answer
-from awtrixng.exceptions import AwtrixError, InvalidResponseError
+from awtrixng.exceptions import (
+    AwtrixError,
+    ConfirmationRequiredError,
+    InvalidResponseError,
+)
 from awtrixng.models.base import UNSET, ResponseModel
 
 _T = TypeVar("_T")
@@ -140,6 +144,19 @@ class Operation(Generic[_T_co]):
             type(self.body_limit) is not int or self.body_limit <= 0
         ):
             raise ValueError("a body limit must be a BodyLimit or a positive int")
+
+
+def require_confirmation(confirm: object, action: str) -> None:
+    """Raise ``ConfirmationRequiredError`` unless ``confirm`` is ``True``.
+
+    Only ``True`` itself confirms: ``1``, ``"yes"`` and ``None`` do not. A
+    builder of a destructive request calls this first, so that nothing is sent
+    without the confirmation. ``action`` says what would be done, such as
+    ``"Resetting the settings"``. The message names it and ``confirm=True`` and
+    holds no data of the clock.
+    """
+    if confirm is not True:
+        raise ConfirmationRequiredError(f"{action} needs confirm=True")
 
 
 def quote_segment(segment: str) -> str:
