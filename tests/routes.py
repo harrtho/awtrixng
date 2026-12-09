@@ -35,9 +35,10 @@ from awtrixng._requests.display import (
 )
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.notifications import dismiss_notification, send_notification
-from awtrixng._requests.settings import get_settings
+from awtrixng._requests.settings import get_settings, update_settings
 from awtrixng.models.notification import Notification
 from awtrixng.models.pushed_app import PushedApp
+from awtrixng.models.settings_update import SettingsUpdate
 
 
 @dataclass(frozen=True)
@@ -143,4 +144,11 @@ ROUTES: Final = (
         {"name": "x", "changes": {"time24h": True}},
     ),
     Route("F29", "GET", "/api/v1/settings", get_settings),
+    Route(
+        "F30",
+        "PATCH",
+        "/api/v1/settings",
+        update_settings,
+        {"update": SettingsUpdate(brightness=1)},
+    ),
 )
