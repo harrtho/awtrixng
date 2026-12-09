@@ -12,7 +12,10 @@ The rules, in this order:
 2. A path outside of the API of the library, or one that names something that
    cannot be undone, is always refused, with every option.
 3. Reading (GET and HEAD) is then allowed for the GET routes of
-   ``tests/routes.py`` only.
+   ``tests/routes.py`` only. A name in a path, such as that of a pushed app, is
+   one of the tests there, except for the settings of a built-in app (F27),
+   which may be read for any name, as no change comes with it. Nothing else is
+   widened.
 4. Anything else needs ``writes`` and a route from ``tests/routes.py`` that is
    known to be reversible.
 5. The body of a change to what is shown and played is read. It must be an
@@ -27,7 +30,9 @@ The rules, in this order:
    the pattern of the route checks, and the body must be exactly ``true`` or
    ``false``. It has no query. The route that sets the order and the switched-off
    apps for all apps (F25) is always refused, as it can change the apps of the
-   owner and cannot be limited to the apps of the tests.
+   owner and cannot be limited to the apps of the tests. The route that changes
+   the settings of a built-in app (F28) is always refused too: the settings are
+   global and are not owned by an app of the tests.
 """
 
 import json
@@ -69,6 +74,9 @@ REFUSED_FEATURES: Final = frozenset({"F17", "F25", "F28"})
 # Apps and notifications of the tests have this prefix, and no others may be
 # pushed, deleted or dismissed. The path is lower case when it is compared.
 NAME_PREFIX: Final = "awtrixng-hw-"
+# The routes that may be read for the name of any app, as they only read. The
+# name of a change always stays limited to the prefix of the tests.
+_ANY_NAME_READ_FEATURES: Final = frozenset({"F27"})
 # The routes whose bodies are read: they carry what is shown and played. F22 is
 # the app to show, which is checked further by _check_show.
 _BODY_FEATURES: Final = frozenset({"F16", "F19", "F22"})
@@ -160,16 +168,20 @@ def normalize_path(raw_path: bytes | str) -> str:
 _PLACEHOLDERS: Final = {"{id}": "[0-9]+", "{name}": f"{re.escape(NAME_PREFIX)}[^/]+"}
 
 
-def _template_pattern(path: str) -> re.Pattern[str]:
+def _template_pattern(path: str, *, any_name: bool = False) -> re.Pattern[str]:
+    """Return the pattern of a route, with any name in it if ``any_name`` is set."""
     pattern = re.escape(path.casefold())
-    for placeholder, expression in _PLACEHOLDERS.items():
+    placeholders = {**_PLACEHOLDERS, "{name}": "[^/]+"} if any_name else _PLACEHOLDERS
+    for placeholder, expression in placeholders.items():
         pattern = pattern.replace(re.escape(placeholder), expression)
     return re.compile(pattern)
 
 
 # What a request may read, and what it may change, from the table of routes.
 _READ_ROUTES: Final = tuple(
-    _template_pattern(route.path) for route in ROUTES if route.method == "GET"
+    _template_pattern(route.path, any_name=route.feature in _ANY_NAME_READ_FEATURES)
+    for route in ROUTES
+    if route.method == "GET"
 )
 _WRITE_ROUTES: Final = tuple(
     (route.method, _template_pattern(route.path), route.feature)
