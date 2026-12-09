@@ -1088,3 +1088,237 @@ def test_the_order_is_refused_with_every_option(
 ) -> None:
     with pytest.raises(RefusedRequestError):
         _switch(content or None, path=path, method=method, writes=writes)
+
+
+_CONFIG = "/api/v1/apps/builtin/{}/config"
+_CONFIG_BODIES = [
+    b"",
+    b"{}",
+    b'{"time24h": false}',
+    b'{"weekdayBar": {"show": false}}',
+    b'{"weekdayBar.show": false}',
+    b"[]",
+    b"null",
+    b"not json",
+]
+
+
+def _config_request(
+    method: str,
+    path: str,
+    *,
+    writes: bool,
+    content: bytes | None = None,
+    headers: dict[str, str] | None = None,
+) -> None:
+    check_request(
+        httpx.Request(method, f"{_HOST}{path}", content=content, headers=headers),
+        writes=writes,
+    )
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", sorted(READ_METHODS))
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Time",
+        "Date",
+        "Temperature",
+        "TIME",
+        "%54ime",
+        "%2554ime",
+        "awtrixng-hw-test",
+        "My%20App",
+        "a" * 32,
+    ],
+)
+def test_the_settings_of_any_built_in_app_are_read(
+    name: str, method: str, writes: bool
+) -> None:
+    assert _passes(method, _CONFIG.format(name), writes=writes)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/API/V1/Apps/Builtin/Time/Config",
+        "/api/v1/apps/builtin/Time/config/",
+        "/api/v1//apps//builtin//Time//config",
+        "/api/v1/apps/./builtin/Time/config",
+        "/api/v1/apps/x/../builtin/Time/config",
+        "/api/v1/apps/builtin/Time/config?x=1",
+        "/api/v1/apps/builtin/Time/config?",
+        "/api/v1/apps/builtin/Time/config#x",
+        "/api/v1/%61pps/builtin/Time/%63onfig",
+        "/api/v1/apps/builtin/Time%2Fconfig",
+        "/api/v1/apps/builtin/Time/%2e%2e/Date/config",
+    ],
+)
+def test_the_settings_are_read_whatever_the_spelling_of_the_path(
+    path: str, writes: bool
+) -> None:
+    assert _passes("GET", path, writes=writes)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/apps/builtin",
+        "/api/v1/apps/builtin/",
+        "/api/v1/apps/builtin/Time",
+        "/api/v1/apps/builtin//config",
+        "/api/v1/apps/builtin/config",
+        "/api/v1/apps/builtin/Time/config/extra",
+        "/api/v1/apps/builtin/Time/other",
+        "/api/v1/apps/builtin/Time/../config",
+        "/api/v1/apps/builtin/Time/../../active/config",
+        "/api/v1/apps/builtin/%2e%2e/config",
+        "/api/v1/apps/builtin/Time/config/..%2f..%2fsettings",
+        "/api/v1/apps/builtin/a/b/config",
+        "/api/v1/apps/Time/config",
+        "/api/v1/builtin/Time/config",
+        "/api/v1/apps/builtins/Time/config",
+        "/api/v1/apps/builtin/Time/configs",
+        "/api/v1/apps/builtin/Time/config%0a",
+        "/api/v1/apps/builtin/Time%00/config",
+    ],
+)
+def test_a_path_next_to_the_settings_is_not_read(path: str, writes: bool) -> None:
+    assert not _passes("GET", path, writes=writes)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("word", ["reset", "Update", "ROOT-restore", "settings", "ota"])
+def test_a_name_with_a_refused_word_is_not_read(word: str, writes: bool) -> None:
+    assert not _passes("GET", _CONFIG.format(word), writes=writes)
+
+
+@pytest.mark.parametrize("content", [b"x", b"{}", b'{"time24h": false}'])
+def test_a_read_of_the_settings_with_a_body_is_refused(content: bytes) -> None:
+    with pytest.raises(RefusedRequestError):
+        _config_request("GET", _CONFIG.format("Time"), writes=True, content=content)
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "X-HTTP-Method-Override",
+        "x-method-override",
+        "Content-Encoding",
+        "Transfer-Encoding",
+    ],
+)
+def test_a_read_of_the_settings_with_a_hiding_header_is_refused(header: str) -> None:
+    with pytest.raises(RefusedRequestError):
+        _config_request(
+            "GET", _CONFIG.format("Time"), writes=True, headers={header: "PATCH"}
+        )
+
+
+def test_only_the_settings_of_a_built_in_app_are_read_for_any_name() -> None:
+    named = [route for route in ROUTES if "{name}" in route.path]
+
+    assert named
+    for route in named:
+        path = route.path.replace("{name}", "Time")
+        # The name Time is not one of the tests, so only F27 may pass with it.
+        assert _passes(route.method, path, writes=True) is (route.feature == "F27")
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("content", _CONFIG_BODIES)
+@pytest.mark.parametrize("method", ["PATCH", "PUT", "POST", "DELETE"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        _CONFIG.format("Time"),
+        _CONFIG.format("awtrixng-hw-test"),
+        _CONFIG.format("Date") + "/",
+        _CONFIG.format("Time") + "?x=1",
+        "/API/V1/Apps/Builtin/Time/Config",
+        "/api/v1/apps/builtin/%54ime/config",
+        "/api/v1//apps/./builtin/Time/config",
+    ],
+)
+def test_changing_the_settings_of_a_built_in_app_is_refused_with_every_option(
+    path: str, method: str, content: bytes, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError):
+        _config_request(method, path, writes=writes, content=content or None)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", ["PATCH", "PUT", "POST"])
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"X-HTTP-Method-Override": "GET"},
+        {"X-Method-Override": "GET"},
+        {"X-HTTP-Method": "GET"},
+        {"X-Original-Method": "GET"},
+        {"Content-Encoding": "gzip"},
+        {"Transfer-Encoding": "chunked"},
+        {"Content-Type": "application/json"},
+        {},
+    ],
+)
+def test_the_change_is_refused_whatever_the_headers(
+    method: str, headers: dict[str, str], writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError):
+        _config_request(
+            method,
+            _CONFIG.format("awtrixng-hw-test"),
+            writes=writes,
+            content=b'{"time24h": false}',
+            headers=headers,
+        )
+
+
+@pytest.mark.parametrize("method", ["PATCH", "PUT", "POST", "DELETE", "OPTIONS"])
+@pytest.mark.parametrize("writes", [False, True])
+async def test_a_change_of_the_settings_does_not_reach_the_transport_below(
+    kind: str, method: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError):
+        await _send(
+            kind,
+            _NeverCalled(),
+            method,
+            _CONFIG.format("Time"),
+            writes=writes,
+            content=b'{"time24h": false}',
+        )
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_reading_the_settings_reaches_the_transport_below_unchanged(
+    kind: str, writes: bool
+) -> None:
+    inner = _Recorder()
+
+    await _send(kind, inner, "GET", _CONFIG.format("Time") + "?x=1", writes=writes)
+
+    assert [(r.method, r.url.raw_path) for r in inner.requests] == [
+        ("GET", b"/api/v1/apps/builtin/Time/config?x=1")
+    ]
+
+
+async def test_a_change_of_the_settings_with_the_client_is_stopped_before_it_is_sent(
+    kind: str,
+) -> None:
+    if kind == "sync":
+        client = AwtrixClient(
+            _HOST, transport=SafeTransport(_NeverCalled(), writes=True)
+        )
+        with client, pytest.raises(RefusedRequestError):
+            client.apps.update_builtin_config("Time", {"time24h": False})
+        return
+    async with AsyncAwtrixClient(
+        _HOST, transport=SafeAsyncTransport(_NeverCalled(), writes=True)
+    ) as async_client:
+        with pytest.raises(RefusedRequestError):
+            await async_client.apps.update_builtin_config("Time", {"time24h": False})
