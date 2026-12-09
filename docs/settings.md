@@ -7,10 +7,11 @@ on this page is attributed as it is there: *upstream* is the documentation of th
 firmware, *awtrix-linux* is the firmware as a Linux program, and nothing here was
 seen on a TC001 or a TC002 unless it says so.
 
-On a TC001 and a TC002, nothing on this page was seen: the hardware test that
-reads the settings was written and has not been run on a clock, and no test
-changes or resets them. What was seen is from `awtrix-linux`, and the rest comes
-from the upstream documentation.
+On a TC001 and a TC002, the owner reported that the hardware test that reads the
+settings passed on 2026-12-09; run details are not recorded. No test changes or
+resets the settings, so changing and resetting them was not seen on a clock. What
+was seen of that is from `awtrix-linux`, and the rest comes from the upstream
+documentation.
 
 All methods are on `clock.settings`. The asynchronous client has the same methods,
 which are awaited.

@@ -9,10 +9,12 @@ page is attributed as it is there: *upstream* is the documentation of the
 firmware, *awtrix-linux* is the firmware as a Linux program, and nothing here was
 seen on a TC001 or a TC002 unless it says so.
 
-On a TC001 and a TC002, the owner reported that the hardware test that reads the
-list and the one that shows an app and moves to the next and the previous one
-passed on 2026-12-09; run details are not recorded. The other calls on this page
-were not seen on a clock.
+On a TC001 and a TC002, the owner reported that the hardware tests that read the
+list, that show an app and move to the next and the previous one, that switch an
+`awtrixng-hw-` app off and on with `set_enabled`, and that read the settings of
+`Time` passed on 2026-12-09; run details are not recorded. The other calls on
+this page, among them `set_order` and `update_builtin_config`, were not seen on a
+clock.
 
 All methods are on `clock.apps`. The asynchronous client has the same methods,
 which are awaited.
