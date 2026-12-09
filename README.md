@@ -457,8 +457,118 @@ description says the same. The keys that upstream lists for some platforms only,
 such as `clock_face`, `enlarge_apps` and `boot_sound` for the TC002, `radio_volume`
 for the ESP32-S3 and the TC002, and `time_mode`, which it lists for the ESP32 clocks
 and as having no effect on the TC002, were not seen on a clock: `awtrix-linux`
-sent all of them. Changing
-the settings of the clock and resetting them are not part of the library yet.
+sent all of them. Resetting the settings of the clock is not part of the library
+yet.
+
+#### Changing the settings
+
+`settings.update()` changes settings with a `PATCH` and returns all settings of
+the clock as a `Settings`. It takes a `SettingsUpdate`, which has the fields of
+`Settings` with the same names. A field that is left out is not sent, so the
+clock keeps that setting, and an update has to set at least one field:
+
+```python
+from datetime import timedelta
+
+from awtrixng import AwtrixClient, Color, Scroll, SettingsUpdate, WeekdayBarUpdate
+
+with AwtrixClient("awtrix.local") as clock:
+    settings = clock.settings.update(
+        SettingsUpdate(
+            auto_transition=False,
+            app_duration_ms=timedelta(seconds=10),
+            text_color=Color(0, 255, 0),
+            time_color=None,
+            scroll="loop",
+            weekday_bar=WeekdayBarUpdate(show=False, weekend_days=["sunday"]),
+        )
+    )
+    print(settings.auto_transition)
+```
+
+The idiom for a change of what the clock has is to read the settings, turn them
+into an update with `to_update()`, change it and send it:
+
+```python
+with AwtrixClient("awtrix.local") as clock:
+    update = clock.settings.get().to_update()
+    update.auto_transition = False
+    clock.settings.update(update)
+```
+
+`to_update()` sets exactly the known keys that the clock sent, also inside of
+`scroll` and the weekday bars. It drops unknown keys, leaves out an object that
+holds no known member, and sets a color that the clock sent as `null` to `None`.
+It raises `ValueError` that names the field if the clock sent `null` for a field
+that cannot be sent as `null`, and `ValidationError` that names the field if a
+value is refused, such as a word that a newer firmware added. Neither shows the
+value. The settings are not changed. `gamma` is a 32-bit float on `awtrix-linux`,
+so `1.9` came back as `1.899999976`: compare it with a tolerance.
+
+Only the seven colors `time_color`, `date_color`, `temperature_color`,
+`humidity_color`, `battery_color`, `color_correction` and `color_tint` can be set
+to `None`, which is sent as `null` and clears the color. Every other field refuses
+`None`: leave it out. A color is a `Color`, an `Hsv`, a `"#RRGGBB"` or `"#RGB"`
+text or a number from 0 to 16777215, and `"palette"` is no color here. The durations
+`app_duration_ms` and `transition_duration_ms` take milliseconds or a
+`timedelta`. `scroll` takes a mode word or a `Scroll`, and the weekday bars take
+a `WeekdayBarUpdate`; a member that is left out is kept, also inside of these.
+
+The words are the literal types `TransitionDirection`, `TimeSeparatorMode`,
+`DateOrder`, `DateSeparator`, `DateYearMode`, `ClockFace`, `MusicSource` and
+`WeekendDay`, and must be written exactly: `"dayMonthYear"`, not `"daymonthyear"`.
+`awtrix-linux` took any case for them and answered with the canonical spelling,
+except for the words of `scroll`, which it took in lower case only. The library
+sends the canonical spelling only, as a choice of this library. `transition_effect`
+is a `str`: the clock refuses a name that it does not know. For mypy,
+`weekend_days` is a sequence of the literal day names, so a variable of type
+`list[str]` is refused by the static check, although it is valid at run time if it
+holds day names.
+
+A change is all or nothing. On `awtrix-linux`, a request with one wrong value was
+answered with 422 and left every setting as it was, also the valid ones in the
+same request. `InvalidValueError` is raised, and its `field` names the first
+wrong key in the order of the body, such as `scroll.speed` or
+`weekdayBar.weekendDays`. The body follows the order of the fields of
+`SettingsUpdate`, which is the order of `Settings`, and not the order of the
+keyword arguments. The
+library checks no ranges, apart from the two bounds below, so the clock answers
+`brightness=256` or `time_mode=7` with 422. Upstream says that a key that the
+platform of the clock does not have, such as `clock_face` on an ESP32 clock, is
+answered with 422 too, which was not seen on a clock.
+
+The answer holds all settings that the clock has, not only the changed ones, and
+on `awtrix-linux` it was the same as a read after the change. The library does not
+check that the answer holds the settings, as with `get`.
+
+`weekday_bar` is the bar of the `Time` app. On `awtrix-linux`, it also changed the
+members that it set in the bar of the `Date` app, while `date_weekday_bar` changed
+its own bar only, and with both in one update `date_weekday_bar` kept its own
+values, whichever key came first. The upstream documentation gives the side effect
+for the platforms `esp32` and `esp32-s3`. It was not seen on a clock.
+
+The changes persist. On `awtrix-linux`, they were written about one to three
+seconds later and were still there after a restart, and upstream says that they
+survive a restart. A 200 is no proof that the change was saved: with a data folder
+that could not be written to, `awtrix-linux` answered 200, kept the change in
+memory only, and showed the old value after a restart. `NotPersistedError` exists
+for the answer 507 "applied, not saved yet", which other routes give, and was not
+seen on this route.
+
+`enlarge_apps` is documented upstream for the TC002, where it is on by default. By
+that documentation, it draws pushed apps and notifications at double size, as if
+the display were 26 by 8 pixels, while apps and notifications with a layout,
+scripts and the built-in apps keep their size. The coordinates of a drawing refer
+to that grid. With it off, the grid is the display of 52 by 16. `awtrix-linux`
+showed the grid of 26 by 8 for a pushed app and drew an app that was pushed before
+the change in the new way without a new push. Scripts and built-in apps were not
+looked at.
+
+Two numbers are refused because `awtrix-linux` took them without an error and kept
+another value: an `app_duration_ms` above 9223372036854775807, which it read back
+as 9223372036854775807, and a `gamma` of 3.4028235677973366e38 or more, which it
+read back as `null`. Upstream gives no upper limit for either. These bounds come
+from `awtrix-linux` only, and a clock can behave differently, which was not seen.
 
 What was seen on `awtrix-linux`, and not on a TC001 or a TC002, is in
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
@@ -527,6 +637,12 @@ last column says where to read more.
 | `changes` of `update_builtin_config` that is no mapping, is empty or holds an empty mapping, has a key that is no non-empty `str` or has an empty part, or holds the same setting twice | `ValueError` | A choice of this library: nothing would be changed, and a repeated or contradicting key has no meaning. awtrix-linux took `{}` as a change of nothing. | Settings of the built-in apps |
 | A value in `changes` of `update_builtin_config` that is a `float`, a list of numbers, or of a type that has no JSON form here, such as `bytes` or a `set` | `ValueError` | awtrix-linux answered 422 for a float for every kind of setting that was tried, and read a list of numbers as a color, which `Color` and `Hsv` say as well (a choice of this library). | Settings of the built-in apps |
 | A whole number in `changes` of `update_builtin_config` below 0 or above 16777215 | `ValueError` | awtrix-linux changed such a number for a color to another color without an error (16777216 became 0 and -1 became 0), and answered 422 for a select. The type of a setting is not known before the call, so the limit holds for every setting. | Settings of the built-in apps |
+| **Changing the settings of the clock** | | | |
+| An `update` of `settings.update` that is no `SettingsUpdate`, such as `None`, a `dict` or a `Settings`, and one that sets nothing | `ValueError` | A choice of this library: awtrix-linux took `{}` and a body that is no object as a change of nothing, so it is more likely a mistake. | Settings of the clock |
+| A `scroll` or a weekday bar of an update that is an object that sets nothing, such as `Scroll()` or `WeekdayBarUpdate()` | `ValueError` | A choice of this library: awtrix-linux took `{}` for them as a change of nothing. | Settings of the clock |
+| A word outside the literal types of `SettingsUpdate`, or a word in another case, such as `"BLINK"` | `ValidationError` | Upstream lists the words. awtrix-linux took any case for them, except for the words of `scroll`, so refusing another case is a choice of this library. | Settings of the clock |
+| An `app_duration_ms` above 9223372036854775807 and a `gamma` of 3.4028235677973366e38 or more | `ValidationError` | awtrix-linux took them without an error and read back 9223372036854775807 and `null`. Upstream gives no upper limit. | Settings of the clock |
+| `Settings.to_update` of settings that hold `null` for a field that cannot be sent as `null`, or a value that `SettingsUpdate` refuses | `ValueError`, `ValidationError` | A choice of this library: such a value could not be sent back as it was read. | Settings of the clock |
 | **Size** | | | |
 | A request body of more than 2 MiB, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3` | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took more. | Connections |
 
@@ -903,6 +1019,9 @@ let past the refused word "settings", so a path below it, such as the reset, and
 every change of the settings stay refused, with every option. `HEAD` is passed
 as well, although `awtrix-linux` answered 405 to it and the library never sends
 it. The test that reads the settings of the clock has not been run on a clock.
+Changing the settings of the clock (`settings.update`) is always refused, with
+every option, for the same reason as the settings of a built-in app: no hardware
+test writes settings.
 
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.

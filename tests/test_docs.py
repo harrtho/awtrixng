@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 import awtrixng
 from awtrixng import (
@@ -31,9 +31,12 @@ from awtrixng import (
     PayloadTooLargeError,
     PushedApp,
     Scroll,
+    Settings,
     SettingsResource,
+    SettingsUpdate,
     Sound,
     TextFragment,
+    WeekdayBarUpdate,
     icon_data_url,
 )
 from awtrixng._requests.apps import (
@@ -51,6 +54,7 @@ from awtrixng._requests.display import update_moodlight, update_overlay
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.limits import LARGE_LIMIT, check_size, payload_too_large
 from awtrixng._requests.notifications import dismiss_notification, send_notification
+from awtrixng._requests.settings import update_settings
 
 _ROOT = Path(__file__).parent.parent
 _README = (_ROOT / "README.md").read_text(encoding="utf-8")
@@ -514,6 +518,62 @@ _CASES: list[_Case] = [
             lambda: update_builtin_config("Time", {"timeMode": -1}),
         )
     ),
+    # Changing the settings of the clock.
+    *(
+        (
+            "An `update` of `settings.update` that is no `SettingsUpdate`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: update_settings(_bad(None)),
+            lambda: update_settings(_bad({"brightness": 5})),
+            lambda: update_settings(_bad(Settings(brightness=5))),
+            lambda: update_settings(SettingsUpdate()),
+        )
+    ),
+    *(
+        ("A `scroll` or a weekday bar of an update that is an object", call, ValueError)
+        for call in (
+            lambda: update_settings(SettingsUpdate(scroll=Scroll())),
+            lambda: update_settings(SettingsUpdate(weekday_bar=WeekdayBarUpdate())),
+            lambda: update_settings(
+                SettingsUpdate(brightness=5, date_weekday_bar=WeekdayBarUpdate())
+            ),
+        )
+    ),
+    *(
+        ("A word outside the literal types of `SettingsUpdate`", call, ValidationError)
+        for call in (
+            lambda: SettingsUpdate(time_separator_mode=_bad("BLINK")),
+            lambda: SettingsUpdate(date_order=_bad("daymonthyear")),
+            lambda: SettingsUpdate(scroll=_bad("LOOP")),
+            lambda: WeekdayBarUpdate(weekend_days=_bad(["Sunday"])),
+        )
+    ),
+    *(
+        ("An `app_duration_ms` above 9223372036854775807", call, ValidationError)
+        for call in (
+            lambda: SettingsUpdate(app_duration_ms=2**63),
+            lambda: SettingsUpdate(gamma=3.4028235677973366e38),
+            lambda: SettingsUpdate(gamma=1e39),
+        )
+    ),
+    (
+        "`Settings.to_update` of settings that hold `null`",
+        lambda: Settings.model_validate({"brightness": None}).to_update(),
+        ValueError,
+    ),
+    (
+        "`Settings.to_update` of settings that hold `null`",
+        lambda: Settings.model_validate({"scroll": {"mode": None}}).to_update(),
+        ValueError,
+    ),
+    (
+        "`Settings.to_update` of settings that hold `null`",
+        lambda: Settings.model_validate({"dateOrder": "someNewWord"}).to_update(),
+        ValidationError,
+    ),
     # Size.
     ("A request body of more than 2 MiB", _too_large, PayloadTooLargeError),
 ]
@@ -601,8 +661,18 @@ def test_relative_links_of_a_doc_page_exist(page: Path) -> None:
             assert (page.parent / target.split("#")[0]).exists(), target
 
 
-# Names in backticks that are no part of the package.
-_FOREIGN = {"Battery", "Date", "Humidity", "Status", "Temperature", "Time", "Operation"}
+# Names in backticks that are no part of the package. ValidationError is the
+# error of pydantic.
+_FOREIGN = {
+    "Battery",
+    "Date",
+    "Humidity",
+    "Status",
+    "Temperature",
+    "Time",
+    "Operation",
+    "ValidationError",
+}
 _RESOURCES = {
     "apps": AppsResource,
     "device": DeviceResource,
