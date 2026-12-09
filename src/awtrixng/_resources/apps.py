@@ -1,7 +1,7 @@
 """The ``apps`` methods of the clients."""
 
 import builtins
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
 from awtrixng._requests.apps import (
@@ -15,8 +15,9 @@ from awtrixng._requests.apps import (
     set_app_enabled,
     set_app_order,
     show_app,
+    update_builtin_config,
 )
-from awtrixng.models.apps import AppInfo, BuiltinAppConfig
+from awtrixng.models.apps import AppInfo, BuiltinAppConfig, ConfigWriteResult
 from awtrixng.models.pushed_app import PushedApp
 
 if TYPE_CHECKING:
@@ -310,8 +311,9 @@ class AppsResource:
         missing sensor. A pushed app with the name of a built-in app hides its
         settings: awtrix-linux answered 404 until the pushed app was deleted.
         An app that is switched off can be read, as seen there. The values
-        are global settings of the clock: on awtrix-linux, a change made here
-        showed in the raw settings of the clock. Reading changes nothing.
+        are global settings of the clock: on awtrix-linux, a change made
+        by ``update_builtin_config`` showed in the raw settings of the clock.
+        Reading changes nothing.
 
         ``ValueError`` is raised, and nothing is sent, for a name that is not
         text or that ``AppName`` refuses, which includes ``active``, ``next``,
@@ -324,6 +326,79 @@ class AppsResource:
         Nothing here was seen on a hardware clock.
         """
         return self._client._send(get_builtin_config(name))
+
+    def update_builtin_config(
+        self, name: str, changes: Mapping[str, object]
+    ) -> ConfigWriteResult:
+        """Change settings of a built-in app, and return what the clock answers.
+
+        ``changes`` holds each setting at its place: ``{"time24h": False}``, or
+        ``{"weekdayBar": {"show": False}}`` for one in an object. The ``path``
+        of a field of ``builtin_config`` says where a setting goes, and its
+        ``key`` is that path joined by dots. A dotted key such as
+        ``"weekdayBar.show"`` is a shorthand that is expanded here, at every
+        level, as awtrix-linux refused a dotted key at the top with 422 and the
+        key as ``field``. Dotted keys and nested mappings with the same prefix
+        are merged, and a path that is given twice is refused. Settings that are
+        left out keep their value, also those of an object: a partial
+        ``weekdayBar`` changed only the members that it held, as seen on
+        awtrix-linux. Nothing is checked against the settings of the app, which
+        depend on the clock, so a wrong key is answered by the clock.
+
+        The values: a ``bool`` for ``bool`` settings, a whole number or a text
+        for a ``select`` as its ``options`` are, a list of lowercase day names
+        for ``days``, and for a ``color`` a ``Color``, an ``Hsv``, a ``"#RRGGBB"``
+        text or a number from 0 to 16777215. ``None`` is sent as ``null``, which
+        only a color with ``nullable`` accepts: awtrix-linux answered 422 for
+        another setting. Texts are sent as they are, never read as a color.
+        awtrix-linux took ``"FF0000"`` and ``"#F00"`` as colors, matched the
+        options of a ``select`` without regard to case and stored them in lower
+        case, and kept each day once, in the order of the week. It refused a
+        float, a number for a ``bool`` and a text for a number everywhere
+        that was tried, so a float is refused here. For a color, it changed a
+        number beyond 0 to 16777215 without a sign, for example 16777216 to 0
+        and -1 to 0. A select refused such a number with 422. This method does
+        not know the type of a setting, so a whole number beyond 0 to 16777215
+        is refused for every setting. That is a known limit for a number that
+        needs a wider range. A list of three numbers or with ``"HSV"`` is
+        refused here too, as ``Color`` and ``Hsv`` say the same: use them.
+
+        The change is for the global settings of the clock, which are not owned
+        by the app. On awtrix-linux, it showed in the raw settings of the
+        clock at once and was still there after the clock was restarted. The
+        weekday bars of ``Time`` and ``Date`` were separate settings there, and
+        a name that a pushed app also had could not be changed (404).
+        It is all or nothing: if one setting is wrong, nothing is changed. The
+        clock names the first wrong one in ``field`` of an ``InvalidValueError``,
+        as ``weekdayBar.show``. An unknown setting was named before a wrong
+        value there, whatever their order in the body, and the name of an
+        unknown key inside an object came as ``weekdayBar.nope``. Repeating a
+        change is harmless. A body of 16 levels of objects was answered with
+        400 ``invalidJson``, while 15 levels were read.
+
+        The answer is a ``ConfigWriteResult``. Its ``error`` is only filled for a
+        script, which is not part of this method, and was ``None`` here, so
+        ``raise_for_error`` does nothing for a built-in app. By the upstream
+        description, a script is restarted after a change of its settings,
+        which is not a risk for a built-in app, and is left to the methods for
+        scripts.
+
+        ``ValueError`` is raised, and nothing is sent, for a name that is not
+        text or that ``AppName`` refuses, and for ``changes`` that are not a
+        mapping, are empty (also in an object), hold a key that is not a
+        non-empty text or has an empty part, a path twice, or a value that is
+        none of the above. The name is checked first. The message names the
+        key path and never a value. The mapping is not changed, and the body is
+        made when the method is called.
+
+        ``NotFoundError`` is raised for an app that is not there. The upstream
+        description names 403 for the setup mode of the clock, which was not
+        seen, and no 507 for this route, so one raises
+        ``InsufficientStorageError`` as for any request.
+
+        Nothing here was seen on a hardware clock.
+        """
+        return self._client._send(update_builtin_config(name, changes))
 
 
 class AsyncAppsResource:
@@ -611,8 +686,9 @@ class AsyncAppsResource:
         missing sensor. A pushed app with the name of a built-in app hides its
         settings: awtrix-linux answered 404 until the pushed app was deleted.
         An app that is switched off can be read, as seen there. The values
-        are global settings of the clock: on awtrix-linux, a change made here
-        showed in the raw settings of the clock. Reading changes nothing.
+        are global settings of the clock: on awtrix-linux, a change made
+        by ``update_builtin_config`` showed in the raw settings of the clock.
+        Reading changes nothing.
 
         ``ValueError`` is raised, and nothing is sent, for a name that is not
         text or that ``AppName`` refuses, which includes ``active``, ``next``,
@@ -625,3 +701,76 @@ class AsyncAppsResource:
         Nothing here was seen on a hardware clock.
         """
         return await self._client._send(get_builtin_config(name))
+
+    async def update_builtin_config(
+        self, name: str, changes: Mapping[str, object]
+    ) -> ConfigWriteResult:
+        """Change settings of a built-in app, and return what the clock answers.
+
+        ``changes`` holds each setting at its place: ``{"time24h": False}``, or
+        ``{"weekdayBar": {"show": False}}`` for one in an object. The ``path``
+        of a field of ``builtin_config`` says where a setting goes, and its
+        ``key`` is that path joined by dots. A dotted key such as
+        ``"weekdayBar.show"`` is a shorthand that is expanded here, at every
+        level, as awtrix-linux refused a dotted key at the top with 422 and the
+        key as ``field``. Dotted keys and nested mappings with the same prefix
+        are merged, and a path that is given twice is refused. Settings that are
+        left out keep their value, also those of an object: a partial
+        ``weekdayBar`` changed only the members that it held, as seen on
+        awtrix-linux. Nothing is checked against the settings of the app, which
+        depend on the clock, so a wrong key is answered by the clock.
+
+        The values: a ``bool`` for ``bool`` settings, a whole number or a text
+        for a ``select`` as its ``options`` are, a list of lowercase day names
+        for ``days``, and for a ``color`` a ``Color``, an ``Hsv``, a ``"#RRGGBB"``
+        text or a number from 0 to 16777215. ``None`` is sent as ``null``, which
+        only a color with ``nullable`` accepts: awtrix-linux answered 422 for
+        another setting. Texts are sent as they are, never read as a color.
+        awtrix-linux took ``"FF0000"`` and ``"#F00"`` as colors, matched the
+        options of a ``select`` without regard to case and stored them in lower
+        case, and kept each day once, in the order of the week. It refused a
+        float, a number for a ``bool`` and a text for a number everywhere
+        that was tried, so a float is refused here. For a color, it changed a
+        number beyond 0 to 16777215 without a sign, for example 16777216 to 0
+        and -1 to 0. A select refused such a number with 422. This method does
+        not know the type of a setting, so a whole number beyond 0 to 16777215
+        is refused for every setting. That is a known limit for a number that
+        needs a wider range. A list of three numbers or with ``"HSV"`` is
+        refused here too, as ``Color`` and ``Hsv`` say the same: use them.
+
+        The change is for the global settings of the clock, which are not owned
+        by the app. On awtrix-linux, it showed in the raw settings of the
+        clock at once and was still there after the clock was restarted. The
+        weekday bars of ``Time`` and ``Date`` were separate settings there, and
+        a name that a pushed app also had could not be changed (404).
+        It is all or nothing: if one setting is wrong, nothing is changed. The
+        clock names the first wrong one in ``field`` of an ``InvalidValueError``,
+        as ``weekdayBar.show``. An unknown setting was named before a wrong
+        value there, whatever their order in the body, and the name of an
+        unknown key inside an object came as ``weekdayBar.nope``. Repeating a
+        change is harmless. A body of 16 levels of objects was answered with
+        400 ``invalidJson``, while 15 levels were read.
+
+        The answer is a ``ConfigWriteResult``. Its ``error`` is only filled for a
+        script, which is not part of this method, and was ``None`` here, so
+        ``raise_for_error`` does nothing for a built-in app. By the upstream
+        description, a script is restarted after a change of its settings,
+        which is not a risk for a built-in app, and is left to the methods for
+        scripts.
+
+        ``ValueError`` is raised, and nothing is sent, for a name that is not
+        text or that ``AppName`` refuses, and for ``changes`` that are not a
+        mapping, are empty (also in an object), hold a key that is not a
+        non-empty text or has an empty part, a path twice, or a value that is
+        none of the above. The name is checked first. The message names the
+        key path and never a value. The mapping is not changed, and the body is
+        made when the method is called.
+
+        ``NotFoundError`` is raised for an app that is not there. The upstream
+        description names 403 for the setup mode of the clock, which was not
+        seen, and no 507 for this route, so one raises
+        ``InsufficientStorageError`` as for any request.
+
+        Nothing here was seen on a hardware clock.
+        """
+        return await self._client._send(update_builtin_config(name, changes))

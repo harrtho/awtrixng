@@ -20,6 +20,7 @@ from awtrixng._requests.apps import (
     set_app_enabled,
     set_app_order,
     show_app,
+    update_builtin_config,
 )
 from awtrixng._requests.base import Operation
 from awtrixng._requests.capabilities import get_capabilities
@@ -132,5 +133,12 @@ ROUTES: Final = (
         "/api/v1/apps/builtin/{name}/config",
         get_builtin_config,
         {"name": "x"},
+    ),
+    Route(
+        "F28",
+        "PATCH",
+        "/api/v1/apps/builtin/{name}/config",
+        update_builtin_config,
+        {"name": "x", "changes": {"time24h": True}},
     ),
 )

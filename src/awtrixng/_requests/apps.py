@@ -10,7 +10,7 @@ from awtrixng._requests.base import (
     parse_ok,
     quote_segment,
 )
-from awtrixng.models.apps import AppInfo, BuiltinAppConfig
+from awtrixng.models.apps import AppInfo, BuiltinAppConfig, ConfigWriteResult
 from awtrixng.models.base import _wire_dump
 from awtrixng.models.colors import MAX_PACKED_COLOR, Color, Hsv, _color_to_wire
 from awtrixng.models.names import _check_app_name
@@ -323,6 +323,25 @@ def _expand_changes(changes: Mapping[str, object]) -> dict[str, object]:
     except RecursionError:
         raise ValueError("changes are nested too deeply or hold themselves") from None
     return body
+
+
+def update_builtin_config(
+    name: str, changes: Mapping[str, object]
+) -> Operation[ConfigWriteResult]:
+    """Change settings of a built-in app, by its name and a mapping of changes.
+
+    ``ValueError`` is raised for a name that is not text or that ``AppName``
+    refuses, and then for changes that ``_expand_changes`` refuses. The name is
+    checked first. The body is built here, so a later change of ``changes`` is
+    not seen.
+    """
+    segment = _checked(name)
+    return Operation(
+        method="PATCH",
+        path=f"{_PATH}/builtin/{segment}/config",
+        json_body=_expand_changes(changes),
+        parse=model_parser(ConfigWriteResult),
+    )
 
 
 def push_apps(name: str, apps: Sequence[PushedApp]) -> Operation[None]:

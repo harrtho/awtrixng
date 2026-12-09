@@ -63,8 +63,9 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # Changes that are decided against: F17 dismisses the notification that is shown,
 # which can be one of the owner. F25 replaces the apps that are switched off and
 # the order of all apps, and so it can change the apps of the owner, and it is
-# refused with every option.
-REFUSED_FEATURES: Final = frozenset({"F17", "F25"})
+# refused with every option. F28 changes global settings that cannot be limited
+# to the apps of the tests, and is refused with every option as well.
+REFUSED_FEATURES: Final = frozenset({"F17", "F25", "F28"})
 # Apps and notifications of the tests have this prefix, and no others may be
 # pushed, deleted or dismissed. The path is lower case when it is compared.
 NAME_PREFIX: Final = "awtrixng-hw-"
