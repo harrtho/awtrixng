@@ -928,3 +928,163 @@ def test_a_length_of_zero_on_next_or_previous_is_passed(path: str) -> None:
     check_request(
         _request_with("POST", path, headers={"Content-Length": "0"}), writes=True
     )
+
+
+_ENABLED_PATH = "/api/v1/apps/awtrixng-hw-sw/enabled"
+
+
+def _switch(
+    content: bytes | None,
+    *,
+    path: str = _ENABLED_PATH,
+    method: str = "PUT",
+    writes: bool = True,
+    headers: dict[str, str] | None = None,
+) -> None:
+    check_request(
+        _request_with(method, path, content=content, headers=headers), writes=writes
+    )
+
+
+@pytest.mark.parametrize("content", [b"true", b"false", b" false ", b"\ttrue\n"])
+def test_an_app_of_the_tests_is_switched_with_a_bool(content: bytes) -> None:
+    _switch(content)
+
+
+@pytest.mark.parametrize("content", [b"true", b"false"])
+def test_switching_an_app_needs_writes(content: bytes) -> None:
+    with pytest.raises(RefusedRequestError, match="only reading"):
+        _switch(content, writes=False)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/apps/Time/enabled",
+        "/api/v1/apps/Date/enabled",
+        "/api/v1/apps/owner-app/enabled",
+        "/api/v1/apps/awtrixng-hw/enabled",
+        "/api/v1/apps/xawtrixng-hw-a/enabled",
+        "/api/v1/apps/%41wtrixng-hw/enabled",
+        "/api/v1/apps/awtrixng-hw-a/b/enabled",
+        "/api/v1/apps/awtrixng-hw-a/../Time/enabled",
+        "/api/v1/apps/awtrixng-hw-a%2f..%2fTime/enabled",
+        "/api/v1/apps/awtrixng-hw-a/enabled/x",
+        "/api/v1/apps/active/enabled",
+        "/api/v1/apps/order/enabled",
+        "/api/v1/apps/awtrixng-hw-a/enabled2",
+    ],
+)
+def test_only_an_app_of_the_tests_is_switched(path: str) -> None:
+    with pytest.raises(RefusedRequestError):
+        _switch(b"true", path=path)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"1",
+        b"0",
+        b'"true"',
+        b'"false"',
+        b"null",
+        b"{}",
+        b"[]",
+        b"[true]",
+        b'{"enabled": true}',
+        b"",
+        b"NaN",
+        b"not json",
+        b"tru",
+        b"true false",
+        b"\xff\xfe",
+        b"1.0",
+        b"Infinity",
+        b"-Infinity",
+        b"\xef\xbb\xbftrue",
+        "true".encode("utf-16"),
+        "true".encode("utf-16-le"),
+        "false".encode("utf-16-be"),
+        "true".encode("utf-32"),
+        b"[" * 100000 + b"]" * 100000,
+    ],
+)
+def test_the_body_that_switches_an_app_must_be_exactly_a_bool(content: bytes) -> None:
+    with pytest.raises(RefusedRequestError):
+        _switch(content)
+
+
+def test_a_body_that_is_not_read_yet_is_refused_when_switching() -> None:
+    request = httpx.Request("PUT", f"{_HOST}{_ENABLED_PATH}", content=iter([b"true"]))
+
+    with pytest.raises(RefusedRequestError):
+        check_request(request, writes=True)
+
+
+@pytest.mark.parametrize("query", ["?x=1", "?", "?enabled=true"])
+def test_switching_an_app_takes_no_query(query: str) -> None:
+    with pytest.raises(RefusedRequestError, match="no query"):
+        _switch(b"true", path=_ENABLED_PATH + query)
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"content-encoding": "gzip"},
+        {"transfer-encoding": "chunked"},
+        {"x-http-method-override": "DELETE"},
+        {"X-Method-Override": "POST"},
+    ],
+)
+def test_a_header_that_hides_the_request_is_refused_when_switching(
+    headers: dict[str, str],
+) -> None:
+    with pytest.raises(RefusedRequestError):
+        _switch(b"true", headers=headers)
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD", "POST", "PATCH", "DELETE"])
+def test_switching_is_refused_with_another_method(method: str) -> None:
+    content = None if method in ("GET", "HEAD", "DELETE") else b"true"
+
+    with pytest.raises(RefusedRequestError):
+        _switch(content, method=method)
+
+
+async def test_a_switch_reaches_the_transport_below_unchanged(kind: str) -> None:
+    inner = _Recorder()
+
+    await _send(kind, inner, "PUT", _ENABLED_PATH, writes=True, content=b"false")
+
+    assert len(inner.requests) == 1
+    assert inner.requests[0].content == b"false"
+    assert inner.requests[0].url.path == _ENABLED_PATH
+
+
+async def test_a_refused_switch_does_not_reach_the_transport_below(kind: str) -> None:
+    for path, content in [
+        ("/api/v1/apps/Time/enabled", b"true"),
+        (_ENABLED_PATH, b"1"),
+    ]:
+        with pytest.raises(RefusedRequestError):
+            await _send(kind, _NeverCalled(), "PUT", path, writes=True, content=content)
+
+
+_ORDER_BODIES = [
+    b'{"disabled": [], "order": []}',
+    b'{"disabled": ["Time"], "order": ["Date"]}',
+    b'{"disabled": []}',
+    b"{}",
+    b"",
+]
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("content", _ORDER_BODIES)
+@pytest.mark.parametrize("method", ["PUT", "POST", "PATCH", "DELETE", "GET"])
+@pytest.mark.parametrize("path", ["/api/v1/apps/order", "/API/V1/Apps/Order/"])
+def test_the_order_is_refused_with_every_option(
+    path: str, method: str, content: bytes, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError):
+        _switch(content or None, path=path, method=method, writes=writes)
