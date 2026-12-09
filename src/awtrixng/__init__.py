@@ -87,6 +87,7 @@ from awtrixng.models.palette import PaletteStop, PaletteValue
 from awtrixng.models.payload import Payload
 from awtrixng.models.pushed_app import LifetimeExpiry, PushedApp
 from awtrixng.models.screen import Screen
+from awtrixng.models.settings import ScrollSettings, Settings, WeekdayBar
 from awtrixng.models.sound import Sound, SoundInput, SoundKind
 from awtrixng.models.state import (
     ConnectionStatus,
@@ -197,9 +198,11 @@ __all__ = [
     "ScrollDirection",
     "ScrollEntry",
     "ScrollMode",
+    "ScrollSettings",
     "ScrollWhenFits",
     "SecretValue",
     "SensorCapabilities",
+    "Settings",
     "Sound",
     "SoundInput",
     "SoundKind",
@@ -211,6 +214,7 @@ __all__ = [
     "UnsupportedFeatureError",
     "UpdateStatus",
     "WebUiRoutesDisabledError",
+    "WeekdayBar",
     "__version__",
     "icon_data_url",
 ]
