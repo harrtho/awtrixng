@@ -37,11 +37,13 @@ from awtrixng import (
 )
 from awtrixng._requests.apps import (
     delete_app,
+    get_builtin_config,
     push_app,
     push_apps,
     set_app_enabled,
     set_app_order,
     show_app,
+    update_builtin_config,
 )
 from awtrixng._requests.base import BodyLimit
 from awtrixng._requests.display import update_moodlight, update_overlay
@@ -87,6 +89,26 @@ _CASES: list[_Case] = [
             lambda: delete_app("next"),
             lambda: delete_app("previous"),
             lambda: delete_app(_bad(1)),
+        )
+    ),
+    *(
+        (
+            "An app name for `builtin_config` or `update_builtin_config`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: get_builtin_config(""),
+            lambda: get_builtin_config("a" * 33),
+            lambda: get_builtin_config("a b"),
+            lambda: get_builtin_config("active"),
+            lambda: get_builtin_config("next"),
+            lambda: get_builtin_config("previous"),
+            lambda: get_builtin_config("order"),
+            lambda: get_builtin_config(_bad(1)),
+            lambda: update_builtin_config("", {"time24h": False}),
+            lambda: update_builtin_config("a/b", {"time24h": False}),
+            lambda: update_builtin_config(_bad(None), {"time24h": False}),
         )
     ),
     *(
@@ -441,6 +463,56 @@ _CASES: list[_Case] = [
             (lambda: AwtrixClient("awtrix.local", port=_bad("80")), TypeError),
         )
     ),
+    # Settings of the built-in apps.
+    *(
+        ("`changes` of `update_builtin_config` that is no mapping", call, ValueError)
+        for call in (
+            lambda: update_builtin_config("Time", _bad(None)),
+            lambda: update_builtin_config("Time", _bad("time24h")),
+            lambda: update_builtin_config("Time", _bad([("time24h", False)])),
+            lambda: update_builtin_config("Time", {}),
+            lambda: update_builtin_config("Time", {"weekdayBar": {}}),
+            lambda: update_builtin_config("Time", {"": False}),
+            lambda: update_builtin_config("Time", {_bad(1): False}),
+            lambda: update_builtin_config("Time", {"weekdayBar..show": False}),
+            lambda: update_builtin_config("Time", {".show": False}),
+            lambda: update_builtin_config(
+                "Time", {"weekdayBar.show": False, "weekdayBar": {"show": True}}
+            ),
+            lambda: update_builtin_config(
+                "Time", {"weekdayBar": False, "weekdayBar.show": True}
+            ),
+        )
+    ),
+    *(
+        (
+            "A value in `changes` of `update_builtin_config` that is a `float`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: update_builtin_config("Time", {"timeMode": 1.0}),
+            lambda: update_builtin_config("Time", {"timeColor": 1.5}),
+            lambda: update_builtin_config("Time", {"timeColor": float("nan")}),
+            lambda: update_builtin_config("Time", {"timeColor": [255, 0, 0]}),
+            lambda: update_builtin_config("Time", {"timeColor": ["HSV", 0, 100, 100]}),
+            lambda: update_builtin_config("Time", {"time24h": b"x"}),
+            lambda: update_builtin_config("Time", {"weekdayBar.weekendDays": {"a"}}),
+        )
+    ),
+    *(
+        (
+            "A whole number in `changes` of `update_builtin_config` below 0",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: update_builtin_config("Time", {"timeColor": -1}),
+            lambda: update_builtin_config("Time", {"timeColor": 16777216}),
+            lambda: update_builtin_config("Time", {"timeMode": 2**32 + 5}),
+            lambda: update_builtin_config("Time", {"timeMode": -1}),
+        )
+    ),
     # Size.
     ("A request body of more than 2 MiB", _too_large, PayloadTooLargeError),
 ]
@@ -529,7 +601,7 @@ def test_relative_links_of_a_doc_page_exist(page: Path) -> None:
 
 
 # Names in backticks that are no part of the package.
-_FOREIGN = {"Battery", "Date", "Time", "Operation"}
+_FOREIGN = {"Battery", "Date", "Humidity", "Status", "Temperature", "Time", "Operation"}
 _RESOURCES = {
     "apps": AppsResource,
     "device": DeviceResource,

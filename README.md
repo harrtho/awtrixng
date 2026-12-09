@@ -334,6 +334,83 @@ clock, the TC002 ignores the apps Date, Temperature, Humidity and Battery in an
 order. What was seen is in
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
+### Settings of the built-in apps
+
+`apps.builtin_config(name)` reads the settings of a built-in app such as `Time`
+or `Date`, and `apps.update_builtin_config(name, changes)` changes them. The
+first returns a `BuiltinAppConfig` with a list of fields, the second a
+`ConfigWriteResult`.
+
+```python
+from awtrixng import AwtrixClient, Color
+
+with AwtrixClient("awtrix.local") as clock:
+    config = clock.apps.builtin_config("Time")
+    for field in config.fields:
+        print(field.key, field.type, field.value)
+    print(config.field("timeColor").value_as_color())
+
+    clock.apps.update_builtin_config("Time", {"time24h": False})
+    clock.apps.update_builtin_config(
+        "Time",
+        {
+            "weekdayBar.show": True,
+            "weekdayBar": {"activeColor": Color(0, 170, 85)},
+            "timeColor": None,
+        },
+    )
+```
+
+Each field has a `key`, a `type` (`bool`, `select`, `color` or `days`), a `path`,
+a `default` and the `value` now, and a `select` has `options`. A color is a
+number from 0 to 16777215, or `None` where the field is `nullable`, and
+`value_as_color()` and `default_as_color()` return it as a `Color`. Which
+settings a built-in app has depends on the clock, so read them from
+`builtin_config` and do not take them from this page. By the upstream
+description, an app without settings, such as `Status` on the TC002, is answered
+with no fields; `awtrix-linux` answered 404 for `Status`. The settings are those
+of the whole clock, the same global settings that the clock keeps for itself, and
+not a copy that belongs to the app. A change is for good and shows at once.
+
+`changes` holds each setting at its place, as `path` says: the setting
+`weekdayBar.show` is `{"weekdayBar": {"show": False}}`. A dotted key is a
+shorthand, and the library expands it at every level of a nested mapping, as
+awtrix-linux refused a dotted key at the top. Keys with the same start are merged.
+A color is a `Color`, an `Hsv`, a `"#RRGGBB"` text or a number from 0 to 16777215.
+A `days` value is a list of day names, and `None` clears a color that is
+`nullable`. The change is all or nothing: if one setting is wrong, the clock
+answers `InvalidValueError` with the first wrong key in `field` and changes
+nothing. Settings that are left out keep their value, also those of a partial
+object. The library does not check the keys against the settings, so an unknown
+key is answered by the clock. For every setting, the library refuses a whole
+number below 0 or above 16777215 (see Inputs that the library refuses), as the
+type of a setting is not known before the call.
+
+An app that is not there, such as `Temperature` on a clock without that sensor,
+and a name that a pushed app also has, are answered with 404 and raise
+`NotFoundError`; the settings of the built-in app come back when the pushed app
+is deleted. The answer to a change is a `ConfigWriteResult`. Its `error` is only
+for scripts, so `raise_for_error()` does nothing for a built-in app.
+
+What was seen on `awtrix-linux`, and not on a TC001 or a TC002:
+
+- The settings of `Time` and `Date` were offered, `Temperature`, `Humidity` and
+  `Battery` were answered with 404, and a switched-off app could be configured.
+- A change showed in the raw settings of the clock at once and was still there
+  after the clock was restarted. The weekday bars of `Time` and `Date` were
+  separate settings.
+- The clock matched the options of a `select` without regard to case, took
+  `"FF0000"` and `"#F00"` as colors, and kept each weekend day once in the order of
+  the week. It answered 422 for a float, and changed a number beyond the range of a
+  color to another color without an error.
+- 507 and 403 were not seen on this route, so the answer 403 of the setup mode,
+  which upstream describes, is not tested. The library raises
+  `InsufficientStorageError` for 507 as for any request.
+
+By the upstream description, the TC002 offers the settings of `Time` only. Nothing
+here was seen on a clock. What was seen is in
+[`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
+
 ### Inputs that the library refuses
 
 The library refuses the inputs below before it sends anything. A refused call
@@ -354,6 +431,7 @@ last column says where to read more.
 | An app name for `show` that is empty, longer than 32 characters, `active`, `next`, `previous` or `order`, or that has a character other than letters, digits, `_` and `-`. A name that is no `str` is refused too | `ValueError` | No app can have these names, and the four words are routes of their own below the apps (upstream). A name that no app has is sent, and the clock answers 404. | Showing an app |
 | An app name for `set_enabled` that is empty, longer than 32 characters, `active`, `next`, `previous` or `order`, or that has a character other than letters, digits, `_` and `-`. A name that is no `str` is refused too | `ValueError` | The name becomes a part of the request path. awtrix-linux answered 400 for an empty name, one of 33 characters, one with a space and the four words; other characters were not tried on this route. A name that no app has is sent. | Order and switching apps |
 | A name in `disabled` or `order` of `set_order` that is empty, longer than 32 characters, `active`, `next`, `previous` or `order`, or that has a character other than letters, digits, `_` and `-` | `ValueError` | awtrix-linux took these names and kept each as an entry of an app that is not there, so a typo would stay in the list. | Order and switching apps |
+| An app name for `builtin_config` or `update_builtin_config` that is empty, longer than 32 characters, `active`, `next`, `previous` or `order`, or that has a character other than letters, digits, `_` and `-`. A name that is no `str` is refused too | `ValueError` | The name becomes a part of the request path. awtrix-linux answered 400 for `order`, `active`, `next`, `.`, a name of 33 characters and a name with an encoded space or slash. | Settings of the built-in apps |
 | A notification name that is empty, `active`, `.` or `..`, or that holds a slash or a line break. This holds for `Notification` and for `dismiss` | `ValueError` | An empty name is no route, and `active` stands for the notification that is shown. On awtrix-linux, a name with a line break could not be dismissed by name, and the other three would make the path unclear. | Notifications |
 | A `push_many` name that has more than 32 characters once the index of the last app is added | `ValueError` | The clock adds the index. awtrix-linux took such a name, but refused to delete an app by a name of more than 32 characters. | Pushed apps |
 | **Combinations** | | | |
@@ -393,6 +471,10 @@ last column says where to read more.
 | `icon_data_url` of a `str`, and anything but a command in a `Drawing` | `TypeError` | A choice of this library: a `str` could be a path, an icon ID or base64, so it is not guessed. | `docs/payload.md` |
 | A word that a field does not take, such as a `lifetime_expiry` other than `"remove"` and `"mark"` | `ValueError` | awtrix-linux answered 422. | Pushed apps |
 | A host, port, user name, password, timeout or `max_retries` of a client that is invalid, or of the wrong type | `ValueError`, `TypeError` | A choice of this library: the arguments of a client are checked when it is made, and nothing is converted. | Usage |
+| **Settings of the built-in apps** | | | |
+| `changes` of `update_builtin_config` that is no mapping, is empty or holds an empty mapping, has a key that is no non-empty `str` or has an empty part, or holds the same setting twice | `ValueError` | A choice of this library: nothing would be changed, and a repeated or contradicting key has no meaning. awtrix-linux took `{}` as a change of nothing. | Settings of the built-in apps |
+| A value in `changes` of `update_builtin_config` that is a `float`, a list of numbers, or of a type that has no JSON form here, such as `bytes` or a `set` | `ValueError` | awtrix-linux answered 422 for a float for every kind of setting that was tried, and read a list of numbers as a color, which `Color` and `Hsv` say as well (a choice of this library). | Settings of the built-in apps |
+| A whole number in `changes` of `update_builtin_config` below 0 or above 16777215 | `ValueError` | awtrix-linux changed such a number for a color to another color without an error (16777216 became 0 and -1 became 0), and answered 422 for a select. The type of a setting is not known before the call, so the limit holds for every setting. | Settings of the built-in apps |
 | **Size** | | | |
 | A request body of more than 2 MiB, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3` | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took more. | Connections |
 
@@ -758,6 +840,12 @@ limited to the apps of the tests. The exception is the next and the previous
 app: they are passed without a body and move the display to whatever app is
 next, which can be `Time`, `Date` or an app of the owner. This can be undone, as
 the rotation goes on. The test that switches an app has not been run on a clock.
+Reading the settings of a built-in app (`builtin_config`) is passed for the name
+of any built-in app, as it changes nothing, but not for a name with a refused
+word, a slash or a control character. Changing them (`update_builtin_config`) is always
+refused, with every option, as the settings are global and belong to no app of
+the tests. The test that reads the settings of `Time` has not been run on a
+clock.
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.
 
