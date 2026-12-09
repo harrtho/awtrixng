@@ -36,8 +36,8 @@ and its pushed apps:
 | F14 | `PUT /api/v1/indicators/{id}` | changes an indicator |
 | F15 | `DELETE /api/v1/indicators/{id}` | clears an indicator |
 | F16 | `POST /api/v1/notifications` | queues a notification |
-| F17 | `DELETE /api/v1/notifications/{name}` | dismisses a notification by name |
-| F18 | `DELETE /api/v1/notifications/active` | dismisses the notification that is shown |
+| F17 | `DELETE /api/v1/notifications/active` | dismisses the notification that is shown |
+| F18 | `DELETE /api/v1/notifications/{name}` | dismisses a notification by name |
 | F19 | `PUT /api/v1/apps/pushed/{name}` | pushes an app, or a list of apps |
 | F20 | `DELETE /api/v1/apps/{name}` | deletes an app |
 | F21 | `GET /api/v1/apps` | lists the apps |
