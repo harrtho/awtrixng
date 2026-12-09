@@ -19,8 +19,8 @@ What is said here holds for a new clock in that setup.
 
 The tests check what this section says, apart from what it quotes from the
 documentation of the firmware. They use these routes with both clients, to read
-from the clock and to change its indicators, its display, its notifications
-and its pushed apps:
+from the clock and to change its indicators, its display, its notifications,
+its pushed apps and the settings of its built-in apps:
 
 | Feature | Route | Observed |
 | --- | --- | --- |
@@ -46,6 +46,8 @@ and its pushed apps:
 | F24 | `POST /api/v1/apps/previous` | moves to the previous app |
 | F25 | `PUT /api/v1/apps/order` | sets the switched-off apps and the order |
 | F26 | `PUT /api/v1/apps/{name}/enabled` | switches one app on or off |
+| F27 | `GET /api/v1/apps/builtin/{name}/config` | answers with the settings of a built-in app |
+| F28 | `PATCH /api/v1/apps/builtin/{name}/config` | changes the settings of a built-in app |
 | F29 | `GET /api/v1/settings` | answers with the brightness setting |
 
 #### Capabilities
@@ -608,6 +610,77 @@ that switches an app of the tests off and on has not been run on a clock.
   as off, a file of the data folder that was read held
   `{"order":["pb","pa"],"disabled":[]}`. What the clock saves was not examined
   further.
+
+#### Settings of the built-in apps
+
+Observed on `awtrix-linux` with probes and by the integration tests of
+`apps.builtin_config()` and `apps.update_builtin_config()`. Nothing in this block
+was seen on a clock, and neither call was run against a TC001 or a TC002. The
+hardware test that reads the settings of `Time` has not been run on a clock, and
+no hardware test changes them.
+
+- `GET` of `Time` and `Date` answered with `name`, `fields` and `warnings`, and
+  `warnings` was always empty. A field had `key`, `type`, `group`, `path`,
+  `default` and `value`, a color that could be `null` had `nullable`, and a
+  `select` had `options`. `Time` had 17 fields and `Date` 13. The weekday bar
+  fields had the keys `weekdayBar.show`, `weekdayBar.startOnMonday`,
+  `weekdayBar.weekendDays` and four colors, with the path `["weekdayBar",
+  "show"]` and so on. Values kept their JSON types: a `bool`, a number or a text
+  for a `select` as its options were, a color as a number from 0 to 16777215 or
+  `null`, and the days as lowercase names.
+- Only `Time` and `Date` were built-in apps with settings there. `Temperature`,
+  `Humidity`, `Battery`, `Status`, a made-up name and `time` and `TIME` were
+  answered with 404, code `notFound` and the text "no such app". The names `order`,
+  `active`, `next` and `.`, a name of 33 characters and an encoded space, slash or
+  `..` were answered with 400, code `invalidName` and field `name`. A name of 32
+  characters was answered with 404.
+- A switched-off `Time` could be read and changed. A pushed app named `Time` made
+  `GET` and `PATCH` answer 404, and the settings came back after it was deleted.
+  Reading changed nothing in the list of the apps.
+- `PATCH` took an object with each setting at its place and answered 200 with
+  `{"ok": true, "name": "Time", "error": null}`. A dotted key at the top, such as
+  `weekdayBar.show`, was answered with 422, code `validationFailed`, the text
+  "unknown setting" and the key as `field`. A partial `weekdayBar` changed only
+  its members. `{}` was answered with 200 and changed nothing, an empty body with
+  422 ("body required"), and `[]`, a text, `null`, a number and `true` with 422
+  ("expected an object"). Broken JSON was answered with 400, code `invalidJson`,
+  and another content type than JSON, or none, with 415. A repeated change was
+  answered with 200 again.
+- A setting that the app does not have was answered with 422 and "unknown
+  setting", also a setting of the other app (`dateColor` for `Time`), a name in
+  another case, and `dateWeekdayBar`. An unknown member of an object was named
+  `weekdayBar.nope`, with "unknown field". An unknown setting was named before a
+  wrong value, whatever the order in the body. With one wrong value among good
+  ones, the answer was 422 with the key as `field`, and nothing was applied. A
+  body of 16 nested objects was answered with 400 and one of 8 with 422.
+- Values: a `bool` setting took only `true` and `false`, and a number, a text,
+  `null` and `[]` were answered with 422. A `select` by number took a whole
+  number of its options and refused `1.0`, `1.5`, a text, a bool and `null`, and a
+  number beyond the options (7, -1, 2147483648) was answered with 422 "out of
+  range". A `select` by name took its options without regard to case and stored
+  them in lower case, and refused another name, a number, `null` and an empty
+  text. A color took a number, `"#RRGGBB"`, `"RRGGBB"`, `"#RGB"`, `[255, 0, 0]`
+  and `["HSV", 0, 100, 100]`, and refused `1.5`, `255.0`, `"red"`, a bool, an
+  empty text and `"#FF000080"`. `null` was taken by a color that was `nullable`
+  and refused by the others. Days took `[]`, names with each one kept once in the
+  order of the week, and refused capitals, short names, a text, `null` and a
+  list that held a number or `null`.
+- A number beyond 0 to 16777215 was answered with 200 for a color and stored as
+  another color: 16777216 and -1 became 0, 4294967301 became 5. The library
+  refuses these numbers for every setting.
+- A change showed in `GET /api/v1/settings` at once. The weekday bar of `Time` was
+  `weekdayBar` there, and the bar of `Date` was `dateWeekdayBar`, two settings
+  that did not change each other. The change was still there after the clock was
+  restarted.
+- Writing the settings back that `GET` had listed (`key` and `value` of every
+  field, expanded) was answered with 200 and gave the same settings, also with a
+  color that was `null` and a list of days.
+- With a data folder that was made read-only, a change was sent every 30 seconds
+  for about 16 minutes, and every answer was 200. The answer 507 was not seen on
+  this route, and the answer 403 of the setup mode was not tried, so the library
+  has no test for either. `NotPersistedError` is not raised for this route.
+- By the upstream description, the TC002 offers the settings of `Time` only. This
+  was not seen anywhere.
 
 ### Observed by hand
 
