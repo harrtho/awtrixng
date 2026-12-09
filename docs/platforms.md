@@ -552,9 +552,14 @@ rest of this block, were not seen on a clock.
 #### Order and switching apps
 
 Observed on `awtrix-linux` with a probe and by the integration tests of
-`apps.set_order()` and `apps.set_enabled()`. Nothing in this block was seen on a
-clock, and neither call was run against a TC001 or a TC002. The hardware test
-that switches an app of the tests off and on has not been run on a clock.
+`apps.set_order()` and `apps.set_enabled()`. The hardware test that pushes an
+app named `awtrixng-hw-...`, switches it off with `set_enabled` and on again
+passed on a TC001 and a TC002 on 2026-12-09, according to the owner. It read the
+entry of the app after each step, with `enabled` and `in_loop` true, then false,
+then true, and the `LOOK` lines matched what was seen: the app was not in the
+rotation while it was off and showed again after it was switched on. Run details
+are not recorded. Nothing else in this block was seen on a clock, and
+`set_order` was not run against a TC001 or a TC002.
 
 - The body of `PUT /apps/order` is an object with `disabled`, which is required,
   and `order`. Only `order`, an array, a string, `null`, a number, `{}`, an empty
@@ -615,10 +620,14 @@ that switches an app of the tests off and on has not been run on a clock.
 #### Settings of the built-in apps
 
 Observed on `awtrix-linux` with probes and by the integration tests of
-`apps.builtin_config()` and `apps.update_builtin_config()`. Nothing in this block
-was seen on a clock, and neither call was run against a TC001 or a TC002. The
-hardware test that reads the settings of `Time` has not been run on a clock, and
-no hardware test changes them.
+`apps.builtin_config()` and `apps.update_builtin_config()`. The hardware test that
+reads the settings of `Time` passed on a TC001 and a TC002 on 2026-12-09,
+according to the owner; run details are not recorded. By its assertions, the
+list offered `Time` with `config` true, the answer held fields with a path and a
+key, no key unknown to the model, no warnings, colors as numbers from 0 to
+16777215 or `null`, and days as lists of names. No hardware test changes the
+settings of a built-in app, so `update_builtin_config` was not run against a TC001
+or a TC002, and nothing else in this block was seen on a clock.
 
 - `GET` of `Time` and `Date` answered with `name`, `fields` and `warnings`, and
   `warnings` was always empty. A field had `key`, `type`, `group`, `path`,
@@ -687,9 +696,14 @@ no hardware test changes them.
 
 Observed on `awtrix-linux` with probes (raw answers were kept) and by the
 integration tests of `settings.get()`, which read the settings. The change of the
-settings is described in the next block. Nothing in this block was seen on a
-clock. The hardware test that reads the settings has not been run on a clock, and
-the hardware transport passes the read for exactly `/api/v1/settings` only.
+settings is described in the next block. The hardware test that reads the
+settings passed on a TC001 and a TC002 on 2026-12-09, according to the owner; run
+details are not recorded. By its assertions, the answer had no key unknown to the
+model, a `bool` for `autoTransition`, an `int` from 0 to 255 for `brightness`, a
+color for `textColor`, and non-empty `scroll` and `weekdayBar` objects, and on the
+TC002 the keys `clockFace`, `calendarAnimation`, `enlargeApps`, `bootSound`,
+`musicSource` and `radioVolume`. Nothing else in this block was seen on a clock,
+and the hardware transport passes the read for exactly `/api/v1/settings` only.
 
 - `GET /api/v1/settings` answered 200 with `application/json` and 1444 bytes of a
   JSON object with 46 keys, in a fixed order. These were exactly the keys of the
@@ -1596,7 +1610,9 @@ one by one; the asynchronous variants were not reported separately.
 - The read-only tests and the guard passed: the platform, a firmware of at least
   1.3.0 and the sizes, as the tests assert them, so the 32 by 8 assumed in
   `tests/hardware/test_read_only.py` held. The read of the app list was added
-  later and passed on 2026-12-09, according to the owner.
+  later and passed on 2026-12-09, according to the owner, as did the tests that
+  switch an `awtrixng-hw-` app off and on, read the settings of `Time` and read the
+  settings of the clock.
 
 Still to check by hand on this clock, which no test has done yet:
 
@@ -1617,6 +1633,17 @@ Still to check by hand on this clock, which no test has done yet:
   without sending it;
 - the sound, as far as the capabilities say that the clock has audio (take care,
   it can be loud).
+
+Hardware tests of 2026-12-09, run with `--hardware --hardware-writes`, according
+to the owner, on this clock and on the other one: the whole set passed, and
+everything was visible as the `LOOK` lines described. Run details and the
+firmware version are not recorded. This includes the app that was switched off and
+on again (`awtrixng-hw-...`), the read of the settings of `Time` and the read of
+the settings of the clock. On the TC001, a first asynchronous run failed with a
+`ConnectTimeout` on a `DELETE` in the test that pushes several apps, and the
+rerun passed; the cause was not recorded. No hardware
+test changes or resets the settings, or changes the settings of a built-in app,
+so none of that was seen on a clock.
 
 ## TC002 (`tc002`, firmware 1.3.0)
 
@@ -1644,7 +1671,8 @@ was visible on the screen.
 - The read-only tests and the guard passed, so the platform id `tc002`, the size
   of 52 by 16 and the number of indicators held, as the tests assert them. The
   read of the app list was added later and passed on 2026-12-09, according to
-  the owner.
+  the owner, as did the tests that read the settings of `Time` and the settings
+  of the clock.
 - The whole of `tests/hardware/test_writes.py` passed: indicator 1 set
   blinking with a read-back of 500 ms, notifications, pushed and deleted apps,
   the display switched off and on, an overlay, the mood light and the example
@@ -1670,3 +1698,11 @@ Still to check by hand on this clock, which no test has done yet:
 - a body between 8192 bytes and 2 MiB, which the client sends to this platform;
 - the sound, as far as the capabilities say that the clock has audio (take care,
   it can be loud).
+
+Hardware tests of 2026-12-09, run with `--hardware --hardware-writes`, according
+to the owner, on this clock and on the other one: the whole set passed, and
+everything was visible as the `LOOK` lines described. Run details and the
+firmware version are not recorded. This includes the app that was switched off and
+on again (`awtrixng-hw-...`), the read of the settings of `Time` and the read of
+the settings of the clock. No hardware test changes or resets the settings, or
+changes the settings of a built-in app, so none of that was seen on a clock.
