@@ -5,9 +5,9 @@ change nothing.
 
 The expectations (the sizes of 32 by 8 and 52 by 16, the platform ids, the three
 indicators, the lists that are not empty) were verified on the owner's TC001 and
-TC002 on 2026-12-07, apart from those of the app list, which are marked as not
-yet verified. A first failure on another clock may be a wrong expectation
-and not a bug of the library, so look at what the clock answers before you
+TC002 on 2026-12-07, and those of the app list on 2026-12-09, according to the
+owner; run details are not recorded. A first failure on another clock may be a
+wrong expectation and not a bug of the library, so look at what the clock answers before you
 change the library.
 """
 
@@ -77,9 +77,10 @@ async def test_the_screen_has_the_size_of_the_display(
 async def test_the_app_list_is_read(clock: Clock) -> None:
     apps = await resolve(clock.apps.list())
 
-    # Not yet verified on a real clock. A non-empty list and each name once are
-    # what awtrix-linux did (it listed the built-in apps); a TC001 or a TC002 may
-    # differ. Nothing is assumed about which apps the owner has.
+    # Passed on the owner's TC001 and TC002 on 2026-12-09, according to the
+    # owner. A non-empty list and each name once are what awtrix-linux did (it
+    # listed the built-in apps). Nothing is assumed about which apps the owner
+    # has.
     assert unknown_fields(apps) == []
     assert apps
     assert all(isinstance(app, AppInfo) for app in apps)
