@@ -18,8 +18,9 @@ raw requests show what the clock does with what the library refuses to send
 library's refusal is checked next to it.
 
 The tests at the end read the typed settings of the clock with ``settings.get()``
-next to these settings, to show that both views are the same data. Their reads
-of the raw answer are the ones above, so they are not repeated.
+and change them with ``settings.update()`` next to these settings, to show that
+both views are the same data, in both directions. Their reads of the raw answer
+are the ones above, so they are not repeated.
 
 No test raises ``NotPersistedError``: the answer "applied, not saved yet" was not
 seen on this route of awtrix-linux. The answer 403 of the setup mode is not
@@ -43,6 +44,8 @@ from awtrixng import (
     NotFoundError,
     PushedApp,
     Settings,
+    SettingsUpdate,
+    WeekdayBarUpdate,
 )
 from awtrixng._requests.base import Operation
 from tests.clients import resolve
@@ -808,3 +811,85 @@ async def test_both_views_agree_for_every_setting_of_every_built_in_app(
     # Time listed 17 settings and Date 13 on awtrix-linux, so 30 are compared.
     # The number keeps the loop from passing without comparing anything.
     assert compared == 30
+
+
+async def test_a_change_with_settings_update_shows_in_the_built_in_apps(
+    clock: _Clock,
+) -> None:
+    # Observed on awtrix-linux, not seen on a clock.
+    before = await _settings(clock)
+    assert before.time_24h is not None
+    assert before.date_show_weekday is not None
+    flipped24 = not before.time_24h
+    flipped_weekday = not before.date_show_weekday
+
+    answer = await resolve(
+        clock.settings.update(
+            SettingsUpdate(
+                time_24h=flipped24,
+                date_show_weekday=flipped_weekday,
+                calendar_header_color="#123456",
+                date_order="yearMonthDay",
+            )
+        )
+    )
+
+    time = await _values(clock, "Time")
+    date = await _values(clock, "Date")
+    assert time["time24h"] is flipped24
+    assert time["calendarHeaderColor"] == 0x123456
+    assert date["dateShowWeekday"] is flipped_weekday
+    assert date["dateOrder"] == "yearMonthDay"
+    assert answer.time_24h is flipped24
+    assert answer.date_order == "yearMonthDay"
+
+
+async def test_a_weekday_bar_changed_with_settings_update_shows_in_the_built_in_apps(
+    clock: _Clock,
+) -> None:
+    # Observed on awtrix-linux, not seen on a clock: the Date app changed with
+    # the Time app, as weekday_bar sets the bar of both there.
+    await resolve(
+        clock.settings.update(
+            SettingsUpdate(
+                weekday_bar=WeekdayBarUpdate(
+                    weekend_days=["monday"], weekend_active_color="#0a0b0c"
+                )
+            )
+        )
+    )
+
+    for name in _NAMES:
+        values = await _values(clock, name)
+        assert values["weekdayBar.weekendDays"] == ["monday"], name
+        assert values["weekdayBar.weekendActiveColor"] == 0x0A0B0C, name
+
+
+async def test_a_date_bar_changed_with_settings_update_leaves_the_time_bar(
+    clock: _Clock,
+) -> None:
+    # Observed on awtrix-linux, not seen on a clock.
+    time_before = await _values(clock, "Time")
+
+    await resolve(
+        clock.settings.update(
+            SettingsUpdate(date_weekday_bar=WeekdayBarUpdate(inactive_color="#010203"))
+        )
+    )
+
+    assert (await _values(clock, "Date"))["weekdayBar.inactiveColor"] == 0x010203
+    assert await _values(clock, "Time") == time_before
+
+
+async def test_settings_read_after_a_built_in_change_are_sent_back_unchanged(
+    clock: _Clock,
+) -> None:
+    # Observed on awtrix-linux, not seen on a clock.
+    await _change(clock, "Time", {"timeColor": Color(1, 2, 3), "timeMode": 2})
+    before = await _raw_settings(clock)
+
+    update = (await _settings(clock)).to_update()
+    await resolve(clock.settings.update(update))
+
+    assert await _raw_settings(clock) == before
+    assert (await _values(clock, "Time"))["timeColor"] == 0x010203
