@@ -55,6 +55,7 @@ from awtrixng import (
     ScrollWhenFits,
     SecretValue,
     Settings,
+    SettingsUpdate,
     Sound,
     SoundInput,
     TextAlign,
@@ -62,6 +63,7 @@ from awtrixng import (
     TextFragment,
     Unset,
     WeekdayBar,
+    WeekdayBarUpdate,
     icon_data_url,
 )
 
@@ -590,6 +592,56 @@ async def read_the_settings_of_async_clock(clock: AsyncAwtrixClient) -> bool | N
     assert_type(settings.weekday_bar, WeekdayBar | None)
     assert_type(settings.model_extra, dict[str, Any] | None)
     return settings.auto_transition
+
+
+def change_the_settings(clock: AwtrixClient) -> Settings:
+    # A list of day names that is a variable of type list[str] is refused by mypy
+    # for weekend_days, as it is not a list of the literal day names. The type
+    # is checked at run time: a bare "sunday" and a day that does not exist are
+    # refused there.
+    update = SettingsUpdate(
+        brightness=120,
+        gamma=2,
+        text_color="#00FF00",
+        calendar_header_color=Color(255, 0, 0),
+        calendar_text_color=Hsv(0, 100, 100),
+        calendar_body_color=0xFFFFFF,
+        time_color=None,
+        color_tint=Color(1, 2, 3),
+        app_duration_ms=timedelta(seconds=7),
+        transition_duration_ms=500,
+        transition_direction="reverse",
+        date_order="yearMonthDay",
+        scroll="loop",
+        weekday_bar=WeekdayBarUpdate(
+            show=True, weekend_days=["saturday", "sunday"], active_color="#fff"
+        ),
+        date_weekday_bar=WeekdayBarUpdate(start_on_monday=False),
+    )
+    assert_type(update, SettingsUpdate)
+    assert_type(update.time_color, ColorValue | None)
+    assert_type(update.scroll, ScrollMode | Scroll | None)
+    assert_type(update.weekday_bar, WeekdayBarUpdate | None)
+    update.scroll = Scroll(mode="bounce", speed=50, hold_ms=timedelta(seconds=1))
+    update.time_color = None
+    changed = clock.settings.update(update)
+    assert_type(changed, Settings)
+    return changed
+
+
+async def change_the_settings_of_async_clock(clock: AsyncAwtrixClient) -> Settings:
+    update = SettingsUpdate(uppercase=False, scroll=Scroll(speed=80))
+    changed = await clock.settings.update(update)
+    assert_type(changed, Settings)
+    return changed
+
+
+def change_the_settings_that_were_read(clock: AwtrixClient) -> Settings:
+    settings = clock.settings.get()
+    update = settings.to_update()
+    assert_type(update, SettingsUpdate)
+    update.auto_transition = not bool(settings.auto_transition)
+    return clock.settings.update(update)
 
 
 def list_apps(clock: AwtrixClient) -> list[str]:

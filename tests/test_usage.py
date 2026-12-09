@@ -1,6 +1,7 @@
 """Tests that the code checked by mypy also does what it says."""
 
 import itertools
+import json
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -18,7 +19,9 @@ from awtrixng import (
     DisplayState,
     Notification,
     PlacedIcon,
+    SettingsUpdate,
     Unset,
+    WeekdayBarUpdate,
 )
 from awtrixng.models.base import _wire_dump
 from tests.answers import (
@@ -1135,3 +1138,89 @@ async def test_the_settings_are_read_with_the_async_client(
 
     async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
         assert await usage.read_the_settings_of_async_clock(clock) is expected
+
+
+def test_the_settings_are_changed() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=SETTINGS_LINUX)
+
+    with AwtrixClient("clock.invalid", transport=httpx.MockTransport(handler)) as clock:
+        answer = usage.change_the_settings(clock)
+        assert answer.brightness == SETTINGS_LINUX["brightness"]
+
+    (request,) = requests
+    assert (request.method, request.url.path) == ("PATCH", "/api/v1/settings")
+    assert json.loads(request.read()) == {
+        "brightness": 120,
+        "gamma": 2.0,
+        "textColor": "#00FF00",
+        "scroll": {"mode": "bounce", "speed": 50, "holdMs": 1000},
+        "appDurationMs": 7000,
+        "transitionDirection": "reverse",
+        "transitionDurationMs": 500,
+        "calendarHeaderColor": "#FF0000",
+        "calendarTextColor": ["HSV", 0, 100, 100],
+        "calendarBodyColor": "#FFFFFF",
+        "timeColor": None,
+        "colorTint": "#010203",
+        "dateOrder": "yearMonthDay",
+        "weekdayBar": {
+            "show": True,
+            "weekendDays": ["saturday", "sunday"],
+            "activeColor": "#FFFFFF",
+        },
+        "dateWeekdayBar": {"startOnMonday": False},
+    }
+
+
+async def test_the_settings_are_changed_with_the_async_client() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=SETTINGS_LINUX)
+
+    transport = httpx.MockTransport(handler)
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        await usage.change_the_settings_of_async_clock(clock)
+
+    assert requests[0].read() == b'{"uppercase":false,"scroll":{"speed":80}}'
+
+
+def test_the_settings_that_were_read_are_changed() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=SETTINGS_LINUX)
+
+    with AwtrixClient("clock.invalid", transport=httpx.MockTransport(handler)) as clock:
+        usage.change_the_settings_that_were_read(clock)
+
+    get, patch = requests
+    assert (get.method, patch.method) == ("GET", "PATCH")
+    assert json.loads(patch.read()) == {
+        **SETTINGS_LINUX,
+        "autoTransition": not SETTINGS_LINUX["autoTransition"],
+    }
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda: SettingsUpdate(brightness="5"),  # type: ignore[arg-type]
+        lambda: SettingsUpdate(scroll="LOOP"),  # type: ignore[arg-type]
+        lambda: SettingsUpdate(date_order="DayMonthYear"),  # type: ignore[arg-type]
+        lambda: SettingsUpdate(text_color=None),
+        lambda: WeekdayBarUpdate(weekend_days="sunday"),  # type: ignore[arg-type]
+        lambda: WeekdayBarUpdate(weekend_days=["someday"]),  # type: ignore[list-item]
+    ],
+)
+def test_changes_that_mypy_refuses_are_refused_at_runtime(
+    build: Callable[[], object],
+) -> None:
+    with pytest.raises(ValidationError):
+        build()
