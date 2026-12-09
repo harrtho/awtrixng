@@ -1,9 +1,8 @@
 """Tests of the pushed apps against awtrix-linux.
 
-The choice of the app that is shown (I28) and the order of the apps (I29) have
-no method in the library yet, so the tests change them with raw requests. A test
-that needs the screen makes its app active and marks it with a background color
-that the idle clock does not draw.
+The order of the apps (I29) has no method in the library yet, so the tests change
+it with raw requests. A test that needs the screen shows its app and marks it with
+a background color that the idle clock does not draw.
 
 Pushed apps stay in the memory of the program, which all tests of this folder
 share, and an app that is left in the rotation changes what the notification
@@ -29,6 +28,7 @@ from awtrixng import (
     Color,
     InsufficientStorageError,
     InvalidValueError,
+    NotFoundError,
     PushedApp,
     Screen,
 )
@@ -38,6 +38,8 @@ from tests.clients import resolve
 _Clock = AwtrixClient | AsyncAwtrixClient
 
 _GREEN = Color(0, 170, 85)
+_RED = Color(200, 0, 0)
+_BLUE = Color(0, 0, 200)
 _MARKED = 300
 _DEADLINE = 8.0
 _STEP = 0.2
@@ -66,13 +68,6 @@ async def _entry(clock: _Clock, name: str) -> AppInfo | None:
         if entry.name == name:
             return entry
     return None
-
-
-# Raw until the active app has a method: replaced by I28.
-async def _make_active(clock: _Clock, name: str) -> None:
-    await resolve(
-        clock._send(_raw("PUT", f"{_APPS}/active", {"name": name, "fast": True}))
-    )
 
 
 async def _wait_until(
@@ -115,8 +110,27 @@ async def _screen(clock: _Clock) -> Screen:
     return await resolve(clock.display.screen())
 
 
-def _green_count(screen: Screen) -> int:
-    return screen.pixels.count(_GREEN.r << 16 | _GREEN.g << 8 | _GREEN.b)
+def _count(screen: Screen, color: Color) -> int:
+    return screen.pixels.count(color.r << 16 | color.g << 8 | color.b)
+
+
+async def _wait_until_shown(clock: _Clock, color: Color) -> None:
+    async def shows() -> bool:
+        return _count(await _screen(clock), color) >= _MARKED
+
+    await _wait_until(shows, f"the screen to show {color}")
+
+
+async def _wait_until_current(clock: _Clock, name: str) -> None:
+    async def current() -> bool:
+        return (await resolve(clock.device.state())).current_app == name
+
+    await _wait_until(current, f"the current app to be {name!r}")
+
+
+async def _push_marked(clock: _Clock, colors: dict[str, Color]) -> None:
+    for name, color in colors.items():
+        await resolve(clock.apps.push(name, _app(background_color=color)))
 
 
 async def test_a_pushed_app_is_listed_and_shown(clock: _Clock) -> None:
@@ -128,12 +142,9 @@ async def test_a_pushed_app_is_listed_and_shown(clock: _Clock) -> None:
     assert entry is not None
     assert entry.origin == "pushed"
     assert entry.present is True
-    await _make_active(clock, "shown")
+    await resolve(clock.apps.show("shown", fast=True))
 
-    async def shows() -> bool:
-        return _green_count(await _screen(clock)) >= _MARKED
-
-    await _wait_until(shows, "the screen to show the app")
+    await _wait_until_shown(clock, _GREEN)
 
 
 async def test_pushing_again_replaces_the_app_completely(clock: _Clock) -> None:
@@ -515,3 +526,123 @@ async def test_an_order_is_listed_with_its_slots_first(
         ("p1", 2),
     ]
     assert all(e.slot is None for e in entries[3:])
+
+
+@pytest.mark.parametrize("fast", [True, False])
+async def test_showing_a_pushed_app_makes_the_screen_show_it(
+    clock: _Clock, fast: bool
+) -> None:
+    await _push_marked(clock, {"first": _RED, "second": _BLUE})
+    await resolve(clock.apps.show("first", fast=True))
+    await _wait_until_shown(clock, _RED)
+
+    await resolve(clock.apps.show("second", fast=fast))
+
+    await _wait_until_shown(clock, _BLUE)
+    await _wait_until_current(clock, "second")
+
+
+@pytest.mark.parametrize("name", ["Time", "Date"])
+async def test_showing_a_built_in_app_leaves_the_clock_valid(
+    clock: _Clock, name: str
+) -> None:
+    await resolve(clock.apps.show(name, fast=True))
+
+    await _wait_until_current(clock, name)
+    present = {e.name: e.present for e in await _entries(clock)}
+    assert present["Time"] is True
+    assert present["Date"] is True
+
+
+async def test_showing_an_unknown_app_is_refused_and_changes_nothing(
+    clock: _Clock,
+) -> None:
+    await _push_marked(clock, {"shown": _GREEN})
+    await resolve(clock.apps.show("shown", fast=True))
+    await _wait_until_shown(clock, _GREEN)
+
+    # Observed on awtrix-linux, not seen on a clock: 404 for an unknown name.
+    with pytest.raises(NotFoundError) as error:
+        await resolve(clock.apps.show("never-pushed", fast=True))
+
+    assert error.value.status == 404
+    assert (await resolve(clock.device.state())).current_app == "shown"
+    assert _count(await _screen(clock), _GREEN) >= _MARKED
+
+
+async def test_showing_a_deleted_app_is_refused(clock: _Clock) -> None:
+    # Observed on awtrix-linux, not seen on a clock: 404 for a deleted app.
+    await _push_marked(clock, {"gone": _GREEN})
+    await resolve(clock.apps.delete("gone"))
+
+    with pytest.raises(NotFoundError):
+        await resolve(clock.apps.show("gone", fast=True))
+
+
+async def test_next_and_previous_move_through_the_apps(clock: _Clock) -> None:
+    await _push_marked(clock, {"one": _RED, "two": _BLUE})
+    await resolve(clock.apps.show("one", fast=True))
+    await _wait_until_shown(clock, _RED)
+
+    await resolve(clock.apps.next())
+    await _wait_until_shown(clock, _BLUE)
+    await _wait_until_current(clock, "two")
+
+    await resolve(clock.apps.previous())
+    await _wait_until_shown(clock, _RED)
+    await _wait_until_current(clock, "one")
+
+
+async def test_next_and_previous_work_with_the_built_in_apps_only(
+    clock: _Clock,
+) -> None:
+    # Observed on awtrix-linux, not seen on a clock: with the built-in apps only,
+    # next and previous alternate between Time and Date.
+    await resolve(clock.apps.show("Time", fast=True))
+    await _wait_until_current(clock, "Time")
+
+    await resolve(clock.apps.next())
+    await _wait_until_current(clock, "Date")
+
+    await resolve(clock.apps.previous())
+    await _wait_until_current(clock, "Time")
+
+
+@pytest.mark.parametrize(
+    ("name", "fast"),
+    [
+        ("active", True),
+        ("next", True),
+        ("previous", False),
+        ("order", True),
+        ("", True),
+    ],
+)
+async def test_showing_with_a_refused_name_is_not_sent(
+    clock: _Clock, name: str, fast: bool
+) -> None:
+    await _push_marked(clock, {"shown": _GREEN})
+    await resolve(clock.apps.show("shown", fast=True))
+    await _wait_until_current(clock, "shown")
+
+    with pytest.raises(ValueError):
+        await resolve(clock.apps.show(name, fast=fast))
+
+    # No app can have these names, so a request that was sent would also change
+    # nothing (404 on awtrix-linux). This only shows that the clock is unharmed;
+    # the exception is what shows that the library refused the name.
+    assert (await resolve(clock.device.state())).current_app == "shown"
+
+
+@pytest.mark.parametrize("fast", [1, 0, "true", None])
+async def test_showing_with_a_fast_that_is_not_a_bool_is_not_sent(
+    clock: _Clock, fast: Any
+) -> None:
+    await _push_marked(clock, {"shown": _GREEN, "other": _RED})
+    await resolve(clock.apps.show("shown", fast=True))
+    await _wait_until_current(clock, "shown")
+
+    with pytest.raises(ValueError):
+        await resolve(clock.apps.show("other", fast=fast))
+
+    assert (await resolve(clock.device.state())).current_app == "shown"
