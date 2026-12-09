@@ -1402,3 +1402,64 @@ async def test_a_refused_request_for_the_settings_does_not_reach_the_transport_b
 ) -> None:
     with pytest.raises(RefusedRequestError):
         await _send(kind, _NeverCalled(), method, path, writes=writes, content=b"{}")
+
+
+def test_the_path_that_is_read_for_the_settings_is_the_route_of_f29() -> None:
+    (route,) = [route for route in ROUTES if route.feature == "F29"]
+
+    assert (route.method, route.path) == ("GET", _SETTINGS)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", sorted(READ_METHODS))
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/API/V1/Settings",
+        "/api/v1//settings",
+        "//api/v1/settings",
+        "/api/v1/./settings",
+        "/api/v1/x/../settings",
+        "/api/v1/%73ettings",
+        "/api/v1/%2573ettings",
+        "/api/v1/settings?x=1",
+        "/api/v1/settings?",
+        "/api/v1/settings#x",
+        "/api/v1/settings/",
+    ],
+)
+def test_the_settings_of_the_clock_are_read_whatever_the_spelling(
+    method: str, path: str, writes: bool
+) -> None:
+    assert _passes(method, path, writes=writes)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_reading_the_settings_of_the_clock_reaches_the_transport_below(
+    kind: str, writes: bool
+) -> None:
+    inner = _Recorder()
+
+    await _send(kind, inner, "GET", _SETTINGS + "?x=1", writes=writes)
+
+    assert [(r.method, r.url.raw_path) for r in inner.requests] == [
+        ("GET", b"/api/v1/settings?x=1")
+    ]
+
+
+async def test_the_settings_of_the_clock_are_read_with_the_client(kind: str) -> None:
+    inner = _Recorder()
+    if kind == "sync":
+        with AwtrixClient(
+            _HOST, transport=SafeTransport(inner, writes=False)
+        ) as client:
+            client.settings.get()
+    else:
+        async with AsyncAwtrixClient(
+            _HOST, transport=SafeAsyncTransport(inner, writes=False)
+        ) as async_client:
+            await async_client.settings.get()
+
+    assert [(r.method, r.url.raw_path) for r in inner.requests] == [
+        ("GET", b"/api/v1/settings")
+    ]
