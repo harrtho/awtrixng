@@ -4,6 +4,7 @@ Nothing here opens a socket. The transport below the safety transport either
 records what it is given or fails the test if it is called at all.
 """
 
+import json
 import logging
 from collections.abc import Callable
 
@@ -108,9 +109,19 @@ def _request(method: str, path: str) -> httpx.Request:
     return httpx.Request(method, f"{_HOST}{path}")
 
 
+_SHOW_PATH = "/api/v1/apps/active"
+_SHOW = b'{"name": "awtrixng-hw-show", "fast": true}'
+# The routes of moving between the apps, which take no body.
+_MOVES = ["/api/v1/apps/next", "/api/v1/apps/previous"]
+
+
 def _passes(method: str, path: str, *, writes: bool) -> bool:
     # What a change sends, which holds nothing that the checks refuse.
     content = b"{}" if method in ("POST", "PUT", "PATCH") else None
+    if (method, path) == ("PUT", _SHOW_PATH):
+        content = _SHOW
+    elif method == "POST" and path in _MOVES:
+        content = None
     try:
         check_request(
             httpx.Request(method, f"{_HOST}{path}", content=content), writes=writes
@@ -671,3 +682,247 @@ async def test_the_transports_over_the_network_refuse_before_connecting(
         transport.close()
     else:
         await transport.aclose()
+
+
+def _show(content: bytes, *, method: str = "PUT", path: str = _SHOW_PATH) -> None:
+    check_request(_request_with(method, path, content=content), writes=True)
+
+
+def test_an_app_of_the_tests_may_be_shown() -> None:
+    _show(_SHOW)
+    _show(b'{"fast": false, "name": "awtrixng-hw-x"}')
+    _show(b'{"name": "AWTRIXNG-HW-Show", "fast": false}')
+
+
+@pytest.mark.parametrize("path", _MOVES)
+def test_moving_to_the_next_or_the_previous_app_is_allowed(path: str) -> None:
+    check_request(_request_with("POST", path), writes=True)
+
+
+@pytest.mark.parametrize("path", [_SHOW_PATH, *_MOVES])
+def test_showing_and_moving_are_refused_while_only_reading_is_allowed(
+    path: str,
+) -> None:
+    method = "PUT" if path == _SHOW_PATH else "POST"
+    content = _SHOW if path == _SHOW_PATH else None
+
+    with pytest.raises(RefusedRequestError, match="only reading"):
+        check_request(_request_with(method, path, content=content), writes=False)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Time",
+        "Date",
+        "weather",
+        "awtrixng",
+        "awtrixng-hw",
+        "awtrixng-hw-",
+        "xawtrixng-hw-a",
+        " awtrixng-hw-a",
+        "%61wtrixng-hw-a",
+        "awtrixng%2dhw-a",
+        "",
+    ],
+)
+def test_an_app_that_is_not_one_of_the_tests_is_not_shown(name: str) -> None:
+    body = json.dumps({"name": name, "fast": True}).encode()
+
+    with pytest.raises(RefusedRequestError, match="app of the tests"):
+        _show(body)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b'{"name": "awtrixng-hw-a"}',
+        b'{"fast": true}',
+        b"{}",
+        b'{"name": "awtrixng-hw-a", "fast": true, "extra": 1}',
+        b'{"name": "awtrixng-hw-a", "fast": true, "sound": "x"}',
+        b'{"name": "awtrixng-hw-a", "Fast": true}',
+        b'{"Name": "awtrixng-hw-a", "fast": true}',
+        b'{"name": "awtrixng-hw-a", "name": "awtrixng-hw-b"}',
+        b'{"name": "awtrixng-hw-a", "fast": true, "fast": false}',
+        b'{"name": "Time", "name": "awtrixng-hw-a", "fast": true}',
+    ],
+)
+def test_a_body_to_show_must_have_exactly_name_and_fast(content: bytes) -> None:
+    with pytest.raises(RefusedRequestError):
+        _show(content)
+
+
+@pytest.mark.parametrize("fast", ["1", "0", '"true"', '"false"', "null", "[]", "2.5"])
+def test_fast_must_be_a_bool(fast: str) -> None:
+    content = f'{{"name": "awtrixng-hw-a", "fast": {fast}}}'.encode()
+
+    with pytest.raises(RefusedRequestError, match="fast"):
+        _show(content)
+
+
+@pytest.mark.parametrize("name", ["1", "null", "true", "[]", '{"a": 1}', "5.5"])
+def test_the_name_to_show_must_be_text(name: str) -> None:
+    content = f'{{"name": {name}, "fast": true}}'.encode()
+
+    with pytest.raises(RefusedRequestError):
+        _show(content)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"",
+        b"null",
+        b"1",
+        b'"awtrixng-hw-a"',
+        b"awtrixng-hw-a",
+        b"[]",
+        b"not json",
+        b'[{"name": "awtrixng-hw-a", "fast": true}]',
+    ],
+)
+def test_a_body_to_show_must_be_an_object(content: bytes) -> None:
+    with pytest.raises(RefusedRequestError):
+        _show(content)
+
+
+@pytest.mark.parametrize("path", _MOVES)
+@pytest.mark.parametrize(
+    "content", [b"{}", b"null", b"x", b'{"name": "awtrixng-hw-a", "fast": true}']
+)
+def test_a_body_on_next_or_previous_is_refused(path: str, content: bytes) -> None:
+    with pytest.raises(RefusedRequestError, match="no body"):
+        _show(content, method="POST", path=path)
+
+
+def test_a_body_that_is_not_read_yet_is_refused_on_next() -> None:
+    request = httpx.Request("POST", f"{_HOST}/api/v1/apps/next", content=iter([b"{}"]))
+
+    with pytest.raises(RefusedRequestError):
+        check_request(request, writes=True)
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        *[
+            (method, _SHOW_PATH)
+            for method in ("GET", "HEAD", "POST", "PATCH", "DELETE")
+        ],
+        *[(method, path) for path in _MOVES for method in ("GET", "PUT", "DELETE")],
+        ("PUT", "/api/v1/apps/next"),
+        ("PATCH", "/api/v1/apps/previous"),
+        ("PUT", "/api/v1/apps/next/"),
+        ("POST", "/api/v1/apps/active"),
+        ("POST", "/api/v1/apps/next/x"),
+        ("POST", "/api/v1/apps"),
+    ],
+)
+def test_showing_and_moving_are_refused_with_another_method_or_path(
+    method: str, path: str
+) -> None:
+    content = None if method in ("GET", "HEAD", "DELETE") else _SHOW
+
+    with pytest.raises(RefusedRequestError):
+        check_request(_request_with(method, path, content=content), writes=True)
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "content"),
+    [
+        ("PUT", _SHOW_PATH, b'{"name": "Time", "fast": true}'),
+        ("PUT", _SHOW_PATH, b'{"name": "awtrixng-hw-a"}'),
+        ("PUT", _SHOW_PATH, b'{"name": "awtrixng-hw-a", "fast": 1}'),
+        ("PUT", _SHOW_PATH, b"null"),
+        ("POST", "/api/v1/apps/next", b"{}"),
+        ("POST", "/api/v1/apps/previous", b"{}"),
+        ("PUT", "/api/v1/apps/next", None),
+        ("DELETE", _SHOW_PATH, None),
+    ],
+)
+async def test_showing_and_moving_that_are_refused_do_not_reach_the_transport_below(
+    kind: str, method: str, path: str, content: bytes | None
+) -> None:
+    with pytest.raises(RefusedRequestError):
+        await _send(kind, _NeverCalled(), method, path, writes=True, content=content)
+
+
+async def test_showing_and_moving_that_are_allowed_are_passed_on(kind: str) -> None:
+    inner = _Recorder()
+
+    await _send(kind, inner, "PUT", _SHOW_PATH, writes=True, content=_SHOW)
+    await _send(kind, inner, "POST", "/api/v1/apps/next", writes=True)
+    await _send(kind, inner, "POST", "/api/v1/apps/previous", writes=True)
+
+    assert [(r.method, r.url.raw_path) for r in inner.requests] == [
+        ("PUT", b"/api/v1/apps/active"),
+        ("POST", b"/api/v1/apps/next"),
+        ("POST", b"/api/v1/apps/previous"),
+    ]
+    assert inner.requests[0].content == _SHOW
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "awtrixng-hw-reboot",
+        "awtrixng-hw-update",
+        "AWTRIXNG-HW-Reset",
+        "awtrixng-hw-ota",
+    ],
+)
+def test_a_name_with_a_refused_word_is_not_shown(name: str) -> None:
+    body = json.dumps({"name": name, "fast": True}).encode()
+
+    with pytest.raises(RefusedRequestError, match="app of the tests"):
+        _show(body)
+
+
+@pytest.mark.parametrize(
+    "name", ["awtrixng-hw-a\nb", "awtrixng-hw-a\x00", "awtrixng-hw-\x7f"]
+)
+def test_a_name_with_a_control_character_is_not_shown(name: str) -> None:
+    body = json.dumps({"name": name, "fast": True}).encode()
+
+    with pytest.raises(RefusedRequestError, match="app of the tests"):
+        _show(body)
+
+
+@pytest.mark.parametrize("path", [_SHOW_PATH, *_MOVES])
+@pytest.mark.parametrize("query", ["?x=1", "?", "?name=awtrixng-hw-a"])
+def test_a_query_on_showing_is_refused(path: str, query: str) -> None:
+    method = "PUT" if path == _SHOW_PATH else "POST"
+    content = _SHOW if path == _SHOW_PATH else None
+
+    with pytest.raises(RefusedRequestError, match="query"):
+        check_request(_request_with(method, path + query, content=content), writes=True)
+
+
+@pytest.mark.parametrize("path", [_SHOW_PATH, "/api/v1/notifications"])
+def test_a_body_that_is_nested_too_deeply_is_refused(path: str) -> None:
+    method = "PUT" if path == _SHOW_PATH else "POST"
+    content = b"[" * 100_000 + b"]" * 100_000
+
+    # Python before 3.14 gives up on this body (RecursionError), so it is "not
+    # JSON that can be read"; 3.14 reads it as an array, which is "not an object".
+    with pytest.raises(RefusedRequestError, match=r"JSON|not an object"):
+        check_request(_request_with(method, path, content=content), writes=True)
+
+
+@pytest.mark.parametrize("path", _MOVES)
+@pytest.mark.parametrize("length", ["5", "1", " 7 ", "x"])
+def test_a_length_without_content_on_next_or_previous_is_refused(
+    path: str, length: str
+) -> None:
+    request = _request_with("POST", path, headers={"Content-Length": length})
+
+    with pytest.raises(RefusedRequestError, match="no body"):
+        check_request(request, writes=True)
+
+
+@pytest.mark.parametrize("path", _MOVES)
+def test_a_length_of_zero_on_next_or_previous_is_passed(path: str) -> None:
+    check_request(
+        _request_with("POST", path, headers={"Content-Length": "0"}), writes=True
+    )

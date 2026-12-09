@@ -15,6 +15,14 @@ The rules, in this order:
    ``tests/routes.py`` only.
 4. Anything else needs ``writes`` and a route from ``tests/routes.py`` that is
    known to be reversible.
+5. The body of a change to what is shown and played is read. It must be an
+   object, with no sound and no wake-up. To show an app (F22) it must have
+   exactly the keys ``name`` and ``fast``, ``fast`` a bool and ``name`` one of
+   the tests, so that no built-in app and no app of the owner is shown, and these
+   three have no query. Only F22 is restricted to the apps of the tests. Moving
+   to the next or the previous app (F23, F24) has no body and no name: it moves
+   the display to whatever app is next, which can be Time, Date or an app of the
+   owner. It can be undone, as the rotation goes on.
 """
 
 import json
@@ -39,8 +47,16 @@ REFUSED_FEATURES: Final = frozenset({"F17"})
 # Apps and notifications of the tests have this prefix, and no others may be
 # pushed, deleted or dismissed. The path is lower case when it is compared.
 NAME_PREFIX: Final = "awtrixng-hw-"
-# The routes whose bodies are read: they carry what is shown and played.
-_BODY_FEATURES: Final = frozenset({"F16", "F19"})
+# The routes whose bodies are read: they carry what is shown and played. F22 is
+# the app to show, which is checked further by _check_show.
+_BODY_FEATURES: Final = frozenset({"F16", "F19", "F22"})
+# The routes that take no body, so a body on them is refused: F23 and F24 move
+# to the next and the previous app.
+_NO_BODY_FEATURES: Final = frozenset({"F23", "F24"})
+# F22 to F24 take no query, so a query on them is refused.
+_SHOWING_FEATURES: Final = frozenset({"F22", "F23", "F24"})
+# What the body that shows an app (F22) has as keys, and no others.
+_SHOW_KEYS: Final = frozenset({"name", "fast"})
 # A key of these in a body would make a noise or wake the clock up.
 _FORBIDDEN_KEYS: Final = frozenset({"sound", "wakeup"})
 _OVERRIDE_HEADERS: Final = frozenset(
@@ -165,11 +181,12 @@ def _keys(body: object) -> Iterator[str]:
             pending.extend(value)
 
 
-def _check_body(request: httpx.Request, method: str, path: str, feature: str) -> None:
+def _check_body(request: httpx.Request, method: str, path: str, feature: str) -> object:
     """Refuse a body that asks for a sound or for waking the clock up.
 
     The body must be an object, or for the push of a list of apps (F19) an array
     of objects. Anything else, such as ``null``, a number or ``NaN``, is refused.
+    The body that was read is returned.
     """
     try:
         body = json.loads(
@@ -178,7 +195,7 @@ def _check_body(request: httpx.Request, method: str, path: str, feature: str) ->
             parse_constant=_refuse_constant,
         )
         found = {key.casefold() for key in _keys(body)}
-    except (httpx.RequestNotRead, ValueError):
+    except (httpx.RequestNotRead, RecursionError, ValueError):
         raise _refuse(method, path, "the body is not JSON that can be read") from None
     objects = isinstance(body, _Object) or (
         feature == "F19"
@@ -190,6 +207,46 @@ def _check_body(request: httpx.Request, method: str, path: str, feature: str) ->
         raise _refuse(method, path, "the body is not an object")
     if found & _FORBIDDEN_KEYS:
         raise _refuse(method, path, "the body asks for a sound or a wake-up")
+    return body
+
+
+def _check_show(method: str, path: str, body: object) -> None:
+    """Refuse a body that shows anything but an app of the tests.
+
+    Showing changes what the clock displays, and the app that is shown must be
+    one that a test pushed. The name is compared as it is written in the body,
+    with the case ignored, and is not decoded. It must not hold a control
+    character or a word that is refused in a path, as a name of the tests never
+    does.
+    """
+    if not isinstance(body, _Object):
+        raise _refuse(method, path, "the body is not an object")
+    keys = [key for key, _ in body]
+    if len(keys) != len(_SHOW_KEYS) or set(keys) != _SHOW_KEYS:
+        raise _refuse(method, path, "the body has other keys than name and fast")
+    members = dict(body)
+    if not isinstance(members["fast"], bool):
+        raise _refuse(method, path, "fast is not a bool")
+    name = members["name"]
+    if not (
+        isinstance(name, str)
+        and name.casefold().startswith(NAME_PREFIX)
+        and len(name) > len(NAME_PREFIX)
+        and not any(ord(char) < 0x20 or ord(char) == 0x7F for char in name)
+        and not any(word in name.casefold() for word in _FORBIDDEN_WORDS)
+    ):
+        raise _refuse(method, path, "only an app of the tests may be shown")
+
+
+def _has_body(request: httpx.Request) -> bool:
+    # A body could hide another request from the check.
+    # A length that is not 0 announces a body, whatever was read.
+    if request.headers.get("content-length", "0").strip() != "0":
+        return True
+    try:
+        return bool(request.content)
+    except httpx.RequestNotRead:
+        return True
 
 
 def check_request(request: httpx.Request, *, writes: bool) -> None:
@@ -208,12 +265,7 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
     if any(name.casefold() in _CODING_HEADERS for name in request.headers):
         raise _refuse(method, path, "the body has a coding that is not read")
     if method in READ_METHODS:
-        # A body could hide another request from the check.
-        try:
-            has_body = bool(request.content)
-        except httpx.RequestNotRead:
-            has_body = True
-        if has_body:
+        if _has_body(request):
             raise _refuse(method, path, "a read has a body")
         if not any(pattern.fullmatch(path) for pattern in _READ_ROUTES):
             raise _refuse(method, path, "not a route to use")
@@ -222,8 +274,14 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
         raise _refuse(method, path, "only reading is allowed")
     for allowed, pattern, feature in _WRITE_ROUTES:
         if method == allowed and pattern.fullmatch(path):
+            if feature in _SHOWING_FEATURES and b"?" in request.url.raw_path:
+                raise _refuse(method, path, "the route takes no query")
             if feature in _BODY_FEATURES:
-                _check_body(request, method, path, feature)
+                body = _check_body(request, method, path, feature)
+                if feature == "F22":
+                    _check_show(method, path, body)
+            elif feature in _NO_BODY_FEATURES and _has_body(request):
+                raise _refuse(method, path, "this route takes no body")
             return
     raise _refuse(method, path, "not a route to use")
 
