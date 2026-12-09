@@ -1,7 +1,8 @@
 name: Release
 
-# A tag that starts with v builds the package and publishes it. A manual run is a
-# dry run: it checks, builds and tests, but it never publishes.
+# A tag that starts with v builds the package, publishes it to PyPI and then
+# makes a GitHub release of it. A manual run is a dry run: it checks, builds and
+# tests, but it never publishes.
 on:
   push:
     tags: ["v*"]
@@ -115,3 +116,69 @@ jobs:
           version: "0.13.10"
           enable-cache: false
       - run: uv publish --trusted-publishing always dist/*
+
+  github-release:
+    name: Publish a GitHub release
+    # The release is made once PyPI has accepted the files, and for the same tag.
+    needs: publish
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dist
+          path: dist/
+      # The notes are the section of the changelog that has the version of the tag.
+      - name: Extract the release notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 -I - <<'PY'
+          import os
+          import re
+          import sys
+
+          version = os.environ["TAG"].removeprefix("v")
+          with open("CHANGELOG.md", encoding="utf-8") as file:
+              changelog = file.read()
+          heading = rf"^## \[{re.escape(version)}\] - [^\n]*\n"
+          end = r"(?=^## \[|^\[[^\]\n]+\]: |\Z)"
+          match = re.search(heading + "(.*?)" + end, changelog, re.MULTILINE | re.DOTALL)
+          notes = match.group(1).strip() if match else ""
+          if not notes:
+              sys.exit(f"CHANGELOG.md has no notes for the version {version}")
+          with open("notes.md", "w", encoding="utf-8") as file:
+              file.write(notes + "\n")
+          PY
+      # The release is created once, without files, and only if it does not exist.
+      # The files are always uploaded and replaced, so a run that is repeated after
+      # a failed upload completes them. Only a version that ends in a PEP 440
+      # pre-release segment (a1, b2, rc1, .dev1) is a prerelease, not 0.2.0.post1.
+      - name: Create the release and upload the files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          pattern='(a|b|rc)[0-9]+|\.dev[0-9]+'
+          if gh release view "$TAG" > /dev/null; then
+            echo "The release $TAG exists already, so it is not created again."
+          else
+            options=()
+            if [[ "$version" =~ $pattern ]]; then
+              options+=(--prerelease)
+            fi
+            gh release create "$TAG" \
+              --title "awtrixng $version" \
+              --notes-file notes.md \
+              --verify-tag \
+              "${options[@]}"
+          fi
+          gh release upload "$TAG" dist/* --clobber

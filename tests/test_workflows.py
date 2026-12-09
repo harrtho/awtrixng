@@ -110,10 +110,19 @@ def test_the_id_token_is_given_to_the_publish_job_only(name: str) -> None:
 
 
 @pytest.mark.parametrize("name", _NAMES)
-def test_a_job_other_than_publish_has_no_permission_but_to_read(name: str) -> None:
+def test_a_job_other_than_two_has_no_permission_but_to_read(name: str) -> None:
     for job_name, job in _load(name)["jobs"].items():
-        if job_name != "publish":
+        if job_name not in ("publish", "github-release"):
             assert job.get("permissions", {"contents": "read"}) == {"contents": "read"}
+
+
+def test_only_the_github_release_job_may_write_the_contents() -> None:
+    jobs = _load("release.yml")["jobs"]
+
+    assert jobs["github-release"]["permissions"] == {"contents": "write"}
+    assert "contents" not in jobs["publish"]["permissions"]
+    for job in _load("ci.yml")["jobs"].values():
+        assert "write" not in job.get("permissions", {}).values()
 
 
 @pytest.mark.parametrize("name", _NAMES)
@@ -233,10 +242,11 @@ def test_ci_checks_the_distributions_and_smoke_tests_the_wheel() -> None:
 def test_the_release_jobs_need_each_other_in_a_chain() -> None:
     jobs = _load("release.yml")["jobs"]
 
-    assert list(jobs) == ["check", "build", "publish"]
+    assert list(jobs) == ["check", "build", "publish", "github-release"]
     assert "needs" not in jobs["check"]
     assert jobs["build"]["needs"] == "check"
     assert jobs["publish"]["needs"] == "build"
+    assert jobs["github-release"]["needs"] == "publish"
 
 
 def test_the_release_is_published_only_for_a_pushed_tag() -> None:
@@ -245,6 +255,7 @@ def test_the_release_is_published_only_for_a_pushed_tag() -> None:
     assert jobs["publish"]["if"] == (
         "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
     )
+    assert jobs["github-release"]["if"] == jobs["publish"]["if"]
     assert "if" not in jobs["check"]
     assert "if" not in jobs["build"]
 
@@ -281,6 +292,284 @@ def test_no_release_step_uses_a_cache() -> None:
         if step.get("uses", "").startswith("astral-sh/setup-uv@"):
             assert step["with"]["enable-cache"] is False
         assert not step.get("uses", "").startswith("actions/cache")
+
+
+def test_the_github_release_job_has_no_environment_and_no_cache() -> None:
+    job = _load("release.yml")["jobs"]["github-release"]
+
+    assert "environment" not in job
+    assert "id-token" not in job["permissions"]
+    for step in _steps(job):
+        assert not step.get("uses", "").startswith(("actions/cache", "astral-sh/"))
+        assert not [k for k in step.get("with", {}) if "cache" in k]
+
+
+def test_the_github_release_job_uses_the_pins_of_the_other_jobs() -> None:
+    jobs = _load("release.yml")["jobs"]
+    release = jobs["github-release"]
+
+    assert _uses(release) == [
+        next(u for u in _uses(jobs["build"]) if u.startswith("actions/checkout@")),
+        next(u for u in _uses(jobs["publish"]) if "download-artifact@" in u),
+    ]
+    steps = _steps(release)
+    assert steps[0]["with"] == {"persist-credentials": False}
+    (upload,) = [
+        s["with"]
+        for s in _steps(jobs["build"])
+        if s.get("uses", "").startswith("actions/upload-artifact@")
+    ]
+    assert steps[1]["with"] == {"name": upload["name"], "path": upload["path"]}
+
+
+def _release_step(name: str) -> dict[str, Any]:
+    job = _load("release.yml")["jobs"]["github-release"]
+    (step,) = [s for s in _steps(job) if s.get("name", "").startswith(name)]
+    return step
+
+
+def test_the_github_release_steps_are_in_order_and_pass_values_through_env() -> None:
+    job = _load("release.yml")["jobs"]["github-release"]
+
+    names = [s.get("name") or s["uses"].split("@")[0] for s in _steps(job)]
+
+    assert names == [
+        "actions/checkout",
+        "actions/download-artifact",
+        "Extract the release notes",
+        "Create the release and upload the files",
+    ]
+    create = _release_step("Create")
+    assert create["env"] == {
+        "GH_TOKEN": "${{ github.token }}",
+        "GH_REPO": "${{ github.repository }}",
+        "TAG": "${{ github.ref_name }}",
+    }
+    assert _release_step("Extract")["env"] == {"TAG": "${{ github.ref_name }}"}
+
+
+def _notes_code() -> str:
+    match = re.search(
+        r"<<'PY'\n(.*?)\nPY\s*$", _release_step("Extract")["run"], flags=re.DOTALL
+    )
+    assert match
+    return match.group(1)
+
+
+def _run_notes(tag: str, root: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-I", "-c", _notes_code()],
+        cwd=root,
+        env={"TAG": tag, "PATH": os.environ["PATH"]},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_the_notes_of_the_first_release_are_its_changelog_section(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "CHANGELOG.md").write_bytes((_ROOT / "CHANGELOG.md").read_bytes())
+
+    result = _run_notes("v0.1.0", tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    notes = (tmp_path / "notes.md").read_text("utf-8")
+    assert notes.startswith("This is the first release.")
+    assert "### Added" in notes
+    assert "## [" not in notes
+    assert "[Unreleased]: " not in notes
+    assert notes.endswith("\n")
+    assert not notes.endswith("\n\n")
+
+
+def test_the_notes_end_at_the_next_section(tmp_path: Path) -> None:
+    (tmp_path / "CHANGELOG.md").write_text(
+        "## [Unreleased]\n\nNew.\n\n## [0.2.0rc1] - 2027-01-01\n\nBody.\n\n"
+        "### Fixed\n\n- A fix.\n\n## [0.1.0] - 2026-12-06\n\nOld.\n",
+        encoding="utf-8",
+    )
+
+    result = _run_notes("v0.2.0rc1", tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    notes = (tmp_path / "notes.md").read_text("utf-8")
+    assert notes == "Body.\n\n### Fixed\n\n- A fix.\n"
+
+
+def test_the_notes_heading_matches_the_version_literally(tmp_path: Path) -> None:
+    # An unescaped dot would match any character, so 0.1.0 would find 0X1X0.
+    (tmp_path / "CHANGELOG.md").write_text(
+        "## [0X1X0] - 2026-12-06\n\nWrong.\n", encoding="utf-8"
+    )
+
+    result = _run_notes("v0.1.0", tmp_path)
+
+    assert result.returncode == 1
+    assert not (tmp_path / "notes.md").exists()
+
+
+@pytest.mark.parametrize("tag", ["v0.3.0", "v0.1", "v0.1.0rc1", "v1.1.0"])
+def test_the_notes_fail_for_a_version_without_a_section(
+    tag: str, tmp_path: Path
+) -> None:
+    (tmp_path / "CHANGELOG.md").write_text(
+        "## [0.1.0] - 2026-12-06\n\nText.\n", encoding="utf-8"
+    )
+
+    result = _run_notes(tag, tmp_path)
+
+    assert result.returncode == 1
+    assert "no notes" in result.stderr
+    assert not (tmp_path / "notes.md").exists()
+
+
+def test_the_notes_fail_for_a_section_that_is_empty(tmp_path: Path) -> None:
+    (tmp_path / "CHANGELOG.md").write_text(
+        "## [0.2.0] - 2027-01-01\n\n## [0.1.0] - 2026-12-06\n\nText.\n",
+        encoding="utf-8",
+    )
+
+    result = _run_notes("v0.2.0", tmp_path)
+
+    assert result.returncode == 1
+    assert not (tmp_path / "notes.md").exists()
+
+
+_FAKE_GH = """#!/bin/sh
+printf '%s\\n' "$*" >> "$GH_LOG"
+printf '%s\\n' "$#" >> "$GH_ARGC"
+case "$1 $2" in
+"release view") [ -n "$GH_EXISTS" ]; exit $? ;;
+"release create") [ -z "$GH_FAIL_CREATE" ]; exit $? ;;
+"release upload") [ -z "$GH_FAIL_UPLOAD" ]; exit $? ;;
+esac
+exit 0
+"""
+
+
+def _run_create(
+    tag: str, tmp_path: Path, **flags: str
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "gh"
+    fake.write_text(_FAKE_GH, encoding="utf-8")
+    fake.chmod(0o755)
+    log = tmp_path / "gh.log"
+    env = {
+        "TAG": tag,
+        "GH_LOG": str(log),
+        "GH_ARGC": str(tmp_path / "argc.log"),
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+    }
+    env.update(flags)
+    result = subprocess.run(
+        ["bash", "-e", "-c", _release_step("Create")["run"]],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    lines = log.read_text("utf-8").splitlines() if log.exists() else []
+    return result, lines
+
+
+_CREATE = (
+    "release create {tag} --title awtrixng {version} --notes-file notes.md --verify-tag"
+)
+
+
+def test_the_release_is_created_without_files_and_then_the_files_are_uploaded(
+    tmp_path: Path,
+) -> None:
+    result, calls = _run_create("v0.2.0", tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert calls == [
+        "release view v0.2.0",
+        _CREATE.format(tag="v0.2.0", version="0.2.0"),
+        "release upload v0.2.0 dist/* --clobber",
+    ]
+
+
+@pytest.mark.parametrize(
+    "version", ["0.2.0rc1", "0.2.0.dev1", "0.2.0.dev0", "0.2.0a1", "0.2.0b2"]
+)
+def test_a_pre_release_version_is_a_prerelease(version: str, tmp_path: Path) -> None:
+    result, calls = _run_create(f"v{version}", tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert calls[1] == _CREATE.format(tag=f"v{version}", version=version) + (
+        " --prerelease"
+    )
+
+
+@pytest.mark.parametrize("version", ["0.2.0", "0.2.0.post1", "1.0.0", "0.10.3"])
+def test_a_final_or_post_release_version_is_no_prerelease(
+    version: str, tmp_path: Path
+) -> None:
+    result, calls = _run_create(f"v{version}", tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert calls[1] == _CREATE.format(tag=f"v{version}", version=version)
+
+
+def test_an_existing_release_is_not_created_again_but_gets_its_files(
+    tmp_path: Path,
+) -> None:
+    result, calls = _run_create("v0.1.0", tmp_path, GH_EXISTS="1")
+
+    assert result.returncode == 0, result.stderr
+    assert calls == ["release view v0.1.0", "release upload v0.1.0 dist/* --clobber"]
+    assert "exists already" in result.stdout
+
+
+def test_a_failed_upload_fails_the_run(tmp_path: Path) -> None:
+    result, calls = _run_create("v0.2.0", tmp_path, GH_FAIL_UPLOAD="1")
+
+    assert result.returncode != 0
+    assert calls[-1].startswith("release upload")
+
+
+def test_a_failed_view_leads_to_a_create_that_fails_loudly(tmp_path: Path) -> None:
+    # `gh release view` fails for a missing release and for an error alike. The
+    # create that follows then fails too, and nothing is uploaded.
+    result, calls = _run_create("v0.2.0", tmp_path, GH_FAIL_CREATE="1")
+
+    assert result.returncode != 0
+    assert [c.split()[1] for c in calls] == ["view", "create"]
+
+
+def test_the_tag_is_quoted_in_every_gh_call(tmp_path: Path) -> None:
+    tag = "v0.2.0 --draft"
+
+    result, calls = _run_create(tag, tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    argc = (tmp_path / "argc.log").read_text("utf-8").split()
+    # view: 3 words, create: 8 words, upload: 5 words. A split tag would add one.
+    assert argc == ["3", "8", "5"], calls
+
+
+def test_the_errors_of_gh_release_view_reach_the_log() -> None:
+    run = _release_step("Create")["run"]
+
+    assert "gh release view" in run
+    assert "2>" not in run
+    assert "&>" not in run
+
+
+def test_the_release_is_made_by_the_gh_cli_and_not_by_another_action() -> None:
+    run = _release_step("Create")["run"]
+
+    assert "gh release create" in run
+    assert "--verify-tag" in run
+    assert "--notes-file notes.md" in run
+    assert "gh release upload" in run
+    assert "--clobber" in run
 
 
 def test_dependabot_updates_the_actions_and_uv() -> None:
