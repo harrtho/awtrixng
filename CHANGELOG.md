@@ -17,6 +17,11 @@ All notable changes to this package are listed here. The format follows
   script or module was seen there, so their fields follow the upstream
   documentation and were checked with mock data only. The list was not read from
   a TC001 or a TC002.
+- The release workflow has a job `github-release`. After the upload to PyPI, it
+  makes a GitHub release of the tag, with the changelog section of the version as
+  notes, and it uploads the files of the build to it. A release that exists
+  already keeps its notes and gets its files replaced. The job has never run: it was checked by tests that read the file and run its
+  scripts with a fake `gh`, not on GitHub.
 
 ## [0.1.0] - 2026-12-06
 
