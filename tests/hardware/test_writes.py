@@ -13,6 +13,12 @@ the color of the mood light, the first overlay name that the clock accepts and
 the icon of the example are verified there. A first failure on another clock may
 be a wrong expectation and not a bug of the library: report it.
 
+The test that shows an app and moves to the next and the previous one
+(``test_an_app_is_shown_and_the_next_and_the_previous_are_shown``) passed on the
+owner's TC001 and TC002 on 2026-12-09, and the ``LOOK`` lines matched what was
+seen, according to the owner; run details are not recorded. What to look for is
+printed with ``-s`` or ``-rP``, and a first failure may be a wrong expectation.
+
 The tests do not need the clock to be in a certain state. The color and the
 brightness that the clock remembers for the mood light cannot be restored
 exactly, as they cannot be read while the light is off.
@@ -38,6 +44,11 @@ _LOOK = 1.5
 _ONE_APP_TURN = 16.0
 # The same, with two pushed apps: one Time turn plus two turns, about 23 s.
 _TWO_APPS_TURN = 23.0
+# The pause after showing and moving, so that the owner can see the app. The
+# owner saw about 7 s per app on a TC001 and chose 9 s for it; it is a choice,
+# not a measured value. The app that is shown stays about that long before the
+# rotation goes on.
+_SHOWN_APP_TURN = 9.0
 
 pytestmark = pytest.mark.usefixtures("restored")
 
@@ -181,3 +192,28 @@ async def test_the_mood_light_is_set_and_cleared(clock: Clock) -> None:
     await resolve(clock.display.clear_moodlight())
 
     assert (await resolve(clock.display.state())).moodlight is None
+
+
+async def test_an_app_is_shown_and_the_next_and_the_previous_are_shown(
+    clock: Clock, names: Names
+) -> None:
+    name = names.app("shown")
+    await resolve(clock.apps.push(name, PushedApp(text="shown", text_color=_RED)))
+
+    await resolve(clock.apps.show(name, fast=True))
+    _look(
+        "the app 'shown' in red is on the display at once, without waiting for "
+        f"its turn (waiting {_SHOWN_APP_TURN:.0f} s)"
+    )
+    await asyncio.sleep(_SHOWN_APP_TURN)
+
+    await resolve(clock.apps.next())
+    await resolve(clock.apps.previous())
+    _look(
+        "the display moved to whatever app is next (Time, Date or an app of the "
+        "owner, as next is not limited to the apps of the tests) and went back, "
+        f"so 'shown' in red is on the display again (waiting {_SHOWN_APP_TURN:.0f} s)"
+    )
+    await asyncio.sleep(_SHOWN_APP_TURN)
+
+    await resolve(clock.apps.delete(name))
