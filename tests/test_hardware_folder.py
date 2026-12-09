@@ -235,15 +235,60 @@ def test_the_names_that_are_handed_out_pass_the_safety_transport() -> None:
     names = Names()
     app = names.app("many")
     notification = names.notification("note")
+    switched = names.switched_app("many-switch")
 
-    for method, path in [
-        ("PUT", f"/api/v1/apps/pushed/{app}"),
-        ("DELETE", f"/api/v1/apps/{app}"),
-        ("DELETE", f"/api/v1/notifications/{notification}"),
+    for method, path, content in [
+        ("PUT", f"/api/v1/apps/pushed/{app}", b"{}"),
+        ("DELETE", f"/api/v1/apps/{app}", None),
+        ("DELETE", f"/api/v1/notifications/{notification}", None),
+        ("PUT", f"/api/v1/apps/{switched}/enabled", b"true"),
     ]:
-        request = httpx.Request(
-            method,
-            f"http://clock.invalid{path}",
-            content=b"{}" if method == "PUT" else None,
-        )
+        request = httpx.Request(method, f"http://clock.invalid{path}", content=content)
         check_request(request, writes=True)
+
+
+async def test_an_app_that_was_switched_off_is_switched_on_before_it_is_deleted() -> (
+    None
+):
+    done: list[str] = []
+
+    def switch(name: str, enabled: bool) -> None:
+        done.append(f"switch {name} {enabled}")
+
+    def delete(name: str) -> None:
+        done.append(f"delete {name}")
+
+    clock = SimpleNamespace(
+        notifications=SimpleNamespace(dismiss=lambda name: None),
+        apps=SimpleNamespace(set_enabled=switch, delete=delete),
+    )
+    handed_out = Names()
+    handed_out.switched_app("off")
+    handed_out.app("plain")
+
+    await remove_names(clock, handed_out)  # type: ignore[arg-type]
+
+    assert done == [
+        "switch awtrixng-hw-off True",
+        "delete awtrixng-hw-off",
+        "delete awtrixng-hw-plain",
+    ]
+
+
+async def test_a_failed_switch_on_does_not_stop_the_deletion() -> None:
+    done: list[str] = []
+
+    def switch(name: str, enabled: bool) -> None:
+        raise ValueError(name)
+
+    clock = SimpleNamespace(
+        notifications=SimpleNamespace(dismiss=lambda name: None),
+        apps=SimpleNamespace(set_enabled=switch, delete=lambda name: done.append(name)),
+    )
+    handed_out = Names()
+    handed_out.switched_app("off")
+
+    with pytest.raises(ValueError, match="awtrixng-hw-off"):
+        await remove_names(clock, handed_out)  # type: ignore[arg-type]
+
+    assert done == ["awtrixng-hw-off"]

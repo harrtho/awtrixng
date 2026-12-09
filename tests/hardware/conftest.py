@@ -149,16 +149,28 @@ class Names:
     They start with ``NAME_PREFIX`` of the safety transport, which refuses to
     change any other name.
 
-    What was handed out is deleted or dismissed when the test ends.
+    What was handed out is deleted or dismissed when the test ends. An app that
+    a test switched off is switched on again before it is deleted, as a switch
+    off is kept for an app that is deleted and pushed again.
     """
 
     apps: list[str] = field(default_factory=list)
+    switched: list[str] = field(default_factory=list)
     notifications: list[str] = field(default_factory=list)
 
     def app(self, suffix: str) -> str:
         """Return the name of an app, which is deleted afterwards."""
         name = f"{NAME_PREFIX}{suffix}"
         self.apps.append(name)
+        return name
+
+    def switched_app(self, suffix: str) -> str:
+        """Return the name of an app that is switched off, and on afterwards.
+
+        The app is deleted afterwards too.
+        """
+        name = self.app(suffix)
+        self.switched.append(name)
         return name
 
     def notification(self, suffix: str) -> str:
@@ -188,7 +200,7 @@ class _Attempts:
 
 
 async def remove_names(clock: Clock, handed_out: Names) -> None:
-    """Dismiss and delete what was made under the names of a test.
+    """Dismiss, switch on and delete what was made under the names of a test.
 
     Each name is handled on its own, so that one that fails does not leave the
     others on the clock. The first error is raised at the end.
@@ -197,6 +209,10 @@ async def remove_names(clock: Clock, handed_out: Names) -> None:
     for name in handed_out.notifications:
         with attempts.step(), suppress(NotFoundError):
             await resolve(clock.notifications.dismiss(name))
+    for name in handed_out.switched:
+        # The clock answers success for a name that it does not have.
+        with attempts.step():
+            await resolve(clock.apps.set_enabled(name, True))
     for name in handed_out.apps:
         # A test may have deleted its app already.
         with attempts.step(), suppress(NotFoundError):

@@ -19,6 +19,12 @@ owner's TC001 and TC002 on 2026-12-09, and the ``LOOK`` lines matched what was
 seen, according to the owner; run details are not recorded. What to look for is
 printed with ``-s`` or ``-rP``, and a first failure may be a wrong expectation.
 
+The test that switches an app off and on
+(``test_an_app_is_switched_off_and_on_again``) has NOT been run on a clock. What
+it expects follows the probes of awtrix-linux and the upstream description. What
+to look for is printed with ``-s`` or ``-rP``, and a failure may be a wrong
+expectation.
+
 The tests do not need the clock to be in a certain state. The color and the
 brightness that the clock remembers for the mood light cannot be restored
 exactly, as they cannot be read while the light is off.
@@ -28,7 +34,7 @@ import asyncio
 
 import pytest
 
-from awtrixng import Color, Notification, PushedApp
+from awtrixng import AppInfo, Color, Notification, PushedApp
 from tests.clients import resolve
 from tests.hardware.conftest import Clock, Names
 
@@ -56,6 +62,13 @@ pytestmark = pytest.mark.usefixtures("restored")
 def _look(what: str) -> None:
     """Say what the owner should see now."""
     print(f"LOOK: {what}")
+
+
+async def _entry(clock: Clock, name: str) -> AppInfo:
+    for entry in await resolve(clock.apps.list()):
+        if entry.name == name:
+            return entry
+    pytest.fail(f"the clock does not list the app {name!r}")
 
 
 async def _wait() -> None:
@@ -217,3 +230,28 @@ async def test_an_app_is_shown_and_the_next_and_the_previous_are_shown(
     await asyncio.sleep(_SHOWN_APP_TURN)
 
     await resolve(clock.apps.delete(name))
+
+
+async def test_an_app_is_switched_off_and_on_again(clock: Clock, names: Names) -> None:
+    name = names.switched_app("switch")
+    await resolve(clock.apps.push(name, PushedApp(text="switch", text_color=_BLUE)))
+    entry = await _entry(clock, name)
+    assert (entry.enabled, entry.in_loop) == (True, True)
+
+    await resolve(clock.apps.set_enabled(name, False))
+    entry = await _entry(clock, name)
+    assert (entry.enabled, entry.in_loop) == (False, False)
+    _look(
+        "the app 'switch' in blue is not in the rotation: it does not show "
+        f"(waiting {_ONE_APP_TURN:.0f} s)"
+    )
+    await asyncio.sleep(_ONE_APP_TURN)
+
+    await resolve(clock.apps.set_enabled(name, True))
+    entry = await _entry(clock, name)
+    assert (entry.enabled, entry.in_loop) == (True, True)
+    _look(
+        "after the clock has shown the Time app for its turn, the app 'switch' in "
+        f"blue shows for a few seconds again (waiting {_ONE_APP_TURN:.0f} s)"
+    )
+    await asyncio.sleep(_ONE_APP_TURN)
