@@ -44,6 +44,8 @@ and its pushed apps:
 | F22 | `PUT /api/v1/apps/active` | shows an app |
 | F23 | `POST /api/v1/apps/next` | moves to the next app |
 | F24 | `POST /api/v1/apps/previous` | moves to the previous app |
+| F25 | `PUT /api/v1/apps/order` | sets the switched-off apps and the order |
+| F26 | `PUT /api/v1/apps/{name}/enabled` | switches one app on or off |
 | F29 | `GET /api/v1/settings` | answers with the brightness setting |
 
 #### Capabilities
@@ -543,6 +545,69 @@ rest of this block, were not seen on a clock.
 - No new error class is needed: 404 raised `NotFoundError`. The statuses 415 and
   405 cannot come from the library. The upstream documentation lists 503 and 507
   for `show`, and neither was seen.
+
+#### Order and switching apps
+
+Observed on `awtrix-linux` with a probe and by the integration tests of
+`apps.set_order()` and `apps.set_enabled()`. Nothing in this block was seen on a
+clock, and neither call was run against a TC001 or a TC002. The hardware test
+that switches an app of the tests off and on has not been run on a clock.
+
+- The body of `PUT /apps/order` is an object with `disabled`, which is required,
+  and `order`. Only `order`, an array, a string, `null`, a number, `{}`, an empty
+  body and broken JSON were answered with 400, code `invalidJson`, and nothing
+  changed. `disabled` that was `null` or a text, and an `order` that was `null`, a
+  text or an object, were answered with 400 too. Another content type than JSON
+  was answered with 415. Another key was ignored.
+- `disabled` is the complete list of the switched-off apps. An app that was
+  switched off before, for example with `set_enabled`, and that `disabled` did
+  not name, was switched on by the call. `disabled: []` switched every app on.
+- An app that was switched off had `enabled` and `inLoop` false in the list, kept
+  its slot and its place, was skipped by `next` and `previous`, and `show` of it
+  was answered with 404. Switched on again, the list was as before.
+- Without `order`, the order that the clock had stayed, and `order: []` cleared
+  it. A name that was repeated in `order` got a slot for each place. A name that
+  no app had kept its slot, listed with `present` false and `origin` as `null`.
+  An app named in both lists was switched off and kept its slot.
+- A name in `disabled` that no app had was listed with `enabled` false and
+  `present` false, and a duplicate in `disabled` counted once. A built-in app
+  could be switched off: `Date` was listed with `enabled` false, and `show` of it
+  was answered with 404.
+- An element that was a number, a bool, `null`, an empty text, a list or an
+  object, in either list, was answered with 400 and nothing changed. Texts that
+  the library refuses were taken as they were: a name with a space, of 33 and of
+  200 characters, with a slash, `é`, and `active`, `next`, `previous` and
+  `order`. By the upstream documentation, the four words are routes of their own
+  below the apps, but they were taken as names in these lists.
+- A body of 5000 names (about 44 KB) and one of about 100 KB were taken. The
+  upstream limit of 8192 bytes on an ESP32 was not seen.
+- `PUT /apps/{name}/enabled` took the JSON `true` and `false` and answered 200,
+  also when the app was in that state already. A number, a text, `null`, `{}`,
+  `[]`, an object with a key, an empty body, broken JSON, `NaN` and `1.0` were
+  answered with 422, code `validationFailed` and the text "must be true or
+  false", and the list did not change. The body ` false ` with spaces was read as
+  `false`. Another content type than JSON, or none, was answered with 415, and
+  `GET`, `POST` and `PATCH` with 405. A query was ignored.
+- A name with a space, of 33 characters, empty, `active`, `next`, `previous` and
+  `order` was answered with 400, code `invalidName` and field `name`. `PA` and `pa` were
+  accepted and are two names.
+- A name that no app had and that was switched off was listed with `enabled` and
+  `present` false, and the switch on removed the entry. An app that was deleted
+  while it was switched off was listed as absent and was switched off when it was
+  pushed again, until it was switched on.
+- A switch off by `set_enabled` left the order untouched.
+- The TC002 ignores the apps Date, Temperature, Humidity and Battery in an order
+  call, by the upstream documentation. This was not seen anywhere.
+- With a data folder that was made read-only, the container answered 507 with
+  code `insufficientStorage` and the text "applied, not saved yet" to both calls,
+  and the list showed the new state. The library raises `NotPersistedError` for
+  this. After the folder was writable again, the calls were answered with 200.
+  Whether the change was lost with a restart was not tried. The 507 was seen on
+  `awtrix-linux` only, and on no clock. After an order call that switched `pb`
+  off and a `set_enabled` call that switched `pa` off, with the list showing both
+  as off, a file of the data folder that was read held
+  `{"order":["pb","pa"],"disabled":[]}`. What the clock saves was not examined
+  further.
 
 ### Observed by hand
 
