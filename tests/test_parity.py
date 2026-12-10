@@ -118,3 +118,5 @@ def test_a_group_inside_a_group_is_found_on_both_clients() -> None:
     assert asynchronous["audio.stations"] == "AsyncAudioStationsResource"
     assert synchronous["audio.melodies"] == "AudioMelodiesResource"
     assert asynchronous["audio.melodies"] == "AsyncAudioMelodiesResource"
+    assert synchronous["audio.mp3"] == "AudioMp3Resource"
+    assert asynchronous["audio.mp3"] == "AsyncAudioMp3Resource"
