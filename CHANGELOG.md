@@ -44,6 +44,20 @@ What is listed here was seen on `awtrix-linux` only, not on a clock.
   and the stations. The hardware tests were not run on a clock yet. The hardware
   transport refuses replacing the stations and any change under `/api/v1/audio`,
   and passes the reads.
+- `audio.play(sound)` on both clients plays a sound, and **makes a noise on a real
+  clock**. It takes what the sound of a notification takes: a name, a `Sound`, or
+  a list or tuple of one to four of them. It returns `None` once the clock has
+  accepted the sound, which is not the same as heard. `audio.stop(group=None)`
+  stops everything, or one group: `"alert"`, `"app"` or `"radio"`. The library
+  refuses `None`, an empty text and anything that is no sound, and any other
+  group, with `ValueError` before it sends anything. `awtrix-linux` has no audio
+  and answered every sound that passed the checks with 503 `unavailable`, which is
+  not retried, and a file or a station that does not exist with 503 too, not 404.
+  `stop` was answered with 200 with nothing playing. That a sound plays as an
+  alert, that `loop` repeats it until a stop and that a list plays its first
+  playable entry is the upstream description, not seen on a clock.
+- The hardware transport always refuses `audio.play` and `audio.stop`. No hardware
+  test plays or stops a sound, and a test of a sound on a clock is left for later.
 
 ## [0.2.0] - 2026-12-09
 
