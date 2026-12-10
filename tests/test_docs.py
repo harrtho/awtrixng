@@ -14,6 +14,7 @@ import awtrixng
 from awtrixng import (
     AppsResource,
     AudioResource,
+    AudioStationsResource,
     AwtrixClient,
     Color,
     ConfirmationRequiredError,
@@ -32,6 +33,7 @@ from awtrixng import (
     Payload,
     PayloadTooLargeError,
     PushedApp,
+    RadioStation,
     Scroll,
     Settings,
     SettingsResource,
@@ -51,6 +53,7 @@ from awtrixng._requests.apps import (
     show_app,
     update_builtin_config,
 )
+from awtrixng._requests.audio import replace_stations
 from awtrixng._requests.base import BodyLimit
 from awtrixng._requests.display import update_moodlight, update_overlay
 from awtrixng._requests.indicators import clear_indicator, set_indicator
@@ -66,6 +69,11 @@ _SECTION = "### Inputs that the library refuses"
 def _bad(value: object) -> Any:
     """Return a value that the type checker takes for any type."""
     return value
+
+
+_STATION = RadioStation(name="A", url="http://a.invalid/")
+# A name that the model does not take, put in without a check.
+_NUMBER_NAME: dict[str, Any] = {"name": 5, "url": "http://a.invalid/"}
 
 
 def _app() -> PushedApp:
@@ -586,9 +594,63 @@ _CASES: list[_Case] = [
             lambda: reset_settings(confirm=_bad(None)),
         )
     ),
+    # Radio stations.
+    *(
+        ("`stations` of `audio.stations.replace` that is no `list`", call, ValueError)
+        for call in (
+            lambda: replace_stations(_bad("stations")),
+            lambda: replace_stations(_bad(b"stations")),
+            lambda: replace_stations(_bad({"name": "A", "url": "http://a.invalid/"})),
+            lambda: replace_stations(_bad({_STATION.name})),
+            lambda: replace_stations(_bad(s for s in [_STATION])),
+            lambda: replace_stations(_bad(None)),
+        )
+    ),
+    *(
+        ("An entry of `stations` that is no `RadioStation`", call, ValueError)
+        for call in (
+            lambda: replace_stations(_bad([None])),
+            lambda: replace_stations(_bad([{"name": "A", "url": "http://a.invalid/"}])),
+            lambda: replace_stations([RadioStation()]),
+            lambda: replace_stations([RadioStation(name="A")]),
+            lambda: replace_stations([RadioStation(url="http://a.invalid/")]),
+            lambda: replace_stations([RadioStation.model_construct(**_NUMBER_NAME)]),
+        )
+    ),
+    *(
+        ("A name or URL of a station with a control character", call, ValueError)
+        for call in (
+            lambda: replace_stations(
+                [RadioStation(name="A\tB", url="http://a.invalid/")]
+            ),
+            lambda: replace_stations(
+                [RadioStation(name="A", url="http://a.invalid/\n")]
+            ),
+            lambda: replace_stations(
+                [RadioStation(name="A\x00", url="http://a.invalid/")]
+            ),
+            lambda: replace_stations(
+                [RadioStation(name="A", url="http://a.invalid/\x1b")]
+            ),
+            lambda: replace_stations(
+                [RadioStation(name="A\ud800", url="http://a.invalid/")]
+            ),
+            lambda: replace_stations(
+                [RadioStation(name="A", url="http://a.invalid/\udc00")]
+            ),
+            lambda: replace_stations(
+                [RadioStation(name="A\x1f", url="http://a.invalid/")]
+            ),
+        )
+    ),
     # Size.
     ("A request body of more than 2 MiB", _too_large, PayloadTooLargeError),
 ]
+
+
+def test_the_first_character_above_the_refused_ones_is_not_refused() -> None:
+    # U+001F is a control character, and U+0020 is a space.
+    replace_stations([RadioStation(name=" ", url="http://a.invalid/ x")])
 
 
 def _section() -> str:
@@ -688,6 +750,7 @@ _FOREIGN = {
 _RESOURCES = {
     "apps": AppsResource,
     "audio": AudioResource,
+    "audio.stations": AudioStationsResource,
     "device": DeviceResource,
     "display": DisplayResource,
     "indicators": IndicatorsResource,
@@ -717,6 +780,11 @@ def test_the_readme_names_only_public_classes() -> None:
 
 def test_the_readme_names_only_methods_that_exist() -> None:
     for name in _names():
+        resource, _, resource_method = name.rpartition(".")
+        if resource in _RESOURCES:
+            # A group inside a group, such as audio.stations.get.
+            assert hasattr(_RESOURCES[resource], resource_method), name
+            continue
         owner, _, method = name.partition(".")
         if owner in _RESOURCES:
             assert hasattr(_RESOURCES[owner], method), name

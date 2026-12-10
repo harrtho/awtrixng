@@ -42,6 +42,11 @@ changes the settings of a built-in app, so none of that was seen on a clock. See
 for what was seen on each. What the library refuses to send is listed under
 Inputs that the library refuses.
 
+The development version 0.3.0.dev0 also reads the audio state of a clock and
+reads and replaces its list of radio stations. This was seen on `awtrix-linux`
+only: none of it was seen on a clock, and the two hardware tests that read it were
+not run on a clock yet. No sound is played, and no route of the sound is used.
+
 Guides for the apps and for the settings are in
 [`docs/apps.md`](https://github.com/harrtho/awtrixng/blob/main/docs/apps.md) and
 [`docs/settings.md`](https://github.com/harrtho/awtrixng/blob/main/docs/settings.md).
@@ -630,6 +635,88 @@ stayed as they were. Nothing here was seen on a TC001 or a TC002, and no test
 resets a clock. What was seen on `awtrix-linux` is in
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
+### Audio state and radio stations
+
+`audio.state()` reads the audio state of the clock and returns an `AudioState`.
+It is silent and plays nothing. Its `radio` is a `RadioState` (`playing`,
+`station`, `title`, `error`, `underruns`, `decode_us`, `starved_ms` and
+`buffer_bytes`), its `app` and `alert` are each an `AudioGroupState` (`playing`,
+`name` and `error`), and its `stations` is the list of radio stations. Every
+field is optional: a key that the clock leaves out, and a `null`, are `None`
+(`model_fields_set` tells them apart), and unknown keys are kept in
+`model_extra`. The call needs no feature of the clock. By the upstream
+description it works on every platform, and an ESP32 reports zeros and an empty
+list; only `awtrix-linux` was seen answering it, with every value empty or zero,
+as it had played nothing.
+
+`audio.stations.get()` returns the list of `RadioStation` (`name` and `url`; the
+URL is left out of `repr`, as an address can hold a token). The list comes back in
+the order of the clock. Upstream says only "alphabetical order by name". On
+`awtrix-linux`, the order folded the case of ASCII letters, put numbers in their
+natural order (9 before 10), kept equal names in byte order and did not fold
+non-ASCII letters (Ärger came before äpfel). So a list set as Zulu, alpha, 10 and
+9 came back as 9, 10, alpha, Zulu.
+
+**`audio.stations.replace()` replaces the whole list.** Every station that is not
+passed is removed, and an empty list erases them all.
+
+```python
+from awtrixng import AwtrixClient, RadioStation
+
+with AwtrixClient("awtrix.local") as clock:
+    stations = clock.audio.stations.get()
+    stations.append(RadioStation(name="Example", url="http://radio.example.invalid/"))
+    clock.audio.stations.replace(stations)  # the whole list, with the new one
+    clock.audio.stations.replace([])  # erases all stations
+```
+
+Only the name and the URL of each station are sent, in the order that was given;
+the clock sorts them. A station that was read without a name or a URL cannot be
+passed back. `replace` takes a `list` or a `tuple` of `RadioStation`.
+
+The routes for the stations are sent to the platforms `esp32s3`, `tc002` and
+`linux`. On an `esp32` (a TC001), `UnsupportedFeatureError` is raised before the
+request is sent, after one read of the capabilities. A platform that is not known
+yet is let through. No radio is
+needed for the routes (upstream). The feature specification lists the two routes
+for the platforms S and T only. The library sends them to `linux` too: according
+to the owner, the TC002 runs `awtrix-linux` inside, and `awtrix-linux` in a
+container answered the routes. This rule is a platform rule only, as the
+capabilities have no flag for the stations.
+
+What the library refuses is under Inputs that the library refuses: anything but
+a list or tuple, an entry that is no `RadioStation`, a name or URL that is not
+text, and a control character or a lone surrogate in a name or URL. The last one
+is a rule of this library. `awtrix-linux` took a tab, a newline, a NUL and an
+ESC in a name and a tab, a newline and a NUL in a URL (DEL was tried in a name
+only, and was read back unchanged), and then answered `GET
+/api/v1/audio/stations` and `GET /api/v1/audio` with the character unescaped,
+which is no JSON. Both reads then raised `InvalidResponseError` until a
+`replace` fixed the list. The other characters below U+0020 were not tried; they
+are refused as a precaution. A lone surrogate cannot be written as JSON.
+
+The rest is left to the clock, which answers 422 and raises `InvalidValueError`
+with the field, such as `stations[1].name`. Seen on `awtrix-linux` 1.3.0 (probe
+output is not part of the repository): more than 32 stations (field `stations`), a
+name that is empty or has more than 24 characters (counted in characters, not
+bytes), a URL that is empty, has more than 255 characters or does not start with
+a lower-case `http://` or `https://`, and a name that is used twice. A refused
+list changes nothing. The clock took, without an error and unchanged, names that
+differ only in case, the same URL twice, a name of spaces, a URL with a space
+inside or at the end, user information, a port, a query and non-ASCII characters.
+
+If the clock applied the list but could not save it, it answers 507 with "applied,
+not saved yet", and `NotPersistedError` is raised. The list is active and is lost
+with a restart (upstream). The call is not repeated. This was seen on
+`awtrix-linux` with a data folder that could not be written to; the new list was
+readable at once. With a writable folder, the list was stored in a file and was
+still there after the container was restarted. None of this was seen on a clock.
+A 401, 403 and a busy clock (503) behave as for every other call.
+
+Seen on `awtrix-linux` 1.3.0 and not used by the library: the route also took a
+plain array as the body, a request without a content type, and extra keys, which
+it ignored. The library always sends an object with `stations`.
+
 ### Inputs that the library refuses
 
 The library refuses the inputs below before it sends anything. A refused call
@@ -701,6 +788,10 @@ last column says where to read more.
 | An `app_duration_ms` above 9223372036854775807 and a `gamma` of 3.4028235677973366e38 or more | `ValidationError` | awtrix-linux took them without an error and read back 9223372036854775807 and `null`. Upstream gives no upper limit. | Settings of the clock |
 | `Settings.to_update` of settings that hold `null` for a field that cannot be sent as `null`, or a value that `SettingsUpdate` refuses | `ValueError`, `ValidationError` | A choice of this library: such a value could not be sent back as it was read. | Settings of the clock |
 | `settings.reset()` without `confirm=True`, also with `confirm=False`, `1`, `"yes"` or `None` | `ConfirmationRequiredError` | A choice of this library: the call restarts the clock, so it is not sent without the explicit confirmation. | Resetting the settings |
+| **Radio stations** | | | |
+| `stations` of `audio.stations.replace` that is no `list` or `tuple`, such as a `str`, `bytes`, a mapping, a `set`, a generator or `None` | `ValueError` | A choice of this library: a text would be read as a list of letters, and a set or a generator has no order that can be told. | Audio state and radio stations |
+| An entry of `stations` that is no `RadioStation`, and a name or URL that is no `str`, `None` included | `ValueError` | awtrix-linux answered 422 for a missing, `null` or non-text name or URL, and for an entry that is no object. | Audio state and radio stations |
+| A name or URL of a station with a control character (below U+0020) or a lone surrogate | `ValueError` | awtrix-linux took a tab, a newline and a NUL in a name and a URL (and an ESC in a name) and then answered the list with the character unescaped, which is no JSON; the other characters below U+0020 are refused as a precaution, and a lone surrogate cannot be written as JSON (a choice of this library). | Audio state and radio stations |
 | **Size** | | | |
 | A request body of more than 2 MiB, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3` | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took more. | Connections |
 
@@ -911,10 +1002,11 @@ Errors from talking to the clock derive from `AwtrixError`:
 - `InvalidResponseError` for an answer that cannot be read.
 - `ConfirmationRequiredError` for a destructive call without `confirm=True`, such
   as `settings.reset()`. Nothing is sent.
-- `UnsupportedFeatureError` for a feature that the clock does not have.
+- `UnsupportedFeatureError` for a feature that the clock does not have, such as
+  the radio stations on an `esp32`.
 - `NotPersistedError`, a subclass of `InsufficientStorageError`, if the clock
-  applied `set_order` or `set_enabled` but could not save it (507, "applied, not
-  saved yet"). The change is active and is lost with a restart, by the upstream
+  applied `set_order`, `set_enabled` or `audio.stations.replace` but could not save
+  it (507, "applied, not saved yet"). The change is active and is lost with a restart, by the upstream
   description. This was seen on `awtrix-linux` with a data folder that could not
   be written to, and on no clock.
 - `PayloadTooLargeError`, an `ApiError`, for a request body that is too large, as
@@ -1082,6 +1174,15 @@ every option, for the same reason as the settings of a built-in app: no hardware
 test writes settings. The reset of the settings (`settings.reset`) is always
 refused too, with every option, as it restarts the clock, and no test resets a
 clock. The integration tests of the reset start a container of their own.
+
+Replacing the radio stations (`audio.stations.replace`) is always refused, with
+every option, as it would erase the stations of the owner. So is any request under
+`/api/v1/audio` that is not a `GET` or a `HEAD`, by a rule of its own that holds
+even if a route of it were marked as reversible by mistake; no test plays or stops
+a sound. Reading the audio state (`audio.state`) and the stations
+(`audio.stations.get`) is passed. The two tests that read them,
+`test_the_audio_state_is_read` (both clocks) and `test_the_stations_are_read`
+(the TC002 only), were not run on a clock yet.
 
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.
