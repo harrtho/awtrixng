@@ -108,3 +108,11 @@ def test_clients_offer_the_same_methods() -> None:
         assert not inspect.iscoroutinefunction(method), name
         assert inspect.iscoroutinefunction(counterpart), name
         assert _signature(method) == _signature(counterpart), name
+
+
+def test_a_group_inside_a_group_is_found_on_both_clients() -> None:
+    synchronous = _resource_tree(AwtrixClient("clock.invalid"))
+    asynchronous = _resource_tree(AsyncAwtrixClient("clock.invalid"))
+
+    assert synchronous["audio.stations"] == "AudioStationsResource"
+    assert asynchronous["audio.stations"] == "AsyncAudioStationsResource"
