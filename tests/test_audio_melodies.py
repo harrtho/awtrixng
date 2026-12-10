@@ -32,6 +32,8 @@ from tests.hardware.transport import (
     REFUSED_FEATURES,
     REVERSIBLE_FEATURES,
     RefusedRequestError,
+    SafeAsyncTransport,
+    SafeTransport,
     check_request,
 )
 from tests.routes import ROUTES
@@ -713,3 +715,57 @@ def test_a_read_of_the_melodies_with_a_body_is_refused(
 def test_a_change_of_the_list_itself_is_refused(method: str, writes: bool) -> None:
     with pytest.raises(RefusedRequestError):
         _check(method, _PATH, writes=writes, content=b"{}")
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_the_client_cannot_save_or_delete_through_the_guard(
+    writes: bool,
+) -> None:
+    seen: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"ok": True})
+
+    with awtrixng.AwtrixClient(
+        "clock.invalid",
+        transport=SafeTransport(httpx.MockTransport(answer), writes=writes),
+    ) as client:
+        with pytest.raises(RefusedRequestError):
+            client.audio.melodies.save("doorbell", _TEXT)
+        with pytest.raises(RefusedRequestError):
+            client.audio.melodies.delete("doorbell")
+    async with awtrixng.AsyncAwtrixClient(
+        "clock.invalid",
+        transport=SafeAsyncTransport(httpx.MockTransport(answer), writes=writes),
+    ) as async_client:
+        with pytest.raises(RefusedRequestError):
+            await async_client.audio.melodies.save("doorbell", _TEXT)
+        with pytest.raises(RefusedRequestError):
+            await async_client.audio.melodies.delete("doorbell")
+
+    # Nothing reached the transport below, so no byte was sent.
+    assert seen == []
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_the_client_lists_the_melodies_through_the_guard(writes: bool) -> None:
+    seen: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=_LISTED)
+
+    with awtrixng.AwtrixClient(
+        "clock.invalid",
+        transport=SafeTransport(httpx.MockTransport(answer), writes=writes),
+    ) as client:
+        sync_result = client.audio.melodies.list()
+    async with awtrixng.AsyncAwtrixClient(
+        "clock.invalid",
+        transport=SafeAsyncTransport(httpx.MockTransport(answer), writes=writes),
+    ) as async_client:
+        async_result = await async_client.audio.melodies.list()
+
+    assert sync_result == async_result
+    assert [(r.method, r.url.path) for r in seen] == [("GET", _PATH)] * 2
