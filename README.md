@@ -44,10 +44,11 @@ Inputs that the library refuses.
 
 The development version 0.3.0.dev0 also reads the audio state of a clock and
 reads and replaces its list of radio stations, and plays and stops sounds. This
-was seen on `awtrix-linux` only: none of it was seen on a clock, and the two
+was seen on `awtrix-linux` only: none of it was seen on a clock, and the
 hardware tests that read the audio state were not run on a clock yet.
 `awtrix-linux` has no audio output, so no sound was played or heard, and no
-hardware test plays or stops a sound.
+hardware test plays or stops a sound. It also lists, saves and deletes the
+stored melodies, which was seen on `awtrix-linux` only as well.
 
 Guides for the apps and for the settings are in
 [`docs/apps.md`](https://github.com/harrtho/awtrixng/blob/main/docs/apps.md) and
@@ -780,6 +781,82 @@ as for every other call.
 On the hardware tests, `play` and `stop` are always refused, with every option.
 A test of a sound on a clock is left for later, as it needs a safe volume.
 
+### Melodies
+
+The melodies of the clock, which are stored as RTTTL text, are listed, saved and
+deleted with `audio.melodies.list`, `save` and `delete`. Nothing here plays a
+sound: a melody is only stored, listed or deleted. All of it was seen on
+`awtrix-linux` only, not on a clock.
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    created = clock.audio.melodies.save("doorbell", "d=4,o=5,b=100:e,c")
+    print(created)  # True for a new melody, False for a replaced one
+    for melody in clock.audio.melodies.list().melodies:
+        print(melody.name, melody.notes, melody.duration_ms)
+    clock.audio.melodies.delete("doorbell")
+```
+
+`list()` returns a `MelodyList`: its `melodies` are `Melody` objects with `name`,
+`rtttl` (the stored text), `size_bytes` (`bytes` on the wire), `notes`,
+`duration_ms` and `valid`, and `used_bytes` and `total_bytes` count the whole
+storage of the clock, which the melodies share with other files. A melody that
+the clock cannot read is listed with `valid=False`, `error` and `index`, as the
+upstream documentation says; this was not seen, as `awtrix-linux` refuses an
+unreadable text when it is saved. The answer must hold a list of `melodies`,
+otherwise `InvalidResponseError` is raised. The order of the list was not
+alphabetical on `awtrix-linux`, so do not rely on an order. The list survived a
+restart of `awtrix-linux`.
+
+`save(name, rtttl)` returns `True` if the melody is new (the clock answered 201)
+and `False` if it replaced one (200). Any other success status raises
+`InvalidResponseError`. A name is 1 to 24 characters of `A-Z`, `a-z`, `0-9`, `_`
+and `-`, and names are case-sensitive (a name in capitals and the same name in
+lower case were two melodies). The clock always sets the title of the stored text to the name: `d=4,o=5,b=100:e,c`
+under the name `doorbell` is stored as `doorbell:d=4,o=5,b=100:e,c`, and the title
+of a text that has one, or an empty one, is replaced. So `list()` returns the
+stored text, not the text that was sent. The limit of 512 characters counts the
+stored text, after the title has been set to the name, so the longest text that
+can be sent depends on the name. A two-part text is stored with the name and a
+colon in front: it was taken up to 510 characters under a name of 1 character,
+501 under one of 10 and 487 under one of 24. A three-part text keeps its length
+except that its title is swapped for the name, so a long title leaves more room
+and a long name less. A text that is empty, too long or no RTTTL is left to the
+clock, which answers 422 with the field `rtttl` and gives
+the reason and the position, and `InvalidValueError` is raised.
+
+`delete(name)` returns `None`. A name that does not exist raises `NotFoundError`
+(404, "melody not found"), and so did a second delete of the same name, a name in
+another case and a name that no melody can have. A delete is not hidden as
+idempotent.
+
+An MP3 and a melody never share a name. Saving a melody under the name of a
+stored MP3 was answered with 409 `nameTaken` on `awtrix-linux`, after an MP3 of
+that name had been uploaded, and `ConflictError` is raised; it is not retried.
+The upstream guide gives this rule for the boards that store MP3s (ESP32-S3 and
+TC002); it was not seen on a clock.
+A 507 `insufficientStorage` was seen on `awtrix-linux` only with a melody folder
+that cannot be written: a save and a replace were refused and the melody was not
+stored, while a delete answered 404 "melody not found" and the melody stayed
+listed. A data folder that cannot be written, with a writable melody folder, gave
+no 507. The upstream documentation names a full storage for the 507. A 507 raises
+`InsufficientStorageError`. As for every call, a 507 whose message says "not saved
+yet" is raised as `NotPersistedError`; that was not seen for melodies. A busy
+clock (503 `serviceBusy`) is retried, and `DeviceBusyError` is raised if it stays
+busy. No feature of the clock is checked first, as the feature specification of
+this library lists all three routes for all platforms.
+
+The library refuses a few inputs before anything is sent, under Inputs that the
+library refuses: a name that does not match, and an `rtttl` that is no `str` or
+cannot be written as UTF-8. The messages never hold the value.
+
+On the hardware tests, `save` and `delete` are always refused, with every option,
+as they would change or erase a melody of the owner. `list` is passed, and a
+test that reads the list, with counts and storage numbers only, was not run on a
+clock yet. Nothing about melodies was seen on a clock.
+
 ### Inputs that the library refuses
 
 The library refuses the inputs below before it sends anything. A refused call
@@ -859,6 +936,9 @@ last column says where to read more.
 | A `sound` of `audio.play` that is `None` or an empty text | `ValueError` | awtrix-linux answered 422 for `null` and for an empty text, and a play of nothing is a mistake. | Play and stop |
 | A `sound` of `audio.play` that is no sound: an empty list or tuple, more than four entries, a list in a list, an entry that is no `str` or `Sound`, a `Sound.station` in a list, a number, a `bool`, `bytes` or a mapping | `ValueError` | awtrix-linux answered 422 for an empty list and for five entries, and, as seen earlier (Sounds in `docs/platforms.md`), for a list in a list, a number as an entry and a station in a list. The other inputs are a choice of this library: nothing is converted. | Play and stop |
 | A `group` of `audio.stop` other than `"alert"`, `"app"`, `"radio"` and `None`, such as `"ALERT"`, an empty text, a `bool` or a number | `ValueError` | awtrix-linux answered 422 for `"x"`, `"ALERT"`, an empty text, `true` and `1`, so the clock would have refused a mistake that the library finds first. | Play and stop |
+| **Melodies** | | | |
+| A `name` of `audio.melodies.save` and `audio.melodies.delete` that is empty, longer than 24 characters, or has a character other than `A-Z`, `a-z`, `0-9`, `_` and `-` (a trailing line break included), and a name that is no `str` | `ValueError` | The name becomes a part of the request path. awtrix-linux answered 422 for a name of 25 characters, an empty one, one with a space, a dot, an encoded slash or a non-ASCII letter, and answered a delete of such a name with 404. | Melodies |
+| An `rtttl` of `audio.melodies.save` that is no `str`, and one with a lone surrogate | `ValueError` | awtrix-linux answered 422 for a missing, `null`, number or list text. A lone surrogate cannot be written as UTF-8 (a choice of this library). | Melodies |
 | **Size** | | | |
 | A request body of more than 2 MiB, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3` | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took more. | Connections |
 
@@ -1249,9 +1329,13 @@ off what the owner is hearing. So is any request under `/api/v1/audio` that is n
 a `GET` or a `HEAD`, by a rule of its own that holds even if a route of it were
 marked as reversible by mistake; no test plays or stops a sound, and a test of a
 sound on a clock, with a volume that is safe, is left for later. Reading the audio
-state (`audio.state`) and the stations (`audio.stations.get`) is passed. The two tests that read them,
-`test_the_audio_state_is_read` (both clocks) and `test_the_stations_are_read`
-(the TC002 only), were not run on a clock yet.
+state (`audio.state`), the stations (`audio.stations.get`) and the melodies
+(`audio.melodies.list`) is passed. Saving (`audio.melodies.save`) and deleting
+(`audio.melodies.delete`) a melody are always refused, with every option, as they
+would change or erase a melody of the owner. The tests that read the audio,
+`test_the_audio_state_is_read` and `test_the_melodies_are_read` (neither needs a
+capability, so both run for every configured clock) and
+`test_the_stations_are_read` (the TC002 only), were not run on a clock yet.
 
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.

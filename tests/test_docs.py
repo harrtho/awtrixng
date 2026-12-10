@@ -13,6 +13,7 @@ from pydantic import BaseModel, ValidationError
 import awtrixng
 from awtrixng import (
     AppsResource,
+    AudioMelodiesResource,
     AudioResource,
     AudioStationsResource,
     AwtrixClient,
@@ -53,7 +54,13 @@ from awtrixng._requests.apps import (
     show_app,
     update_builtin_config,
 )
-from awtrixng._requests.audio import play_sound, replace_stations, stop_audio
+from awtrixng._requests.audio import (
+    delete_melody,
+    play_sound,
+    replace_stations,
+    save_melody,
+    stop_audio,
+)
 from awtrixng._requests.base import BodyLimit
 from awtrixng._requests.display import update_moodlight, update_overlay
 from awtrixng._requests.indicators import clear_indicator, set_indicator
@@ -676,6 +683,42 @@ _CASES: list[_Case] = [
             lambda: stop_audio(_bad(1)),
         )
     ),
+    # Melodies.
+    *(
+        (
+            "A `name` of `audio.melodies.save` and `audio.melodies.delete`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: save_melody("", "d=4:e"),
+            lambda: save_melody("a" * 25, "d=4:e"),
+            lambda: save_melody("a b", "d=4:e"),
+            lambda: save_melody("a.b", "d=4:e"),
+            lambda: save_melody("a/b", "d=4:e"),
+            lambda: save_melody("ä", "d=4:e"),
+            lambda: save_melody(_bad(5), "d=4:e"),
+            lambda: save_melody(_bad(None), "d=4:e"),
+            lambda: save_melody(_bad(True), "d=4:e"),
+            lambda: save_melody("a\n", "d=4:e"),
+            lambda: delete_melody(""),
+            lambda: delete_melody("a" * 25),
+            lambda: delete_melody("a b"),
+            lambda: delete_melody(_bad(b"a")),
+            lambda: delete_melody(_bad(True)),
+            lambda: delete_melody("a\n"),
+        )
+    ),
+    *(
+        ("An `rtttl` of `audio.melodies.save` that is no `str`", call, ValueError)
+        for call in (
+            lambda: save_melody("a", _bad(None)),
+            lambda: save_melody("a", _bad(5)),
+            lambda: save_melody("a", _bad(["d=4:e"])),
+            lambda: save_melody("a", _bad(b"d=4:e")),
+            lambda: save_melody("a", "d=4:e\ud800"),
+        )
+    ),
     # Size.
     ("A request body of more than 2 MiB", _too_large, PayloadTooLargeError),
 ]
@@ -784,6 +827,7 @@ _RESOURCES = {
     "apps": AppsResource,
     "audio": AudioResource,
     "audio.stations": AudioStationsResource,
+    "audio.melodies": AudioMelodiesResource,
     "device": DeviceResource,
     "display": DisplayResource,
     "indicators": IndicatorsResource,
