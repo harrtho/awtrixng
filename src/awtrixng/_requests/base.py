@@ -96,8 +96,8 @@ class Operation(Generic[_T_co]):
 
     ``path`` is already encoded, see ``quote_segment``. It starts with ``/``, has
     no query and no ``.`` or ``..`` segments. At most one of ``json_body``,
-    ``content`` and ``files`` gives the body. Values that can hold secrets are
-    left out of ``repr``.
+    ``content`` and ``files`` gives the body; more than one raises ``ValueError``.
+    Values that can hold secrets are left out of ``repr``.
     """
 
     method: str
@@ -120,11 +120,11 @@ class Operation(Generic[_T_co]):
     drops_capabilities: bool = False
     # How large the body may be, checked before the request is sent. A number is
     # a limit in bytes for every clock. Raw and multipart bodies must not keep
-    # the default, which is meant for JSON. request_arguments leaves ``files``
-    # out of ``content``, so a multipart body is not size-checked yet: the
-    # multipart route (I38) must make arguments["content"] the whole encoded body.
+    # the default, which is meant for JSON. For ``files`` the limit counts the
+    # whole encoded body, with its framing.
     body_limit: BodyLimit | int = BodyLimit.PLATFORM
-    # Used instead of the timeout of the client, in seconds.
+    # Used instead of the timeout of the client, in seconds. Without it, a request
+    # with ``files`` uses the upload timeout of the client.
     timeout: float | None = None
     # The header of the web UI that the route needs, if it needs one.
     web_ui_header: str | None = None
@@ -139,6 +139,15 @@ class Operation(Generic[_T_co]):
             raise ValueError(
                 "a path must start with / and be encoded, "
                 "without a query and without . or .. segments"
+            )
+        sources = (
+            self.json_body is not UNSET,
+            self.content is not None,
+            bool(self.files),
+        )
+        if sum(sources) > 1:
+            raise ValueError(
+                "at most one of json_body, content and files can be the body"
             )
         if not isinstance(self.body_limit, BodyLimit) and (
             type(self.body_limit) is not int or self.body_limit <= 0

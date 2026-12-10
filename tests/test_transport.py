@@ -18,7 +18,6 @@ from awtrixng import (
 )
 from awtrixng._requests.base import (
     BasicAuth,
-    FilePart,
     Operation,
     RawContent,
     parse_ok,
@@ -447,30 +446,12 @@ def test_query_that_cannot_be_encoded_is_not_shown(
     _assert_cannot_be_built(operation, "query cannot be encoded")
 
 
-@pytest.mark.parametrize(
-    ("name", "operation"),
-    [
-        (
-            "files",
-            Operation(
-                method="POST",
-                path="/a",
-                parse=parse_ok,
-                files=(FilePart("file", "a.bin", b"a"),),
-            ),
-        ),
-        (
-            "web_ui_header",
-            Operation(
-                method="POST", path="/a", parse=parse_ok, web_ui_header="X-Header"
-            ),
-        ),
-    ],
-)
-def test_operation_that_cannot_be_sent_yet_is_refused(
-    name: str, operation: Operation[object]
-) -> None:
-    with pytest.raises(NotImplementedError, match=f"with {name} cannot be sent"):
+def test_operation_that_cannot_be_sent_yet_is_refused() -> None:
+    operation = Operation(
+        method="POST", path="/a", parse=parse_ok, web_ui_header="X-Header"
+    )
+
+    with pytest.raises(NotImplementedError, match="with web_ui_header cannot be sent"):
         request_arguments(_config(), operation)
 
 

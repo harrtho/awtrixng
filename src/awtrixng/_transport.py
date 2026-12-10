@@ -16,6 +16,7 @@ from typing import Final, TypedDict
 import httpx
 from pydantic import SecretStr
 
+from awtrixng._multipart import encode_multipart
 from awtrixng._requests.base import BasicAuth, Operation, encode_json
 from awtrixng._requests.errors import error_from_answer
 from awtrixng.exceptions import (
@@ -190,13 +191,8 @@ def client_config(
 
 def _check_supported(operation: Operation[object]) -> None:
     # Refused, because sending the request without them would do something else.
-    unsupported = {
-        "files": bool(operation.files),
-        "web_ui_header": operation.web_ui_header is not None,
-    }
-    for name, is_set in unsupported.items():
-        if is_set:
-            raise NotImplementedError(f"operations with {name} cannot be sent yet")
+    if operation.web_ui_header is not None:
+        raise NotImplementedError("operations with web_ui_header cannot be sent yet")
 
 
 def _check_headers(headers: Mapping[str, str]) -> None:
@@ -216,12 +212,20 @@ def _check_query(query: Mapping[str, str]) -> None:
     raise ValueError("the query cannot be encoded")
 
 
+def _timeout(config: ClientConfig, operation: Operation[object]) -> float:
+    if operation.timeout is not None:
+        return operation.timeout
+    return config.upload_timeout if operation.files else config.timeout
+
+
 def request_arguments(
     config: ClientConfig, operation: Operation[object]
 ) -> RequestArguments:
     """Return what is sent for an operation, the same for every attempt.
 
-    What httpx cannot send raises ``ValueError`` without showing it.
+    A multipart body is built here, once, so that every attempt sends the same
+    bytes and the size check counts them. What httpx cannot send raises
+    ``ValueError`` without showing it.
     """
     _check_supported(operation)
     _check_query(operation.query)
@@ -233,6 +237,8 @@ def request_arguments(
     elif operation.content is not None:
         content = operation.content.data
         headers["Content-Type"] = operation.content.content_type
+    elif operation.files:
+        content, headers["Content-Type"] = encode_multipart(operation.files)
     _check_headers(headers)
     return RequestArguments(
         method=operation.method,
@@ -241,7 +247,7 @@ def request_arguments(
         content=content,
         headers=headers,
         auth=config.auth if operation.auth is None else _http_auth(operation.auth),
-        timeout=config.timeout if operation.timeout is None else operation.timeout,
+        timeout=_timeout(config, operation),
     )
 
 

@@ -3,7 +3,7 @@
 import json
 import traceback
 from collections.abc import Mapping
-from typing import assert_type
+from typing import Any, assert_type
 
 import pytest
 from pydantic import SecretStr, ValidationError
@@ -70,20 +70,23 @@ def test_operation_defaults() -> None:
 
 
 def test_operation_repr_hides_what_can_hold_secrets() -> None:
-    operation = Operation(
-        method="PUT",
-        path="/a",
-        parse=parse_ok,
-        query={"key": "hidden-query"},
-        json_body={"key": "hidden-body"},
-        content=RawContent(b"hidden-content", "text/plain"),
-        files=(FilePart("file", "a.bin", b"hidden-file"),),
-        headers={"Authorization": "hidden-header"},
-        auth=BasicAuth("admin", SecretStr("hidden-password")),
-    )
+    common: dict[str, Any] = {
+        "method": "PUT",
+        "path": "/a",
+        "parse": parse_ok,
+        "query": {"key": "hidden-query"},
+        "headers": {"Authorization": "hidden-header"},
+        "auth": BasicAuth("admin", SecretStr("hidden-password")),
+    }
+    operations = [
+        Operation(**common, json_body={"key": "hidden-body"}),
+        Operation(**common, content=RawContent(b"hidden-content", "text/plain")),
+        Operation(**common, files=(FilePart("file", "a.bin", b"hidden-file"),)),
+    ]
 
-    assert "hidden" not in repr(operation)
-    assert "path='/a'" in repr(operation)
+    for operation in operations:
+        assert "hidden" not in repr(operation)
+        assert "path='/a'" in repr(operation)
 
 
 @pytest.mark.parametrize(
