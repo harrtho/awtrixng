@@ -18,6 +18,7 @@ from awtrixng import (
 )
 from awtrixng._requests.base import (
     BasicAuth,
+    FilePart,
     Operation,
     RawContent,
     parse_ok,
@@ -453,6 +454,62 @@ def test_operation_that_cannot_be_sent_yet_is_refused() -> None:
 
     with pytest.raises(NotImplementedError, match="with web_ui_header cannot be sent"):
         request_arguments(_config(), operation)
+
+
+def _upload(**options: Any) -> Operation[None]:
+    files = (FilePart("file", "a.mp3", b"data", "audio/mpeg"),)
+    return Operation(method="POST", path="/a", parse=parse_ok, files=files, **options)
+
+
+def test_arguments_of_a_multipart_request() -> None:
+    arguments = request_arguments(_config(), _upload())
+
+    content = arguments["content"]
+    assert content is not None
+    boundary = arguments["headers"]["Content-Type"].partition("boundary=")[2]
+    assert arguments["headers"] == {
+        "Content-Type": f"multipart/form-data; boundary={boundary}"
+    }
+    assert content.startswith(f"--{boundary}\r\n".encode())
+    assert content.endswith(f"\r\n--{boundary}--\r\n".encode())
+
+
+def test_two_multipart_requests_use_different_boundaries() -> None:
+    first = request_arguments(_config(), _upload())["headers"]
+    second = request_arguments(_config(), _upload())["headers"]
+
+    assert first != second
+
+
+def test_a_multipart_request_uses_the_upload_timeout() -> None:
+    assert request_arguments(_config(), _upload())["timeout"] == 120.0
+
+
+def test_the_timeout_of_an_operation_replaces_the_upload_timeout() -> None:
+    assert request_arguments(_config(), _upload(timeout=3.0))["timeout"] == 3.0
+
+
+def test_other_requests_do_not_use_the_upload_timeout() -> None:
+    operation = Operation(method="PUT", path="/a", parse=parse_ok, json_body={})
+
+    assert request_arguments(_config(), operation)["timeout"] == 10.0
+
+
+def test_a_content_type_header_of_the_operation_is_replaced_for_files() -> None:
+    arguments = request_arguments(
+        _config(), _upload(headers={"Content-Type": "text/plain", "X-Key": "1"})
+    )
+
+    headers = arguments["headers"]
+    assert sorted(headers) == ["Content-Type", "X-Key"]
+    assert headers["Content-Type"].startswith("multipart/form-data; boundary=")
+
+
+def test_a_file_name_that_cannot_be_sent_is_not_shown() -> None:
+    files = (FilePart("file", "hunter2\r\n.mp3", b"x"),)
+    operation = Operation(method="POST", path="/a", parse=parse_ok, files=files)
+
+    _assert_cannot_be_built(operation, "file name of a file part cannot be sent")
 
 
 @pytest.mark.parametrize(

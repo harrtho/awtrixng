@@ -90,6 +90,23 @@ def test_operation_repr_hides_what_can_hold_secrets() -> None:
 
 
 @pytest.mark.parametrize(
+    "sources",
+    [
+        {"json_body": {}, "content": RawContent(b"", "text/plain")},
+        {"json_body": None, "files": (FilePart("file", "a.bin", b"x"),)},
+        {
+            "content": RawContent(b"", "text/plain"),
+            "files": (FilePart("file", "a.bin", b"x"),),
+        },
+    ],
+    ids=["json+content", "json+files", "content+files"],
+)
+def test_operation_with_two_bodies_is_refused(sources: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="at most one of json_body"):
+        Operation(method="POST", path="/a", parse=parse_ok, **sources)
+
+
+@pytest.mark.parametrize(
     "path",
     [
         "/",

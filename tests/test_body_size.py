@@ -15,6 +15,7 @@ from awtrixng import (
 )
 from awtrixng._requests.base import (
     BodyLimit,
+    FilePart,
     Operation,
     RawContent,
     Requirement,
@@ -412,3 +413,60 @@ async def test_busy_clock_gets_the_same_body_again(connect: Connect) -> None:
     assert bodies[0] == bodies[1]
     assert len(bodies[0]) == 9000
     assert clock.sleeps == [2.0]
+
+
+def _upload(size: int, **options: Any) -> Operation[None]:
+    files = (FilePart("file", "ding.mp3", b"x" * size, "audio/mpeg"),)
+    return Operation(method="POST", path=_PATH, files=files, parse=parse_ok, **options)
+
+
+async def test_multipart_body_without_a_limit_never_reads_capabilities(
+    connect: Connect,
+) -> None:
+    handler = _Clock(ESP32_CAPABILITIES)
+    clock = connect(handler)
+
+    await clock.send(_upload(3 * 1024 * 1024, body_limit=BodyLimit.NONE))
+
+    assert handler.paths == [_PATH]
+    assert len(handler.bodies[0]) > 3 * 1024 * 1024
+
+
+async def test_a_limit_counts_the_framing_of_a_multipart_body(
+    connect: Connect,
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+    await clock.send(_upload(100, body_limit=BodyLimit.NONE))
+    whole = len(handler.bodies[0])
+    assert whole > 100
+
+    await clock.send(_upload(100, body_limit=whole))
+    with pytest.raises(PayloadTooLargeError) as error:
+        await clock.send(_upload(100, body_limit=whole - 1))
+
+    assert len(handler.bodies) == 2
+    assert f"the request body has {whole} bytes" in str(error.value)
+
+
+async def test_a_busy_clock_gets_the_same_multipart_body_again(
+    connect: Connect,
+) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if len(requests) == 1:
+            return error_answer(503, "serviceBusy", {"Retry-After": "2"})
+        return ok_answer()
+
+    clock = connect(handler)
+
+    await clock.send(_upload(50, body_limit=BodyLimit.NONE))
+
+    assert len(requests) == 2
+    assert requests[0].content == requests[1].content
+    assert requests[0].headers["Content-Type"] == requests[1].headers["Content-Type"]
+    assert (
+        requests[0].headers["Content-Type"].startswith("multipart/form-data; boundary=")
+    )
