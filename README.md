@@ -43,9 +43,11 @@ for what was seen on each. What the library refuses to send is listed under
 Inputs that the library refuses.
 
 The development version 0.3.0.dev0 also reads the audio state of a clock and
-reads and replaces its list of radio stations. This was seen on `awtrix-linux`
-only: none of it was seen on a clock, and the two hardware tests that read it were
-not run on a clock yet. No sound is played, and no route of the sound is used.
+reads and replaces its list of radio stations, and plays and stops sounds. This
+was seen on `awtrix-linux` only: none of it was seen on a clock, and the two
+hardware tests that read the audio state were not run on a clock yet.
+`awtrix-linux` has no audio output, so no sound was played or heard, and no
+hardware test plays or stops a sound.
 
 Guides for the apps and for the settings are in
 [`docs/apps.md`](https://github.com/harrtho/awtrixng/blob/main/docs/apps.md) and
@@ -717,6 +719,67 @@ Seen on `awtrix-linux` 1.3.0 and not used by the library: the route also took a
 plain array as the body, a request without a content type, and extra keys, which
 it ignored. The library always sends an object with `stations`.
 
+### Play and stop
+
+**`audio.play()` makes a noise on a real clock.** According to the upstream
+documentation (not seen on a clock), it plays at the volume times the alert
+volume, and `loop=True` repeats a sound until it is stopped. Use it only on a
+clock that is meant to make a noise, with a volume that is safe. No test of this
+repository plays a sound on a clock.
+
+```python
+from awtrixng import AwtrixClient, Sound
+
+with AwtrixClient("awtrix.local") as clock:
+    clock.audio.play("ding")  # a stored sound, by its name
+    clock.audio.play(Sound.rtttl("d:d=4,o=5,b=120:c,e,g", loop=True))
+    clock.audio.play(["ding", Sound.speech("Hello")])  # the first one it can play
+    clock.audio.play(Sound.station("Example"))  # a station, alone
+    clock.audio.stop()  # everything
+    clock.audio.stop("alert")  # or "app" or "radio"
+```
+
+`play` takes what the sound of a notification takes: the name of a stored sound,
+a `Sound`, or a list or tuple of one to four of them. It returns `None` once the
+clock has accepted the sound. That is not the same as heard: the upstream
+documentation says that a file that is downloaded or a station that is tuned in
+can still fail afterwards, and that the clock then reports it in `alert.error` or
+`radio.error` of the audio state. Nothing of this was seen on a clock.
+The upstream documentation also says that a sound plays as an alert and replaces
+an alert that is playing, that a list plays the first entry that the clock can
+play, and that `loop` does not work with a station (`Sound.station` has no
+`loop`). `play` cannot send `nextBar`, a key for scripts.
+
+Which kinds of sound a clock knows depends on its platform. The upstream
+documentation lists `song` and `speech` for some platforms, `track` for others and
+`station` for others still, and this was not seen on a clock. The library sends
+every kind to every clock. `awtrix-linux` knew every key and answered a sound that
+it could not play with 503 `unavailable`, naming what is missing, such as "no
+sound output", "no melody output" or "no DFPlayer". That includes a name that has
+no file and a station that is not in the list: the answer was 503, not 404. A 503
+`unavailable` raises `UnavailableError` and is sent once. Only a busy clock (503
+`serviceBusy`) is retried, and `DeviceBusyError` is raised if it stays busy. No
+feature of the clock is checked first, as the specification lists both routes for
+all platforms.
+
+`stop()` and `stop(None)` stop everything and send `{}`. `stop("alert")` stops the
+alert that is playing, `stop("app")` every sound of the scripts and `stop("radio")`
+the radio (upstream). `awtrix-linux` answered 200 for each of them with nothing
+playing, and its audio state did not change. A `"radio"` is sent to a clock
+without a radio as well.
+
+The library refuses a few inputs before anything is sent, under Inputs that the
+library refuses: `None`, an empty text and anything that is no sound as the sound
+of `play`, which includes a station in a list, and any other group for `stop`. The
+messages never hold the value. A list is checked again and copied when `play` is
+called, so a change to it afterwards is not seen. The rest is left to the clock,
+which answers 422 and raises `InvalidValueError` with the field, such as
+`[1].file` for an entry of a list. A 401, a 403 and a body that is too large behave
+as for every other call.
+
+On the hardware tests, `play` and `stop` are always refused, with every option.
+A test of a sound on a clock is left for later, as it needs a safe volume.
+
 ### Inputs that the library refuses
 
 The library refuses the inputs below before it sends anything. A refused call
@@ -792,6 +855,10 @@ last column says where to read more.
 | `stations` of `audio.stations.replace` that is no `list` or `tuple`, such as a `str`, `bytes`, a mapping, a `set`, a generator or `None` | `ValueError` | A choice of this library: a text would be read as a list of letters, and a set or a generator has no order that can be told. | Audio state and radio stations |
 | An entry of `stations` that is no `RadioStation`, and a name or URL that is no `str`, `None` included | `ValueError` | awtrix-linux answered 422 for a missing, `null` or non-text name or URL, and for an entry that is no object. | Audio state and radio stations |
 | A name or URL of a station with a control character (below U+0020) or a lone surrogate | `ValueError` | awtrix-linux took a tab, a newline and a NUL in a name and a URL (and an ESC in a name) and then answered the list with the character unescaped, which is no JSON; the other characters below U+0020 are refused as a precaution, and a lone surrogate cannot be written as JSON (a choice of this library). | Audio state and radio stations |
+| **Playing and stopping sounds** | | | |
+| A `sound` of `audio.play` that is `None` or an empty text | `ValueError` | awtrix-linux answered 422 for `null` and for an empty text, and a play of nothing is a mistake. | Play and stop |
+| A `sound` of `audio.play` that is no sound: an empty list or tuple, more than four entries, a list in a list, an entry that is no `str` or `Sound`, a `Sound.station` in a list, a number, a `bool`, `bytes` or a mapping | `ValueError` | awtrix-linux answered 422 for an empty list and for five entries, and, as seen earlier (Sounds in `docs/platforms.md`), for a list in a list, a number as an entry and a station in a list. The other inputs are a choice of this library: nothing is converted. | Play and stop |
+| A `group` of `audio.stop` other than `"alert"`, `"app"`, `"radio"` and `None`, such as `"ALERT"`, an empty text, a `bool` or a number | `ValueError` | awtrix-linux answered 422 for `"x"`, `"ALERT"`, an empty text, `true` and `1`, so the clock would have refused a mistake that the library finds first. | Play and stop |
 | **Size** | | | |
 | A request body of more than 2 MiB, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3` | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took more. | Connections |
 
@@ -1176,11 +1243,13 @@ refused too, with every option, as it restarts the clock, and no test resets a
 clock. The integration tests of the reset start a container of their own.
 
 Replacing the radio stations (`audio.stations.replace`) is always refused, with
-every option, as it would erase the stations of the owner. So is any request under
-`/api/v1/audio` that is not a `GET` or a `HEAD`, by a rule of its own that holds
-even if a route of it were marked as reversible by mistake; no test plays or stops
-a sound. Reading the audio state (`audio.state`) and the stations
-(`audio.stations.get`) is passed. The two tests that read them,
+every option, as it would erase the stations of the owner. So are playing a sound
+(`audio.play`), which makes a noise, and stopping one (`audio.stop`), which can cut
+off what the owner is hearing. So is any request under `/api/v1/audio` that is not
+a `GET` or a `HEAD`, by a rule of its own that holds even if a route of it were
+marked as reversible by mistake; no test plays or stops a sound, and a test of a
+sound on a clock, with a volume that is safe, is left for later. Reading the audio
+state (`audio.state`) and the stations (`audio.stations.get`) is passed. The two tests that read them,
 `test_the_audio_state_is_read` (both clocks) and `test_the_stations_are_read`
 (the TC002 only), were not run on a clock yet.
 

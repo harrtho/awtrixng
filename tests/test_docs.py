@@ -53,7 +53,7 @@ from awtrixng._requests.apps import (
     show_app,
     update_builtin_config,
 )
-from awtrixng._requests.audio import replace_stations
+from awtrixng._requests.audio import play_sound, replace_stations, stop_audio
 from awtrixng._requests.base import BodyLimit
 from awtrixng._requests.display import update_moodlight, update_overlay
 from awtrixng._requests.indicators import clear_indicator, set_indicator
@@ -641,6 +641,39 @@ _CASES: list[_Case] = [
             lambda: replace_stations(
                 [RadioStation(name="A\x1f", url="http://a.invalid/")]
             ),
+        )
+    ),
+    # Playing and stopping sounds.
+    *(
+        ("A `sound` of `audio.play` that is `None` or an empty text", call, ValueError)
+        for call in (
+            lambda: play_sound(_bad(None)),
+            lambda: play_sound(""),
+        )
+    ),
+    *(
+        ("A `sound` of `audio.play` that is no sound", call, ValueError)
+        for call in (
+            lambda: play_sound([]),
+            lambda: play_sound(()),
+            lambda: play_sound(["a"] * 5),
+            lambda: play_sound(_bad([["a"]])),
+            lambda: play_sound(_bad([5])),
+            lambda: play_sound(["a", Sound.station("x")]),
+            lambda: play_sound(_bad(5)),
+            lambda: play_sound(_bad(True)),
+            lambda: play_sound(_bad(b"a")),
+            lambda: play_sound(_bad({"file": "a"})),
+        )
+    ),
+    *(
+        ("A `group` of `audio.stop` other than", call, ValueError)
+        for call in (
+            lambda: stop_audio(_bad("x")),
+            lambda: stop_audio(_bad("ALERT")),
+            lambda: stop_audio(_bad("")),
+            lambda: stop_audio(_bad(True)),
+            lambda: stop_audio(_bad(1)),
         )
     ),
     # Size.
