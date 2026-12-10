@@ -2,6 +2,7 @@
 
 import base64
 import inspect
+from collections.abc import Callable
 
 import httpx
 import pytest
@@ -389,3 +390,41 @@ async def test_the_client_reads_the_state_through_the_guard(writes: bool) -> Non
 
     assert state == async_state == AudioState.model_validate(IDLE_AUDIO_STATE)
     assert _sent(seen) == [("GET", _PATH)] * 2
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_the_client_cannot_play_or_stop_through_the_guard(writes: bool) -> None:
+    seen: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"ok": True})
+
+    with awtrixng.AwtrixClient(
+        _HOST, transport=SafeTransport(httpx.MockTransport(answer), writes=writes)
+    ) as client:
+        calls: list[Callable[[], None]] = [
+            lambda: client.audio.play("ding"),
+            lambda: client.audio.play([awtrixng.Sound.rtttl("a:d=4:c", loop=True)]),
+            lambda: client.audio.stop(),
+            lambda: client.audio.stop("radio"),
+        ]
+        for call in calls:
+            with pytest.raises(RefusedRequestError):
+                call()
+    async with awtrixng.AsyncAwtrixClient(
+        _HOST, transport=SafeAsyncTransport(httpx.MockTransport(answer), writes=writes)
+    ) as async_client:
+        with pytest.raises(RefusedRequestError):
+            await async_client.audio.play("ding")
+        with pytest.raises(RefusedRequestError):
+            await async_client.audio.play([awtrixng.Sound.rtttl("a:d=4:c")])
+        with pytest.raises(RefusedRequestError):
+            await async_client.audio.stop()
+        with pytest.raises(RefusedRequestError):
+            await async_client.audio.stop("alert")
+        with pytest.raises(RefusedRequestError):
+            await async_client.audio.stop("radio")
+
+    # Nothing reached the transport below, so no byte was sent.
+    assert seen == []
