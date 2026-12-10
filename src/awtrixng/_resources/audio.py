@@ -1,9 +1,16 @@
 """The ``audio`` methods of the clients."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
-from awtrixng._requests.audio import get_audio_state, get_stations, replace_stations
+from awtrixng._requests.audio import (
+    get_audio_state,
+    get_stations,
+    play_sound,
+    replace_stations,
+    stop_audio,
+)
 from awtrixng.models.audio import AudioState, RadioStation
+from awtrixng.models.sound import SoundInput
 
 if TYPE_CHECKING:
     # The clients import this module.
@@ -73,6 +80,56 @@ class AudioResource:
         """
         return self._client._send(get_audio_state())
 
+    def play(self, sound: SoundInput) -> None:
+        """Play ``sound`` on the clock. This makes a noise on a real clock.
+
+        ``sound`` is the name of a stored sound, a ``Sound`` or a list of one to
+        four of them, as for the sound of a notification. According to the
+        upstream documentation (not seen on a clock, as awtrix-linux has no
+        audio), it plays as an alert and replaces an alert that is playing, and
+        with ``loop=True`` on the ``Sound`` it repeats until ``stop`` is called
+        or a new alert replaces it. A list plays the first entry that the clock
+        can play (upstream documentation; not seen on a clock). A station can
+        only be played alone, not in a list, and upstream says that ``loop``
+        does not work with a station, so ``Sound.station`` has no ``loop``.
+        ``nextBar`` cannot be sent.
+
+        This returns once the clock has accepted the sound. That is not the
+        same as heard: according to the upstream documentation (not seen on a
+        clock), a file that is downloaded or a station that is tuned in can
+        still fail afterwards, and the clock then reports it in ``alert.error``
+        or ``radio.error`` of ``state``.
+
+        ``ValueError`` is raised, before anything is sent, for ``None``, an
+        empty text, an empty list, a list of more than four entries, a list in
+        a list, an entry that is neither a text nor a ``Sound``, and a station
+        in a list. The message never holds the value. A list is checked again
+        and copied when ``play`` is called, so a change to it afterwards is not
+        seen. The clock refuses the rest with ``InvalidValueError``, such as an
+        empty entry in a list. A clock that cannot play the sound answers
+        ``UnavailableError``, which is not retried. Only a clock that is busy is
+        retried, and ``DeviceBusyError`` is raised if it stays so.
+        ``NotFoundError`` and the other errors of the clock are passed on. No
+        feature of the clock is checked first.
+        """
+        self._client._send(play_sound(sound))
+
+    def stop(self, group: Literal["alert", "app", "radio"] | None = None) -> None:
+        """Stop what is playing: one ``group``, or everything if it is ``None``.
+
+        ``"alert"`` stops the alert that is playing, ``"app"`` every sound of the
+        scripts and ``"radio"`` the radio (upstream documentation). ``None``
+        sends ``{}`` and stops everything. Stopping with nothing playing is
+        answered with success; this was seen on ``awtrix-linux``, which has no
+        audio. No platform is checked, so ``"radio"`` is sent to a clock without
+        a radio too.
+
+        ``ValueError`` is raised, before anything is sent, for any other
+        ``group``, such as a ``bool``, a text in other case or an empty text.
+        The errors of the clock are raised as for any request.
+        """
+        self._client._send(stop_audio(group))
+
 
 class AsyncAudioStationsResource:
     """The radio stations of the clock. Use it as ``client.audio.stations``."""
@@ -137,3 +194,53 @@ class AsyncAudioResource:
         Only ``awtrix-linux`` was seen answering it, and no ESP32 was.
         """
         return await self._client._send(get_audio_state())
+
+    async def play(self, sound: SoundInput) -> None:
+        """Play ``sound`` on the clock. This makes a noise on a real clock.
+
+        ``sound`` is the name of a stored sound, a ``Sound`` or a list of one to
+        four of them, as for the sound of a notification. According to the
+        upstream documentation (not seen on a clock, as awtrix-linux has no
+        audio), it plays as an alert and replaces an alert that is playing, and
+        with ``loop=True`` on the ``Sound`` it repeats until ``stop`` is called
+        or a new alert replaces it. A list plays the first entry that the clock
+        can play (upstream documentation; not seen on a clock). A station can
+        only be played alone, not in a list, and upstream says that ``loop``
+        does not work with a station, so ``Sound.station`` has no ``loop``.
+        ``nextBar`` cannot be sent.
+
+        This returns once the clock has accepted the sound. That is not the
+        same as heard: according to the upstream documentation (not seen on a
+        clock), a file that is downloaded or a station that is tuned in can
+        still fail afterwards, and the clock then reports it in ``alert.error``
+        or ``radio.error`` of ``state``.
+
+        ``ValueError`` is raised, before anything is sent, for ``None``, an
+        empty text, an empty list, a list of more than four entries, a list in
+        a list, an entry that is neither a text nor a ``Sound``, and a station
+        in a list. The message never holds the value. A list is checked again
+        and copied when ``play`` is called, so a change to it afterwards is not
+        seen. The clock refuses the rest with ``InvalidValueError``, such as an
+        empty entry in a list. A clock that cannot play the sound answers
+        ``UnavailableError``, which is not retried. Only a clock that is busy is
+        retried, and ``DeviceBusyError`` is raised if it stays so.
+        ``NotFoundError`` and the other errors of the clock are passed on. No
+        feature of the clock is checked first.
+        """
+        await self._client._send(play_sound(sound))
+
+    async def stop(self, group: Literal["alert", "app", "radio"] | None = None) -> None:
+        """Stop what is playing: one ``group``, or everything if it is ``None``.
+
+        ``"alert"`` stops the alert that is playing, ``"app"`` every sound of the
+        scripts and ``"radio"`` the radio (upstream documentation). ``None``
+        sends ``{}`` and stops everything. Stopping with nothing playing is
+        answered with success; this was seen on ``awtrix-linux``, which has no
+        audio. No platform is checked, so ``"radio"`` is sent to a clock without
+        a radio too.
+
+        ``ValueError`` is raised, before anything is sent, for any other
+        ``group``, such as a ``bool``, a text in other case or an empty text.
+        The errors of the clock are raised as for any request.
+        """
+        await self._client._send(stop_audio(group))

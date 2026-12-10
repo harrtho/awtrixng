@@ -66,14 +66,14 @@ def test_resource_name_is_exported(name: str) -> None:
     assert name in awtrixng.__all__
 
 
-def test_the_resource_has_the_state_only() -> None:
+def test_the_resource_has_the_state_and_the_play_and_stop_methods() -> None:
     methods = {
         name
         for name, member in inspect.getmembers(AudioResource)
         if not name.startswith("_") and callable(member)
     }
 
-    assert methods == {"state"}
+    assert methods == {"state", "play", "stop"}
 
 
 @pytest.mark.parametrize("answer", [AUDIO_STATE, IDLE_AUDIO_STATE])
