@@ -46,6 +46,7 @@ from awtrixng.models.apps import (
     ScriptNeed,
     ScriptRequirement,
 )
+from awtrixng.models.audio import AudioGroupState, AudioState, RadioState, RadioStation
 from awtrixng.models.base import (
     UNSET,
     RequestModel,
@@ -135,6 +136,8 @@ __all__ = [
     "AsyncNotificationsResource",
     "AsyncSettingsResource",
     "AudioCapabilities",
+    "AudioGroupState",
+    "AudioState",
     "AuthenticationError",
     "AwtrixClient",
     "AwtrixError",
@@ -202,6 +205,8 @@ __all__ = [
     "PlacedIcon",
     "PlatformInfo",
     "PushedApp",
+    "RadioState",
+    "RadioStation",
     "RequestModel",
     "RequestTimeout",
     "ReservedPins",
