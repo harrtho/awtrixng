@@ -654,6 +654,71 @@ def test_stations_that_mypy_refuses_are_refused_at_runtime(
     assert handler.sent == []
 
 
+_PLAY = "/api/v1/audio/play"
+_STOP = "/api/v1/audio/stop"
+
+
+def test_sounds_are_played_and_stopped() -> None:
+    handler = _RecordingClock({})
+
+    with AwtrixClient("clock.invalid", transport=httpx.MockTransport(handler)) as clock:
+        usage.play_sounds(clock)
+        usage.stop_sounds(clock)
+
+    assert handler.sent == [
+        ("POST", _PLAY, b'"ding"'),
+        ("POST", _PLAY, b'{"rtttl":"d:d=4,o=5,b=120:c,e,g","loop":true}'),
+        ("POST", _PLAY, b'{"station":"Example"}'),
+        ("POST", _PLAY, b'["ding",{"track":1}]'),
+        ("POST", _PLAY, b'["ding",{"speech":"hello"}]'),
+        ("POST", _PLAY, b'["ding"]'),
+        ("POST", _STOP, b"{}"),
+        ("POST", _STOP, b"{}"),
+        ("POST", _STOP, b'{"group":"alert"}'),
+        ("POST", _STOP, b'{"group":"radio"}'),
+    ]
+
+
+async def test_sounds_are_played_and_stopped_with_the_async_client() -> None:
+    handler = _RecordingClock({})
+    transport = httpx.MockTransport(handler)
+
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        await usage.play_sounds_on_async_clock(clock)
+        await usage.stop_sounds_on_async_clock(clock)
+
+    assert handler.sent == [
+        ("POST", _PLAY, b'"ding"'),
+        ("POST", _PLAY, b'[{"file":"ding"},"chime"]'),
+        ("POST", _STOP, b"{}"),
+        ("POST", _STOP, b'{"group":"app"}'),
+    ]
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        usage.play_nothing,
+        usage.play_a_number,
+        usage.stop_a_group_that_is_unknown,
+        usage.stop_with_a_bool,
+    ],
+)
+def test_audio_arguments_that_mypy_refuses_are_refused_at_runtime(
+    call: Callable[[AwtrixClient], None],
+) -> None:
+    handler = _RecordingClock({})
+
+    transport = httpx.MockTransport(handler)
+    with (
+        AwtrixClient("clock.invalid", transport=transport) as clock,
+        pytest.raises(ValueError),
+    ):
+        call(clock)
+
+    assert handler.sent == []
+
+
 @pytest.mark.parametrize(
     ("function", "sent"),
     [

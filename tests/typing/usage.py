@@ -275,6 +275,49 @@ def replace_the_stations_with_a_dict(clock: AwtrixClient) -> None:
     clock.audio.stations.replace([{"name": "A", "url": "u"}])  # type: ignore[list-item]
 
 
+def play_sounds(clock: AwtrixClient) -> None:
+    clock.audio.play("ding")
+    clock.audio.play(Sound.rtttl("d:d=4,o=5,b=120:c,e,g", loop=True))
+    clock.audio.play(Sound.station("Example"))
+    clock.audio.play(["ding", Sound.track(1)])
+    clock.audio.play(("ding", Sound.speech("hello")))
+    sounds: list[str | Sound] = ["ding"]
+    clock.audio.play(sounds)
+
+
+async def play_sounds_on_async_clock(clock: AsyncAwtrixClient) -> None:
+    await clock.audio.play("ding")
+    await clock.audio.play([Sound.file("ding"), "chime"])
+
+
+def stop_sounds(clock: AwtrixClient) -> None:
+    clock.audio.stop()
+    clock.audio.stop(None)
+    clock.audio.stop("alert")
+    clock.audio.stop(group="radio")
+
+
+async def stop_sounds_on_async_clock(clock: AsyncAwtrixClient) -> None:
+    await clock.audio.stop()
+    await clock.audio.stop("app")
+
+
+def play_nothing(clock: AwtrixClient) -> None:
+    clock.audio.play(None)  # type: ignore[arg-type]
+
+
+def play_a_number(clock: AwtrixClient) -> None:
+    clock.audio.play(5)  # type: ignore[arg-type]
+
+
+def stop_a_group_that_is_unknown(clock: AwtrixClient) -> None:
+    clock.audio.stop("everything")  # type: ignore[arg-type]
+
+
+def stop_with_a_bool(clock: AwtrixClient) -> None:
+    clock.audio.stop(True)  # type: ignore[arg-type]
+
+
 def set_overlays(clock: AwtrixClient) -> None:
     clock.display.set_overlay("storm")
     clock.display.set_overlay(overlay="frost", speed=2, blend=False)
