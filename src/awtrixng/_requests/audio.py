@@ -3,9 +3,17 @@
 from collections.abc import Mapping
 from typing import Final, Literal
 
-from awtrixng._requests.base import Operation, Requirement, model_parser, parse_ok
-from awtrixng.models.audio import AudioState, RadioStation
+from awtrixng._requests.base import (
+    Operation,
+    Requirement,
+    model_parser,
+    parse_ok,
+    quote_segment,
+)
+from awtrixng.exceptions import AwtrixError, InvalidResponseError
+from awtrixng.models.audio import AudioState, MelodyList, RadioStation
 from awtrixng.models.base import ResponseModel
+from awtrixng.models.names import _check_melody_name
 from awtrixng.models.sound import SoundInput, _sound_to_wire
 
 _PATH: Final = "/api/v1/audio"
@@ -13,6 +21,10 @@ _PLAY_PATH: Final = "/api/v1/audio/play"
 _STOP_PATH: Final = "/api/v1/audio/stop"
 _STOP_GROUPS: Final = ("alert", "app", "radio")
 _STATIONS_PATH: Final = "/api/v1/audio/stations"
+_MELODIES_PATH: Final = "/api/v1/audio/melodies"
+# A new melody is answered with 201 and a replaced one with 200.
+_SAVED_NEW: Final = 201
+_SAVED_REPLACED: Final = 200
 
 # The station routes need the platform esp32s3, tc002 or linux; the esp32 (TC001)
 # lacks them. A radio is not needed for them (upstream documentation). That tc002
@@ -148,3 +160,87 @@ def stop_audio(
     else:
         raise ValueError("group must be 'alert', 'app', 'radio' or None")
     return Operation(method="POST", path=_STOP_PATH, json_body=body, parse=parse_ok)
+
+
+def list_melodies() -> Operation[MelodyList]:
+    """Read the stored melodies, with their text, and the storage that is used.
+
+    The answer must hold a list of melodies, otherwise ``InvalidResponseError``
+    is raised. Nothing is played.
+    """
+    return Operation(method="GET", path=_MELODIES_PATH, parse=model_parser(MelodyList))
+
+
+def _melody_path(name: str) -> str:
+    """Return the path of a melody, after its name has been checked.
+
+    The message of ``ValueError`` never holds the name.
+    """
+    # Every builder raises ValueError for a refused argument.
+    if not isinstance(name, str):
+        raise ValueError(  # noqa: TRY004
+            f"a name must be a str, not {type(name).__name__}"
+        )
+    return f"{_MELODIES_PATH}/{quote_segment(_check_melody_name(name))}"
+
+
+def _parse_saved(status: int, headers: Mapping[str, str], content: bytes) -> bool:
+    """Return whether a melody is new, after the answer was checked for ``ok``."""
+    parse_ok(status, headers, content)
+    return status == _SAVED_NEW
+
+
+def _refuse_other_success(
+    status: int, headers: Mapping[str, str], content: bytes
+) -> AwtrixError | None:
+    """Report a 2xx status other than 200 and 201 as an answer that is not valid."""
+    if 200 <= status < 300:
+        return InvalidResponseError(
+            f"the answer to saving a melody has the status {status}, "
+            f"which is neither {_SAVED_REPLACED} nor {_SAVED_NEW}"
+        )
+    return None
+
+
+def save_melody(name: str, rtttl: str) -> Operation[bool]:
+    """Save the melody ``name`` with the RTTTL text ``rtttl``.
+
+    The operation returns ``True`` if the clock stored a new melody (201) and
+    ``False`` if it replaced one (200). Any other success status, and an answer
+    in which ``ok`` is not true, raise ``InvalidResponseError``.
+
+    ``ValueError`` is raised for a ``name`` that is no text or does not match
+    ``[A-Za-z0-9_-]{1,24}``, and for an ``rtttl`` that is no text or cannot be
+    written as UTF-8, such as one with a lone surrogate. The messages never hold
+    the values. An empty text, a text of more than 512 characters and one that
+    cannot be read as RTTTL are left to the clock, which refuses them with
+    ``InvalidValueError``. The body is always exactly ``{"rtttl": text}``.
+    """
+    path = _melody_path(name)
+    if not isinstance(rtttl, str):
+        raise ValueError(  # noqa: TRY004
+            f"rtttl must be a str, not {type(rtttl).__name__}"
+        )
+    try:
+        rtttl.encode()
+    except UnicodeEncodeError:
+        # A lone surrogate cannot be written as UTF-8.
+        raise ValueError("rtttl is not valid text") from None
+    return Operation(
+        method="PUT",
+        path=path,
+        json_body={"rtttl": rtttl},
+        parse=_parse_saved,
+        success=frozenset({_SAVED_REPLACED, _SAVED_NEW}),
+        map_error=_refuse_other_success,
+    )
+
+
+def delete_melody(name: str) -> Operation[None]:
+    """Delete the melody ``name``.
+
+    ``ValueError`` is raised for a ``name`` that is no text or does not match
+    ``[A-Za-z0-9_-]{1,24}``; the message never holds the name. A name that the
+    clock does not know is answered with 404 and raised as ``NotFoundError``.
+    """
+    return Operation(method="DELETE", path=_melody_path(name), parse=parse_ok)

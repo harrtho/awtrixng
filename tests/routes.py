@@ -23,10 +23,13 @@ from awtrixng._requests.apps import (
     update_builtin_config,
 )
 from awtrixng._requests.audio import (
+    delete_melody,
     get_audio_state,
     get_stations,
+    list_melodies,
     play_sound,
     replace_stations,
+    save_melody,
     stop_audio,
 )
 from awtrixng._requests.base import Operation
@@ -169,6 +172,17 @@ ROUTES: Final = (
     Route("F32", "GET", "/api/v1/audio", get_audio_state),
     Route("F33", "POST", "/api/v1/audio/play", play_sound, {"sound": "x"}),
     Route("F34", "POST", "/api/v1/audio/stop", stop_audio),
+    Route("F36", "GET", "/api/v1/audio/melodies", list_melodies),
+    Route(
+        "F37",
+        "PUT",
+        "/api/v1/audio/melodies/{name}",
+        save_melody,
+        {"name": "x", "rtttl": "d=4,o=5,b=100:e"},
+    ),
+    Route(
+        "F38", "DELETE", "/api/v1/audio/melodies/{name}", delete_melody, {"name": "x"}
+    ),
     Route("F43", "GET", "/api/v1/audio/stations", get_stations),
     Route(
         "F44",
