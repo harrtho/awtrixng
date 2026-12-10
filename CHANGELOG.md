@@ -6,6 +6,45 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
+What is listed here was seen on `awtrix-linux` only, not on a clock.
+
+### Added
+
+- `audio.state()` on both clients reads the audio state of the clock as an
+  `AudioState`, with the models `RadioState`, `AudioGroupState` and `RadioStation`.
+  Every field is optional and unknown keys are kept. The call is silent, plays
+  nothing and needs no feature of the clock; that it works on every platform is
+  the upstream description.
+- `audio.stations.get()` reads the radio stations as a list of `RadioStation`, in
+  the order of the clock. Upstream says "alphabetical order by name"; `awtrix-linux`
+  folded the case of ASCII letters, put 9 before 10, kept equal names in byte
+  order and did not fold non-ASCII letters. The URL of a station is left out of
+  `repr`.
+- `audio.stations.replace()` replaces the whole list of stations, and an empty
+  list erases it. It takes a `list` or a `tuple` of `RadioStation` and sends the
+  name and the URL only. The library refuses an entry that is no `RadioStation`,
+  a name or URL that is not text, and a control character or a lone surrogate in
+  either. `awtrix-linux` took a tab, a newline and a NUL (and an ESC in a name)
+  and then answered with a list that is no JSON, so every character below U+0020
+  is refused as a precaution, and a lone surrogate cannot be written as JSON.
+  The limits (32 stations, 24 characters in a name, 255 in a URL, a lower-case
+  `http://` or `https://`, no name twice) are left to the clock, which answers
+  422 with the field. A list that the clock applied but could not save raises
+  `NotPersistedError`.
+- The resources `AudioResource`, `AsyncAudioResource`, `AudioStationsResource` and
+  `AsyncAudioStationsResource`. This is the first use of a platform requirement:
+  the routes for the stations are sent to `esp32s3`, `tc002` and `linux`, and an
+  `esp32` (TC001) is refused locally with `UnsupportedFeatureError` after one read
+  of the capabilities. The feature specification lists them for S and T only; the
+  library adds `linux` because, according to the owner, the TC002 runs
+  `awtrix-linux` inside and the routes were answered by `awtrix-linux` in a
+  container.
+- The hardware tests `test_the_audio_state_is_read` and
+  `test_the_stations_are_read` (TC002 only), and integration tests for the state
+  and the stations. The hardware tests were not run on a clock yet. The hardware
+  transport refuses replacing the stations and any change under `/api/v1/audio`,
+  and passes the reads.
+
 ## [0.2.0] - 2026-12-09
 
 This release adds the apps and the settings: the list of apps, showing, switching
