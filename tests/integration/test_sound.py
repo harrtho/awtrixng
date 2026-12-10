@@ -6,6 +6,12 @@ can be played, and a body that does not is answered with 422. The tests send
 sounds to ``audio/play``, which changes nothing on the clock. What a clock does
 with a sound that it can play is not looked at, and it is for the hardware
 checks.
+
+``clock.audio.play`` sends what the library accepts. A body that the library
+refuses itself (``None``, an empty text, an empty list, five entries, a nested
+list, a number and a station in a list) and a body that the models cannot build
+(a ``bool`` as the track, two sources, a ``loop`` that is no ``bool``) is sent as
+a raw ``Operation``, to show that the clock agrees with the refusal.
 """
 
 from typing import Any
@@ -16,45 +22,39 @@ from awtrixng import (
     AsyncAwtrixClient,
     AwtrixClient,
     InvalidValueError,
-    RequestModel,
     Sound,
     SoundInput,
     UnavailableError,
 )
 from awtrixng._requests.base import Operation, parse_ok
-from awtrixng.models.base import _wire_dump
 from tests.clients import resolve
 
 
-class _Play(RequestModel):
-    """Stand-in for the body of ``audio/play``, which the library does not have yet."""
-
-    sound: SoundInput
-
-
-def _play(body: object) -> Operation[None]:
+def _raw_play(body: object) -> Operation[None]:
     return Operation(
         method="POST", path="/api/v1/audio/play", json_body=body, parse=parse_ok
     )
 
 
-def _sent(sound: SoundInput) -> object:
-    return _wire_dump(_Play(sound=sound))["sound"]
-
-
-async def _is_unavailable(
-    clock: AwtrixClient | AsyncAwtrixClient, body: object
-) -> None:
+async def _is_unavailable(clock: AwtrixClient | AsyncAwtrixClient, sound: Any) -> None:
     with pytest.raises(UnavailableError) as error:
-        await resolve(clock._send(_play(body)))
+        await resolve(clock.audio.play(sound))
     assert error.value.status == 503
 
 
 async def _is_refused(
+    clock: AwtrixClient | AsyncAwtrixClient, sound: Any
+) -> InvalidValueError:
+    with pytest.raises(InvalidValueError) as error:
+        await resolve(clock.audio.play(sound))
+    return error.value
+
+
+async def _is_refused_raw(
     clock: AwtrixClient | AsyncAwtrixClient, body: object
 ) -> InvalidValueError:
     with pytest.raises(InvalidValueError) as error:
-        await resolve(clock._send(_play(body)))
+        await resolve(clock._send(_raw_play(body)))
     return error.value
 
 
@@ -82,7 +82,7 @@ async def _is_refused(
 async def test_a_valid_sound_passes_the_check_of_the_body(
     clock: AwtrixClient | AsyncAwtrixClient, sound: SoundInput
 ) -> None:
-    await _is_unavailable(clock, _sent(sound))
+    await _is_unavailable(clock, sound)
 
 
 @pytest.mark.parametrize(
@@ -110,7 +110,7 @@ async def test_a_valid_sound_passes_the_check_of_the_body(
 async def test_a_sound_that_is_refused_here_is_refused_by_the_clock(
     clock: AwtrixClient | AsyncAwtrixClient, body: Any, field: str | None
 ) -> None:
-    error = await _is_refused(clock, body)
+    error = await _is_refused_raw(clock, body)
 
     assert error.field == field
 
@@ -122,7 +122,7 @@ async def test_a_sound_that_is_refused_here_is_refused_by_the_clock(
 async def test_a_number_that_is_left_to_the_clock_is_refused_by_it(
     clock: AwtrixClient | AsyncAwtrixClient, sound: Sound
 ) -> None:
-    error = await _is_refused(clock, _sent(sound))
+    error = await _is_refused(clock, sound)
 
     assert error.field in {"track", "station"}
 
@@ -133,7 +133,6 @@ async def test_a_number_that_is_left_to_the_clock_is_refused_by_it(
         Sound.file(""),
         Sound.file("a b"),
         Sound.file("a" * 33),
-        "",
         Sound.speech(""),
         Sound.speech("a" * 513),
         Sound.rtttl("a" * 513),
@@ -144,4 +143,12 @@ async def test_a_number_that_is_left_to_the_clock_is_refused_by_it(
 async def test_a_text_that_is_left_to_the_clock_is_refused_by_it(
     clock: AwtrixClient | AsyncAwtrixClient, sound: SoundInput
 ) -> None:
-    await _is_refused(clock, _sent(sound))
+    await _is_refused(clock, sound)
+
+
+async def test_an_empty_name_that_the_library_refuses_is_refused_by_the_clock(
+    clock: AwtrixClient | AsyncAwtrixClient,
+) -> None:
+    error = await _is_refused_raw(clock, "")
+
+    assert error.field == "file"
