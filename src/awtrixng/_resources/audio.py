@@ -1,24 +1,87 @@
 """The ``audio`` methods of the clients."""
 
-from typing import TYPE_CHECKING, Literal
+import asyncio
+import os
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal, TypeAlias
 
 from awtrixng._requests.audio import (
+    check_mp3_name,
     delete_melody,
+    delete_mp3,
     get_audio_state,
     get_stations,
     list_melodies,
+    list_mp3s,
     play_sound,
+    rename_mp3,
     replace_stations,
     save_melody,
     stop_audio,
+    upload_mp3,
 )
-from awtrixng.models.audio import AudioState, MelodyList, RadioStation
+from awtrixng.models.audio import AudioState, MelodyList, Mp3List, RadioStation
 from awtrixng.models.sound import SoundInput
 
 if TYPE_CHECKING:
     # The clients import this module.
     from awtrixng.aio import AsyncAwtrixClient
     from awtrixng.client import AwtrixClient
+
+
+# A str is always a path, never the content of a file.
+Mp3Source: TypeAlias = str | os.PathLike[str] | bytes | bytearray | memoryview
+
+
+def _resolve_source(
+    source: Mp3Source, name: str | None
+) -> tuple[Path | bytes | bytearray | memoryview, str]:
+    """Return what to upload and under which name, without reading a file.
+
+    The name is checked here, so that a file is not read for a name that the
+    clock would refuse. The messages never hold the path, the name or the data.
+    """
+    if name is not None and not isinstance(name, str):
+        raise ValueError(f"name must be a str or None, not {type(name).__name__}")
+    if isinstance(source, bytes | bytearray | memoryview):
+        if name is None:
+            raise ValueError("a name is needed to upload bytes")
+        return source, check_mp3_name(name)
+    if not isinstance(source, str | os.PathLike):
+        raise ValueError(  # noqa: TRY004
+            "source must be a path or bytes, not " + type(source).__name__
+        )
+    try:
+        path = Path(source)
+    except TypeError:
+        # A path-like object of bytes.
+        raise ValueError("source must be a path or bytes") from None
+    return path, check_mp3_name(path.stem if name is None else name)
+
+
+def read_source(
+    source: Mp3Source, name: str | None
+) -> tuple[bytes | bytearray | memoryview, str]:
+    """Return the data to upload and its name, after reading a file completely.
+
+    The file is opened, read and closed here, so that no handle stays open.
+    ``ValueError`` is raised as for ``upload``. ``FileNotFoundError``,
+    ``IsADirectoryError`` and other ``OSError`` of the read are passed on.
+    """
+    resolved, checked = _resolve_source(source, name)
+    if isinstance(resolved, Path):
+        return resolved.read_bytes(), checked
+    return resolved, checked
+
+
+async def read_source_async(
+    source: Mp3Source, name: str | None
+) -> tuple[bytes | bytearray | memoryview, str]:
+    """Do what ``read_source`` does, reading the file in a thread."""
+    resolved, checked = _resolve_source(source, name)
+    if isinstance(resolved, Path):
+        return await asyncio.to_thread(resolved.read_bytes), checked
+    return resolved, checked
 
 
 class AudioStationsResource:
@@ -144,6 +207,120 @@ class AudioMelodiesResource:
         self._client._send(delete_melody(name))
 
 
+class AudioMp3Resource:
+    """The MP3 files of the clock. Use it as ``client.audio.mp3``.
+
+    Nothing here plays a sound. A file is only stored, listed, renamed or deleted.
+    """
+
+    def __init__(self, client: "AwtrixClient") -> None:
+        self._client = client
+
+    def list(self) -> Mp3List:
+        """Return the MP3 files of the clock, the sounds of its scripts and the storage.
+
+        ``files`` are the MP3 files that were uploaded, as the clock names them,
+        with the ``.mp3`` ending (unlike the names that ``delete`` and ``rename``
+        take). ``scripts`` has one entry for every script folder with at least
+        one sound (upstream documentation; a script without a sound folder was not
+        listed on ``awtrix-linux``): its name, its ``@name`` title (the script name if it has none),
+        ``orphan`` for sounds whose script was deleted, and the sounds. The
+        ``orphan`` and ``title`` fields were seen on ``awtrix-linux``. The list
+        was not sorted there; do not rely on an order. ``used_bytes`` and
+        ``total_bytes`` count the whole storage, which the MP3 files share with
+        melodies (seen on ``awtrix-linux``) and, according to the upstream
+        documentation, with icons and scripts. The answer must hold a list of files,
+        otherwise ``InvalidResponseError`` is raised. This only reads and plays
+        nothing. It needs no feature of the clock.
+        """
+        return self._client._send(list_mp3s())
+
+    def upload(self, source: Mp3Source, name: str | None = None) -> None:
+        """Upload an MP3 file under ``name``, replacing one of that name.
+
+        ``source`` is a path (``str`` or ``os.PathLike``) or the data itself as
+        ``bytes``, ``bytearray`` or ``memoryview``. A ``str`` is always a path,
+        never the content. Without ``name``, a path gives its stem
+        (``ding.mp3`` becomes ``ding``); bytes need a ``name``. The name has no
+        ``.mp3`` ending and matches ``[A-Za-z0-9_-]{1,32}``. The name is checked
+        before a file is read.
+
+        ``ValueError`` is raised, before anything is sent, for bytes without a
+        name, a name or a stem that is not valid, a name that ends with ``.mp3``
+        and a source of another type. The messages never hold the path, the name
+        or the data. A file that is missing raises ``FileNotFoundError``, a
+        directory ``IsADirectoryError``, and other problems of reading the file
+        ``OSError``. The file is read completely into memory, and the request
+        body is built from it in memory, so a file read from a path or ``bytes``
+        is held twice, and ``bytearray`` or ``memoryview`` data three times,
+        while it is sent. Nothing about the content is checked here and no size
+        limit applies: the clock decides and answers a body that is too large
+        with 413. ``awtrix-linux`` took a file of 4 MiB and refused a file of
+        8 MiB and above with 413 (``PayloadTooLargeError``); its message names
+        8388608 bytes. A raw socket also got a clean 413 there for bodies of 16
+        and 64 MiB, and an upload of 16 MiB through this client raised
+        ``PayloadTooLargeError``. Other sizes above 8 MiB were not run through
+        this client.
+
+        The clock stores nothing and answers 415 if the data is not an MP3,
+        which is raised as ``ApiError`` with the status 415. Empty data, text
+        and a WAV header were refused so on ``awtrix-linux``, which took four
+        bytes of an MP3 frame header and an ID3 header followed by zeros.
+        A name that a melody has raises ``ConflictError`` with the code
+        ``nameTaken`` (409; seen on ``awtrix-linux``) and is not retried, as an
+        MP3 file and a melody never share a name. An MP3 file of that name is
+        replaced (200; seen on ``awtrix-linux``, where a refused replacement left
+        the old file in place), so this returns ``None`` whether it was new or
+        not. A clock that cannot store the file answers 507, raised as
+        ``InsufficientStorageError`` (seen on ``awtrix-linux`` with an MP3 folder
+        that cannot be written). A clock that is busy is retried with the same
+        bytes, and ``DeviceBusyError`` is raised if it stays so.
+
+        A request that times out is never retried, and the file may have been
+        stored all the same: ``RequestTimeout`` can be raised for an upload that
+        succeeded. The longer ``upload_timeout`` of the client applies. Nothing is
+        played. The upstream documentation says that every platform stores MP3
+        files, and that a TC001 does not play them (not seen on a clock).
+        """
+        data, checked = read_source(source, name)
+        self._client._send(upload_mp3(data, checked))
+
+    def delete(self, name: str) -> None:
+        """Delete the MP3 file ``name``, which is given without ``.mp3``.
+
+        ``ValueError`` is raised, before anything is sent, for a name that is no
+        text, ends with ``.mp3`` or does not match ``[A-Za-z0-9_-]{1,32}``; the
+        message never holds the name. A file that does not exist raises
+        ``NotFoundError`` (404, ``no such MP3``; seen on ``awtrix-linux``, also
+        for the second delete of the same name and for the name of a melody), so
+        a delete is not idempotent. Names are case sensitive there. With an MP3
+        folder that could not be written, a delete answered 404 ``no such MP3``
+        while the file stayed listed (seen on ``awtrix-linux``). Alarms,
+        notifications and scripts that play the name are not changed (upstream
+        documentation, given for rename). Nothing is played.
+        """
+        self._client._send(delete_mp3(name))
+
+    def rename(self, old: str, new: str) -> None:
+        """Rename the MP3 file ``old`` to ``new``, both given without ``.mp3``.
+
+        ``ValueError`` is raised, before anything is sent, for a name that is no
+        text, ends with ``.mp3`` or does not match ``[A-Za-z0-9_-]{1,32}``; the
+        messages never hold the names. An unknown ``old`` raises
+        ``NotFoundError`` (404; seen on ``awtrix-linux``, also if ``old`` and
+        ``new`` are the same). A ``new`` that an MP3 file or a melody has raises
+        ``ConflictError`` with the code ``nameTaken`` (409, ``field`` ``to``; seen
+        on ``awtrix-linux``) and is not retried. Renaming a file to its own name
+        succeeded there and changed nothing. Only the file is renamed: alarms,
+        notifications and scripts that play the old name stay silent until they
+        are changed (upstream documentation). The sounds in the folder of a
+        script cannot be renamed (upstream documentation). With an MP3 folder
+        that could not be written, the clock answered 500 (seen on
+        ``awtrix-linux``), which is raised as ``ApiError``. Nothing is played.
+        """
+        self._client._send(rename_mp3(old, new))
+
+
 class AudioResource:
     """The audio of the clock. Use it as ``client.audio``."""
 
@@ -151,6 +328,7 @@ class AudioResource:
         self._client = client
         self.stations = AudioStationsResource(client)
         self.melodies = AudioMelodiesResource(client)
+        self.mp3 = AudioMp3Resource(client)
 
     def state(self) -> AudioState:
         """Return the audio state: the radio, the apps, the alerts and the stations.
@@ -338,6 +516,120 @@ class AsyncAudioMelodiesResource:
         await self._client._send(delete_melody(name))
 
 
+class AsyncAudioMp3Resource:
+    """The MP3 files of the clock. Use it as ``client.audio.mp3``.
+
+    Nothing here plays a sound. A file is only stored, listed, renamed or deleted.
+    """
+
+    def __init__(self, client: "AsyncAwtrixClient") -> None:
+        self._client = client
+
+    async def list(self) -> Mp3List:
+        """Return the MP3 files of the clock, the sounds of its scripts and the storage.
+
+        ``files`` are the MP3 files that were uploaded, as the clock names them,
+        with the ``.mp3`` ending (unlike the names that ``delete`` and ``rename``
+        take). ``scripts`` has one entry for every script folder with at least
+        one sound (upstream documentation; a script without a sound folder was not
+        listed on ``awtrix-linux``): its name, its ``@name`` title (the script name if it has none),
+        ``orphan`` for sounds whose script was deleted, and the sounds. The
+        ``orphan`` and ``title`` fields were seen on ``awtrix-linux``. The list
+        was not sorted there; do not rely on an order. ``used_bytes`` and
+        ``total_bytes`` count the whole storage, which the MP3 files share with
+        melodies (seen on ``awtrix-linux``) and, according to the upstream
+        documentation, with icons and scripts. The answer must hold a list of files,
+        otherwise ``InvalidResponseError`` is raised. This only reads and plays
+        nothing. It needs no feature of the clock.
+        """
+        return await self._client._send(list_mp3s())
+
+    async def upload(self, source: Mp3Source, name: str | None = None) -> None:
+        """Upload an MP3 file under ``name``, replacing one of that name.
+
+        ``source`` is a path (``str`` or ``os.PathLike``) or the data itself as
+        ``bytes``, ``bytearray`` or ``memoryview``. A ``str`` is always a path,
+        never the content. Without ``name``, a path gives its stem
+        (``ding.mp3`` becomes ``ding``); bytes need a ``name``. The name has no
+        ``.mp3`` ending and matches ``[A-Za-z0-9_-]{1,32}``. The name is checked
+        before a file is read.
+
+        ``ValueError`` is raised, before anything is sent, for bytes without a
+        name, a name or a stem that is not valid, a name that ends with ``.mp3``
+        and a source of another type. The messages never hold the path, the name
+        or the data. A file that is missing raises ``FileNotFoundError``, a
+        directory ``IsADirectoryError``, and other problems of reading the file
+        ``OSError``. The file is read completely into memory, and the request
+        body is built from it in memory, so a file read from a path or ``bytes``
+        is held twice, and ``bytearray`` or ``memoryview`` data three times,
+        while it is sent. Nothing about the content is checked here and no size
+        limit applies: the clock decides and answers a body that is too large
+        with 413. ``awtrix-linux`` took a file of 4 MiB and refused a file of
+        8 MiB and above with 413 (``PayloadTooLargeError``); its message names
+        8388608 bytes. A raw socket also got a clean 413 there for bodies of 16
+        and 64 MiB, and an upload of 16 MiB through this client raised
+        ``PayloadTooLargeError``. Other sizes above 8 MiB were not run through
+        this client.
+
+        The clock stores nothing and answers 415 if the data is not an MP3,
+        which is raised as ``ApiError`` with the status 415. Empty data, text
+        and a WAV header were refused so on ``awtrix-linux``, which took four
+        bytes of an MP3 frame header and an ID3 header followed by zeros.
+        A name that a melody has raises ``ConflictError`` with the code
+        ``nameTaken`` (409; seen on ``awtrix-linux``) and is not retried, as an
+        MP3 file and a melody never share a name. An MP3 file of that name is
+        replaced (200; seen on ``awtrix-linux``, where a refused replacement left
+        the old file in place), so this returns ``None`` whether it was new or
+        not. A clock that cannot store the file answers 507, raised as
+        ``InsufficientStorageError`` (seen on ``awtrix-linux`` with an MP3 folder
+        that cannot be written). A clock that is busy is retried with the same
+        bytes, and ``DeviceBusyError`` is raised if it stays so.
+
+        A request that times out is never retried, and the file may have been
+        stored all the same: ``RequestTimeout`` can be raised for an upload that
+        succeeded. The longer ``upload_timeout`` of the client applies. Nothing is
+        played. The upstream documentation says that every platform stores MP3
+        files, and that a TC001 does not play them (not seen on a clock).
+        """
+        data, checked = await read_source_async(source, name)
+        await self._client._send(upload_mp3(data, checked))
+
+    async def delete(self, name: str) -> None:
+        """Delete the MP3 file ``name``, which is given without ``.mp3``.
+
+        ``ValueError`` is raised, before anything is sent, for a name that is no
+        text, ends with ``.mp3`` or does not match ``[A-Za-z0-9_-]{1,32}``; the
+        message never holds the name. A file that does not exist raises
+        ``NotFoundError`` (404, ``no such MP3``; seen on ``awtrix-linux``, also
+        for the second delete of the same name and for the name of a melody), so
+        a delete is not idempotent. Names are case sensitive there. With an MP3
+        folder that could not be written, a delete answered 404 ``no such MP3``
+        while the file stayed listed (seen on ``awtrix-linux``). Alarms,
+        notifications and scripts that play the name are not changed (upstream
+        documentation, given for rename). Nothing is played.
+        """
+        await self._client._send(delete_mp3(name))
+
+    async def rename(self, old: str, new: str) -> None:
+        """Rename the MP3 file ``old`` to ``new``, both given without ``.mp3``.
+
+        ``ValueError`` is raised, before anything is sent, for a name that is no
+        text, ends with ``.mp3`` or does not match ``[A-Za-z0-9_-]{1,32}``; the
+        messages never hold the names. An unknown ``old`` raises
+        ``NotFoundError`` (404; seen on ``awtrix-linux``, also if ``old`` and
+        ``new`` are the same). A ``new`` that an MP3 file or a melody has raises
+        ``ConflictError`` with the code ``nameTaken`` (409, ``field`` ``to``; seen
+        on ``awtrix-linux``) and is not retried. Renaming a file to its own name
+        succeeded there and changed nothing. Only the file is renamed: alarms,
+        notifications and scripts that play the old name stay silent until they
+        are changed (upstream documentation). The sounds in the folder of a
+        script cannot be renamed (upstream documentation). With an MP3 folder
+        that could not be written, the clock answered 500 (seen on
+        ``awtrix-linux``), which is raised as ``ApiError``. Nothing is played.
+        """
+        await self._client._send(rename_mp3(old, new))
+
+
 class AsyncAudioResource:
     """The audio of the clock. Use it as ``client.audio``."""
 
@@ -345,6 +637,7 @@ class AsyncAudioResource:
         self._client = client
         self.stations = AsyncAudioStationsResource(client)
         self.melodies = AsyncAudioMelodiesResource(client)
+        self.mp3 = AsyncAudioMp3Resource(client)
 
     async def state(self) -> AudioState:
         """Return the audio state: the radio, the apps, the alerts and the stations.

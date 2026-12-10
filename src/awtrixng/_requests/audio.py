@@ -261,7 +261,7 @@ def list_mp3s() -> Operation[Mp3List]:
     return Operation(method="GET", path=_MP3_PATH, parse=model_parser(Mp3List))
 
 
-def _mp3_name(name: str) -> str:
+def check_mp3_name(name: str) -> str:
     """Return the name of an MP3 file, after it has been checked.
 
     The message of ``ValueError`` never holds the name.
@@ -275,7 +275,7 @@ def _mp3_name(name: str) -> str:
     return _check_mp3_name(name)
 
 
-def upload_mp3(data: bytes, name: str) -> Operation[None]:
+def upload_mp3(data: bytes | bytearray | memoryview, name: str) -> Operation[None]:
     """Upload ``data`` as the MP3 file ``name``, which replaces one of that name.
 
     ``name`` is without ``.mp3``. The body is multipart, with one file in the
@@ -291,7 +291,7 @@ def upload_mp3(data: bytes, name: str) -> Operation[None]:
     An MP3 and a melody never share a name, so the clock
     answers 409 if a melody has that name.
     """
-    checked = _mp3_name(name)
+    checked = check_mp3_name(name)
     if not isinstance(data, bytes | bytearray | memoryview):
         raise ValueError(  # noqa: TRY004
             f"data must be bytes, not {type(data).__name__}"
@@ -315,7 +315,7 @@ def delete_mp3(name: str) -> Operation[None]:
     """
     return Operation(
         method="DELETE",
-        path=f"{_MP3_PATH}/{quote_segment(_mp3_name(name))}",
+        path=f"{_MP3_PATH}/{quote_segment(check_mp3_name(name))}",
         parse=parse_ok,
     )
 
@@ -332,6 +332,6 @@ def rename_mp3(old: str, new: str) -> Operation[None]:
     return Operation(
         method="POST",
         path=_MP3_RENAME_PATH,
-        json_body={"from": _mp3_name(old), "to": _mp3_name(new)},
+        json_body={"from": check_mp3_name(old), "to": check_mp3_name(new)},
         parse=parse_ok,
     )

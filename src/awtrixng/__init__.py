@@ -5,9 +5,11 @@ from importlib.metadata import version as _distribution_version
 from awtrixng._resources.apps import AppsResource, AsyncAppsResource
 from awtrixng._resources.audio import (
     AsyncAudioMelodiesResource,
+    AsyncAudioMp3Resource,
     AsyncAudioResource,
     AsyncAudioStationsResource,
     AudioMelodiesResource,
+    AudioMp3Resource,
     AudioResource,
     AudioStationsResource,
 )
@@ -148,6 +150,7 @@ __all__ = [
     "AppsResource",
     "AsyncAppsResource",
     "AsyncAudioMelodiesResource",
+    "AsyncAudioMp3Resource",
     "AsyncAudioResource",
     "AsyncAudioStationsResource",
     "AsyncAwtrixClient",
@@ -159,6 +162,7 @@ __all__ = [
     "AudioCapabilities",
     "AudioGroupState",
     "AudioMelodiesResource",
+    "AudioMp3Resource",
     "AudioResource",
     "AudioState",
     "AudioStationsResource",
