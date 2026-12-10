@@ -10,6 +10,8 @@ import awtrixng
 from awtrixng import (
     AudioGroupState,
     AudioState,
+    Melody,
+    MelodyList,
     RadioState,
     RadioStation,
     ResponseModel,
@@ -37,6 +39,21 @@ _WIRE_NAMES: dict[type[ResponseModel], dict[str, str]] = {
     },
     AudioGroupState: {"playing": "playing", "name": "name", "error": "error"},
     RadioStation: {"name": "name", "url": "url"},
+    Melody: {
+        "name": "name",
+        "rtttl": "rtttl",
+        "size_bytes": "bytes",
+        "notes": "notes",
+        "duration_ms": "durationMs",
+        "valid": "valid",
+        "error": "error",
+        "index": "index",
+    },
+    MelodyList: {
+        "melodies": "melodies",
+        "used_bytes": "usedBytes",
+        "total_bytes": "totalBytes",
+    },
 }
 
 
@@ -207,3 +224,122 @@ def test_the_url_of_a_station_is_not_in_the_repr() -> None:
 
 def test_the_url_of_a_station_is_not_in_the_repr_of_the_state() -> None:
     assert "example.invalid" not in repr(_parse(AUDIO_STATE))
+
+
+_MELODY: dict[str, Any] = {
+    "name": "doorbell",
+    "rtttl": "doorbell:d=4,o=5,b=100:e,c",
+    "bytes": 26,
+    "notes": 2,
+    "durationMs": 1200,
+    "valid": True,
+}
+
+
+def _parse_melodies(answer: object) -> MelodyList:
+    return MelodyList.model_validate_json(json.dumps(answer))
+
+
+def test_a_melody_is_read_with_the_bytes_as_size() -> None:
+    melody = Melody.model_validate_json(json.dumps(_MELODY))
+
+    assert melody.name == "doorbell"
+    assert melody.rtttl == "doorbell:d=4,o=5,b=100:e,c"
+    assert melody.size_bytes == 26
+    assert melody.notes == 2
+    assert melody.duration_ms == 1200
+    assert melody.valid is True
+    assert melody.error is None
+    assert melody.index is None
+    assert unknown_fields(melody) == []
+
+
+def test_a_melody_can_be_built_by_the_name_of_its_size() -> None:
+    assert Melody(size_bytes=26).size_bytes == 26
+
+
+def test_a_melody_is_read_completely() -> None:
+    melody = Melody.model_validate_json(json.dumps(_MELODY))
+
+    dumped = melody.model_dump(mode="json", by_alias=True, exclude_unset=True)
+
+    assert dumped == _MELODY
+
+
+def test_an_invalid_melody_is_read_with_its_error_and_index() -> None:
+    answer = {
+        **_MELODY,
+        "notes": 0,
+        "durationMs": 0,
+        "valid": False,
+        "error": "'z' is not a note",
+        "index": 17,
+    }
+
+    melody = Melody.model_validate_json(json.dumps(answer))
+
+    assert melody.valid is False
+    assert melody.error == "'z' is not a note"
+    assert melody.index == 17
+    assert unknown_fields(melody) == []
+
+
+def test_a_melody_without_keys_has_no_value() -> None:
+    melody = Melody.model_validate_json("{}")
+
+    assert melody.model_fields_set == set()
+    assert [getattr(melody, name) for name in Melody.model_fields] == [None] * 8
+
+
+def test_a_null_and_a_missing_key_differ_in_the_fields_set() -> None:
+    nulled = Melody.model_validate_json('{"bytes": null, "error": null}')
+
+    assert nulled.size_bytes is None
+    assert nulled.model_fields_set == {"size_bytes", "error"}
+
+
+def test_an_unknown_key_of_a_melody_is_kept() -> None:
+    melody = Melody.model_validate_json(json.dumps({**_MELODY, "tempo": 100}))
+
+    assert melody.model_extra == {"tempo": 100}
+    assert unknown_fields(melody) == ["tempo"]
+
+
+def test_a_list_of_melodies_is_read_with_its_storage() -> None:
+    answer = {"melodies": [_MELODY], "usedBytes": 41216, "totalBytes": 1048576}
+
+    result = _parse_melodies(answer)
+
+    assert result.melodies == [Melody.model_validate_json(json.dumps(_MELODY))]
+    assert result.used_bytes == 41216
+    assert result.total_bytes == 1048576
+    assert unknown_fields(result) == []
+
+
+def test_an_empty_list_of_melodies_is_read() -> None:
+    result = _parse_melodies({"melodies": [], "usedBytes": 16, "totalBytes": 8388608})
+
+    assert result.melodies == []
+
+
+def test_an_unknown_key_of_the_list_is_kept() -> None:
+    result = _parse_melodies({"melodies": [], "free": 3})
+
+    assert result.model_extra == {"free": 3}
+    assert unknown_fields(result) == ["free"]
+
+
+def test_the_storage_numbers_of_a_list_can_be_missing_or_null() -> None:
+    missing = _parse_melodies({"melodies": []})
+    nulled = _parse_melodies({"melodies": [], "usedBytes": None})
+
+    assert missing.used_bytes is None
+    assert missing.model_fields_set == {"melodies"}
+    assert nulled.used_bytes is None
+    assert nulled.model_fields_set == {"melodies", "used_bytes"}
+
+
+@pytest.mark.parametrize("answer", [{}, {"usedBytes": 1}, {"melodies": None}])
+def test_a_list_without_melodies_is_refused(answer: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        _parse_melodies(answer)
