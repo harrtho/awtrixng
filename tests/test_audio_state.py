@@ -352,6 +352,18 @@ def test_a_read_of_the_state_with_a_body_is_refused(
         _check(method, "/api/v1/audio", writes=False, content=content)
 
 
+@pytest.mark.parametrize(
+    ("feature", "path"),
+    [("F33", "/api/v1/audio/play"), ("F34", "/api/v1/audio/stop")],
+)
+def test_playing_and_stopping_are_decided_against(feature: str, path: str) -> None:
+    (route,) = [route for route in ROUTES if route.feature == feature]
+
+    assert (route.method, route.path) == ("POST", path)
+    assert feature in REFUSED_FEATURES
+    assert feature not in REVERSIBLE_FEATURES
+
+
 def test_the_route_of_the_state_is_neither_reversible_nor_refused() -> None:
     # It is a read, so it is decided on by being a GET route of the table.
     assert "F32" not in REVERSIBLE_FEATURES

@@ -731,8 +731,8 @@ def _made_reversible(monkeypatch: pytest.MonkeyPatch) -> None:
     mistaken = [
         ("PUT", pattern, "F44"),
         ("POST", transport._template_pattern("/api/v1/audio"), "F99"),
-        ("POST", transport._template_pattern("/api/v1/audio/play"), "F98"),
-        ("POST", transport._template_pattern("/api/v1/audio/stop"), "F97"),
+        ("POST", transport._template_pattern("/api/v1/audio/play"), "F33"),
+        ("POST", transport._template_pattern("/api/v1/audio/stop"), "F34"),
     ]
     monkeypatch.setattr(
         transport, "_WRITE_ROUTES", (*transport._WRITE_ROUTES, *mistaken)
@@ -764,6 +764,7 @@ def test_a_change_of_the_audio_stays_refused_even_if_it_were_reversible(
         ("PUT", "/api/v1/audio/stations"),
         ("POST", "/api/v1/audio"),
         ("POST", "/api/v1/audio/play"),
+        ("POST", "/api/v1/audio/stop"),
     ],
 )
 def test_it_is_the_rule_of_the_audio_that_refuses_them(
