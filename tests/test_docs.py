@@ -13,6 +13,7 @@ from pydantic import BaseModel, ValidationError
 import awtrixng
 from awtrixng import (
     AppsResource,
+    AudioResource,
     AwtrixClient,
     Color,
     ConfirmationRequiredError,
@@ -686,6 +687,7 @@ _FOREIGN = {
 }
 _RESOURCES = {
     "apps": AppsResource,
+    "audio": AudioResource,
     "device": DeviceResource,
     "display": DisplayResource,
     "indicators": IndicatorsResource,

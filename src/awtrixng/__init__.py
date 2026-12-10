@@ -3,6 +3,7 @@
 from importlib.metadata import version as _distribution_version
 
 from awtrixng._resources.apps import AppsResource, AsyncAppsResource
+from awtrixng._resources.audio import AsyncAudioResource, AudioResource
 from awtrixng._resources.device import AsyncDeviceResource, DeviceResource
 from awtrixng._resources.display import AsyncDisplayResource, DisplayResource
 from awtrixng._resources.indicators import AsyncIndicatorsResource, IndicatorsResource
@@ -129,6 +130,7 @@ __all__ = [
     "AppName",
     "AppsResource",
     "AsyncAppsResource",
+    "AsyncAudioResource",
     "AsyncAwtrixClient",
     "AsyncDeviceResource",
     "AsyncDisplayResource",
@@ -137,6 +139,7 @@ __all__ = [
     "AsyncSettingsResource",
     "AudioCapabilities",
     "AudioGroupState",
+    "AudioResource",
     "AudioState",
     "AuthenticationError",
     "AwtrixClient",

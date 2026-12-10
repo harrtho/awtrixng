@@ -22,6 +22,7 @@ from awtrixng._requests.apps import (
     show_app,
     update_builtin_config,
 )
+from awtrixng._requests.audio import get_audio_state
 from awtrixng._requests.base import Operation
 from awtrixng._requests.capabilities import get_capabilities
 from awtrixng._requests.device import get_plain_version, get_state, get_version
@@ -158,4 +159,5 @@ ROUTES: Final = (
         reset_settings,
         {"confirm": True},
     ),
+    Route("F32", "GET", "/api/v1/audio", get_audio_state),
 )
