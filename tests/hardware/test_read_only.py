@@ -216,3 +216,30 @@ async def test_the_melodies_are_read(clock: Clock) -> None:
     assert isinstance(result.total_bytes, int)
     assert 0 <= result.used_bytes <= result.total_bytes
     assert all(isinstance(melody.valid, bool | None) for melody in result.melodies)
+
+
+async def test_the_mp3s_are_read(clock: Clock) -> None:
+    """Read the list of stored MP3 files, and change nothing.
+
+    This test was NOT run on a clock yet. The files are whatever the owner has
+    stored, so only types, counts and storage numbers are checked: no name of a
+    file or of a script is asserted or shown. Every key of the answer must be one
+    that the models know. No hardware test uploads, renames or deletes an MP3
+    file, and nothing is played.
+    """
+    result = await resolve(clock.audio.mp3.list())
+
+    assert unknown_fields(result) == []
+    assert isinstance(result.used_bytes, int)
+    assert isinstance(result.total_bytes, int)
+    assert 0 <= result.used_bytes <= result.total_bytes
+    # Plain loops that compare values, so that a failure cannot show a name.
+    for file in result.files:
+        size = file.size
+        assert isinstance(size, int | None)
+    for script in result.scripts or []:
+        orphan = script.orphan
+        assert isinstance(orphan, bool | None)
+        for script_file in script.files or []:
+            script_size = script_file.size
+            assert isinstance(script_size, int | None)
