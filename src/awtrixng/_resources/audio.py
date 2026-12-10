@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.audio import get_audio_state, get_stations
+from awtrixng._requests.audio import get_audio_state, get_stations, replace_stations
 from awtrixng.models.audio import AudioState, RadioStation
 
 if TYPE_CHECKING:
@@ -30,6 +30,30 @@ class AudioStationsResource:
         stations, otherwise ``InvalidResponseError`` is raised.
         """
         return self._client._send(get_stations())
+
+    def replace(self, stations: list[RadioStation] | tuple[RadioStation, ...]) -> None:
+        """Replace the WHOLE list of radio stations with ``stations``.
+
+        Every station that is not in ``stations`` is removed, and an empty list
+        clears the list. The clock lists the stations in alphabetical order,
+        whatever order they are given in (upstream documentation; also seen on
+        ``awtrix-linux``), so a list that is read back can differ in order from
+        the one that was sent. Only the name and the URL are sent.
+
+        ``stations`` is a list or a tuple of ``RadioStation``. ``ValueError`` is
+        raised for anything else, for a name or URL that is not text and for one
+        with a control character; the message names the index and the field,
+        never the value. The clock refuses the rest with ``InvalidValueError``:
+        more than 32 stations, a name of more than 24 characters, a URL of more
+        than 255 or one that is not ``http://`` or ``https://``, and a name that
+        is used twice. A change that the clock applied but could not save raises
+        ``NotPersistedError``, and it is not retried. This needs the platform
+        ``esp32s3``, ``tc002`` or ``linux``, as for ``get``.
+
+        A station that was read from a clock without a name or a URL cannot be
+        passed back: ``ValueError`` is raised for it.
+        """
+        self._client._send(replace_stations(stations))
 
 
 class AudioResource:
@@ -69,6 +93,32 @@ class AsyncAudioStationsResource:
         stations, otherwise ``InvalidResponseError`` is raised.
         """
         return await self._client._send(get_stations())
+
+    async def replace(
+        self, stations: list[RadioStation] | tuple[RadioStation, ...]
+    ) -> None:
+        """Replace the WHOLE list of radio stations with ``stations``.
+
+        Every station that is not in ``stations`` is removed, and an empty list
+        clears the list. The clock lists the stations in alphabetical order,
+        whatever order they are given in (upstream documentation; also seen on
+        ``awtrix-linux``), so a list that is read back can differ in order from
+        the one that was sent. Only the name and the URL are sent.
+
+        ``stations`` is a list or a tuple of ``RadioStation``. ``ValueError`` is
+        raised for anything else, for a name or URL that is not text and for one
+        with a control character; the message names the index and the field,
+        never the value. The clock refuses the rest with ``InvalidValueError``:
+        more than 32 stations, a name of more than 24 characters, a URL of more
+        than 255 or one that is not ``http://`` or ``https://``, and a name that
+        is used twice. A change that the clock applied but could not save raises
+        ``NotPersistedError``, and it is not retried. This needs the platform
+        ``esp32s3``, ``tc002`` or ``linux``, as for ``get``.
+
+        A station that was read from a clock without a name or a URL cannot be
+        passed back: ``ValueError`` is raised for it.
+        """
+        await self._client._send(replace_stations(stations))
 
 
 class AsyncAudioResource:

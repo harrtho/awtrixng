@@ -22,7 +22,7 @@ from awtrixng._requests.apps import (
     show_app,
     update_builtin_config,
 )
-from awtrixng._requests.audio import get_audio_state, get_stations
+from awtrixng._requests.audio import get_audio_state, get_stations, replace_stations
 from awtrixng._requests.base import Operation
 from awtrixng._requests.capabilities import get_capabilities
 from awtrixng._requests.device import get_plain_version, get_state, get_version
@@ -37,6 +37,7 @@ from awtrixng._requests.display import (
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.settings import get_settings, reset_settings, update_settings
+from awtrixng.models.audio import RadioStation
 from awtrixng.models.notification import Notification
 from awtrixng.models.pushed_app import PushedApp
 from awtrixng.models.settings_update import SettingsUpdate
@@ -161,4 +162,11 @@ ROUTES: Final = (
     ),
     Route("F32", "GET", "/api/v1/audio", get_audio_state),
     Route("F43", "GET", "/api/v1/audio/stations", get_stations),
+    Route(
+        "F44",
+        "PUT",
+        "/api/v1/audio/stations",
+        replace_stations,
+        {"stations": [RadioStation(name="x", url="http://x.invalid/")]},
+    ),
 )

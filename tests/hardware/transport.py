@@ -38,6 +38,13 @@ The rules, in this order:
    settings of the clock (F30) is always refused as well, with every option, for
    the same reason, and so is the route that resets them (F31), which also
    restarts the clock.
+7. The routes that replace the radio stations (F44) and anything else that
+   changes the audio are always refused, with every option. Replacing the list
+   would erase the stations of the owner, and nothing here plays or stops
+   a sound. Any request under ``/api/v1/audio`` (normalized path) that is not a
+   GET or a HEAD is refused by a rule of its own, even if a feature of it were
+   added to ``REVERSIBLE_FEATURES`` by mistake. Reading the audio state (F32) and
+   the stations (F43) is allowed.
 """
 
 import json
@@ -77,8 +84,10 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # to the apps of the tests, and is refused with every option as well. F30
 # changes the same global settings, and is refused with every option too: no
 # hardware test writes settings. F31 resets them and restarts the clock, and is
-# refused with every option as well.
-REFUSED_FEATURES: Final = frozenset({"F17", "F25", "F28", "F30", "F31"})
+# refused with every option as well. F44 replaces the whole list of radio
+# stations, which would erase those of the owner, and is refused with every
+# option too.
+REFUSED_FEATURES: Final = frozenset({"F17", "F25", "F28", "F30", "F31", "F44"})
 # Apps and notifications of the tests have this prefix, and no others may be
 # pushed, deleted or dismissed. The path is lower case when it is compared.
 NAME_PREFIX: Final = "awtrixng-hw-"
@@ -138,6 +147,8 @@ _FORBIDDEN_WORDS: Final = (
 # clock (F29). Every later check still applies to it, and the path must be that
 # of a GET route of tests/routes.py to be read.
 _SETTINGS_READ_PATH: Final = "/api/v1/settings"
+# Nothing under this path may be changed, whatever REVERSIBLE_FEATURES holds.
+_AUDIO_PATH: Final = "/api/v1/audio"
 _MAX_DECODINGS: Final = 5
 
 
@@ -328,6 +339,10 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
     exempt = method in READ_METHODS and path == _SETTINGS_READ_PATH
     if not exempt and any(word in path for word in _FORBIDDEN_WORDS):
         raise _refuse(method, path, "it cannot be undone")
+    if method not in READ_METHODS and (
+        path == _AUDIO_PATH or path.startswith(_AUDIO_PATH + "/")
+    ):
+        raise _refuse(method, path, "the audio is never changed")
     if any(name.casefold() in _OVERRIDE_HEADERS for name in request.headers):
         raise _refuse(method, path, "the method is overridden by a header")
     if any(name.casefold() in _CODING_HEADERS for name in request.headers):
