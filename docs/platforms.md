@@ -21,7 +21,7 @@ The tests check what this section says, apart from what it quotes from the
 documentation of the firmware. They use these routes with both clients, to read
 from the clock and to change its indicators, its display, its notifications,
 its pushed apps, the settings of its built-in apps, its settings, its radio
-stations and its sounds:
+stations, its sounds and its melodies:
 
 | Feature | Route | Observed |
 | --- | --- | --- |
@@ -54,6 +54,9 @@ stations and its sounds:
 | F32 | `GET /api/v1/audio` | answers with the audio state and the stations |
 | F33 | `POST /api/v1/audio/play` | answers 503 for a sound that passes the checks, as there is no audio |
 | F34 | `POST /api/v1/audio/stop` | answers 200 with nothing playing |
+| F36 | `GET /api/v1/audio/melodies` | answers with the stored melodies and the storage |
+| F37 | `PUT /api/v1/audio/melodies/{name}` | stores a melody: 201 for a new one, 200 for a replaced one |
+| F38 | `DELETE /api/v1/audio/melodies/{name}` | deletes a melody |
 | F43 | `GET /api/v1/audio/stations` | answers with the list of stations |
 | F44 | `PUT /api/v1/audio/stations` | replaces the whole list of stations |
 
@@ -1104,6 +1107,82 @@ a TC001 or a TC002. The hardware transport always refuses `POST
   documentation says that a sound plays as an alert at the volume of the clock
   and replaces an alert that is playing, that `loop` repeats it until it is
   stopped, and that a list plays the first entry that the clock can play.
+
+#### Melodies
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own, and checked
+by `tests/integration/test_audio_melodies.py`. The output of the probes is not
+part of the repository. Nothing was played, as every audio flag of the
+capabilities was false. Nothing here was seen on a TC001 or a TC002. The hardware
+transport always refuses `PUT` and `DELETE` of a melody, and passes `GET
+/api/v1/audio/melodies`.
+
+- List. A new container answered `{"melodies":[],"usedBytes":16,"totalBytes":8388608}`
+  with no other key. A melody has `name`, `rtttl`, `bytes`, `notes`, `durationMs`
+  and `valid`. The order was not alphabetical. The melodies were there after a
+  restart of the container. `GET /api/v1/audio` and the capabilities were the
+  same before and after.
+- Save, answers. `PUT` answered 201 `{"ok":true}` for a new melody and 200
+  `{"ok":true}` for one that was saved again, also with another text. A key in
+  the body besides `rtttl` was ignored. `GET`, `POST`, `PATCH` and `HEAD` on the
+  name were answered with 405 ("allowed: PUT, DELETE"), `OPTIONS` with 204, and
+  every method but `GET` and `OPTIONS` on the list with 405 ("allowed: GET").
+- Title. The stored text always began with the name. `d=4,o=5,b=100:e,c` under the
+  name `two` was stored as `two:d=4,o=5,b=100:e,c`, and a title in front, an
+  empty title and a title with a quote, a backslash, a control character or a
+  non-ASCII letter were all replaced by the name. The list returned the stored
+  text, and `bytes` was its length.
+- Names. A name of 1 and one of 24 characters, one with `-` and `_`, and names in
+  capitals and in lower case (two melodies) were accepted. A name of 25
+  characters, an empty one, one with a space, a `.`, `..`, an encoded slash and a
+  non-ASCII letter were answered with 422 `validationFailed`, "invalid name",
+  with the field `name`.
+- Text, 422 (`validationFailed`, field `rtttl`). A missing key, `null`, a number, a
+  list and a bool: "must be a string". `""` and `hello`: "expected
+  name:defaults:notes". A wrong note: "'z' is not a note (at offset 17)". A wrong
+  default: "'d' must be 1, 2, 4, 8, 16 or 32 (at offset 8)". Nothing was stored for
+  any of them. A text that was too long: "at most 512 characters (at offset 512)".
+  That limit counted the stored text, with the name put in front: the longest
+  text that was taken depended on the name and the title. A two-part text was
+  taken up to 510 characters under a name of 1 character, 501 under one of 10 and
+  487 under one of 24. A three-part text with a title of 1 character was taken up
+  to 512 under a name of 1 character and 489 under one of 24, and one with a title
+  of 24 characters up to 512 under a name of 24 characters and up to 535 under one
+  of 1 character.
+- Characters in the notes. A tab, a line feed and a carriage return were stored,
+  and the list stayed valid JSON with `valid` true. A NUL, a character below
+  U+0020 other than these, DEL, a quote, a backslash, a lone surrogate and a
+  non-ASCII letter were refused with "is not a note".
+- Body. A body that is no JSON, an empty body and no body: 400 `invalidJson`, with
+  the field `rtttl`. `null`, a number, an array and a text as the body: 422 "must
+  be a string". A `text/plain` content type and a form: 415 `unsupportedMediaType`
+  ("expected application/json") without a field. A JSON body without a content
+  type was read as JSON.
+- Delete. 200 `{"ok":true}` for a melody. A second delete, a name that was never
+  there, a name in another case and a name that no melody can have (25 characters,
+  a space, a dot, an encoded slash, a non-ASCII letter, an empty one) were answered
+  with 404 `notFound`, "melody not found". A JSON body on the delete of a melody
+  that was there made no difference (200).
+- 409. An MP3 was uploaded with `POST /api/v1/audio/mp3` and then a melody was
+  saved under its name: 409 `nameTaken`, "name taken", without a field, and nothing
+  was stored. The upload of an MP3 under the name of a melody was answered with 409
+  too. After the MP3 was deleted, the save was answered with 201.
+- 507. With the folder `/data/MELODIES` made read-only (with or without `/data`),
+  a save and a save of the same name again were answered with 507
+  `insufficientStorage`, "write failed", without a field, and the list was the
+  same. A delete of a melody that was there was answered with 404 "melody not
+  found", and the melody stayed in the list. With only `/data` read-only, the
+  folder of the melodies stayed writable and a save, a replace and a delete
+  worked. After the rights of the folder were restored (to 755, where it had 700),
+  saves and deletes worked again.
+- Repeated. With both clients, a save of a new and of a known name, a text that
+  the clock refuses, a text of 513 characters, a delete and a second delete, and
+  the names and texts that the library refuses before sending, were each tried ten
+  times, with the same answers every time.
+- Not seen: a melody that the clock cannot read (the list should show `valid`
+  false with `error` and `index`; the upstream documentation says so, but
+  `awtrix-linux` refused every unreadable text), a full storage, and anything on a
+  clock. The upstream documentation names a full storage for the 507.
 
 ### Observed by hand
 
