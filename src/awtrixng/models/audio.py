@@ -1,4 +1,4 @@
-"""The audio state of the clock, its radio stations and its melodies."""
+"""The audio state of the clock, its radio stations, melodies and MP3 files."""
 
 from pydantic import Field
 
@@ -99,5 +99,52 @@ class MelodyList(ResponseModel):
     """
 
     melodies: list[Melody]
+    used_bytes: int | None = None
+    total_bytes: int | None = None
+
+
+class Mp3File(ResponseModel):
+    """An MP3 file that is stored on the clock, as the list of MP3 files reports it.
+
+    ``name`` is the name as the clock lists it, so it ends with ``.mp3``, unlike
+    the name that ``delete`` and ``rename`` take. ``size`` is the size in bytes.
+    A missing key and ``null`` both give ``None``; ``model_fields_set`` tells
+    them apart.
+    """
+
+    name: str | None = None
+    size: int | None = None
+
+
+class Mp3Script(ResponseModel):
+    """The sounds of one installed script, as the list of MP3 files reports them.
+
+    ``name`` is the name of the script and ``title`` its ``@name`` header, or the
+    script name if it has none. ``orphan`` is true for sounds whose script was
+    deleted. These are the meanings that the upstream documentation gives; all
+    three were seen on ``awtrix-linux``. A missing key and ``null`` both give
+    ``None``; ``model_fields_set`` tells them apart.
+    """
+
+    name: str | None = None
+    title: str | None = None
+    orphan: bool | None = None
+    files: list[Mp3File] | None = None
+
+
+class Mp3List(ResponseModel):
+    """The MP3 files of the clock and the storage that they share.
+
+    ``files`` are the MP3 files that were uploaded to the clock, ``scripts`` the
+    sounds in the folders of the installed scripts. ``used_bytes`` and
+    ``total_bytes`` count the whole storage of the clock, not only the MP3 files.
+    ``files`` is required, so that an unrelated answer never reads as an empty
+    list. ``awtrix-linux`` always reported ``scripts``, also as an empty list; a
+    clock that leaves it out gives ``None``. A missing key and ``null`` both give
+    ``None`` for the other fields; ``model_fields_set`` tells them apart.
+    """
+
+    files: list[Mp3File]
+    scripts: list[Mp3Script] | None = None
     used_bytes: int | None = None
     total_bytes: int | None = None
