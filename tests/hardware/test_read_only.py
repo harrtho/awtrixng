@@ -198,3 +198,21 @@ async def test_the_stations_are_read(clock: Clock, device_spec: DeviceSpec) -> N
 
     assert unknown_fields(stations) == []
     assert all(isinstance(station, RadioStation) for station in stations)
+
+
+async def test_the_melodies_are_read(clock: Clock) -> None:
+    """Read the list of stored melodies, and change nothing.
+
+    This test was NOT run on a clock yet. The melodies are whatever the owner has
+    stored, so only counts and storage numbers are checked: no name and no text
+    of a melody is asserted or shown. Every key of the answer must be one that
+    the models know. No hardware test saves or deletes a melody, and nothing is
+    played.
+    """
+    result = await resolve(clock.audio.melodies.list())
+
+    assert unknown_fields(result) == []
+    assert isinstance(result.used_bytes, int)
+    assert isinstance(result.total_bytes, int)
+    assert 0 <= result.used_bytes <= result.total_bytes
+    assert all(isinstance(melody.valid, bool | None) for melody in result.melodies)
