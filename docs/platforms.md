@@ -20,8 +20,8 @@ What is said here holds for a new clock in that setup.
 The tests check what this section says, apart from what it quotes from the
 documentation of the firmware. They use these routes with both clients, to read
 from the clock and to change its indicators, its display, its notifications,
-its pushed apps, the settings of its built-in apps, its settings and its radio
-stations:
+its pushed apps, the settings of its built-in apps, its settings, its radio
+stations and its sounds:
 
 | Feature | Route | Observed |
 | --- | --- | --- |
@@ -52,6 +52,8 @@ stations:
 | F29 | `GET /api/v1/settings` | answers with all settings |
 | F30 | `PATCH /api/v1/settings` | changes settings and answers with all settings |
 | F32 | `GET /api/v1/audio` | answers with the audio state and the stations |
+| F33 | `POST /api/v1/audio/play` | answers 503 for a sound that passes the checks, as there is no audio |
+| F34 | `POST /api/v1/audio/stop` | answers 200 with nothing playing |
 | F43 | `GET /api/v1/audio/stations` | answers with the list of stations |
 | F44 | `PUT /api/v1/audio/stations` | replaces the whole list of stations |
 
@@ -959,8 +961,7 @@ Seen on `awtrix-linux` 1.3.0 with probes in containers of their own, and checked
   the repository. Nothing here was seen on a TC001 or a TC002. The hardware
   transport refuses `PUT /api/v1/audio/stations` and every other change under
   `/api/v1/audio` with every option; the two hardware tests that read the audio
-  state and the stations were not run on a clock yet. No probe called a route
-  that plays or stops a sound.
+  state and the stations were not run on a clock yet.
 
 - Platform rule. The library sends the routes for the stations to the platforms
   `esp32s3`, `tc002` and `linux`, and refuses them locally on `esp32` (a TC001).
@@ -1045,6 +1046,64 @@ Seen on `awtrix-linux` 1.3.0 with probes in containers of their own, and checked
   above, with their fields, and the 507 were run once per client.
 - Not tried: a station that was played, the audio of an app or an alert, and
   anything on a clock.
+
+#### Play and stop
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own, and checked
+by `tests/integration/test_audio_play.py`, which fails before any test if the
+target reports an audio flag as true. The output of the probes is not part of the
+repository. The container has no audio output, and every audio flag of its
+capabilities was false, so nothing was played or heard. Nothing here was seen on
+a TC001 or a TC002. The hardware transport always refuses `POST
+/api/v1/audio/play` and `POST /api/v1/audio/stop`.
+
+- Play, 503. A sound that passed the checks was answered with 503 and the code
+  `unavailable`, and the message named what the container lacks: "no sound
+  output" for a name, a file, a name that no file has and a list of one entry,
+  "no MP3 output" for a name with `Script/` in front, "no URL playback" for an
+  address with `http://` in a file or as the bare string, "no melody output" for
+  an `rtttl`, "no synthesizer" for a `song`, "no text-to-speech" for a `speech`,
+  "no DFPlayer" for a `track`, and "no audio output" for a station by a name that
+  is not in the list, by 0 and by 99. A list of two and one of four were answered
+  with "nothing playable". `loop` as `true` or `false` made no difference.
+- No 404. A file that does not exist and a station that is not in the list were
+  answered with 503 and not with 404. A 404 for the play was not seen.
+- State. `GET /api/v1/audio` was the same before and after each play and each
+  stop: `alert` and `app` were not playing and had an empty name and error.
+- Play, 422 (`validationFailed`). `{}` and `nextBar` alone: "needs a sound key"
+  without a field. An `rtttl` with `nextBar`: "only with a looping song" with the
+  field `nextBar`. An empty body, with or without a content type: "body required".
+  `null`, a number and `true`: "must be a string, object or list". `[]` and five
+  entries: "must have 1 to 4 entries". `""`: "invalid name" with the field
+  `file`. An empty name or one with a space as an entry of a list: "invalid name"
+  with `[1].file`, or `[0].file` as the first entry; an empty `rtttl` there:
+  "missing ':' (at offset 0)" with `[1].rtttl`; an empty `speech`: "must be 1..512
+  bytes" with `[1].speech`; a `track` of 0: "must be 1..2999" with `[1].track`.
+- Play, other answers. A body that is no JSON was answered with 400,
+  `invalidJson`. A body with no content type and one with `text/plain` were read
+  as JSON. `GET`, `PUT`, `PATCH`, `DELETE` and `HEAD` were answered with 405 (the
+  message was "allowed: POST", and `HEAD` had no body), and `OPTIONS` with 204.
+  No answer was a 415.
+- Stop, 200. `{"ok":true}` for no body, with and without a content type, for an
+  empty body, for `{}`, for each of the groups `alert`, `app` and `radio`, for a
+  body with no content type or with `text/plain`, and for a query `?group=alert`,
+  which was ignored.
+- Stop, 422 (`validationFailed`). The group `"x"`, `"ALERT"`, `""`, `true`, `1`,
+  `null` and a list: "must be alert, app or radio" with the field `group`. An
+  unknown key, alone or with a group: "unknown field" with that key as the field.
+  `null`, an array, a text and a number as the body: "must be an object". A body
+  that is no JSON and a form body were answered with 400, `invalidJson`. `GET`,
+  `PUT`, `PATCH`, `DELETE` and `HEAD` were answered with 405 and `OPTIONS` with
+  204. No answer was a 415.
+- Repeated. With both clients, a play, a play of a list and a stop were each sent
+  ten times in a row, with the same answers every time. The request was built
+  by hand, with the body that the library sends.
+- Not seen: any sound, what `loop` does, which entry of a list is played, a
+  `nextBar`, that `alert.error` or `radio.error` is set after a failed download or
+  a station that cannot be tuned in, and anything on a clock. The upstream
+  documentation says that a sound plays as an alert at the volume of the clock
+  and replaces an alert that is playing, that `loop` repeats it until it is
+  stopped, and that a list plays the first entry that the clock can play.
 
 ### Observed by hand
 
