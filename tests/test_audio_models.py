@@ -12,6 +12,9 @@ from awtrixng import (
     AudioState,
     Melody,
     MelodyList,
+    Mp3File,
+    Mp3List,
+    Mp3Script,
     RadioState,
     RadioStation,
     ResponseModel,
@@ -51,6 +54,19 @@ _WIRE_NAMES: dict[type[ResponseModel], dict[str, str]] = {
     },
     MelodyList: {
         "melodies": "melodies",
+        "used_bytes": "usedBytes",
+        "total_bytes": "totalBytes",
+    },
+    Mp3File: {"name": "name", "size": "size"},
+    Mp3Script: {
+        "name": "name",
+        "title": "title",
+        "orphan": "orphan",
+        "files": "files",
+    },
+    Mp3List: {
+        "files": "files",
+        "scripts": "scripts",
         "used_bytes": "usedBytes",
         "total_bytes": "totalBytes",
     },
@@ -343,3 +359,98 @@ def test_the_storage_numbers_of_a_list_can_be_missing_or_null() -> None:
 def test_a_list_without_melodies_is_refused(answer: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         _parse_melodies(answer)
+
+
+_MP3_ANSWER: dict[str, Any] = {
+    "files": [{"name": "ding.mp3", "size": 40118}],
+    "scripts": [
+        {
+            "name": "awtrix-gp",
+            "title": "AWTRIX GP",
+            "orphan": False,
+            "files": [{"name": "boost.mp3", "size": 20411}],
+        }
+    ],
+    "usedBytes": 176128,
+    "totalBytes": 13107200,
+}
+
+
+def _parse_mp3s(answer: object) -> Mp3List:
+    return Mp3List.model_validate_json(json.dumps(answer))
+
+
+def test_the_mp3_files_are_read_with_their_scripts_and_storage() -> None:
+    result = _parse_mp3s(_MP3_ANSWER)
+
+    assert result.files == [Mp3File(name="ding.mp3", size=40118)]
+    assert result.used_bytes == 176128
+    assert result.total_bytes == 13107200
+    assert result.scripts is not None
+    script = result.scripts[0]
+    assert (script.name, script.title, script.orphan) == (
+        "awtrix-gp",
+        "AWTRIX GP",
+        False,
+    )
+    assert script.files == [Mp3File(name="boost.mp3", size=20411)]
+    assert unknown_fields(result) == []
+
+
+def test_the_mp3_answer_is_read_completely() -> None:
+    dumped = _parse_mp3s(_MP3_ANSWER).model_dump(
+        mode="json", by_alias=True, exclude_unset=True
+    )
+
+    assert dumped == _MP3_ANSWER
+
+
+def test_an_empty_clock_has_no_mp3_files() -> None:
+    result = _parse_mp3s(
+        {"files": [], "scripts": [], "usedBytes": 16, "totalBytes": 8388608}
+    )
+
+    assert result.files == []
+    assert result.scripts == []
+
+
+def test_the_other_keys_of_the_mp3_list_can_be_missing_or_null() -> None:
+    missing = _parse_mp3s({"files": []})
+    nulled = _parse_mp3s({"files": [], "scripts": None, "usedBytes": None})
+
+    assert missing.scripts is None
+    assert missing.used_bytes is None
+    assert missing.model_fields_set == {"files"}
+    assert nulled.scripts is None
+    assert nulled.model_fields_set == {"files", "scripts", "used_bytes"}
+
+
+@pytest.mark.parametrize("answer", [{}, {"scripts": []}, {"files": None}])
+def test_an_answer_without_files_is_refused(answer: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        _parse_mp3s(answer)
+
+
+def test_an_orphan_script_and_a_file_without_keys_are_read() -> None:
+    result = _parse_mp3s({"files": [{}], "scripts": [{"name": "old", "orphan": True}]})
+
+    assert result.files[0].model_fields_set == set()
+    assert result.scripts is not None
+    assert result.scripts[0].orphan is True
+    assert result.scripts[0].files is None
+
+
+def test_unknown_keys_of_the_mp3_models_are_kept() -> None:
+    result = _parse_mp3s(
+        {
+            "files": [{"name": "a.mp3", "size": 1, "added": 5}],
+            "scripts": [{"name": "s", "version": 2, "files": []}],
+            "free": 3,
+        }
+    )
+
+    assert result.model_extra == {"free": 3}
+    assert result.files[0].model_extra == {"added": 5}
+    assert result.scripts is not None
+    assert result.scripts[0].model_extra == {"version": 2}
+    assert unknown_fields(result) == ["free", "added", "version"]
