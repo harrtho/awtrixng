@@ -654,6 +654,86 @@ def test_stations_that_mypy_refuses_are_refused_at_runtime(
     assert handler.sent == []
 
 
+_MELODIES = "/api/v1/audio/melodies"
+_MELODIES_ANSWER = {
+    "melodies": [
+        {"name": "doorbell", "rtttl": "doorbell:d=4,o=5,b=100:e,c", "bytes": 26},
+        {"name": "chime", "bytes": 12},
+    ],
+    "usedBytes": 41216,
+    "totalBytes": 1048576,
+}
+
+
+class _MelodiesClock:
+    """A handler that notes what is sent and answers like a clock with melodies."""
+
+    def __init__(self) -> None:
+        self.sent: _Sent = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.sent.append((request.method, request.url.path, request.read()))
+        if request.method == "GET":
+            return httpx.Response(200, json=_MELODIES_ANSWER)
+        return httpx.Response(
+            201 if request.method == "PUT" else 200, json={"ok": True}
+        )
+
+
+_MELODY_SAVED_AND_DELETED: _Sent = [
+    ("PUT", f"{_MELODIES}/doorbell", b'{"rtttl":"d=4,o=5,b=100:e,c"}'),
+    ("DELETE", f"{_MELODIES}/doorbell", b""),
+]
+
+
+def test_the_melodies_are_used() -> None:
+    handler = _MelodiesClock()
+
+    with AwtrixClient("clock.invalid", transport=httpx.MockTransport(handler)) as clock:
+        names = usage.list_the_melodies(clock)
+        created = usage.save_and_delete_a_melody(clock)
+
+    assert names == ["doorbell", "chime"]
+    assert created is True
+    assert handler.sent == [("GET", _MELODIES, b""), *_MELODY_SAVED_AND_DELETED]
+
+
+async def test_the_melodies_are_used_with_the_async_client() -> None:
+    handler = _MelodiesClock()
+    transport = httpx.MockTransport(handler)
+
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        size = await usage.list_the_melodies_of_async_clock(clock)
+        created = await usage.save_and_delete_a_melody_of_async_clock(clock)
+
+    assert size == 26
+    assert created is True
+    assert handler.sent == [("GET", _MELODIES, b""), *_MELODY_SAVED_AND_DELETED]
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        usage.save_a_melody_with_a_number_as_its_name,
+        usage.save_a_melody_with_a_list_as_its_text,
+        usage.delete_a_melody_without_a_name,
+    ],
+)
+def test_melodies_that_mypy_refuses_are_refused_at_runtime(
+    call: Callable[[AwtrixClient], None],
+) -> None:
+    handler = _MelodiesClock()
+
+    transport = httpx.MockTransport(handler)
+    with (
+        AwtrixClient("clock.invalid", transport=transport) as clock,
+        pytest.raises(ValueError),
+    ):
+        call(clock)
+
+    assert handler.sent == []
+
+
 _PLAY = "/api/v1/audio/play"
 _STOP = "/api/v1/audio/stop"
 

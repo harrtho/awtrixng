@@ -38,6 +38,8 @@ from awtrixng import (
     DrawValue,
     Hsv,
     IconMode,
+    Melody,
+    MelodyList,
     MelodyName,
     Mp3Name,
     Notification,
@@ -273,6 +275,47 @@ def replace_the_stations_with_a_text(clock: AwtrixClient) -> None:
 
 def replace_the_stations_with_a_dict(clock: AwtrixClient) -> None:
     clock.audio.stations.replace([{"name": "A", "url": "u"}])  # type: ignore[list-item]
+
+
+def list_the_melodies(clock: AwtrixClient) -> list[str]:
+    melodies = clock.audio.melodies.list()
+    assert_type(melodies, MelodyList)
+    assert_type(melodies.melodies, list[Melody])
+    assert_type(melodies.used_bytes, int | None)
+    return [melody.name for melody in melodies.melodies if melody.name is not None]
+
+
+async def list_the_melodies_of_async_clock(clock: AsyncAwtrixClient) -> int | None:
+    melodies = await clock.audio.melodies.list()
+    first = melodies.melodies[0] if melodies.melodies else None
+    assert_type(first, Melody | None)
+    return first.size_bytes if first is not None else melodies.total_bytes
+
+
+def save_and_delete_a_melody(clock: AwtrixClient) -> bool:
+    created = clock.audio.melodies.save("doorbell", "d=4,o=5,b=100:e,c")
+    assert_type(created, bool)
+    assert_type(clock.audio.melodies.delete("doorbell"), None)
+    return created
+
+
+async def save_and_delete_a_melody_of_async_clock(clock: AsyncAwtrixClient) -> bool:
+    created = await clock.audio.melodies.save("doorbell", "d=4,o=5,b=100:e,c")
+    assert_type(created, bool)
+    assert_type(await clock.audio.melodies.delete("doorbell"), None)
+    return created
+
+
+def save_a_melody_with_a_number_as_its_name(clock: AwtrixClient) -> None:
+    clock.audio.melodies.save(5, "d=4,o=5,b=100:e")  # type: ignore[arg-type]
+
+
+def save_a_melody_with_a_list_as_its_text(clock: AwtrixClient) -> None:
+    clock.audio.melodies.save("doorbell", ["d=4,o=5,b=100:e"])  # type: ignore[arg-type]
+
+
+def delete_a_melody_without_a_name(clock: AwtrixClient) -> None:
+    clock.audio.melodies.delete(None)  # type: ignore[arg-type]
 
 
 def play_sounds(clock: AwtrixClient) -> None:
