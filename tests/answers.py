@@ -262,6 +262,45 @@ PLAIN_DISPLAY_STATE: dict[str, Any] = {
 }
 
 
+# An idle clock, as awtrix-linux reports it, with no station in the list.
+IDLE_AUDIO_STATE: dict[str, Any] = {
+    "radio": {
+        "playing": False,
+        "station": "",
+        "title": "",
+        "error": "",
+        "underruns": 0,
+        "decodeUs": 0,
+        "starvedMs": 0,
+        "bufferBytes": 0,
+    },
+    "app": {"playing": False, "name": "", "error": ""},
+    "alert": {"playing": False, "name": "", "error": ""},
+    "stations": [],
+}
+
+# A clock that plays a station, with a sound of an app and an error of an alert.
+# The hosts are reserved, so that no address of a real stream appears.
+AUDIO_STATE: dict[str, Any] = {
+    "radio": {
+        "playing": True,
+        "station": "Example One",
+        "title": "A Song",
+        "error": "",
+        "underruns": 3,
+        "decodeUs": 1250,
+        "starvedMs": 40,
+        "bufferBytes": 16384,
+    },
+    "app": {"playing": True, "name": "chime", "error": ""},
+    "alert": {"playing": False, "name": "", "error": "no decoder"},
+    "stations": [
+        {"name": "Example One", "url": "http://one.example.invalid/stream"},
+        {"name": "Example Two", "url": "https://two.example.invalid/live.mp3"},
+    ],
+}
+
+
 def screen_answer(width: int, height: int) -> dict[str, Any]:
     """Return the capture of a display of this size, with a color for every pixel.
 
