@@ -77,6 +77,34 @@ What is listed here was seen on `awtrix-linux` only, not on a clock.
   `audio.melodies.delete`, and passes `audio.melodies.list`. A hardware test reads
   the list with counts and storage numbers only; it was not run on a clock yet.
   No hardware test saves or deletes a melody.
+- `audio.mp3.list()` reads the MP3 files as an `Mp3List` of `Mp3File` objects
+  (`name` with the `.mp3` ending, and `size`) and `Mp3Script` objects (the sounds
+  of a script, with `title` and `orphan`), with the storage that is used.
+  `audio.mp3.upload(source, name=None)` stores a file from a path or from `bytes`,
+  `bytearray` or `memoryview`, `audio.mp3.rename(old, new)` renames one, and
+  `audio.mp3.delete(name)` deletes one; all three return `None`. A `str` is always
+  a path, never content. Names are given without `.mp3`, and the library refuses
+  one that is not 1 to 32 characters of `A-Z`, `a-z`, `0-9`, `_` and `-`, bytes
+  without a name, a stem that does not match and a source of another type, with
+  `ValueError` before it sends anything. A file is read completely, and an upload
+  holds it twice in memory (three times for `bytearray` and `memoryview`). There
+  is no size limit in the library for an upload; the clock decides. Nothing is
+  played. On `awtrix-linux` the clock refused data that is no MP3 with 415
+  (`ApiError`), took 4 MiB and refused 8 MiB and above with 413, answered a name
+  that a melody has with 409 `nameTaken` (for an upload and for a rename) and an
+  unknown file with 404, and refused an upload with 507 when the MP3 folder could
+  not be written. That MP3 files are stored on every platform and that a TC001
+  does not play them is the upstream description, not seen on a clock. An upload
+  that raised `RequestTimeout` may have been stored. The models `Mp3List`,
+  `Mp3File` and `Mp3Script`, and the resources `AudioMp3Resource` and
+  `AsyncAudioMp3Resource`, are exported.
+- Requests with files are sent as `multipart/form-data` by the transport, with the
+  `upload_timeout` of the client unless the operation has a timeout of its own. The
+  body is built once, so that a busy clock gets the same bytes again.
+- The hardware transport always refuses `audio.mp3.upload`, `audio.mp3.rename` and
+  `audio.mp3.delete`, and passes `audio.mp3.list`. A hardware test reads the list
+  with counts and storage numbers only; it was not run on a clock yet. No hardware
+  test uploads, renames or deletes an MP3 file.
 
 ## [0.2.0] - 2026-12-09
 
