@@ -734,6 +734,98 @@ def test_melodies_that_mypy_refuses_are_refused_at_runtime(
     assert handler.sent == []
 
 
+_MP3 = "/api/v1/audio/mp3"
+_MP3_ANSWER = {
+    "files": [{"name": "ding.mp3", "size": 417}, {"size": 3}],
+    "scripts": [],
+    "usedBytes": 16,
+    "totalBytes": 8388608,
+}
+
+
+class _Mp3Clock:
+    """A handler that notes what is sent and answers like a clock with MP3 files."""
+
+    def __init__(self) -> None:
+        self.sent: _Sent = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.sent.append((request.method, request.url.path, request.read()))
+        if request.method == "GET":
+            return httpx.Response(200, json=_MP3_ANSWER)
+        return ok_answer()
+
+
+def _without_uploads(sent: _Sent) -> list[tuple[str, str]]:
+    # A multipart body holds a random boundary, so only method and path are kept.
+    return [(method, path) for method, path, _ in sent]
+
+
+_MP3_CHANGES: list[tuple[str, str]] = [
+    ("POST", _MP3),
+    ("POST", _MP3),
+    ("POST", _MP3),
+    ("POST", _MP3),
+    ("POST", _MP3),
+    ("POST", f"{_MP3}/rename"),
+    ("DELETE", f"{_MP3}/bell"),
+]
+
+
+def test_the_mp3_files_are_used(tmp_path: Path) -> None:
+    (tmp_path / "ding.mp3").write_bytes(b"\xff\xfb\x90\x00")
+    handler = _Mp3Clock()
+
+    with AwtrixClient("clock.invalid", transport=httpx.MockTransport(handler)) as clock:
+        names = usage.list_the_mp3_files(clock)
+        usage.upload_rename_and_delete_an_mp3_file(clock, tmp_path)
+
+    assert names == ["ding.mp3"]
+    assert _without_uploads(handler.sent) == [("GET", _MP3), *_MP3_CHANGES]
+    assert handler.sent[-2][2] == b'{"from":"ding","to":"bell"}'
+
+
+async def test_the_mp3_files_are_used_with_the_async_client(tmp_path: Path) -> None:
+    (tmp_path / "ding.mp3").write_bytes(b"\xff\xfb\x90\x00")
+    handler = _Mp3Clock()
+    transport = httpx.MockTransport(handler)
+
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        total = await usage.list_the_mp3_files_of_async_clock(clock)
+        await usage.upload_rename_and_delete_an_mp3_file_of_async_clock(clock, tmp_path)
+
+    assert total == 8388608
+    assert _without_uploads(handler.sent) == [
+        ("GET", _MP3),
+        ("POST", _MP3),
+        ("POST", _MP3),
+        ("POST", f"{_MP3}/rename"),
+        ("DELETE", f"{_MP3}/bell"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        usage.upload_an_mp3_file_from_a_number,
+        usage.delete_an_mp3_file_with_a_number_as_its_name,
+    ],
+)
+def test_mp3_calls_that_mypy_refuses_are_refused_at_runtime(
+    call: Callable[[AwtrixClient], None],
+) -> None:
+    handler = _Mp3Clock()
+
+    transport = httpx.MockTransport(handler)
+    with (
+        AwtrixClient("clock.invalid", transport=transport) as clock,
+        pytest.raises(ValueError),
+    ):
+        call(clock)
+
+    assert handler.sent == []
+
+
 _PLAY = "/api/v1/audio/play"
 _STOP = "/api/v1/audio/stop"
 

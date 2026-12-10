@@ -41,6 +41,8 @@ from awtrixng import (
     Melody,
     MelodyList,
     MelodyName,
+    Mp3File,
+    Mp3List,
     Mp3Name,
     Notification,
     PaletteStop,
@@ -316,6 +318,47 @@ def save_a_melody_with_a_list_as_its_text(clock: AwtrixClient) -> None:
 
 def delete_a_melody_without_a_name(clock: AwtrixClient) -> None:
     clock.audio.melodies.delete(None)  # type: ignore[arg-type]
+
+
+def list_the_mp3_files(clock: AwtrixClient) -> list[str]:
+    mp3s = clock.audio.mp3.list()
+    assert_type(mp3s, Mp3List)
+    assert_type(mp3s.files, list[Mp3File])
+    assert_type(mp3s.used_bytes, int | None)
+    return [file.name for file in mp3s.files if file.name is not None]
+
+
+async def list_the_mp3_files_of_async_clock(clock: AsyncAwtrixClient) -> int | None:
+    mp3s = await clock.audio.mp3.list()
+    assert_type(mp3s.scripts is None, bool)
+    return mp3s.total_bytes
+
+
+def upload_rename_and_delete_an_mp3_file(clock: AwtrixClient, folder: Path) -> None:
+    assert_type(clock.audio.mp3.upload(folder / "ding.mp3"), None)
+    clock.audio.mp3.upload(str(folder / "ding.mp3"), "ding")
+    clock.audio.mp3.upload(b"\xff\xfb\x90\x00", "raw")
+    clock.audio.mp3.upload(bytearray(b"\xff\xfb"), name="array")
+    clock.audio.mp3.upload(memoryview(b"\xff\xfb"), name="view")
+    assert_type(clock.audio.mp3.rename("ding", "bell"), None)
+    assert_type(clock.audio.mp3.delete("bell"), None)
+
+
+async def upload_rename_and_delete_an_mp3_file_of_async_clock(
+    clock: AsyncAwtrixClient, folder: Path
+) -> None:
+    await clock.audio.mp3.upload(folder / "ding.mp3")
+    await clock.audio.mp3.upload(b"\xff\xfb\x90\x00", "raw")
+    await clock.audio.mp3.rename("ding", "bell")
+    await clock.audio.mp3.delete("bell")
+
+
+def upload_an_mp3_file_from_a_number(clock: AwtrixClient) -> None:
+    clock.audio.mp3.upload(5, "ding")  # type: ignore[arg-type]
+
+
+def delete_an_mp3_file_with_a_number_as_its_name(clock: AwtrixClient) -> None:
+    clock.audio.mp3.delete(5)  # type: ignore[arg-type]
 
 
 def play_sounds(clock: AwtrixClient) -> None:
