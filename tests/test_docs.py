@@ -14,6 +14,7 @@ import awtrixng
 from awtrixng import (
     AppsResource,
     AudioMelodiesResource,
+    AudioMp3Resource,
     AudioResource,
     AudioStationsResource,
     AwtrixClient,
@@ -56,10 +57,13 @@ from awtrixng._requests.apps import (
 )
 from awtrixng._requests.audio import (
     delete_melody,
+    delete_mp3,
     play_sound,
+    rename_mp3,
     replace_stations,
     save_melody,
     stop_audio,
+    upload_mp3,
 )
 from awtrixng._requests.base import BodyLimit
 from awtrixng._requests.display import update_moodlight, update_overlay
@@ -67,6 +71,7 @@ from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.limits import LARGE_LIMIT, check_size, payload_too_large
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.settings import reset_settings, update_settings
+from awtrixng._resources.audio import read_source
 
 _ROOT = Path(__file__).parent.parent
 _README = (_ROOT / "README.md").read_text(encoding="utf-8")
@@ -719,6 +724,49 @@ _CASES: list[_Case] = [
             lambda: save_melody("a", "d=4:e\ud800"),
         )
     ),
+    # MP3 files.
+    *(
+        (
+            "A `name` of `audio.mp3.upload`, `audio.mp3.rename` and `audio.mp3.delete`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: upload_mp3(b"x", ""),
+            lambda: upload_mp3(b"x", "a" * 33),
+            lambda: upload_mp3(b"x", "a b"),
+            lambda: upload_mp3(b"x", "a.b"),
+            lambda: upload_mp3(b"x", "ding.mp3"),
+            lambda: upload_mp3(b"x", "ä"),
+            lambda: upload_mp3(b"x", "a\n"),
+            lambda: upload_mp3(b"x", _bad(None)),
+            lambda: upload_mp3(b"x", _bad(5)),
+            lambda: delete_mp3(""),
+            lambda: delete_mp3("a" * 33),
+            lambda: delete_mp3("ding.mp3"),
+            lambda: delete_mp3(_bad(b"a")),
+            lambda: rename_mp3("a b", "b"),
+            lambda: rename_mp3("a", "b.mp3"),
+            lambda: rename_mp3(_bad(1), "b"),
+            lambda: rename_mp3("a", _bad(None)),
+        )
+    ),
+    *(
+        (
+            "An `audio.mp3.upload` of bytes without a `name`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: read_source(b"x", None),
+            lambda: read_source(bytearray(b"x"), None),
+            lambda: read_source(Path("a b.mp3"), None),
+            lambda: read_source(Path("a.b.mp3"), None),
+            lambda: read_source(_bad(5), "a"),
+            lambda: read_source(_bad(None), "a"),
+            lambda: read_source(_bad(["a"]), "a"),
+        )
+    ),
     # Size.
     ("A request body of more than 2 MiB", _too_large, PayloadTooLargeError),
 ]
@@ -828,6 +876,7 @@ _RESOURCES = {
     "audio": AudioResource,
     "audio.stations": AudioStationsResource,
     "audio.melodies": AudioMelodiesResource,
+    "audio.mp3": AudioMp3Resource,
     "device": DeviceResource,
     "display": DisplayResource,
     "indicators": IndicatorsResource,

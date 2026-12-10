@@ -48,7 +48,8 @@ was seen on `awtrix-linux` only: none of it was seen on a clock, and the
 hardware tests that read the audio state were not run on a clock yet.
 `awtrix-linux` has no audio output, so no sound was played or heard, and no
 hardware test plays or stops a sound. It also lists, saves and deletes the
-stored melodies, which was seen on `awtrix-linux` only as well.
+stored melodies, which was seen on `awtrix-linux` only as well, and lists,
+uploads, renames and deletes MP3 files, which was seen there only too.
 
 Guides for the apps and for the settings are in
 [`docs/apps.md`](https://github.com/harrtho/awtrixng/blob/main/docs/apps.md) and
@@ -857,6 +858,102 @@ as they would change or erase a melody of the owner. `list` is passed, and a
 test that reads the list, with counts and storage numbers only, was not run on a
 clock yet. Nothing about melodies was seen on a clock.
 
+### MP3 files
+
+The MP3 files of the clock are listed, uploaded, renamed and deleted with
+`audio.mp3.list`, `upload`, `rename` and `delete`. Nothing here plays a sound:
+a file is only stored, listed, renamed or deleted. All of it was seen on
+`awtrix-linux` only, not on a clock. The upstream documentation says that every
+platform stores MP3 files and that a TC001 does not play them; neither was seen.
+
+```python
+from pathlib import Path
+
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    clock.audio.mp3.upload(Path("ding.mp3"))  # stored as ding
+    clock.audio.mp3.upload(b"...", "chime")  # bytes need a name
+    clock.audio.mp3.rename("chime", "bell")
+    for file in clock.audio.mp3.list().files:
+        print(file.name, file.size)  # "ding.mp3", "bell.mp3", ...
+    clock.audio.mp3.delete("bell")
+```
+
+`list()` returns an `Mp3List`: its `files` are `Mp3File` objects with `name` and
+`size`, `scripts` are `Mp3Script` objects with the `name` and `title` of a
+script, `orphan` and the sounds in `files`, and `used_bytes` and `total_bytes`
+count the whole storage of the clock, which the MP3 files share with the
+melodies. The names in the list end with `.mp3`, unlike the names that `rename`
+and `delete` take. The title of a script is its `@name` header, or the script
+name without one, and `orphan` was true for the sounds of a script whose source
+was gone. The answer must hold a list of `files`, otherwise
+`InvalidResponseError` is raised; the other keys are optional. The order of the
+list was not sorted on `awtrix-linux`, so do not rely on an order. The files
+were there after a restart of the container.
+
+`upload(source, name=None)` returns `None`. `source` is a path (`str` or
+`os.PathLike`) or the data itself as `bytes`, `bytearray` or `memoryview`. A
+`str` is always a path and never the content. Without a `name`, a path gives its
+stem (`ding.mp3` is stored as `ding`), and bytes need a `name`. A name is 1 to 32
+characters of `A-Z`, `a-z`, `0-9`, `_` and `-`, given without `.mp3`, and names
+are case-sensitive (a name in capitals and the same name in lower case were two
+files). The file is read completely into memory before it is sent, and the body
+is built from it in memory: a file read from a path, or `bytes`, is held twice
+while it is sent, and `bytearray` or `memoryview` data three times. An upload of
+a name that a file has replaces the file, and a replacement that the clock
+refused left the old file in place. A missing file raises `FileNotFoundError`
+and a directory `IsADirectoryError`, before anything is sent.
+
+The library does not look at the content, and it sets no size limit for an
+upload. The clock decides. `awtrix-linux` answered 415 `unsupportedMediaType`,
+"expected MP3", for data that is no MP3, such as empty data, text and a WAV
+header, and `ApiError` is raised with the status 415; there is no class of its
+own. It took four bytes of an MP3 frame header and an ID3 header followed by
+zeros. A file of 4 MiB was taken, and a file of 8 MiB and above was refused with
+413 whose message names 8388608 bytes; `PayloadTooLargeError` is raised. Sizes
+between 4 and 8 MiB were not tried. A raw
+socket got the same clean answer for bodies of 16 and 64 MiB, and an upload of
+16 MiB through this client raised `PayloadTooLargeError` in the integration test.
+
+`rename(old, new)` returns `None`; both names are given without `.mp3`. An
+unknown `old` raises `NotFoundError` (404, "no such MP3"), also if `old` and
+`new` are the same. A rename of a file to its own name was answered with 200 and
+changed nothing, and a rename to the same name in another case worked. A `new`
+that another file or a melody has was answered with 409 `nameTaken` and the field
+`to`, and `ConflictError` is raised. Alarms, notifications and scripts that play
+the old name are not changed (upstream documentation).
+
+`delete(name)` returns `None`. A name that does not exist raises `NotFoundError`
+(404, "no such MP3"), and so did a second delete of the same name, the name of a
+melody and a name in another case. A delete is not hidden as idempotent.
+
+An MP3 file and a melody never share a name. An upload under the name of a melody,
+and a rename to it, were answered with 409 `nameTaken` on `awtrix-linux`, and
+`ConflictError` is raised; it is not retried. A 507 `insufficientStorage`, "write
+failed", was seen with an MP3 folder that cannot be written: a new file and a
+replacement were refused, a delete answered 404 "no such MP3" while the file
+stayed listed, and a rename answered 500 `internalError`, raised as `ApiError`.
+`InsufficientStorageError` is raised for a 507, and `NotPersistedError` for one
+whose message says "not saved yet" (not seen for MP3 files). A busy clock (503
+`serviceBusy`) is retried with the same bytes, and `DeviceBusyError` is raised if
+it stays busy. No feature of the clock is checked first.
+
+An upload uses the `upload_timeout` of the client, 120 seconds unless it is set,
+instead of `timeout`. A request that timed out is never retried, and an upload
+that raised `RequestTimeout` may have been stored all the same, so list the files
+before it is sent again.
+
+The library refuses a few inputs before anything is sent, under Inputs that the
+library refuses: a name that does not match, bytes without a name, a stem that
+does not match, and a source that is neither a path nor bytes. The messages never
+hold the path, the name or the data.
+
+On the hardware tests, `upload`, `rename` and `delete` are always refused, with
+every option, as they would change or erase a file of the owner. `list` is passed,
+and a test that reads the list, with counts and storage numbers only, was not run
+on a clock yet. Nothing about MP3 files was seen on a clock.
+
 ### Inputs that the library refuses
 
 The library refuses the inputs below before it sends anything. A refused call
@@ -939,8 +1036,11 @@ last column says where to read more.
 | **Melodies** | | | |
 | A `name` of `audio.melodies.save` and `audio.melodies.delete` that is empty, longer than 24 characters, or has a character other than `A-Z`, `a-z`, `0-9`, `_` and `-` (a trailing line break included), and a name that is no `str` | `ValueError` | The name becomes a part of the request path. awtrix-linux answered 422 for a name of 25 characters, an empty one, one with a space, a dot, an encoded slash or a non-ASCII letter, and answered a delete of such a name with 404. | Melodies |
 | An `rtttl` of `audio.melodies.save` that is no `str`, and one with a lone surrogate | `ValueError` | awtrix-linux answered 422 for a missing, `null`, number or list text. A lone surrogate cannot be written as UTF-8 (a choice of this library). | Melodies |
+| **MP3 files** | | | |
+| A `name` of `audio.mp3.upload`, `audio.mp3.rename` and `audio.mp3.delete` that is empty, longer than 32 characters, ends with `.mp3` or has a character other than `A-Z`, `a-z`, `0-9`, `_` and `-` (a trailing line break included), and a name that is no `str` | `ValueError` | The name becomes a part of the file name or of the path. awtrix-linux answered 400 `invalidName` for a name of 33 characters, one with a space, a dot or a non-ASCII letter, and one with a second `.mp3`. | MP3 files |
+| An `audio.mp3.upload` of bytes without a `name`, of a path whose stem is no valid name, and of a `source` that is neither a path nor `bytes`, `bytearray` or `memoryview` | `ValueError` | A choice of this library: the name of the file is the name that it is played by, and a `str` is never read as content. | MP3 files |
 | **Size** | | | |
-| A request body of more than 2 MiB, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3` | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took more. | Connections |
+| A request body of more than 2 MiB, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3`, but not an MP3 upload, which has no limit here | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took more. | Connections |
 
 That is all that the library checks on its own. What the clock checks itself is
 left to it. It answers an unknown name of an effect, an overlay or a palette, the
@@ -1129,11 +1229,13 @@ body is sent, and the clock decides. None of this was observed on an ESP32 or a
 TC002, and `awtrix-linux` took larger bodies than 2 MiB, see
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
-Known limitation: with this client a body of more than 2 MiB is refused for every
-clock, including `awtrix-linux`, which took up to 8 MiB in the probe. There is no
-option to lift this limit yet. The check trusts the platform id in the cached
-capabilities, so a clock whose firmware was swapped is noticed only after the
-cache is dropped.
+Known limitation: with this client a JSON or raw body of more than 2 MiB is
+refused for every clock, including `awtrix-linux`, which took bodies of more than
+2 MiB in the probe. There is no option to lift this limit yet. An MP3 upload is
+no such body: it has no limit of its own in the library, and the clock decides
+(`awtrix-linux` took a file of 4 MiB and refused 8 MiB and 16 MiB). The check
+trusts the platform id in the cached capabilities, so a clock whose firmware was
+swapped is noticed only after the cache is dropped.
 
 ### Errors
 
