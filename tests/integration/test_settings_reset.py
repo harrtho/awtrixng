@@ -1,13 +1,14 @@
 """Tests of resetting the settings against awtrix-linux.
 
 A reset restarts the program: awtrix-linux answers, and then its process ends.
-Nothing is shared with the other tests of this folder for that reason. Each test
+Nothing is shared with the other tests of this folder for that reason. The
+helpers that start and remove a container are in ``containers.py``. Each test
 that resets starts a container of its own from the image of the harness, with
 the restart policy ``unless-stopped``, as a container without one stays stopped.
 It is published on a free port of the loopback address and removed afterwards,
 also if the test fails. Docker may give the restarted container another port,
 and its restart delay grows with every restart in a row, so a container is used
-for one reset only. Every wait for the restart ends at a deadline of ``_LIMIT``
+for one reset only. Every wait for the restart ends at a deadline of ``LIMIT``
 seconds, and so do the commands and requests inside of it.
 
 The tests that reset carry the comment ``WRITE``, as a convention of this
@@ -23,13 +24,7 @@ clock.
 
 import asyncio
 import json
-import os
-import shutil
-import subprocess
-import time
-import uuid
-from collections.abc import AsyncIterator, Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -43,163 +38,20 @@ from awtrixng import (
     SettingsUpdate,
 )
 from tests.clients import resolve
+from tests.integration.containers import Container, start_container
 from tests.integration.guard import check_target
 
 _Clock = AwtrixClient | AsyncAwtrixClient
 
-_DEFAULT_IMAGE = "awtrixng-awtrix-linux:local"
-# The longest that a container may take to start, or to come back after a reset.
-_LIMIT = 60.0
 _NAME = "awtrixng-reset-test"
-
-
-def _remaining(end: float) -> float:
-    """Return the seconds until ``end``, which is a time of ``time.monotonic``."""
-    left = end - time.monotonic()
-    if left <= 0:
-        raise AssertionError(f"the limit of {_LIMIT} seconds was reached")
-    return left
-
-
-def _docker(*arguments: str, end: float | None = None, check: bool = True) -> str:
-    """Run the docker command, for at most 30 seconds and until ``end``."""
-    limit = 30.0 if end is None else min(30.0, _remaining(end))
-    result = subprocess.run(
-        ["docker", *arguments],
-        capture_output=True,
-        text=True,
-        timeout=limit,
-        check=check,
-    )
-    return result.stdout.strip()
-
-
-def _image() -> str:
-    return os.environ.get("AWTRIX_LINUX_IMAGE") or _DEFAULT_IMAGE
-
-
-def _docker_is_local() -> bool:
-    """Tell whether DOCKER_HOST, if it is set, names this computer."""
-    host = os.environ.get("DOCKER_HOST", "")
-    if not host or host.startswith("unix://"):
-        return True
-    return httpx.URL(host.replace("tcp://", "http://", 1)).host in {
-        "localhost",
-        "127.0.0.1",
-        "::1",
-    }
-
-
-class _Container:
-    """A container of awtrix-linux that Docker starts again when it ends."""
-
-    def __init__(self, name: str) -> None:
-        self.name = name
-
-    def url(self, end: float) -> str | None:
-        """Return the address of the program, or None while there is none."""
-        port = _docker("port", self.name, "8080/tcp", end=end, check=False)
-        return f"http://{port.splitlines()[0]}" if port else None
-
-    def restarts(self, end: float | None = None) -> int:
-        """Return how often Docker started the program again.
-
-        A failed inspect is tried again until ``end``, which is the limit from
-        now if it is left out.
-        """
-        end = time.monotonic() + _LIMIT if end is None else end
-        while True:
-            try:
-                return int(
-                    _docker(
-                        "inspect", "--format", "{{.RestartCount}}", self.name, end=end
-                    )
-                )
-            except (
-                subprocess.CalledProcessError,
-                subprocess.TimeoutExpired,
-                ValueError,
-            ):
-                _remaining(end)
-                time.sleep(0.1)
-
-    def wait_until_answering(self, end: float | None = None) -> str:
-        """Return the address once the program answers, or fail at ``end``."""
-        end = time.monotonic() + _LIMIT if end is None else end
-        while True:
-            url = self.url(end)
-            if url is not None:
-                try:
-                    answer = httpx.get(
-                        url + "/api/v1/version", timeout=min(2.0, _remaining(end))
-                    )
-                    if answer.status_code == 200:
-                        return url
-                except httpx.HTTPError:
-                    pass
-            _remaining(end)
-            time.sleep(0.1)
-
-    def wait_for_restart(self, restarts_before: int) -> str:
-        """Return the address of the program after it was started again."""
-        end = time.monotonic() + _LIMIT
-        # The program may still answer for a moment after the reset, so the
-        # restart itself is waited for first.
-        while self.restarts(end) <= restarts_before:
-            _remaining(end)
-            time.sleep(0.05)
-        return self.wait_until_answering(end)
-
-    def remove(self) -> None:
-        """Remove the container, and try once more if that took too long."""
-        for _ in range(2):
-            try:
-                _docker("rm", "--force", self.name, check=False)
-            except subprocess.TimeoutExpired:
-                continue
-            return
-
-
-@contextmanager
-def _container() -> Iterator[_Container]:
-    if shutil.which("docker") is None:
-        pytest.skip("the docker command was not found")
-    if not _docker_is_local():
-        pytest.skip("DOCKER_HOST does not name this computer")
-    image = _image()
-    if subprocess.run(
-        ["docker", "image", "inspect", image],
-        capture_output=True,
-        check=False,
-        timeout=30,
-    ).returncode:
-        pytest.skip(f"the image {image} does not exist")
-    container = _Container(f"{_NAME}-{os.getpid()}-{uuid.uuid4().hex[:8]}")
-    try:
-        _docker(
-            "run",
-            "--detach",
-            "--pull",
-            "never",
-            "--restart",
-            "unless-stopped",
-            "--name",
-            container.name,
-            "--publish",
-            "127.0.0.1::8080",
-            image,
-        )
-        yield container
-    finally:
-        container.remove()
 
 
 @pytest.fixture(params=["sync", "async"])
 async def reset_clock(
     request: pytest.FixtureRequest,
-) -> AsyncIterator[tuple[_Container, _Clock, str]]:
+) -> AsyncIterator[tuple[Container, _Clock, str]]:
     """Return a container of its own, a client of it and its address."""
-    with _container() as container:
+    with start_container(_NAME) as container:
         url = container.wait_until_answering()
         # Only a program of this computer, which is a Linux one, is reset.
         check_target(url, allow_remote=False)
@@ -232,7 +84,7 @@ def _changes() -> SettingsUpdate:
 
 
 async def test_a_reset_without_confirmation_sends_nothing(
-    reset_clock: tuple[_Container, _Clock, str],
+    reset_clock: tuple[Container, _Clock, str],
 ) -> None:
     container, clock, url = reset_clock
     before = _raw_settings(url)
@@ -253,7 +105,7 @@ async def test_a_reset_without_confirmation_sends_nothing(
 
 
 async def test_a_reset_brings_back_the_defaults(
-    reset_clock: tuple[_Container, _Clock, str],
+    reset_clock: tuple[Container, _Clock, str],
 ) -> None:
     # WRITE: changes and restarts a container of its own.
     container, clock, url = reset_clock
@@ -273,7 +125,7 @@ async def test_a_reset_brings_back_the_defaults(
 
 
 async def test_a_reset_keeps_the_system_configuration_and_drops_pushed_apps(
-    reset_clock: tuple[_Container, _Clock, str],
+    reset_clock: tuple[Container, _Clock, str],
 ) -> None:
     # WRITE: changes and restarts a container of its own.
     container, clock, url = reset_clock
