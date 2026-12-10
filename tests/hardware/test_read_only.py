@@ -13,7 +13,9 @@ wrong expectation and not a bug of the library, so look at what the clock answer
 before you change the library.
 """
 
-from awtrixng import AppInfo, Color
+import pytest
+
+from awtrixng import AppInfo, AudioState, Color, RadioStation
 from tests.clients import resolve
 from tests.hardware.config import DeviceSpec
 from tests.hardware.conftest import Clock
@@ -164,3 +166,35 @@ async def test_the_settings_are_read(clock: Clock, device_spec: DeviceSpec) -> N
             "radio_volume",
         ):
             assert name in settings.model_fields_set, f"the TC002 sent no {name}"
+
+
+async def test_the_audio_state_is_read(clock: Clock) -> None:
+    """Read the audio state, and change nothing.
+
+    This test was NOT run on a clock yet. The expectation follows the upstream
+    description and what awtrix-linux answered: every key of the answer is one
+    that the models know, so that a new key shows up as a failure. It asserts
+    nothing about what plays, as that is whatever the clock does right now.
+    """
+    state = await resolve(clock.audio.state())
+
+    assert isinstance(state, AudioState)
+    assert unknown_fields(state) == []
+
+
+async def test_the_stations_are_read(clock: Clock, device_spec: DeviceSpec) -> None:
+    """Read the list of radio stations of a TC002, and change nothing.
+
+    This test was NOT run on a clock yet. It runs for the TC002 only, as the
+    stations are read from platforms with the routes for them, and that the TC002
+    has them follows from an owner decision and from awtrix-linux, not from a
+    clock. The list is whatever the owner has set, so only its shape is checked.
+    No hardware test replaces the stations.
+    """
+    if device_spec.platform != "tc002":
+        pytest.skip("the stations are read on the TC002 only")
+
+    stations = await resolve(clock.audio.stations.get())
+
+    assert unknown_fields(stations) == []
+    assert all(isinstance(station, RadioStation) for station in stations)
