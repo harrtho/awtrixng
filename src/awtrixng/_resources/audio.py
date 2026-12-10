@@ -3,13 +3,16 @@
 from typing import TYPE_CHECKING, Literal
 
 from awtrixng._requests.audio import (
+    delete_melody,
     get_audio_state,
     get_stations,
+    list_melodies,
     play_sound,
     replace_stations,
+    save_melody,
     stop_audio,
 )
-from awtrixng.models.audio import AudioState, RadioStation
+from awtrixng.models.audio import AudioState, MelodyList, RadioStation
 from awtrixng.models.sound import SoundInput
 
 if TYPE_CHECKING:
@@ -63,12 +66,91 @@ class AudioStationsResource:
         self._client._send(replace_stations(stations))
 
 
+class AudioMelodiesResource:
+    """The stored melodies of the clock. Use it as ``client.audio.melodies``.
+
+    Nothing here plays a sound. A melody is only stored, listed or deleted.
+    """
+
+    def __init__(self, client: "AwtrixClient") -> None:
+        self._client = client
+
+    def list(self) -> MelodyList:
+        """Return the stored melodies with their text, and the storage that is used.
+
+        Every melody has its name, the stored text, its size, the number of
+        notes and the duration. A melody that the clock cannot read is listed
+        with ``valid=False`` and ``error`` and ``index`` (upstream
+        documentation; not seen on ``awtrix-linux``, which refuses a text that
+        it cannot read when it is saved). ``used_bytes`` and ``total_bytes``
+        count the whole storage, which the melodies share with other files. The
+        list was not in alphabetical order on ``awtrix-linux``; do not rely on
+        an order. The answer must
+        hold a list of melodies, otherwise ``InvalidResponseError`` is raised.
+        This only reads. It needs no feature of the clock.
+        """
+        return self._client._send(list_melodies())
+
+    def save(self, name: str, rtttl: str) -> bool:
+        """Save the melody ``name`` with the RTTTL text ``rtttl``.
+
+        Returns ``True`` if the melody is new (201) and ``False`` if it replaced
+        one (200); both were seen on ``awtrix-linux``. Any other success status
+        and an answer in which ``ok`` is not true raise ``InvalidResponseError``.
+        Nothing is played.
+
+        The clock puts the name in front of the text: ``d=4,o=5,b=100:e,c`` is
+        stored as ``name:d=4,o=5,b=100:e,c``, and the title of a text with a
+        title, or with an empty one, is replaced by the name (seen on
+        ``awtrix-linux``; the upstream documentation says the same). Listing the
+        melodies returns the stored text, not the text that was sent. The limit
+        of 512 characters counts the stored text, which is the text after the
+        title has been set to the name (seen on ``awtrix-linux``).
+
+        ``ValueError`` is raised, before anything is sent, for a ``name`` that is
+        no text or does not match ``[A-Za-z0-9_-]{1,24}``, and for an ``rtttl``
+        that is no text or cannot be written as UTF-8, such as one with a lone
+        surrogate. The messages never hold the values. The clock refuses the
+        rest with ``InvalidValueError``, whose ``field`` is ``rtttl``: an empty
+        text, a stored text of more than 512 characters and a text that is not
+        RTTTL. The message of the clock gives the reason and the position.
+
+        Saving under the name of a stored MP3 raises ``ConflictError`` with the
+        code ``nameTaken`` (409; seen on ``awtrix-linux``), as an MP3 and a
+        melody never share a name. It is not retried. A clock whose storage
+        cannot be written answers 507, raised as ``InsufficientStorageError`` (the
+        upstream documentation names a full storage; seen on ``awtrix-linux`` only
+        with a melody folder that cannot be written, where the melody was not
+        stored; a read-only data folder alone gave no 507 there) or
+        ``NotPersistedError``. A clock that is busy is
+        retried, and ``DeviceBusyError`` is raised if it stays so. No feature of
+        the clock is checked first.
+        """
+        return self._client._send(save_melody(name, rtttl))
+
+    def delete(self, name: str) -> None:
+        """Delete the melody ``name``.
+
+        ``ValueError`` is raised, before anything is sent, for a ``name`` that
+        is no text or does not match ``[A-Za-z0-9_-]{1,24}``; the message never
+        holds the name. A melody that does not exist raises ``NotFoundError``
+        (404, ``melody not found``; seen on ``awtrix-linux``, also for the
+        second delete of the same name). The error is not hidden, so a delete is
+        not idempotent. With a melody folder that could not be written, a delete
+        answered 404 ``melody not found`` while the melody stayed listed (seen on
+        ``awtrix-linux``). A 2xx status other than 200 is raised as ``ApiError``.
+        Nothing is played.
+        """
+        self._client._send(delete_melody(name))
+
+
 class AudioResource:
     """The audio of the clock. Use it as ``client.audio``."""
 
     def __init__(self, client: "AwtrixClient") -> None:
         self._client = client
         self.stations = AudioStationsResource(client)
+        self.melodies = AudioMelodiesResource(client)
 
     def state(self) -> AudioState:
         """Return the audio state: the radio, the apps, the alerts and the stations.
@@ -178,12 +260,91 @@ class AsyncAudioStationsResource:
         await self._client._send(replace_stations(stations))
 
 
+class AsyncAudioMelodiesResource:
+    """The stored melodies of the clock. Use it as ``client.audio.melodies``.
+
+    Nothing here plays a sound. A melody is only stored, listed or deleted.
+    """
+
+    def __init__(self, client: "AsyncAwtrixClient") -> None:
+        self._client = client
+
+    async def list(self) -> MelodyList:
+        """Return the stored melodies with their text, and the storage that is used.
+
+        Every melody has its name, the stored text, its size, the number of
+        notes and the duration. A melody that the clock cannot read is listed
+        with ``valid=False`` and ``error`` and ``index`` (upstream
+        documentation; not seen on ``awtrix-linux``, which refuses a text that
+        it cannot read when it is saved). ``used_bytes`` and ``total_bytes``
+        count the whole storage, which the melodies share with other files. The
+        list was not in alphabetical order on ``awtrix-linux``; do not rely on
+        an order. The answer must
+        hold a list of melodies, otherwise ``InvalidResponseError`` is raised.
+        This only reads. It needs no feature of the clock.
+        """
+        return await self._client._send(list_melodies())
+
+    async def save(self, name: str, rtttl: str) -> bool:
+        """Save the melody ``name`` with the RTTTL text ``rtttl``.
+
+        Returns ``True`` if the melody is new (201) and ``False`` if it replaced
+        one (200); both were seen on ``awtrix-linux``. Any other success status
+        and an answer in which ``ok`` is not true raise ``InvalidResponseError``.
+        Nothing is played.
+
+        The clock puts the name in front of the text: ``d=4,o=5,b=100:e,c`` is
+        stored as ``name:d=4,o=5,b=100:e,c``, and the title of a text with a
+        title, or with an empty one, is replaced by the name (seen on
+        ``awtrix-linux``; the upstream documentation says the same). Listing the
+        melodies returns the stored text, not the text that was sent. The limit
+        of 512 characters counts the stored text, which is the text after the
+        title has been set to the name (seen on ``awtrix-linux``).
+
+        ``ValueError`` is raised, before anything is sent, for a ``name`` that is
+        no text or does not match ``[A-Za-z0-9_-]{1,24}``, and for an ``rtttl``
+        that is no text or cannot be written as UTF-8, such as one with a lone
+        surrogate. The messages never hold the values. The clock refuses the
+        rest with ``InvalidValueError``, whose ``field`` is ``rtttl``: an empty
+        text, a stored text of more than 512 characters and a text that is not
+        RTTTL. The message of the clock gives the reason and the position.
+
+        Saving under the name of a stored MP3 raises ``ConflictError`` with the
+        code ``nameTaken`` (409; seen on ``awtrix-linux``), as an MP3 and a
+        melody never share a name. It is not retried. A clock whose storage
+        cannot be written answers 507, raised as ``InsufficientStorageError`` (the
+        upstream documentation names a full storage; seen on ``awtrix-linux`` only
+        with a melody folder that cannot be written, where the melody was not
+        stored; a read-only data folder alone gave no 507 there) or
+        ``NotPersistedError``. A clock that is busy is
+        retried, and ``DeviceBusyError`` is raised if it stays so. No feature of
+        the clock is checked first.
+        """
+        return await self._client._send(save_melody(name, rtttl))
+
+    async def delete(self, name: str) -> None:
+        """Delete the melody ``name``.
+
+        ``ValueError`` is raised, before anything is sent, for a ``name`` that
+        is no text or does not match ``[A-Za-z0-9_-]{1,24}``; the message never
+        holds the name. A melody that does not exist raises ``NotFoundError``
+        (404, ``melody not found``; seen on ``awtrix-linux``, also for the
+        second delete of the same name). The error is not hidden, so a delete is
+        not idempotent. With a melody folder that could not be written, a delete
+        answered 404 ``melody not found`` while the melody stayed listed (seen on
+        ``awtrix-linux``). A 2xx status other than 200 is raised as ``ApiError``.
+        Nothing is played.
+        """
+        await self._client._send(delete_melody(name))
+
+
 class AsyncAudioResource:
     """The audio of the clock. Use it as ``client.audio``."""
 
     def __init__(self, client: "AsyncAwtrixClient") -> None:
         self._client = client
         self.stations = AsyncAudioStationsResource(client)
+        self.melodies = AsyncAudioMelodiesResource(client)
 
     async def state(self) -> AudioState:
         """Return the audio state: the radio, the apps, the alerts and the stations.
