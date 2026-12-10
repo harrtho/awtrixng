@@ -24,13 +24,17 @@ from awtrixng._requests.apps import (
 )
 from awtrixng._requests.audio import (
     delete_melody,
+    delete_mp3,
     get_audio_state,
     get_stations,
     list_melodies,
+    list_mp3s,
     play_sound,
+    rename_mp3,
     replace_stations,
     save_melody,
     stop_audio,
+    upload_mp3,
 )
 from awtrixng._requests.base import Operation
 from awtrixng._requests.capabilities import get_capabilities
@@ -182,6 +186,16 @@ ROUTES: Final = (
     ),
     Route(
         "F38", "DELETE", "/api/v1/audio/melodies/{name}", delete_melody, {"name": "x"}
+    ),
+    Route("F39", "GET", "/api/v1/audio/mp3", list_mp3s),
+    Route("F40", "POST", "/api/v1/audio/mp3", upload_mp3, {"data": b"x", "name": "x"}),
+    Route("F41", "DELETE", "/api/v1/audio/mp3/{name}", delete_mp3, {"name": "x"}),
+    Route(
+        "F42",
+        "POST",
+        "/api/v1/audio/mp3/rename",
+        rename_mp3,
+        {"old": "x", "new": "y"},
     ),
     Route("F43", "GET", "/api/v1/audio/stations", get_stations),
     Route(

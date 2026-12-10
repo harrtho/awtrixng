@@ -39,14 +39,17 @@ The rules, in this order:
    the same reason, and so is the route that resets them (F31), which also
    restarts the clock.
 7. The routes that play a sound (F33), stop one (F34), replace the radio
-   stations (F44), save a melody (F37) and delete one (F38), and anything else
-   that changes the audio, are always refused, with every option. Replacing the
-   list would erase the stations of the owner, a play makes a noise, a stop can
-   cut off what the owner is hearing, and a save or a delete would change or
-   erase a melody of the owner. Any request under ``/api/v1/audio`` (normalized
-   path) that is not a GET or a HEAD is refused by a rule of its own, even if a
-   feature of it were added to ``REVERSIBLE_FEATURES`` by mistake. Reading the
-   audio state (F32), the stations (F43) and the melodies (F36) is allowed.
+   stations (F44), save a melody (F37) and delete one (F38), upload an MP3 file
+   (F40), delete one (F41) and rename one (F42), and anything else that changes
+   the audio, are always refused, with every option. Replacing the list would
+   erase the stations of the owner, a play makes a noise, a stop can cut off what
+   the owner is hearing, and a save, an upload, a delete or a rename would change
+   or erase a melody or an MP3 file of the owner. Any request under
+   ``/api/v1/audio`` (normalized path) that is not a GET or a HEAD is refused by
+   a rule of its own, even if a feature of it were added to
+   ``REVERSIBLE_FEATURES`` by mistake. Reading the
+   audio state (F32), the stations (F43), the melodies (F36) and the MP3 files
+   (F39) is allowed.
 """
 
 import json
@@ -91,9 +94,25 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # refused with every option. F44 replaces the whole list of radio stations,
 # which would erase those of the owner, and is refused with every option too.
 # F37 saves a melody, which can replace one of the owner, and F38 deletes one;
-# both are refused with every option as well.
+# both are refused with every option as well. F40 uploads an MP3 file, which can
+# replace one of the owner, F41 deletes one and F42 renames one; all three are
+# refused with every option too.
 REFUSED_FEATURES: Final = frozenset(
-    {"F17", "F25", "F28", "F30", "F31", "F33", "F34", "F37", "F38", "F44"}
+    {
+        "F17",
+        "F25",
+        "F28",
+        "F30",
+        "F31",
+        "F33",
+        "F34",
+        "F37",
+        "F38",
+        "F40",
+        "F41",
+        "F42",
+        "F44",
+    }
 )
 # Apps and notifications of the tests have this prefix, and no others may be
 # pushed, deleted or dismissed. The path is lower case when it is compared.

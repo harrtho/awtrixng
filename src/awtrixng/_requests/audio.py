@@ -4,6 +4,8 @@ from collections.abc import Mapping
 from typing import Final, Literal
 
 from awtrixng._requests.base import (
+    BodyLimit,
+    FilePart,
     Operation,
     Requirement,
     model_parser,
@@ -11,9 +13,9 @@ from awtrixng._requests.base import (
     quote_segment,
 )
 from awtrixng.exceptions import AwtrixError, InvalidResponseError
-from awtrixng.models.audio import AudioState, MelodyList, RadioStation
+from awtrixng.models.audio import AudioState, MelodyList, Mp3List, RadioStation
 from awtrixng.models.base import ResponseModel
-from awtrixng.models.names import _check_melody_name
+from awtrixng.models.names import _check_melody_name, _check_mp3_name
 from awtrixng.models.sound import SoundInput, _sound_to_wire
 
 _PATH: Final = "/api/v1/audio"
@@ -22,6 +24,10 @@ _STOP_PATH: Final = "/api/v1/audio/stop"
 _STOP_GROUPS: Final = ("alert", "app", "radio")
 _STATIONS_PATH: Final = "/api/v1/audio/stations"
 _MELODIES_PATH: Final = "/api/v1/audio/melodies"
+_MP3_PATH: Final = "/api/v1/audio/mp3"
+_MP3_RENAME_PATH: Final = "/api/v1/audio/mp3/rename"
+_MP3_FIELD: Final = "file"
+_MP3_CONTENT_TYPE: Final = "audio/mpeg"
 # A new melody is answered with 201 and a replaced one with 200.
 _SAVED_NEW: Final = 201
 _SAVED_REPLACED: Final = 200
@@ -244,3 +250,88 @@ def delete_melody(name: str) -> Operation[None]:
     clock does not know is answered with 404 and raised as ``NotFoundError``.
     """
     return Operation(method="DELETE", path=_melody_path(name), parse=parse_ok)
+
+
+def list_mp3s() -> Operation[Mp3List]:
+    """Read the MP3 files of the clock and the sounds of its scripts.
+
+    The answer must hold a list of files, otherwise ``InvalidResponseError`` is
+    raised. Nothing is played.
+    """
+    return Operation(method="GET", path=_MP3_PATH, parse=model_parser(Mp3List))
+
+
+def _mp3_name(name: str) -> str:
+    """Return the name of an MP3 file, after it has been checked.
+
+    The message of ``ValueError`` never holds the name.
+    """
+    if not isinstance(name, str):
+        raise ValueError(  # noqa: TRY004
+            f"a name must be a str, not {type(name).__name__}"
+        )
+    if name.lower().endswith(".mp3"):
+        raise ValueError("a name has no .mp3 ending, the clock adds it")
+    return _check_mp3_name(name)
+
+
+def upload_mp3(data: bytes, name: str) -> Operation[None]:
+    """Upload ``data`` as the MP3 file ``name``, which replaces one of that name.
+
+    ``name`` is without ``.mp3``. The body is multipart, with one file in the
+    field ``file`` that is called ``<name>.mp3`` and has the type ``audio/mpeg``.
+    It is built in memory: while it is sent, ``bytes`` are held twice and
+    ``bytearray`` and ``memoryview`` data three times, as they are copied first.
+
+    ``ValueError`` is raised for a ``name`` that is no text, ends with ``.mp3`` or
+    does not match ``[A-Za-z0-9_-]{1,32}``, and for ``data`` that is no ``bytes``,
+    ``bytearray`` or ``memoryview``. The messages never hold the values. Nothing
+    about the content is checked here, and the size is not limited: the clock
+    refuses what is not an MP3 with 415, and a body that is too large with 413.
+    An MP3 and a melody never share a name, so the clock
+    answers 409 if a melody has that name.
+    """
+    checked = _mp3_name(name)
+    if not isinstance(data, bytes | bytearray | memoryview):
+        raise ValueError(  # noqa: TRY004
+            f"data must be bytes, not {type(data).__name__}"
+        )
+    return Operation(
+        method="POST",
+        path=_MP3_PATH,
+        files=(FilePart(_MP3_FIELD, f"{checked}.mp3", bytes(data), _MP3_CONTENT_TYPE),),
+        parse=parse_ok,
+        body_limit=BodyLimit.NONE,
+    )
+
+
+def delete_mp3(name: str) -> Operation[None]:
+    """Delete the MP3 file ``name``, which is given without ``.mp3``.
+
+    ``ValueError`` is raised for a ``name`` that is no text, ends with ``.mp3`` or
+    does not match ``[A-Za-z0-9_-]{1,32}``; the message never holds the name. A
+    name that the clock does not know is answered with 404 and raised as
+    ``NotFoundError``.
+    """
+    return Operation(
+        method="DELETE",
+        path=f"{_MP3_PATH}/{quote_segment(_mp3_name(name))}",
+        parse=parse_ok,
+    )
+
+
+def rename_mp3(old: str, new: str) -> Operation[None]:
+    """Rename the MP3 file ``old`` to ``new``, both given without ``.mp3``.
+
+    ``ValueError`` is raised for a name that is no text, ends with ``.mp3`` or
+    does not match ``[A-Za-z0-9_-]{1,32}``; the messages never hold the names.
+    The body is ``{"from": old, "to": new}``. Everything else is left to the
+    clock, which answers 404 for an unknown file and 409 if an MP3 file or a
+    melody has the new name.
+    """
+    return Operation(
+        method="POST",
+        path=_MP3_RENAME_PATH,
+        json_body={"from": _mp3_name(old), "to": _mp3_name(new)},
+        parse=parse_ok,
+    )
