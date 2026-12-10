@@ -45,11 +45,12 @@ A Python library for the HTTP API of pixel clocks running
 | --- | --- | --- | --- |
 | **E** | ESP32: Ulanzi TC001 and DIY | 32–128 × 8 | Buzzer, DFPlayer. Stores MP3s but does not play them |
 | **S** | ESP32-S3 DIY | 32–128 × 8 | Adds MP3, synthesizer and radio with PSRAM and an amplifier |
-| **T** | Ulanzi TC002 | 52 × 16 | Speaker, speech, voice assistant, gamepads, layouts |
-| **L** | `awtrix-linux`, headless | configurable | Development build without hardware. No audio, Wi-Fi setup or updates |
+| **T** | Ulanzi TC002 | 52 × 16 | Runs `awtrix-linux` on its real hardware (it reports the platform `tc002`). Speaker, speech, voice assistant, gamepads, layouts |
+| **L** | `awtrix-linux`, headless | configurable | The same program as on the TC002, built for Linux and run without hardware, for example in a container. No audio, Wi-Fi setup or updates there |
 
 `GET /api/v1/capabilities` reports the platform (`platform.id`: `esp32`,
-`esp32s3`, `tc002`, `linux`), display size, fonts, effect, transition, overlay
+`esp32s3`, `tc002`, `linux`; the TC002 reports `tc002` although it runs
+`awtrix-linux`), display size, fonts, effect, transition, overlay
 and palette names, audio flags, sensors, GPIO rules and optional feature flags.
 The library reads it instead of hard-coding these values.
 
@@ -357,8 +358,8 @@ Settings groups to model:
 | F40 | Upload an MP3 | `POST /api/v1/audio/mp3` | `audio.mp3.upload()` | all | 4 |
 | F41 | Delete an MP3 | `DELETE /api/v1/audio/mp3/{name}` | `audio.mp3.delete()` | all | 4 |
 | F42 | Rename an MP3 | `POST /api/v1/audio/mp3/rename` | `audio.mp3.rename()` | all | 4 |
-| F43 | Read radio stations | `GET /api/v1/audio/stations` | `audio.stations.get()` | S, T | 4 |
-| F44 | Replace radio stations | `PUT /api/v1/audio/stations` | `audio.stations.replace()` | S, T | 4 |
+| F43 | Read radio stations | `GET /api/v1/audio/stations` | `audio.stations.get()` | S, T, L | 4 |
+| F44 | Replace radio stations | `PUT /api/v1/audio/stations` | `audio.stations.replace()` | S, T, L | 4 |
 
 A sound object has exactly one source: `file`, `rtttl`, `song` (S, T),
 `speech` (T), `track` (E, S) or `station` (S, T), plus optional `loop`.
@@ -502,16 +503,19 @@ Each phase ends with passing tests, type checks and updated documentation.
 | Platform | Available | Tested with |
 | --- | --- | --- |
 | E (ESP32) | Yes, Ulanzi TC001 | Hardware and mocks |
-| T (TC002) | Yes, Ulanzi TC002 | Hardware and mocks |
+| T (TC002) | Yes, Ulanzi TC002, which runs `awtrix-linux` on its hardware | Hardware and mocks |
 | S (ESP32-S3) | No | Mocks only. Platform-specific behavior is marked experimental |
-| L (`awtrix-linux`) | Through a container | Integration tests |
+| L (`awtrix-linux`) | Through a container. The TC002 runs the same program | Integration tests |
 
 Both clocks need AWTRIX NG 1.3.0 or newer (D5). The tests read their
 addresses and logins from environment variables, which are never committed.
 
 ### Notes on the test tools
 
-- `awtrix-linux` runs the real firmware core. It builds on Linux only; on macOS
+- `awtrix-linux` runs the real firmware core. The TC002 runs it on its
+  hardware, so a route that the container serves is a good guide for the TC002,
+  but a TC002 can differ in what the hardware adds (audio, sensors). It builds
+  on Linux only; on macOS
   use a Linux container as described in
   [Building from source](https://blueforcer.github.io/awtrix-ng/developers/building/).
   Start it with `--lan --listen 0.0.0.0` to reach it from outside the
