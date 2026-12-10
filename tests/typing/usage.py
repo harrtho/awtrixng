@@ -17,6 +17,8 @@ from awtrixng import (
     AppInfo,
     AppName,
     AsyncAwtrixClient,
+    AudioGroupState,
+    AudioState,
     AwtrixClient,
     BuiltinAppConfig,
     BuiltinAppField,
@@ -44,6 +46,8 @@ from awtrixng import (
     Payload,
     PlacedIcon,
     PushedApp,
+    RadioState,
+    RadioStation,
     RequestModel,
     ResponseModel,
     Screen,
@@ -210,6 +214,31 @@ async def switch_display_of_async_clock(clock: AsyncAwtrixClient) -> None:
     if state.power:
         await clock.display.off()
     await clock.display.on()
+
+
+def read_the_audio_state(clock: AwtrixClient) -> str | None:
+    state = clock.audio.state()
+    assert_type(state, AudioState)
+    assert_type(state.radio, RadioState | None)
+    assert_type(state.app, AudioGroupState | None)
+    assert_type(state.alert, AudioGroupState | None)
+    assert_type(state.stations, list[RadioStation] | None)
+    if state.radio is not None and state.radio.playing:
+        return state.radio.station
+    return None
+
+
+async def read_the_audio_state_of_async_clock(clock: AsyncAwtrixClient) -> str | None:
+    state = await clock.audio.state()
+    assert_type(state, AudioState)
+    if state.radio is not None and state.radio.playing:
+        return state.radio.station
+    return None
+
+
+def list_the_names_of_the_stations(clock: AwtrixClient) -> list[str | None]:
+    stations = clock.audio.state().stations or []
+    return [station.name for station in stations]
 
 
 def set_overlays(clock: AwtrixClient) -> None:

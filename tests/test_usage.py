@@ -26,8 +26,10 @@ from awtrixng import (
 from awtrixng.models.base import _wire_dump
 from tests.answers import (
     APP_LIST,
+    AUDIO_STATE,
     DISPLAY_STATE,
     ESP32_STATE,
+    IDLE_AUDIO_STATE,
     PLAIN_DISPLAY_STATE,
     SETTINGS_LINUX,
     SETTINGS_T,
@@ -510,6 +512,48 @@ def _overlay_body(names: tuple[str, ...]) -> bytes:
 
 def _chosen(names: tuple[str, ...]) -> dict[str, Any]:
     return {name: _OVERLAY_ARGUMENTS[name][0] for name in names}
+
+
+@pytest.mark.parametrize(
+    ("answer", "station"), [(AUDIO_STATE, "Example One"), (IDLE_AUDIO_STATE, None)]
+)
+def test_the_audio_state_is_used(answer: dict[str, Any], station: str | None) -> None:
+    handler = _RecordingClock(answer)
+
+    with AwtrixClient("clock.invalid", transport=httpx.MockTransport(handler)) as clock:
+        found = usage.read_the_audio_state(clock)
+
+    assert found == station
+    assert handler.sent == [("GET", "/api/v1/audio", b"")]
+
+
+@pytest.mark.parametrize(
+    ("answer", "station"), [(AUDIO_STATE, "Example One"), (IDLE_AUDIO_STATE, None)]
+)
+async def test_the_audio_state_is_used_with_the_async_client(
+    answer: dict[str, Any], station: str | None
+) -> None:
+    handler = _RecordingClock(answer)
+    transport = httpx.MockTransport(handler)
+
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        found = await usage.read_the_audio_state_of_async_clock(clock)
+
+    assert found == station
+    assert handler.sent == [("GET", "/api/v1/audio", b"")]
+
+
+@pytest.mark.parametrize(
+    ("answer", "names"),
+    [(AUDIO_STATE, ["Example One", "Example Two"]), (IDLE_AUDIO_STATE, [])],
+)
+def test_the_names_of_the_stations_are_listed(
+    answer: dict[str, Any], names: list[str]
+) -> None:
+    handler = _RecordingClock(answer)
+
+    with AwtrixClient("clock.invalid", transport=httpx.MockTransport(handler)) as clock:
+        assert usage.list_the_names_of_the_stations(clock) == names
 
 
 @pytest.mark.parametrize(
