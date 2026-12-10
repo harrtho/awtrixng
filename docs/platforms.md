@@ -21,7 +21,7 @@ The tests check what this section says, apart from what it quotes from the
 documentation of the firmware. They use these routes with both clients, to read
 from the clock and to change its indicators, its display, its notifications,
 its pushed apps, the settings of its built-in apps, its settings, its radio
-stations, its sounds and its melodies:
+stations, its sounds, its melodies and its MP3 files:
 
 | Feature | Route | Observed |
 | --- | --- | --- |
@@ -57,6 +57,10 @@ stations, its sounds and its melodies:
 | F36 | `GET /api/v1/audio/melodies` | answers with the stored melodies and the storage |
 | F37 | `PUT /api/v1/audio/melodies/{name}` | stores a melody: 201 for a new one, 200 for a replaced one |
 | F38 | `DELETE /api/v1/audio/melodies/{name}` | deletes a melody |
+| F39 | `GET /api/v1/audio/mp3` | answers with the MP3 files, the sounds of scripts and the storage |
+| F40 | `POST /api/v1/audio/mp3` | stores one uploaded file, and replaces a file of that name |
+| F41 | `DELETE /api/v1/audio/mp3/{name}` | deletes an MP3 file |
+| F42 | `POST /api/v1/audio/mp3/rename` | renames an MP3 file |
 | F43 | `GET /api/v1/audio/stations` | answers with the list of stations |
 | F44 | `PUT /api/v1/audio/stations` | replaces the whole list of stations |
 
@@ -357,9 +361,11 @@ So `awtrix-linux` takes more than the client allows. The client refuses a body o
 more than 2 MiB on every platform, awtrix-linux included, as the documentation
 gives no larger size for any clock. This was not observed on a clock. If a
 Linux build is meant to take such bodies, the client has to be told, which it
-does not do yet. This is a known limitation: with this client a body of more
-than 2 MiB is refused for every clock, including awtrix-linux, which took up to
-8 MiB in the probe, and there is no option to lift it yet.
+does not do yet. This is a known limitation: with this client a JSON or raw body
+of more than 2 MiB is refused for every clock, including awtrix-linux, and there
+is no option to lift it yet. An MP3 upload (`audio.mp3.upload`) has no limit of
+its own in the library: awtrix-linux took a file of 4 MiB and refused one of 8 MiB
+and one of 16 MiB with 413.
 
 The client checks the size of a JSON body as the documentation of the firmware
 says it is limited: up to 8192 bytes are always sent, more than 2 MiB are never
@@ -1183,6 +1189,82 @@ transport always refuses `PUT` and `DELETE` of a melody, and passes `GET
   false with `error` and `index`; the upstream documentation says so, but
   `awtrix-linux` refused every unreadable text), a full storage, and anything on a
   clock. The upstream documentation names a full storage for the 507.
+
+#### MP3 files
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own, and checked
+by `tests/integration/test_audio_mp3.py`. The output of the probes is not part
+of the repository. Nothing was played. Nothing here was seen on a TC001 or a
+TC002. The hardware transport always refuses `POST` and `DELETE` under
+`/api/v1/audio/mp3`, and passes `GET /api/v1/audio/mp3`.
+
+- List. A new container answered `{"files":[],"scripts":[],"usedBytes":16,"totalBytes":8388608}`
+  with no other key. A file has `name`, with the `.mp3` ending, and `size`. The
+  order was not sorted. The files and the sounds of a script were there after a
+  restart of the container. `usedBytes` grew by the size of an uploaded file and
+  went back after the delete, and it counted the melodies too.
+- Scripts. A script entry had `name`, `title`, `orphan` and `files`. The title
+  was the `@name` header of the script, and the script name for a script without
+  one. `orphan` was false, and true after the source of the script was removed
+  and the container restarted. A script with no sound was not listed. The sounds
+  of a script were put there with `POST /api/v1/apps/script/{name}/sounds`;
+  `DELETE` on a script was answered with 405.
+- Upload, content. The data of a valid frame sequence, four bytes of a frame
+  header, and an ID3 header followed by zeros were taken (200 `{"ok":true}`). Empty
+  data, one byte, text, garbage and a WAV header were refused with 415
+  `unsupportedMediaType`, "expected MP3", and nothing was stored. Garbage over an
+  existing name was refused too, and the old file stayed.
+- Upload, names. The part must be called `<name>.mp3`. A name of 1 and of 32
+  characters, and one with `-` and `_`, were taken. A name of 33 characters, a
+  leading dot, a space, a non-ASCII letter, a name without `.mp3`, with `.MP3`,
+  with `.wav`, with a second extension, with a dot inside, with a tab, with `%41`
+  and with a slash were refused with 400 `invalidName`, "invalid file name"; a
+  backslash gave 400 `invalidPath`. Names in capitals and in lower case were two
+  files. A file of a name that was there was replaced (200), and the list had it
+  once.
+- Upload, the form. A body with no part, an empty body and a body without the
+  closing boundary were answered with 400 without a JSON body. A part without a
+  file name, and a body that was no form (a JSON body, a URL-encoded form, raw
+  bytes), were answered with 400 `badRequest`, "no file received". A quote or a
+  CRLF in the file name was refused with 400 `invalidName`, an escaped quote with
+  400 `invalidPath`, and a bare line feed with 400 without a JSON body. The name
+  of the field, a wrong content type of the part and a missing one made no
+  difference (200). A request with two files was answered with 200.
+- Size. Files of 1, 2, 3 and 4 MiB, and of 2 MiB plus one byte, were taken. A
+  file of 8 MiB, and one of 16 MiB, were refused with 413 `payloadTooLarge`, "body
+  exceeds 8388608 bytes", and nothing was stored. A raw socket that sent bodies of
+  16 and 64 MiB got the same clean 413, and the clock answered again afterwards.
+  The sizes between 4 and 8 MiB were not tried.
+- 409. An upload under the name of a melody, a rename to the name of a melody and
+  a melody saved under the name of a file were all answered with 409 `nameTaken`,
+  "name taken". The answer to the rename had the field `to`. Nothing was stored or
+  changed.
+- Rename. A file was renamed (200). The same name for a file that was there was
+  answered with 200 and changed nothing, and for a name that was not there with
+  404. An unknown source: 404 `notFound`, "no such MP3". A target that a file had:
+  409 `nameTaken`, field `to`, also a target that differed only in case. A change
+  of the case alone worked. A name that does not match, a name with `.mp3` and a
+  name of 33 characters: 400 `invalidName` with the field `from` or `to`; a
+  missing key had the field of that key. A body that is no object, a number
+  as a name and `null`: 400 `invalidJson`. A key besides `from` and `to` was
+  ignored, and the content type of the body made no difference.
+- Delete. 200 for a file. A second delete, a name that was never there, a name in
+  another case and the name of a melody: 404 `notFound`, "no such MP3". A name with
+  `.mp3`, with a space or of 33 characters: 400 `invalidName`. `GET` and `POST` on
+  the name were answered with 405 ("allowed: DELETE"); `PUT` and `DELETE` on
+  `/api/v1/audio/mp3` with 405 ("allowed: GET, POST").
+- 507 and 500. With the folder `/data/MP3` made read-only, a new file and a
+  replacement were answered with 507 `insufficientStorage`, "write failed"; a
+  rename with 500 `internalError`, "rename failed"; and a delete of a file that
+  was there with 404 "no such MP3", while the file stayed in the list. After the
+  rights were restored, uploads worked again.
+- Repeated. With both clients, uploads from a path, from `bytes`, from a
+  `bytearray` and from a `memoryview`, a replacement, a rename, a rename to the
+  same name, a refused rename, a delete and a second delete, the 415 and the 413,
+  were each tried ten times, with the same answers every time. The audio state
+  was the same before and after.
+- Not seen: anything on a clock, a full storage, and the order in which a body
+  that is too large is answered while it is sent.
 
 ### Observed by hand
 
