@@ -20,7 +20,8 @@ What is said here holds for a new clock in that setup.
 The tests check what this section says, apart from what it quotes from the
 documentation of the firmware. They use these routes with both clients, to read
 from the clock and to change its indicators, its display, its notifications,
-its pushed apps, the settings of its built-in apps and its settings:
+its pushed apps, the settings of its built-in apps, its settings and its radio
+stations:
 
 | Feature | Route | Observed |
 | --- | --- | --- |
@@ -50,6 +51,9 @@ its pushed apps, the settings of its built-in apps and its settings:
 | F28 | `PATCH /api/v1/apps/builtin/{name}/config` | changes the settings of a built-in app |
 | F29 | `GET /api/v1/settings` | answers with all settings |
 | F30 | `PATCH /api/v1/settings` | changes settings and answers with all settings |
+| F32 | `GET /api/v1/audio` | answers with the audio state and the stations |
+| F43 | `GET /api/v1/audio/stations` | answers with the list of stations |
+| F44 | `PUT /api/v1/audio/stations` | replaces the whole list of stations |
 
 #### Capabilities
 
@@ -947,6 +951,100 @@ hardware test resets a clock.
   present, and that a call without `confirm=True` restarts nothing.
 - Not tried: the answer in the setup mode, and what happens to Wi-Fi and MQTT
   with a real network, as the container has neither.
+
+#### Audio state and radio stations
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own, and checked
+  by `tests/integration/test_audio.py`. The output of the probes is not part of
+  the repository. Nothing here was seen on a TC001 or a TC002. The hardware
+  transport refuses `PUT /api/v1/audio/stations` and every other change under
+  `/api/v1/audio` with every option; the two hardware tests that read the audio
+  state and the stations were not run on a clock yet. No probe called a route
+  that plays or stops a sound.
+
+- Platform rule. The library sends the routes for the stations to the platforms
+  `esp32s3`, `tc002` and `linux`, and refuses them locally on `esp32` (a TC001).
+  The feature specification lists them for S and T only. The library adds `linux`
+  because, according to the owner, the TC002 runs `awtrix-linux` inside. They were
+  seen on the `linux` container only; nothing was seen on a TC002, an ESP32-S3
+  or a TC001.
+- Capabilities. The platform id was `linux`, and every audio flag (`mp3`, `rtttl`,
+  `song`, `speech`, `track`, `radio`, `url`, `effect` and `clip`) and `microphone`
+  were false. The routes for the stations answered all the same, so no radio is
+  needed for them. The documentation of the firmware says that an ESP32 reports
+  zeros and an empty list for the state; that was not seen.
+- State. `GET /api/v1/audio` answered 200 with `radio` (`playing`, `station`,
+  `title`, `error`, `underruns`, `decodeUs`, `starvedMs` and `bufferBytes`),
+  `app` and `alert` (`playing`, `name` and `error`), and `stations`. On a
+  program that had played nothing, the flags were false, the texts were empty,
+  the numbers were 0 and the list was empty. The answer was the same on repeats
+  and after other reads. `POST`, `PUT`, `PATCH` and `DELETE` were answered with
+  405, code `methodNotAllowed` and the message "allowed: GET", with no `Allow`
+  header; `HEAD` was answered with 405 and an empty body. A query and a body on
+  `GET` were ignored, and a trailing slash was answered with 404. What the state
+  holds after a sound or a station was played was not seen.
+- Stations, read. `GET /api/v1/audio/stations` answered with `{"stations":[]}`
+  on a new program, and the same list was in the state. `POST`, `PATCH` and
+  `DELETE` were answered with 405 and "allowed: GET, PUT", and `HEAD` with an
+  empty 405; `OPTIONS` was not tried on this route. Upstream says "alphabetical
+  order by name"; the rest is from `awtrix-linux`: the list came back sorted
+  with the case of ASCII letters folded, numbers in natural order (9 before 10),
+  equal names in byte order, and non-ASCII letters not folded (Ärger before
+  äpfel). A list set as Zulu, alpha, Mike, Beta, äpfel, 10, 9, `_x`, Alpha,
+  ZULU, Ärger, zebra, `a b`, `a-b`, `a_b`, A1 and a1 was read as 9, 10, `_x`, `a
+  b`, `a-b`, A1, a1, `a_b`, Alpha, alpha, Beta, Mike, zebra, ZULU, Zulu, Ärger
+  and äpfel.
+- Stations, replaced. `PUT` answered 200 with `{"ok":true}` and replaced the whole
+  list: a list of A and B followed by a list of C left C only, and an empty list
+  cleared it, also the second time. It took a body without a content type, and a
+  plain array in place of an object, and it ignored extra keys of the body and of
+  an entry. A body of 1.2 MB, which was one valid entry and padding in an extra
+  top-level key, was taken.
+- Errors. All answers were `{"error":{"code","message","field"}}`.
+  - 400 `invalidJson` for invalid and for cut-off JSON; 415 `unsupportedMediaType`
+    for `text/plain` and for a form; 422 "body required" for an empty body and for
+    none.
+  - 422 "must be an array" with the field `stations` for `{}`, for `null`, a text,
+    an object and a number as the list, and for a body that is `null` or a text.
+  - 422 with the field `stations[i].name` or `stations[i].url` and the message
+    "must not be empty" for an entry whose name was missing, `null`, a number, a bool
+    or a list, or whose URL was missing, `null` or a number, and for an empty name
+    or URL text; an empty entry gave it for the name. An entry that is no object
+    gave "must be an object" with the field `stations[0].stations`.
+  - 422 "at most 32 stations" (field `stations`) for 33 entries, "at most 24
+    characters" for a name of 25 characters, "at most 255 characters" for a URL of
+    256 characters, "must be an http(s) URL" for a URL that does not start with a
+    lower-case `http://` or `https://` (`HTTP://`, `Https://`, `ftp`, `rtsp`,
+    `file`, `javascript`, `data`, no scheme, or a leading space), and "duplicate
+    name" for a name that is used twice, also with another URL.
+  - `X-HTTP-Method-Override: DELETE` on the `PUT` was answered with 400,
+    `invalidMethodOverride`.
+- Limits that were taken. 32 entries, a name of 24 characters (also 8 characters
+  of 3 bytes, 12 of 2 bytes and 6 emoji, so characters count and bytes do not), a
+  URL of 255 characters, and 32 entries of 24 and 255 characters, which are 9742
+  bytes in the body. Names that differ in case only, the same URL twice, a name of
+  spaces or with spaces around it, a URL with a space inside or at the end, user
+  information, a port, a query, a fragment and non-ASCII characters were taken and
+  read back unchanged. A refused list changed nothing.
+- Control characters. A tab, a newline, a NUL or an ESC in a name, and a tab, a
+  newline or a NUL in a URL, were taken (200) and then written into
+  `GET /api/v1/audio/stations` and `GET /api/v1/audio` as they were, without an
+  escape, which is no JSON. The list stayed unreadable until another list was
+  set. DEL in a name was read back unchanged. An ESC in a URL, DEL in a URL and
+  the other characters below U+0020 were not tried. The library refuses every
+  character below U+0020 for this reason, as a precaution for the ones that were
+  not tried, and a lone surrogate because it cannot be written as JSON.
+- Saving. The list was stored in `radio.json` in the data folder, and a list of
+  three stations was read back unchanged after the container was restarted. With
+  the data folder made read-only, a `PUT` answered 507 with `insufficientStorage`
+  and "applied, not saved yet", also for an empty list; the list was applied and
+  read back at once. A refused entry was answered with 422 first. After the folder
+  was made writable again, a `PUT` was answered with 200.
+- Library. With both clients, reading, replacing with an unsorted list and
+  reading again were run ten times in a row against the container. The refusals
+  above, with their fields, and the 507 were run once per client.
+- Not tried: a station that was played, the audio of an app or an alert, and
+  anything on a clock.
 
 ### Observed by hand
 
