@@ -227,3 +227,23 @@ def test_script_runs_from_the_root_of_the_repository(tmp_path: Path) -> None:
         "No differences.\n",
         "",
     )
+
+
+_MP3_ROUTES = {
+    ("GET", "/api/v1/audio/mp3"),
+    ("POST", "/api/v1/audio/mp3"),
+    ("DELETE", "/api/v1/audio/mp3/{name}"),
+    ("POST", "/api/v1/audio/mp3/rename"),
+}
+
+
+def test_the_mp3_routes_of_the_package_are_compared() -> None:
+    assert _MP3_ROUTES <= _OWN_ROUTES
+
+
+def test_no_other_route_of_the_package_stands_for_the_rename_route() -> None:
+    # The fixed segment "rename" is not the name of a file, so the route with
+    # {name} does not make it known.
+    rename = ("POST", "/api/v1/audio/mp3/rename")
+
+    assert missing_from([rename], _OWN_ROUTES - {rename}) == [rename]
