@@ -58,6 +58,25 @@ What is listed here was seen on `awtrix-linux` only, not on a clock.
   playable entry is the upstream description, not seen on a clock.
 - The hardware transport always refuses `audio.play` and `audio.stop`. No hardware
   test plays or stops a sound, and a test of a sound on a clock is left for later.
+- `audio.melodies.list()` reads the stored melodies as a `MelodyList` of `Melody`
+  objects (`name`, `rtttl`, `size_bytes`, `notes`, `duration_ms`, `valid`, and
+  `error` and `index` for a melody that cannot be read) with the storage that is
+  used. `audio.melodies.save(name, rtttl)` returns `True` for a new melody (201)
+  and `False` for a replaced one (200), and `audio.melodies.delete(name)` returns
+  `None`. Nothing is played. The library refuses a name that is not 1 to 24
+  characters of `A-Z`, `a-z`, `0-9`, `_` and `-`, an `rtttl` that is no text and
+  one with a lone surrogate, with `ValueError` before it sends anything. On
+  `awtrix-linux` the clock set the title of a stored melody to its name, counted
+  the limit of 512 characters on the stored text, answered an unknown name on a
+  delete with 404, a name that an uploaded MP3 has with 409 `nameTaken`, and
+  refused a save with 507 only when the melody folder could not be written. That
+  a full storage gives the 507 is the upstream description. The models `Melody` and
+  `MelodyList`, and the resources `AudioMelodiesResource` and
+  `AsyncAudioMelodiesResource`, are exported.
+- The hardware transport always refuses `audio.melodies.save` and
+  `audio.melodies.delete`, and passes `audio.melodies.list`. A hardware test reads
+  the list with counts and storage numbers only; it was not run on a clock yet.
+  No hardware test saves or deletes a melody.
 
 ## [0.2.0] - 2026-12-09
 
