@@ -22,7 +22,13 @@ from awtrixng._requests.apps import (
     show_app,
     update_builtin_config,
 )
-from awtrixng._requests.audio import get_audio_state, get_stations, replace_stations
+from awtrixng._requests.audio import (
+    get_audio_state,
+    get_stations,
+    play_sound,
+    replace_stations,
+    stop_audio,
+)
 from awtrixng._requests.base import Operation
 from awtrixng._requests.capabilities import get_capabilities
 from awtrixng._requests.device import get_plain_version, get_state, get_version
@@ -161,6 +167,8 @@ ROUTES: Final = (
         {"confirm": True},
     ),
     Route("F32", "GET", "/api/v1/audio", get_audio_state),
+    Route("F33", "POST", "/api/v1/audio/play", play_sound, {"sound": "x"}),
+    Route("F34", "POST", "/api/v1/audio/stop", stop_audio),
     Route("F43", "GET", "/api/v1/audio/stations", get_stations),
     Route(
         "F44",

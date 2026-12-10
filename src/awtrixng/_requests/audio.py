@@ -1,13 +1,17 @@
 """Requests about the audio of the clock."""
 
 from collections.abc import Mapping
-from typing import Final
+from typing import Final, Literal
 
 from awtrixng._requests.base import Operation, Requirement, model_parser, parse_ok
 from awtrixng.models.audio import AudioState, RadioStation
 from awtrixng.models.base import ResponseModel
+from awtrixng.models.sound import SoundInput, _sound_to_wire
 
 _PATH: Final = "/api/v1/audio"
+_PLAY_PATH: Final = "/api/v1/audio/play"
+_STOP_PATH: Final = "/api/v1/audio/stop"
+_STOP_GROUPS: Final = ("alert", "app", "radio")
 _STATIONS_PATH: Final = "/api/v1/audio/stations"
 
 # The station routes need the platform esp32s3, tc002 or linux; the esp32 (TC001)
@@ -107,3 +111,40 @@ def replace_stations(
         parse=parse_ok,
         requires=_STATIONS,
     )
+
+
+def play_sound(sound: SoundInput) -> Operation[None]:
+    """Play ``sound`` as an alert. This makes a noise on a real clock.
+
+    ``sound`` is the name of a stored sound, a ``Sound`` or a list of one to four
+    of them, as for the sound of a notification. ``None``, an empty text and
+    anything that is no sound are refused with ``ValueError``, as the clock
+    answers them with 422 and a play of nothing is a mistake. The list is checked
+    again, and copied, when the request is built. The messages never hold the
+    value. Everything else is left to the clock.
+    """
+    if sound is None or (isinstance(sound, str) and not sound):
+        raise ValueError("a sound to play is needed")
+    return Operation(
+        method="POST",
+        path=_PLAY_PATH,
+        json_body=_sound_to_wire(sound),
+        parse=parse_ok,
+    )
+
+
+def stop_audio(
+    group: Literal["alert", "app", "radio"] | None = None,
+) -> Operation[None]:
+    """Stop what is playing: one ``group``, or everything if it is ``None``.
+
+    ``ValueError`` is raised for any other ``group``. The body is always a JSON
+    object, ``{}`` for everything, never an empty body.
+    """
+    if group is None:
+        body: dict[str, str] = {}
+    elif isinstance(group, str) and group in _STOP_GROUPS:
+        body = {"group": group}
+    else:
+        raise ValueError("group must be 'alert', 'app', 'radio' or None")
+    return Operation(method="POST", path=_STOP_PATH, json_body=body, parse=parse_ok)
