@@ -30,6 +30,7 @@ from tests.answers import (
     DISPLAY_STATE,
     ESP32_STATE,
     IDLE_AUDIO_STATE,
+    LINUX_CAPABILITIES,
     PLAIN_DISPLAY_STATE,
     SETTINGS_LINUX,
     SETTINGS_T,
@@ -554,6 +555,103 @@ def test_the_names_of_the_stations_are_listed(
 
     with AwtrixClient("clock.invalid", transport=httpx.MockTransport(handler)) as clock:
         assert usage.list_the_names_of_the_stations(clock) == names
+
+
+_STATIONS_ANSWER = {
+    "stations": [{"name": "Example One", "url": "http://one.example.invalid/stream"}]
+}
+
+
+class _StationsClock:
+    """A handler that notes what is sent and answers like a clock with a radio."""
+
+    def __init__(self) -> None:
+        self.sent: _Sent = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.sent.append((request.method, request.url.path, request.read()))
+        if request.url.path == "/api/v1/capabilities":
+            return httpx.Response(200, json=LINUX_CAPABILITIES)
+        if request.method == "GET":
+            return httpx.Response(200, json=_STATIONS_ANSWER)
+        return ok_answer()
+
+
+_STATIONS_READ: _Sent = [
+    ("GET", "/api/v1/capabilities", b""),
+    ("GET", "/api/v1/audio/stations", b""),
+]
+_STATION_ADDED: _Sent = [
+    *_STATIONS_READ,
+    (
+        "PUT",
+        "/api/v1/audio/stations",
+        (
+            b'{"stations":[{"name":"Example One",'
+            b'"url":"http://one.example.invalid/stream"},'
+            b'{"name":"Example","url":"http://radio.example.invalid/"}]}'
+        ),
+    ),
+    (
+        "PUT",
+        "/api/v1/audio/stations",
+        b'{"stations":[{"name":"One","url":"http://one.invalid/"}]}',
+    ),
+]
+
+
+def test_the_stations_are_used() -> None:
+    handler = _StationsClock()
+
+    with AwtrixClient("clock.invalid", transport=httpx.MockTransport(handler)) as clock:
+        assert [s.name for s in usage.read_the_stations(clock)] == ["Example One"]
+        handler.sent.clear()
+        usage.add_a_station(clock)
+
+    # The capabilities were read by the first call and are cached.
+    assert handler.sent == _STATION_ADDED[1:]
+
+
+async def test_the_stations_are_used_with_the_async_client() -> None:
+    handler = _StationsClock()
+    transport = httpx.MockTransport(handler)
+
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        stations = await usage.read_the_stations_of_async_clock(clock)
+        await usage.clear_the_stations_of_async_clock(clock)
+
+    assert [s.name for s in stations] == ["Example One"]
+    assert handler.sent[2:] == [
+        ("PUT", "/api/v1/audio/stations", b'{"stations":[]}'),
+        ("GET", "/api/v1/audio/stations", b""),
+        (
+            "PUT",
+            "/api/v1/audio/stations",
+            (
+                b'{"stations":[{"name":"Example One",'
+                b'"url":"http://one.example.invalid/stream"}]}'
+            ),
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    "call",
+    [usage.replace_the_stations_with_a_text, usage.replace_the_stations_with_a_dict],
+)
+def test_stations_that_mypy_refuses_are_refused_at_runtime(
+    call: Callable[[AwtrixClient], None],
+) -> None:
+    handler = _StationsClock()
+
+    transport = httpx.MockTransport(handler)
+    with (
+        AwtrixClient("clock.invalid", transport=transport) as clock,
+        pytest.raises(ValueError, match="stations"),
+    ):
+        call(clock)
+
+    assert handler.sent == []
 
 
 @pytest.mark.parametrize(

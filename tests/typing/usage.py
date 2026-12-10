@@ -241,6 +241,40 @@ def list_the_names_of_the_stations(clock: AwtrixClient) -> list[str | None]:
     return [station.name for station in stations]
 
 
+def read_the_stations(clock: AwtrixClient) -> list[RadioStation]:
+    stations = clock.audio.stations.get()
+    assert_type(stations, list[RadioStation])
+    return stations
+
+
+async def read_the_stations_of_async_clock(
+    clock: AsyncAwtrixClient,
+) -> list[RadioStation]:
+    stations = await clock.audio.stations.get()
+    assert_type(stations, list[RadioStation])
+    return stations
+
+
+def add_a_station(clock: AwtrixClient) -> None:
+    stations = clock.audio.stations.get()
+    stations.append(RadioStation(name="Example", url="http://radio.example.invalid/"))
+    clock.audio.stations.replace(stations)
+    clock.audio.stations.replace((RadioStation(name="One", url="http://one.invalid/"),))
+
+
+async def clear_the_stations_of_async_clock(clock: AsyncAwtrixClient) -> None:
+    await clock.audio.stations.replace([])
+    await clock.audio.stations.replace(await clock.audio.stations.get())
+
+
+def replace_the_stations_with_a_text(clock: AwtrixClient) -> None:
+    clock.audio.stations.replace("stations")  # type: ignore[arg-type]
+
+
+def replace_the_stations_with_a_dict(clock: AwtrixClient) -> None:
+    clock.audio.stations.replace([{"name": "A", "url": "u"}])  # type: ignore[list-item]
+
+
 def set_overlays(clock: AwtrixClient) -> None:
     clock.display.set_overlay("storm")
     clock.display.set_overlay(overlay="frost", speed=2, blend=False)
