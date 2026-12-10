@@ -52,7 +52,14 @@ from awtrixng.models.apps import (
     ScriptNeed,
     ScriptRequirement,
 )
-from awtrixng.models.audio import AudioGroupState, AudioState, RadioState, RadioStation
+from awtrixng.models.audio import (
+    AudioGroupState,
+    AudioState,
+    Melody,
+    MelodyList,
+    RadioState,
+    RadioStation,
+)
 from awtrixng.models.base import (
     UNSET,
     RequestModel,
@@ -198,6 +205,8 @@ __all__ = [
     "LayoutCapabilities",
     "LayoutLimits",
     "LifetimeExpiry",
+    "Melody",
+    "MelodyList",
     "MelodyName",
     "MirrorStatus",
     "MoodlightState",

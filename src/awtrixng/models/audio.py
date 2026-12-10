@@ -1,4 +1,4 @@
-"""The audio state of the clock and its radio stations."""
+"""The audio state of the clock, its radio stations and its melodies."""
 
 from pydantic import Field
 
@@ -65,3 +65,39 @@ class AudioState(ResponseModel):
     app: AudioGroupState | None = None
     alert: AudioGroupState | None = None
     stations: list[RadioStation] | None = None
+
+
+class Melody(ResponseModel):
+    """A melody that is stored on the clock, as the list of melodies reports it.
+
+    ``rtttl`` is the stored text, ``size_bytes`` its size (``bytes`` on the
+    wire), ``notes`` the number of notes and ``duration_ms`` the length. ``valid``
+    tells whether the clock can read the melody. For one that it cannot, the
+    clock gives the reason in ``error`` and the position in ``index``, according
+    to the upstream documentation; no such melody was seen on ``awtrix-linux``,
+    as it refuses an unreadable text when it is saved. A missing key and
+    ``null`` both give ``None``; ``model_fields_set`` tells them apart.
+    """
+
+    name: str | None = None
+    rtttl: str | None = None
+    size_bytes: int | None = Field(default=None, alias="bytes")
+    notes: int | None = None
+    duration_ms: int | None = None
+    valid: bool | None = None
+    error: str | None = None
+    index: int | None = None
+
+
+class MelodyList(ResponseModel):
+    """The melodies of the clock and the storage that they share.
+
+    ``used_bytes`` and ``total_bytes`` count the whole storage of the clock, not
+    only the melodies. ``melodies`` is required, so that an unrelated answer
+    never reads as an empty list. A missing key and ``null`` both give ``None``
+    for the other fields; ``model_fields_set`` tells them apart.
+    """
+
+    melodies: list[Melody]
+    used_bytes: int | None = None
+    total_bytes: int | None = None
