@@ -39,6 +39,7 @@ from awtrixng import (
     FileList,
     Hsv,
     IconMode,
+    IconOrigin,
     Melody,
     MelodyList,
     MelodyName,
@@ -417,6 +418,31 @@ async def download_files_of_async_clock(clock: AsyncAwtrixClient) -> bytes:
 
 def download_a_file_with_a_number_as_its_path(clock: AwtrixClient) -> None:
     clock.files.download(5)  # type: ignore[arg-type]
+
+
+def rename_icons_and_manage_their_links(clock: AwtrixClient) -> list[str]:
+    assert_type(clock.icons.rename("old.gif", "new.gif"), None)
+    origins = clock.icons.origins()
+    assert_type(origins, list[IconOrigin])
+    assert_type(
+        clock.icons.set_origin("a.gif", "https://h/icons/", "a", "0" * 64), None
+    )
+    assert_type(clock.icons.delete_origin("a.gif"), None)
+    return [origin.name for origin in origins if origin.name is not None]
+
+
+async def rename_icons_of_async_clock(clock: AsyncAwtrixClient) -> str | None:
+    await clock.icons.rename("old.gif", "new.gif")
+    origins = await clock.icons.origins()
+    assert_type(origins, list[IconOrigin])
+    await clock.icons.set_origin("a.gif", "https://h/icons/", "a", "0" * 64)
+    await clock.icons.delete_origin("a.gif")
+    return origins[0].sha256 if origins else None
+
+
+def rename_an_icon_with_a_number_as_its_name(clock: AwtrixClient) -> None:
+    clock.icons.rename(5, "b.gif")  # type: ignore[arg-type]
+    clock.icons.set_origin("a.gif", "h", "a", None)  # type: ignore[arg-type]
 
 
 def play_sounds(clock: AwtrixClient) -> None:
