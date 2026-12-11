@@ -364,8 +364,9 @@ Linux build is meant to take such bodies, the client has to be told, which it
 does not do yet. This is a known limitation: with this client a JSON or raw body
 of more than 2 MiB is refused for every clock, including awtrix-linux, and there
 is no option to lift it yet. An MP3 upload (`audio.mp3.upload`) has no limit of
-its own in the library: awtrix-linux took a file of 4 MiB and refused one of 8 MiB
-and one of 16 MiB with 413.
+its own in the library, and so has a file upload (`files.upload`): awtrix-linux
+took a file of 4 MiB and one of 7 MiB, and refused files of 8 MiB and 16 MiB
+with 413.
 
 The client checks the size of a JSON body as the documentation of the firmware
 says it is limited: up to 8192 bytes are always sent, more than 2 MiB are never
@@ -1265,6 +1266,99 @@ TC002. The hardware transport always refuses `POST` and `DELETE` under
   was the same before and after.
 - Not seen: anything on a clock, a full storage, and the order in which a body
   that is too large is answered while it is sent.
+
+#### Files
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own. The
+integration test `tests/integration/test_files.py` covers the round trips, the
+415, 409, 413 and 401 answers, the colon, a name of 33 characters in `/MP3` and
+the cleanup; the other facts were probed by hand. The output of the probes is
+not part of the repository. Nothing was played. Nothing here was seen on a TC001
+or a TC002. The hardware transport always refuses every request under
+`/api/v1/files` that is not a `GET` or a `HEAD`, and passes a `GET` only with no
+query or with `dir` set to exactly one of the four asset folders.
+
+- List. An empty container answered
+  `{"files":[],"usedBytes":16,"totalBytes":8388608}` with no other key. A file
+  has `name`, without its folder, and `size`. The order was not sorted: three
+  files uploaded as `c`, `a`, `b` were listed in that order. A folder that does
+  not exist, one that is a file and a lower-case `/icons` gave 200 with an empty
+  list; a listing of the script folder showed script files (`/SCRIPTS` the
+  source of a script, the folder of a script its sounds). A folder inside the
+  listed one was not reported, only its files, and could be listed by its own
+  path. `ICONS` without a slash and `/ICONS/` gave the list of `/ICONS`. An
+  empty `dir` and `/` listed the top folder, with two files that are no assets.
+  Of two `dir` parameters the first counted, and other parameters were ignored.
+  `..` as a segment or inside a name, `%2e%2e`, a backslash, a colon and every
+  control character gave 400 `invalidPath`; a plus sign was a space, `%2B` a
+  plus. A `dir` of 20000 characters made the clock close the connection without
+  an answer, and one of 1000 characters was fine. `HEAD` was answered with 405,
+  `OPTIONS` with 204 and a path with a slash at its end with 404.
+- Upload, content. The folder decided, not the name, the type or the field: a
+  GIF and a JPEG for `/ICONS` (checked by their first bytes, also `GIF89a`
+  alone, and whatever the ending of the name, also none), RTTTL text for
+  `/MELODIES`, lines of six hexadecimal digits for `/PALETTES` (a trailing line
+  break, CRLF, an empty line, a `#` and lower case were taken) and an MP3 file
+  for `/MP3`. A PNG, empty data, text, `FFF` for a palette and a WAV header were
+  refused with 415 `unsupportedMediaType` and a message such as "expected GIF or
+  JPEG"; a replacement that was refused left the old file in place.
+- Upload, names. A name was taken with a space, `+`, `%`, `*`, a leading or a
+  trailing dot, non-ASCII letters, an emoji and 200 characters. A quote and a
+  control character were stored as `%22` and `%09`. A colon, two dots in a row
+  and a backslash were refused with 400 `invalidPath`, "invalid filename", and
+  so was an empty `dir` and a folder in another case. A name with a slash was
+  taken and made a folder inside the folder. A name of `.` was answered with
+  507. A name that started with a slash was the full path and `dir` was ignored.
+  A part without a file name, and a body with no part, a JSON body and a form
+  without a file gave 400 `badRequest`, "no file received". A `dir` that was
+  left out meant `/ICONS`. Of two `dir` parameters the first counted.
+- Upload, `/MP3`. A name of 1 and of 32 characters before the ending, with `-`,
+  `_` and capitals, was taken. A name of 33 and of 34 characters, `.MP3`, a
+  space, a dot inside, a second `.mp3`, a non-ASCII letter and a name without
+  `.mp3` or with `.wav` were refused with 400 `invalidName`, "invalid file
+  name". A file of this folder was listed by `GET /api/v1/audio/mp3`.
+- Upload, several files and framing. A request with two files was answered with
+  200, and with a refused file in it, with the status of that file; the files
+  before it were stored, those after it were not. A body that was cut off, and a
+  content type without a boundary, gave 400 without a JSON body.
+- 409. A file `name.mp3` in `/MP3` and a file `name.txt` in `/MELODIES`, which
+  is how `PUT /api/v1/audio/melodies/{name}` stores a melody, refused each other
+  with 409 `nameTaken`, "name taken", in both directions and also against the
+  routes of `audio`. A melody file without `.txt` and one called `name.mp3` took
+  no conflict, and the first is not in `GET /api/v1/audio/melodies`.
+- Size. Files of 1, 4, 6 and 7 MiB, and of 8 MiB less 1 KiB, were taken. Files
+  of 8 MiB, of 8 MiB plus one byte and of 16 MiB were refused with 413
+  `payloadTooLarge`, "body exceeds 8388608 bytes", and so were raw bodies of 9
+  and 16 MiB on a socket; the clock answered again afterwards. A file of 4 MiB,
+  one of 3 MiB and then one of 1 MiB were stored, the last was refused with 507
+  `insufficientStorage`, "write failed", and one of 100 KiB was taken. A
+  replacement of the file of 4 MiB by one of 4.5 MiB was taken with 7 MiB in
+  use.
+- Delete. 200 `{"ok":true}` for a file, also one in a folder inside the folder.
+  A second delete and a name in another case gave 404 `notFound`, "file not
+  found". A missing or empty `path`, `..`, a folder outside the four, a
+  lower-case folder, no slash at the start, `//ICONS/x`, a control character, a
+  backslash and a colon gave 400 `invalidPath`, "invalid path"; `/ICONS` alone
+  gave 400, and `/ICONS/` and a folder inside it 404. A double slash between the
+  folder and the name was taken as one (`/ICONS//x` deleted `/ICONS/x`). A plus
+  sign in `path` was a space and `%2B` a plus; a file with a plus in its name
+  was only found by `%2B`. Of two `path` parameters the first counted. A JSON
+  body and a form that named an existing file were ignored. A melody and an MP3
+  file that were deleted were gone from the lists of `audio`.
+- 507. With the folder `/data/ICONS` made read-only, a new file and a
+  replacement were answered with 507 `insufficientStorage`, "write failed", and
+  a delete with 404 while the file stayed listed.
+- Login. With `authEnabled` set, `GET`, `POST` and `DELETE` without or with
+  wrong credentials were answered with 401 `unauthorized`. The 401 for a `POST`
+  came at once, also for a body of 4 MiB and for one that was cut off, and
+  nothing was stored; the upstream text says that it comes after the whole body
+  was sent. With the credentials all three worked.
+- Methods. `PUT` and `PATCH` were answered with 405, "allowed: GET, POST,
+  DELETE", and with a multipart body with 415, "expected application/json".
+- Upstream only, not seen: 403 in setup mode, that deleting an icon removes its
+  link to the icon hub, and that a file may take the free storage less 1 MiB.
+- Not seen: anything on a clock, and how a client ends an upload when the clock
+  answers before the whole body was sent.
 
 ### Observed by hand
 
