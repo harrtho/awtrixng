@@ -224,6 +224,11 @@ def parse_text(status: int, headers: Mapping[str, str], content: bytes) -> str:
     return content.decode()
 
 
+def parse_bytes(status: int, headers: Mapping[str, str], content: bytes) -> bytes:
+    """Return the body of an answer as it is, whatever its type and size."""
+    return content
+
+
 def model_parser(model: type[_ModelT]) -> Parser[_ModelT]:
     """Return the parser of a JSON object."""
 
