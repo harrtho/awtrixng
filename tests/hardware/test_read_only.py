@@ -243,3 +243,29 @@ async def test_the_mp3s_are_read(clock: Clock) -> None:
         for script_file in script.files or []:
             script_size = script_file.size
             assert isinstance(script_size, int | None)
+
+
+async def test_the_files_are_read(clock: Clock) -> None:
+    """Read the files of the four asset folders, and change nothing.
+
+    This test was NOT run on a clock yet. The files are whatever the owner has
+    stored, so only types and storage numbers are checked: no name of a file is
+    asserted or shown, and the order is not relied on. Every key of the answer
+    must be one that the models know. Only the folders ``/ICONS``,
+    ``/MELODIES``, ``/PALETTES`` and ``/MP3`` are listed, as the safe transport
+    refuses any other folder. No hardware test uploads or deletes a file, and
+    nothing is played.
+    """
+    for folder in ("/ICONS", "/MELODIES", "/PALETTES", "/MP3"):
+        result = await resolve(clock.files.list(folder))
+
+        assert unknown_fields(result) == []
+        assert isinstance(result.used_bytes, int)
+        assert isinstance(result.total_bytes, int)
+        assert 0 <= result.used_bytes <= result.total_bytes
+        # A plain loop that compares values, so that a failure cannot show a name.
+        for file in result.files:
+            size = file.size
+            assert isinstance(size, int | None)
+            name_is_text = isinstance(file.name, str | None)
+            assert name_is_text
