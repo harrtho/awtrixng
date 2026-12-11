@@ -14,7 +14,9 @@ _INTEGRATION_FILES = ("__init__.py", "conftest.py", "guard.py")
 _PYPROJECT = _TESTS.parent / "pyproject.toml"
 _VARIABLES = (
     "AWTRIX_LINUX_URL",
+    "AWTRIX_LINUX_URLS",
     "AWTRIX_LINUX_ALLOW_REMOTE",
+    "PYTEST_XDIST_WORKER",
     "AWTRIX_TC001_URL",
     "AWTRIX_TC002_URL",
 )

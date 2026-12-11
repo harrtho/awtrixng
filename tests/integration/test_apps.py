@@ -14,14 +14,15 @@ harness (``run.sh``) starts a container with a name the tests do not know and
 shares it with all tests, so the case is not set up here. The library tests
 cover the exception with a stand-in clock.
 
-Pushed apps stay in the memory of the program, which all tests of this folder
+Pushed apps stay in the memory of the program, which all tests of a worker
 share, and an app that is left in the rotation changes what the notification
 tests take for the idle clock. So every test starts and ends without a pushed
 app. No test changes the brightness, the display switch or the mood light. The
 active app can change, as a test may make its app active, and the clock ends in
 a valid state, with the rotation back to its own apps. The timing of a lifetime is
 never measured: the tests poll the list until the app has gone, or fail at a
-generous deadline. The tests run one after the other.
+generous deadline. The tests of a worker run one after the other. Every worker
+has a container of its own, so no other worker changes the apps.
 """
 
 import asyncio
