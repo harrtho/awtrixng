@@ -4,6 +4,10 @@ import re
 import unicodedata
 from typing import Final
 
+from awtrixng._requests.base import Operation, model_parser
+from awtrixng.models.files import FileList
+
+_PATH: Final = "/api/v1/files"
 # The folders that a file can be uploaded to or deleted from, exactly as the
 # clock writes them.
 _ASSET_FOLDERS: Final = ("/ICONS", "/MELODIES", "/PALETTES", "/MP3")
@@ -109,3 +113,27 @@ def check_file_path(path: str) -> str:
     check_asset_folder(folder)
     check_file_name(name, folder)
     return checked
+
+
+def list_files(directory: str = "/ICONS") -> Operation[FileList]:
+    """Read the files of the folder ``directory`` and the storage in use.
+
+    The query always holds ``dir``, also for the default ``/ICONS``. Any folder
+    can be listed, as the clock answers one that does not exist, or that is a
+    file, with an empty list. A folder that holds ``..`` is refused by the clock
+    as well. The files of a folder inside the listed one are not reported, and
+    the order of the files is not specified. A folder may be written with or
+    without the slash at its start. The answer must hold a list of files,
+    otherwise ``InvalidResponseError`` is raised.
+
+    ``ValueError`` is raised for a ``directory`` that is no text or cannot be
+    written as UTF-8, or that holds a control character, a backslash or a ``..``
+    segment; the message never holds the folder. Everything else is left to the
+    clock.
+    """
+    return Operation(
+        method="GET",
+        path=_PATH,
+        query={"dir": check_listed_folder(directory)},
+        parse=model_parser(FileList),
+    )

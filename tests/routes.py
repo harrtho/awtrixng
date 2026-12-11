@@ -47,6 +47,7 @@ from awtrixng._requests.display import (
     update_overlay,
     update_power,
 )
+from awtrixng._requests.files import list_files
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.settings import get_settings, reset_settings, update_settings
@@ -205,4 +206,5 @@ ROUTES: Final = (
         replace_stations,
         {"stations": [RadioStation(name="x", url="http://x.invalid/")]},
     ),
+    Route("F45", "GET", "/api/v1/files", list_files),
 )
