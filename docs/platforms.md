@@ -1360,6 +1360,71 @@ query or with `dir` set to exactly one of the four asset folders.
 - Not seen: anything on a clock, and how a client ends an upload when the clock
   answers before the whole body was sent.
 
+#### Download
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own. The
+integration test `tests/integration/test_files_download.py` covers the round
+trips of all four folders, the 404 for a missing file, the two lists of the
+clock, the sound of a script and the 401; the other facts were probed by hand.
+The output of the probes is not part of the repository. Nothing was played, and
+nothing here was seen on a TC001 or a TC002. The hardware transport passes a
+`GET` or a `HEAD` of one flat file of `/ICONS`, `/MELODIES` or `/PALETTES`, with
+a raw path of exactly `/FOLDER/name` and no query, and refuses every other
+request for a stored file, `/MP3`, `/SCRIPTS`, `/radio.json` and `/apploop.json`
+included.
+
+- Files. A GIF, a JPEG, a melody, a palette and an MP3 file that were uploaded
+  were served with the same bytes, also below a folder that an upload with a
+  `dir` of its own had made (`/ICONS/sub/x.gif`, `/ICONS/sub/deep/x.gif`,
+  `/MELODIES/sub/x.txt`). A file of 7,335,936 bytes was served in a fraction of
+  a second.
+- Headers. The answer carried `Content-Length`, an `ETag` such as
+  `"2b-6cb63f3b"` and `Cache-Control: no-cache`, and a content type by the
+  ending of the name: `.gif` `image/gif`, `.jpg` `image/jpeg`, `.png`
+  `image/png`, `.txt` `text/plain`, `.mp3` `audio/mpeg`, `.ax`, `.bin`, no ending
+  and the two lists `application/octet-stream`. There was no `Content-Encoding`
+  whether `Accept-Encoding` named `gzip`, `identity`, a list or `xz`, or was left
+  out. An `If-None-Match` with the `ETag` was answered with 304 and an empty
+  body; another value with 200.
+- Names and paths. A missing file in each of the five folders, and `/ICONS/`,
+  `/MELODIES/`, `/MP3/`, `/SCRIPTS/`, `/ICONS/sub` and `/ICONS/sub/`, gave 404
+  `notFound`, "file not found", as did a slash behind a file, a backslash, a
+  colon, a plus sign, `%20`, a non-ASCII letter, a tab, `*`, a lone `%` and a
+  path of 1000 characters. `/ICONS`, `/SCRIPTS`, `/icons/a.gif`, `/mp3/x.mp3`,
+  `/device.json`, `/APPLOOP.json` and `/Radio.json` gave 404 `notFound`, "unknown
+  route". A `..` segment, `%2e%2e`, `..%2f` and `a..b` gave 404 "unknown route",
+  and `%252e%252e` gave "file not found". A double slash, a `.` segment, `%61` for
+  a letter and `%2F` for a slash reached the file. A query, also an empty one, was
+  ignored. A `%0A` gave a 404 with an empty body, and a path of 20000 characters
+  closed the connection with no answer.
+- Methods. `HEAD` was answered with 404, `POST`, `PUT` and `DELETE` with 404
+  "unknown route", and `OPTIONS` with 204; a body on a `GET` was ignored.
+- Scripts. A script that was installed through the API was the file
+  `/SCRIPTS/name.ax`, and its source was served with
+  `application/octet-stream`. A sound that was uploaded to the script was served
+  as `/SCRIPTS/name/sound.mp3` with the same bytes. `/SCRIPTS/name` and
+  `/SCRIPTS/name/` gave 404, and so did the name of the script in another case.
+- The two lists. `/radio.json` and `/apploop.json` gave 404 "file not found" on a
+  clock that had never written them. After the stations were replaced,
+  `/radio.json` gave 200 with `application/octet-stream` and a JSON object with
+  one key, `stations`; an address with a user name and a password that was made up
+  was stored as it was (checked as yes or no, the value is not kept). After an
+  empty list it gave a JSON object with an empty list. `/apploop.json` gave 200
+  with a JSON object with the keys `order` and `disabled` once the order of the
+  apps was set.
+- Empty files. An upload of empty content was refused with 415 in all four
+  folders. A file of zero bytes that was made inside the data folder of the
+  container, not by the API, was served with 200, `Content-Length: 0` and an empty
+  body.
+- Login. With `authEnabled` set, a download without or with wrong credentials was
+  answered with 401 `unauthorized` and `WWW-Authenticate: Basic`, also for a
+  missing file, `/radio.json`, `/apploop.json`, a script and `/ICONS`; with the
+  credentials a file was served and a missing file gave 404.
+- Upstream only, not seen: 403 in setup mode, that `/SCRIPTS/*`, `/apploop.json`
+  and `/radio.json` are served only outside of the setup mode, and the content
+  type for further endings.
+- Not seen: anything on a clock, and any answer of a clock that compressed.
+
 ### Observed by hand
 
 No test checks the following.
