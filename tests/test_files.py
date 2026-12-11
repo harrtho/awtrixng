@@ -106,14 +106,14 @@ def test_the_resources_are_exported(name: str) -> None:
     assert name in awtrixng.__all__
 
 
-def test_the_resource_has_list_upload_and_delete_only() -> None:
+def test_the_resource_has_list_upload_delete_and_download_only() -> None:
     methods = {
         name
         for name, member in inspect.getmembers(FilesResource)
         if not name.startswith("_") and callable(member)
     }
 
-    assert methods == {"list", "upload", "delete"}
+    assert methods == {"list", "upload", "delete", "download"}
 
 
 def test_the_signatures_are_the_same_on_both_clients() -> None:

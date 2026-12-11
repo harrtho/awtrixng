@@ -9,6 +9,7 @@ from awtrixng._requests.files import (
     check_asset_folder,
     check_file_name,
     delete_file,
+    download_file,
     list_files,
     upload_file,
 )
@@ -213,6 +214,69 @@ class FilesResource:
         """
         self._client._send(delete_file(path))
 
+    def download(self, path: str) -> bytes:
+        """Download the stored file at ``path`` and return its content as ``bytes``.
+
+        ``path`` is ``/apploop.json``, ``/radio.json``, or a path that starts with
+        ``/ICONS/``, ``/MELODIES/``, ``/PALETTES/``, ``/MP3/`` or ``/SCRIPTS/``,
+        in capital letters, followed by a name that may lie in folders of its own,
+        with at most 8 segments in all, such as ``/ICONS/a.gif`` or
+        ``/SCRIPTS/clock/ding.mp3``. A script itself is a file ending in ``.ax``
+        directly in ``/SCRIPTS/``. Every segment is encoded, so a character such
+        as ``?``, ``#`` or ``%`` belongs to a name and never ends the path. The
+        request has no query and no body, and asks for the content as it is stored
+        (``Accept-Encoding: identity``). Nothing about the content is checked: it
+        is returned whatever its type, also if it looks like JSON, and an empty
+        file gives empty ``bytes``.
+
+        The whole file is read into memory, and no size limit applies here, so
+        a large MP3 file or script sound of several MiB is held completely.
+        ``awtrix-linux`` answered a file of about 7 MiB within a fraction of a
+        second (seen). The file is a copy of what the clock stores. Nothing is
+        played.
+
+        ``ValueError`` is raised, before anything is sent, for a ``path`` that is
+        no text or cannot be written as UTF-8, that is none of the forms above,
+        that has more than 8 segments, an empty segment (a double slash or a slash
+        at its end), a ``.`` or ``..`` segment or two dots in a row, or that holds
+        a control character or a backslash; the message never holds the path. A
+        file that does not exist, and a folder, raise ``NotFoundError`` (404,
+        ``file not found``). The folder name without the slash after it, such as
+        ``/ICONS``, is refused here; ``awtrix-linux`` answered it, and a folder
+        name in another case, with 404 and ``unknown route`` (seen). A clock with
+        a login answers 401 (``AuthenticationError``) before it looks for the
+        file, so a missing file is 401 without the credentials and 404 with them
+        (seen). A clock that is busy is retried. Any other answer that is not
+        200, 304 included, raises ``ApiError``.
+
+        The answer of ``awtrix-linux`` carried the file with an ``ETag``, with
+        ``Cache-Control: no-cache`` and with a content type that follows the
+        ending of the name (seen); the type is not used here. It answered a file
+        without compression whichever encodings were accepted (seen); a clock
+        that compressed a file anyway would have it decoded by ``httpx`` (not
+        seen). A file can
+        be empty on a clock: a file of zero bytes that was placed in the storage
+        directly was served with an empty body (seen), although every upload of
+        empty content was refused with 415. ``/radio.json`` and ``/apploop.json``
+        answered 404 until they had been written, by replacing the stations and by
+        setting the order of the apps, and then gave a JSON object (seen). The
+        upstream documentation says that ``/SCRIPTS/*``, ``/apploop.json`` and
+        ``/radio.json`` are available outside of setup mode only; this was not
+        probed.
+
+        Some of these files are private. ``/radio.json`` holds the radio stations
+        as they are stored, which can include credentials inside a URL (a user
+        name and password in the address were part of it on ``awtrix-linux``),
+        ``/apploop.json`` holds the order of the apps, and ``/SCRIPTS/`` holds the
+        scripts and sounds of the owner. The content is never logged and never
+        part of an error message. The path is: it is encoded and written to the
+        debug log of the ``awtrixng`` logger and, as part of the URL, to the
+        ``httpx`` logger at the level INFO, and it is part of the message of a
+        connection error and of an answer that cannot be read, so the names of the
+        files of the owner can appear there.
+        """
+        return self._client._send(download_file(path))
+
 
 class AsyncFilesResource:
     """The files of the clock. Use it as ``client.files``."""
@@ -353,3 +417,66 @@ class AsyncFilesResource:
         ``audio.mp3.list`` there (seen). Nothing is played.
         """
         await self._client._send(delete_file(path))
+
+    async def download(self, path: str) -> bytes:
+        """Download the stored file at ``path`` and return its content as ``bytes``.
+
+        ``path`` is ``/apploop.json``, ``/radio.json``, or a path that starts with
+        ``/ICONS/``, ``/MELODIES/``, ``/PALETTES/``, ``/MP3/`` or ``/SCRIPTS/``,
+        in capital letters, followed by a name that may lie in folders of its own,
+        with at most 8 segments in all, such as ``/ICONS/a.gif`` or
+        ``/SCRIPTS/clock/ding.mp3``. A script itself is a file ending in ``.ax``
+        directly in ``/SCRIPTS/``. Every segment is encoded, so a character such
+        as ``?``, ``#`` or ``%`` belongs to a name and never ends the path. The
+        request has no query and no body, and asks for the content as it is stored
+        (``Accept-Encoding: identity``). Nothing about the content is checked: it
+        is returned whatever its type, also if it looks like JSON, and an empty
+        file gives empty ``bytes``.
+
+        The whole file is read into memory, and no size limit applies here, so
+        a large MP3 file or script sound of several MiB is held completely.
+        ``awtrix-linux`` answered a file of about 7 MiB within a fraction of a
+        second (seen). The file is a copy of what the clock stores. Nothing is
+        played.
+
+        ``ValueError`` is raised, before anything is sent, for a ``path`` that is
+        no text or cannot be written as UTF-8, that is none of the forms above,
+        that has more than 8 segments, an empty segment (a double slash or a slash
+        at its end), a ``.`` or ``..`` segment or two dots in a row, or that holds
+        a control character or a backslash; the message never holds the path. A
+        file that does not exist, and a folder, raise ``NotFoundError`` (404,
+        ``file not found``). The folder name without the slash after it, such as
+        ``/ICONS``, is refused here; ``awtrix-linux`` answered it, and a folder
+        name in another case, with 404 and ``unknown route`` (seen). A clock with
+        a login answers 401 (``AuthenticationError``) before it looks for the
+        file, so a missing file is 401 without the credentials and 404 with them
+        (seen). A clock that is busy is retried. Any other answer that is not
+        200, 304 included, raises ``ApiError``.
+
+        The answer of ``awtrix-linux`` carried the file with an ``ETag``, with
+        ``Cache-Control: no-cache`` and with a content type that follows the
+        ending of the name (seen); the type is not used here. It answered a file
+        without compression whichever encodings were accepted (seen); a clock
+        that compressed a file anyway would have it decoded by ``httpx`` (not
+        seen). A file can
+        be empty on a clock: a file of zero bytes that was placed in the storage
+        directly was served with an empty body (seen), although every upload of
+        empty content was refused with 415. ``/radio.json`` and ``/apploop.json``
+        answered 404 until they had been written, by replacing the stations and by
+        setting the order of the apps, and then gave a JSON object (seen). The
+        upstream documentation says that ``/SCRIPTS/*``, ``/apploop.json`` and
+        ``/radio.json`` are available outside of setup mode only; this was not
+        probed.
+
+        Some of these files are private. ``/radio.json`` holds the radio stations
+        as they are stored, which can include credentials inside a URL (a user
+        name and password in the address were part of it on ``awtrix-linux``),
+        ``/apploop.json`` holds the order of the apps, and ``/SCRIPTS/`` holds the
+        scripts and sounds of the owner. The content is never logged and never
+        part of an error message. The path is: it is encoded and written to the
+        debug log of the ``awtrixng`` logger and, as part of the URL, to the
+        ``httpx`` logger at the level INFO, and it is part of the message of a
+        connection error and of an answer that cannot be read, so the names of the
+        files of the owner can appear there.
+        """
+        return await self._client._send(download_file(path))
