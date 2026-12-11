@@ -61,6 +61,21 @@ The rules, in this order:
    encoded twice or empty is refused, and so is any other parameter, a repeated
    one included. The clock lists any folder, which is why the folder is
    restricted here: the names of the scripts of the owner are never read.
+9. The stored files that are served outside of the API (F48) are guarded before
+   anything else is looked at, by the first segment of the normalized path:
+   ``/ICONS``, ``/MELODIES``, ``/PALETTES``, ``/MP3``, ``/SCRIPTS``,
+   ``/radio.json`` and ``/apploop.json``, in any case and encoding. Such a
+   request is refused with every option, unless it is a GET or a HEAD of ONE
+   flat file of ``/ICONS``, ``/MELODIES`` or ``/PALETTES``, with no query, no
+   body and a raw path that is exactly ``/FOLDER/name``: the folder in capital
+   letters, the name of letters, digits, dots, underscores and hyphens, with no
+   ``..``, nothing encoded and no slash behind it. ``/MP3``, ``/SCRIPTS``,
+   ``/radio.json`` and ``/apploop.json`` are never read, as they hold the
+   stations with their addresses, the scripts and the sounds of the owner. The
+   message of a refusal never holds the path, and neither does that of any other
+   path outside of the API, as it can be a stored file written in an encoding.
+   These routes are not in the routes that are read by the table of
+   ``tests/routes.py``: no path outside of the API is.
 """
 
 import json
@@ -196,6 +211,14 @@ _AUDIO_PATH: Final = "/api/v1/audio"
 _FILES_PATH: Final = "/api/v1/files"
 _ASSET_FOLDERS: Final = frozenset({"/ICONS", "/MELODIES", "/PALETTES", "/MP3"})
 _MAX_DECODINGS: Final = 5
+# The first segments of the paths that are served outside of the API and that
+# hold files of the owner, in the form of a normalized path (F48).
+_DOWNLOAD_ROOTS: Final = frozenset(
+    {"icons", "melodies", "palettes", "mp3", "scripts", "radio.json", "apploop.json"}
+)
+# The one form of a path of a file that may be read: a flat file in a folder
+# whose files are no secret, with the folder in capital letters.
+_READABLE_FILE: Final = re.compile(r"/(?:ICONS|MELODIES|PALETTES)/[A-Za-z0-9._-]+")
 
 
 class RefusedRequestError(Exception):
@@ -251,7 +274,8 @@ def _template_pattern(path: str, *, any_name: bool = False) -> re.Pattern[str]:
 _READ_ROUTES: Final = tuple(
     _template_pattern(route.path, any_name=route.feature in _ANY_NAME_READ_FEATURES)
     for route in ROUTES
-    if route.method == "GET"
+    # The stored files are guarded by _is_readable_file, not by their pattern.
+    if route.method == "GET" and route.feature != "F48"
 )
 _WRITE_ROUTES: Final = tuple(
     (route.method, _template_pattern(route.path), route.feature)
@@ -393,6 +417,48 @@ def _has_body(request: httpx.Request) -> bool:
         return True
 
 
+def _is_download(path: str) -> bool:
+    """Tell whether a normalized path is one of a stored file or its folder."""
+    return path.split("/", 2)[1] in _DOWNLOAD_ROOTS
+
+
+def _is_readable_file(request: httpx.Request, path: str) -> bool:
+    """Tell whether a request is for one flat file that may be read.
+
+    The raw path is compared as it was sent, so nothing in it is encoded and it
+    holds no query. It must be the normalized path as well, apart from its case.
+    """
+    raw = request.url.raw_path.decode("ascii", "replace")
+    return (
+        _READABLE_FILE.fullmatch(raw) is not None
+        and ".." not in raw
+        and raw.casefold() == path
+    )
+
+
+def _check_download(request: httpx.Request, method: str, path: str) -> None:
+    """Refuse everything but a read of one flat file that may be read.
+
+    Every message leaves the path out, as it would hold the name of a file of the
+    owner.
+    """
+    why = None
+    if method not in READ_METHODS:
+        why = "only a GET or a HEAD is allowed"
+    elif not _is_readable_file(request, path):
+        why = "only a flat file of /ICONS, /MELODIES or /PALETTES may be read"
+    elif any(word in path for word in _FORBIDDEN_WORDS):
+        why = "it cannot be undone"
+    elif any(name.casefold() in _OVERRIDE_HEADERS for name in request.headers):
+        why = "the method is overridden by a header"
+    elif any(name.casefold() in _CODING_HEADERS for name in request.headers):
+        why = "the body has a coding that is not read"
+    elif _has_body(request):
+        why = "a read has a body"
+    if why is not None:
+        raise RefusedRequestError(f"{method}: refused, {why}")
+
+
 def check_request(request: httpx.Request, *, writes: bool) -> None:
     """Raise ``RefusedRequestError`` unless the request may be sent."""
     method = request.method.upper()
@@ -400,8 +466,12 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
         path = normalize_path(request.url.raw_path)
     except ValueError as error:
         raise RefusedRequestError(f"{method}: refused, {error}") from None
+    if _is_download(path):
+        _check_download(request, method, path)
+        return
     if path not in _KNOWN_PATHS and not path.startswith(_KNOWN_PREFIXES):
-        raise _refuse(method, path, "not a path of the API")
+        # The message has no path: it can be one that is encoded to hide a name.
+        raise RefusedRequestError(f"{method}: refused, not a path of the API")
     # Only the exact path is let by, so /settings/reset and every other path with
     # the word, and every method that changes something, stay refused.
     exempt = method in READ_METHODS and path == _SETTINGS_READ_PATH
