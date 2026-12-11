@@ -4,10 +4,19 @@ import re
 import unicodedata
 from typing import Final
 
-from awtrixng._requests.base import Operation, model_parser
+from awtrixng._requests.base import (
+    BodyLimit,
+    FilePart,
+    Operation,
+    model_parser,
+    parse_ok,
+)
 from awtrixng.models.files import FileList
 
 _PATH: Final = "/api/v1/files"
+_FIELD: Final = "file"
+# The clock decides by the content, so the true type of a file is not needed.
+_CONTENT_TYPE: Final = "application/octet-stream"
 # The folders that a file can be uploaded to or deleted from, exactly as the
 # clock writes them.
 _ASSET_FOLDERS: Final = ("/ICONS", "/MELODIES", "/PALETTES", "/MP3")
@@ -136,4 +145,39 @@ def list_files(directory: str = "/ICONS") -> Operation[FileList]:
         path=_PATH,
         query={"dir": check_listed_folder(directory)},
         parse=model_parser(FileList),
+    )
+
+
+def upload_file(
+    data: bytes | bytearray | memoryview, directory: str, filename: str
+) -> Operation[None]:
+    """Upload ``data`` as the file ``filename`` in the folder ``directory``.
+
+    ``directory`` is exactly ``/ICONS``, ``/MELODIES``, ``/PALETTES`` or ``/MP3``.
+    The query holds it as ``dir``, and the body is multipart with one file in the
+    field ``file`` that is called ``filename`` and has the type
+    ``application/octet-stream``. A file of that name is replaced. The body is
+    built in memory: while it is sent, ``bytes`` are held twice and ``bytearray``
+    and ``memoryview`` data three times, as they are copied first.
+
+    ``ValueError`` is raised for a ``directory`` that is not one of the four, for
+    a ``filename`` that ``check_file_name`` refuses, and for ``data`` that is no
+    ``bytes``, ``bytearray`` or ``memoryview``. The messages never hold the
+    values. Nothing about the content is checked here and the size is not
+    limited: the clock refuses what does not fit the folder with 415, and a body
+    that is too large with 413.
+    """
+    checked_directory = check_asset_folder(directory)
+    checked_name = check_file_name(filename, checked_directory)
+    if not isinstance(data, bytes | bytearray | memoryview):
+        raise ValueError(  # noqa: TRY004
+            f"data must be bytes, not {type(data).__name__}"
+        )
+    return Operation(
+        method="POST",
+        path=_PATH,
+        query={"dir": checked_directory},
+        files=(FilePart(_FIELD, checked_name, bytes(data), _CONTENT_TYPE),),
+        parse=parse_ok,
+        body_limit=BodyLimit.NONE,
     )

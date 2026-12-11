@@ -24,6 +24,7 @@ import awtrixng
 from awtrixng import _requests
 from awtrixng._requests.audio import upload_mp3
 from awtrixng._requests.base import BodyLimit, Operation
+from awtrixng._requests.files import upload_file
 from tests.routes import ROUTES, Route
 
 _PARAMETER = re.compile(r"\{[a-z_]+\}")
@@ -175,7 +176,8 @@ def test_builder_requests_its_route(route: Route) -> None:
 # The body limit of a route that does not keep the default for JSON bodies. A
 # route that sends raw or multipart content must be listed here.
 _BODY_LIMITS: dict[Callable[..., Operation[object]], BodyLimit | int] = {
-    upload_mp3: BodyLimit.NONE
+    upload_file: BodyLimit.NONE,
+    upload_mp3: BodyLimit.NONE,
 }
 
 
