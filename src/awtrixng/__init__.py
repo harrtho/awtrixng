@@ -102,6 +102,7 @@ from awtrixng.models.draw import (
     DrawText,
     DrawValue,
 )
+from awtrixng.models.files import FileList, StoredFile
 from awtrixng.models.icons import IconMode, PlacedIcon, icon_data_url
 from awtrixng.models.names import AppName, MelodyName, Mp3Name
 from awtrixng.models.notification import Notification
@@ -203,6 +204,7 @@ __all__ = [
     "DrawValue",
     "Drawing",
     "DurationValue",
+    "FileList",
     "FontMetrics",
     "ForbiddenError",
     "GpioRules",
@@ -265,6 +267,7 @@ __all__ = [
     "Sound",
     "SoundInput",
     "SoundKind",
+    "StoredFile",
     "TextAlign",
     "TextCase",
     "TextFragment",
