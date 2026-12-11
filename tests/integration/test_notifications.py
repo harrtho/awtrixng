@@ -9,8 +9,9 @@ The queue is memory of the program that all tests of this folder share, and a
 held notification stays until it is dismissed. So the display is switched on and
 the mood light off before and after each test, and the queue is emptied. The
 requests that queue a notification are counted, so that a test that queued a few
-needs only as many dismissals; one that queued many dismisses them all. The
-tests run one after the other.
+needs only as many dismissals; one that queued many dismisses them all, and one
+that queued none dismisses nothing if the clock is seen idle. The tests run one
+after the other.
 
 No test sends a sound that the clock could play: awtrix-linux has no audio, so
 playback cannot be seen, and it is left to the checks on a clock. The empty
@@ -94,6 +95,7 @@ async def _wait_for(
     what: str,
     *,
     consecutive: int = 1,
+    step: float = _STEP,
 ) -> Screen:
     """Return a capture that is as wanted, or fail at the deadline.
 
@@ -109,11 +111,11 @@ async def _wait_for(
             return screen
         if time.monotonic() > end:
             pytest.fail(f"the screen did not show {what} within {_DEADLINE} s")
-        await asyncio.sleep(_STEP)
+        await asyncio.sleep(step)
 
 
-async def _wait_until_idle(clock: _Clock) -> None:
-    await _wait_for(clock, _is_idle, "the idle clock", consecutive=2)
+async def _wait_until_idle(clock: _Clock, *, step: float = _STEP) -> None:
+    await _wait_for(clock, _is_idle, "the idle clock", consecutive=2, step=step)
 
 
 async def _wait_until_blank(clock: _Clock) -> None:
@@ -130,23 +132,43 @@ class _Queued:
 _queued = _Queued()
 
 
+_DRAIN_STEP = 0.1
+
+
+class _Ended:
+    """Tell whether the last drain ended with the clock seen idle."""
+
+    def __init__(self) -> None:
+        self.clean = False
+
+
+_ended = _Ended()
+
+
 async def _drain(clock: _Clock, *, everything: bool = False) -> None:
     """Dismiss the notifications that were queued, and wait for the clock.
 
     Each dismissal removes the one that is shown, so one for each queued request
     is enough. With ``everything``, or after many requests, as many are made as
-    the queue can hold. The clock is looked at again after a moment, in case a
-    notification was still on its way.
+    the queue can hold, and the clock is looked at again after a moment, in case
+    a notification was still on its way. Nothing is dismissed when no request
+    queued one, and the clock is idle.
     """
+    _ended.clean = False
     many = everything or _queued.count > _FEW
-    attempts = _DRAIN_ATTEMPTS if many else max(_queued.count, 1)
+    attempts = _DRAIN_ATTEMPTS if many else _queued.count
     _queued.count = 0
-    for _ in range(attempts):
+    if attempts == 0 and _is_idle(await _capture(clock)):
+        _ended.clean = True
+        return
+    for _ in range(max(attempts, 1)):
         await resolve(clock.notifications.dismiss())
-    await _wait_until_idle(clock)
-    await asyncio.sleep(0.5)
-    await resolve(clock.notifications.dismiss())
-    await _wait_until_idle(clock)
+    await _wait_until_idle(clock, step=_DRAIN_STEP)
+    if many:
+        await asyncio.sleep(0.5)
+        await resolve(clock.notifications.dismiss())
+        await _wait_until_idle(clock, step=_DRAIN_STEP)
+    _ended.clean = True
 
 
 @pytest.fixture(autouse=True)
@@ -156,7 +178,9 @@ async def _empty_queue(
     """Start and end with an empty queue, the display on and the mood light off.
 
     Every request that queues a notification is counted, also one that is made
-    by hand with ``_send``, and the count tells how much is left to dismiss.
+    by hand with ``_send``, and the count tells how much is left to dismiss. The
+    queue is emptied at the first test, and after any test only when the last
+    drain did not end with the clock seen idle.
     """
     send = clock._send
 
@@ -168,7 +192,8 @@ async def _empty_queue(
     monkeypatch.setattr(clock, "_send", counting_send)
     await resolve(clock.display.on())
     await resolve(clock.display.clear_moodlight())
-    await _drain(clock)
+    if not _ended.clean:
+        await _drain(clock, everything=True)
     yield
     await resolve(clock.display.on())
     await resolve(clock.display.clear_moodlight())
