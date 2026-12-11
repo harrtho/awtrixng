@@ -22,6 +22,7 @@ from awtrixng._resources.audio import AudioResource
 from awtrixng._resources.device import DeviceResource
 from awtrixng._resources.display import DisplayResource
 from awtrixng._resources.files import FilesResource
+from awtrixng._resources.icons import IconsResource
 from awtrixng._resources.indicators import IndicatorsResource
 from awtrixng._resources.notifications import NotificationsResource
 from awtrixng._resources.settings import SettingsResource
@@ -107,6 +108,7 @@ class AwtrixClient:
         self.device = DeviceResource(self)
         self.display = DisplayResource(self)
         self.files = FilesResource(self)
+        self.icons = IconsResource(self)
         self.indicators = IndicatorsResource(self)
         self.notifications = NotificationsResource(self)
         self.settings = SettingsResource(self)

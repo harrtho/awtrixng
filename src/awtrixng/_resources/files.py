@@ -146,6 +146,12 @@ class FilesResource:
         The file is read completely into memory, and the request body is built
         from it in memory, so a file read from a path or ``bytes`` is held twice,
         and ``bytearray`` or ``memoryview`` data three times, while it is sent.
+        A file that is uploaded over an icon keeps the link of the icon to its
+        hub, with the checksum that was stored, which then can be stale (seen on
+        ``awtrix-linux``; see ``icons.origins`` and ``icons.set_origin``). A name
+        that is no valid icon name for ``icons.rename`` can be uploaded all the
+        same.
+
         No size limit applies here. The limit of the clock counts the whole
         multipart body: ``awtrix-linux`` took a file of 7 MiB and one of 8 MiB
         less 1 KiB, and a file of 8 MiB and above, also of 16 MiB, gave 413
@@ -208,8 +214,10 @@ class FilesResource:
         delete is not idempotent. Names are case sensitive there. With a folder
         that could not be written, a delete answered 404 while the file stayed
         listed (seen on ``awtrix-linux``). Deleting an icon also removes its link
-        to the icon hub (upstream documentation). Deleting a file of ``/MELODIES``
-        or ``/MP3`` removed it from ``audio.melodies.list`` and
+        to the icon hub (upstream documentation; seen on ``awtrix-linux`` for a
+        normal delete, while an icon whose link could not be removed was not
+        deleted, see ``icons.origins``). Deleting a file of ``/MELODIES`` or
+        ``/MP3`` removed it from ``audio.melodies.list`` and
         ``audio.mp3.list`` there (seen). Nothing is played.
         """
         self._client._send(delete_file(path))
@@ -348,6 +356,12 @@ class AsyncFilesResource:
         The file is read completely into memory, and the request body is built
         from it in memory, so a file read from a path or ``bytes`` is held twice,
         and ``bytearray`` or ``memoryview`` data three times, while it is sent.
+        A file that is uploaded over an icon keeps the link of the icon to its
+        hub, with the checksum that was stored, which then can be stale (seen on
+        ``awtrix-linux``; see ``icons.origins`` and ``icons.set_origin``). A name
+        that is no valid icon name for ``icons.rename`` can be uploaded all the
+        same.
+
         No size limit applies here. The limit of the clock counts the whole
         multipart body: ``awtrix-linux`` took a file of 7 MiB and one of 8 MiB
         less 1 KiB, and a file of 8 MiB and above, also of 16 MiB, gave 413
@@ -412,8 +426,10 @@ class AsyncFilesResource:
         delete is not idempotent. Names are case sensitive there. With a folder
         that could not be written, a delete answered 404 while the file stayed
         listed (seen on ``awtrix-linux``). Deleting an icon also removes its link
-        to the icon hub (upstream documentation). Deleting a file of ``/MELODIES``
-        or ``/MP3`` removed it from ``audio.melodies.list`` and
+        to the icon hub (upstream documentation; seen on ``awtrix-linux`` for a
+        normal delete, while an icon whose link could not be removed was not
+        deleted, see ``icons.origins``). Deleting a file of ``/MELODIES`` or
+        ``/MP3`` removed it from ``audio.melodies.list`` and
         ``audio.mp3.list`` there (seen). Nothing is played.
         """
         await self._client._send(delete_file(path))

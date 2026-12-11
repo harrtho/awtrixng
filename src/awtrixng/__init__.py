@@ -16,6 +16,7 @@ from awtrixng._resources.audio import (
 from awtrixng._resources.device import AsyncDeviceResource, DeviceResource
 from awtrixng._resources.display import AsyncDisplayResource, DisplayResource
 from awtrixng._resources.files import AsyncFilesResource, FilesResource
+from awtrixng._resources.icons import AsyncIconsResource, IconsResource
 from awtrixng._resources.indicators import AsyncIndicatorsResource, IndicatorsResource
 from awtrixng._resources.notifications import (
     AsyncNotificationsResource,
@@ -160,6 +161,7 @@ __all__ = [
     "AsyncDeviceResource",
     "AsyncDisplayResource",
     "AsyncFilesResource",
+    "AsyncIconsResource",
     "AsyncIndicatorsResource",
     "AsyncNotificationsResource",
     "AsyncSettingsResource",
@@ -215,6 +217,7 @@ __all__ = [
     "Hsv",
     "IconMode",
     "IconOrigin",
+    "IconsResource",
     "IndicatorState",
     "IndicatorsResource",
     "InsufficientStorageError",
