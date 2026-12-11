@@ -29,6 +29,7 @@ from awtrixng import (
     DrawPixels,
     FilesResource,
     Hsv,
+    IconsResource,
     IndicatorsResource,
     Notification,
     NotificationsResource,
@@ -66,13 +67,18 @@ from awtrixng._requests.audio import (
     stop_audio,
     upload_mp3,
 )
-from awtrixng._requests.base import BodyLimit
+from awtrixng._requests.base import BodyLimit, encode_json
 from awtrixng._requests.display import update_moodlight, update_overlay
 from awtrixng._requests.files import (
     delete_file,
     download_file,
     list_files,
     upload_file,
+)
+from awtrixng._requests.icons import (
+    delete_icon_origin,
+    rename_icon,
+    set_icon_origin,
 )
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.limits import LARGE_LIMIT, check_size, payload_too_large
@@ -103,6 +109,13 @@ def _app() -> PushedApp:
 def _too_large() -> None:
     assert check_size(BodyLimit.PLATFORM, LARGE_LIMIT + 1).name == "REFUSE"
     raise payload_too_large(BodyLimit.PLATFORM, LARGE_LIMIT + 1)
+
+
+def _origin_too_large() -> None:
+    operation = set_icon_origin("a.gif", "h" * 1100, "a", "0" * 64)
+    size = len(encode_json(operation.json_body))
+    assert check_size(operation.body_limit, size).name == "REFUSE"
+    raise payload_too_large(operation.body_limit, size)
 
 
 # A phrase of a row of the table in the readme, a call that the row says is
@@ -880,6 +893,29 @@ _CASES: list[_Case] = [
             lambda: download_file(_bad(5)),
         )
     ),
+    *(
+        (
+            "A value of `icons.rename`, `icons.set_origin` or `icons.delete_origin`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: rename_icon(_bad(None), "b.gif"),
+            lambda: rename_icon("a.gif", _bad(5)),
+            lambda: rename_icon("a\ud800", "b.gif"),
+            lambda: set_icon_origin(_bad(None), "h", "s", "c"),
+            lambda: set_icon_origin("a.gif", _bad(b"h"), "s", "c"),
+            lambda: set_icon_origin("a.gif", "h", _bad(["s"]), "c"),
+            lambda: set_icon_origin("a.gif", "h", "s", "c\ud800"),
+            lambda: delete_icon_origin(_bad(None)),
+            lambda: delete_icon_origin("a\ud800"),
+        )
+    ),
+    (
+        "An `icons.set_origin` whose encoded body",
+        _origin_too_large,
+        PayloadTooLargeError,
+    ),
     # Size.
     ("A request body of more than 2 MiB", _too_large, PayloadTooLargeError),
 ]
@@ -993,6 +1029,7 @@ _RESOURCES = {
     "device": DeviceResource,
     "display": DisplayResource,
     "files": FilesResource,
+    "icons": IconsResource,
     "indicators": IndicatorsResource,
     "notifications": NotificationsResource,
     "settings": SettingsResource,

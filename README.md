@@ -52,7 +52,9 @@ stored melodies, which was seen on `awtrix-linux` only as well, and lists,
 uploads, renames and deletes MP3 files, which was seen there only too. It also
 lists, uploads, deletes and downloads files in the four asset folders (icons,
 melodies, palettes and MP3 files), and downloads the files of the scripts and
-two lists of the clock, which was seen on `awtrix-linux` only as well.
+two lists of the clock, which was seen on `awtrix-linux` only as well. It also
+renames icons and saves, reads and removes their links to the icon hub, which was
+seen there only too.
 
 Guides for the apps and for the settings are in
 [`docs/apps.md`](https://github.com/harrtho/awtrixng/blob/main/docs/apps.md) and
@@ -1126,6 +1128,109 @@ nor `/apploop.json`, is ever read, in any case or encoding, and a `files.downloa
 of them is refused with every option. No hardware test downloads a file. Nothing
 about files was seen on a clock.
 
+### Icons
+
+An icon of `/ICONS` can be renamed with `icons.rename`, and its link to the icon
+hub that it came from can be saved, read and removed with `icons.set_origin`,
+`icons.origins` and `icons.delete_origin`. The files themselves are uploaded and
+deleted with `files.upload` and `files.delete`. Nothing here plays a sound. All
+of it was seen on `awtrix-linux` only, not on a clock.
+
+```python
+import hashlib
+from pathlib import Path
+
+from awtrixng import AwtrixClient
+
+# The checksum of the file is the caller's to compute.
+sha256 = hashlib.sha256(Path("post.gif").read_bytes()).hexdigest()
+
+with AwtrixClient("awtrix.local") as clock:
+    clock.icons.rename("mail.gif", "post.gif")
+    clock.icons.set_origin("post.gif", "https://hub.example.org/icons/", "post", sha256)
+    for origin in clock.icons.origins():  # a list of IconOrigin
+        print(origin.name, origin.hub, origin.slug, origin.sha256)
+    clock.icons.delete_origin("post.gif")
+```
+
+Every name is the full file name of the icon with its extension, as
+`files.list` gives it, such as `mail.gif`. The clock takes 1 to 32 letters,
+digits, underscores or hyphens followed by `.gif` or `.jpg` (upstream
+documentation; `awtrix-linux` refused anything else with 400). The library only
+refuses what is no `str` or cannot be written as UTF-8, and leaves the form of
+every name, hub, slug and checksum to the clock, which answers 400 with
+`BadRequestError`. `files.upload` takes any name for `/ICONS`, so `files.list`
+can show an icon, such as `a.png` or one with a space, that `icons.rename` and the
+links cannot handle.
+
+`rename(old, new)` returns `None`, and `new` keeps the extension of `old`. A
+missing icon raises `NotFoundError` (404). A name that is taken raises
+`ConflictError` (409, code `nameTaken`, field `to`), which is not retried; on
+`awtrix-linux` this applied also if an icon with the same name part and the
+other extension existed. A changed extension gave 400 with the code
+`invalidName`, the message `extension must stay` and the field `to`, and a
+change of the case alone was accepted. A rename to the same name gave 200 and is
+sent as any other. The link of the icon is moved with the file. Nothing else that
+names the icon is changed: an app, a notification or a script that uses the old
+name shows no icon afterwards, and the library cannot find them. A request that
+timed out is never retried and may have renamed the icon all the same, so a
+repeated call would then raise `NotFoundError` or `ConflictError`.
+
+`set_origin(name, hub, slug, sha256)` returns `None`. A link is replaced as a
+whole, and the same call can be sent again. On `awtrix-linux` the clock took, for
+the name, a `.gif` or `.jpg` file of 1 to 32 characters; for the hub, an
+`https://` address that ends in `/icons/`, of at most 240 characters, without a
+user name, a query, a fragment, a `%` or a dot segment (a port, a path in front
+of `/icons/` and an upper-case host were taken); for the slug 1 to 32 of `a-z`,
+`0-9`, `_` and `-`; and for the checksum 64 lower-case hexadecimal digits. Every
+value that it took was stored as it was sent. The library never computes the
+checksum: it is the checksum of the local file at the time of the call, and the
+caller is responsible for it and for keeping it current. The encoded body must
+not be larger than 1024 bytes, which `awtrix-linux` took and refused at 1025 with
+413; the library raises `PayloadTooLargeError` without sending it. An icon that
+does not exist raises `NotFoundError` (404), a store that cannot be written
+raises `ApiError` with the code `storageError` (500), and the earlier link is
+kept. The upstream documentation adds 507 for 64 links or 16 KiB, raised as
+`InsufficientStorageError`, which was not seen; a 507 whose message contains
+`not saved yet` raises `NotPersistedError`, also not seen for these calls.
+
+`origins()` returns a list of `IconOrigin`, in the order of the clock, each with
+`name`, `hub`, `slug` and `sha256`, every one of them `str` or `None`; an empty
+list is a valid answer, and unknown keys are kept. The answer must hold the key
+`icons`, otherwise `InvalidResponseError` is raised. The upstream documentation
+says that the list holds at most 64 links and leaves out links of icons that no
+longer exist. A damaged store file was answered with 500 and the code
+`storageError`.
+
+`delete_origin(name)` returns `None` and sends a `DELETE` with the name as the
+query value `name`. The clock answered 200 also for an icon without a link and
+for an icon that does not exist, so the call can be repeated and does not tell
+whether a link was there.
+
+The links and the files belong together. `files.delete` of an icon removes its
+link, and on `awtrix-linux` an icon whose link could not be removed was not
+deleted (500). A file that is uploaded over an icon keeps the link and the
+checksum that was stored, which then is stale; the library does not update it.
+Links survived a restart of the program. A busy clock (503) is retried, and a
+request that timed out is not. With a login set, every call needs the
+credentials and raises `AuthenticationError` without them. The upstream
+documentation adds 403 in setup mode, raised as `ForbiddenError`; not seen.
+
+The name of `delete_origin` is part of the URL, so it is written to the `httpx`
+log at the level INFO. The debug log of the `awtrixng` logger holds the method
+and the path only, and never a query or a body. The links hold no secret that
+the library knows of, but the hub and the slug name the source of an icon of the
+owner.
+
+On the hardware tests, `rename`, `set_origin` and `delete_origin` are always
+refused, with every option, as they would break the apps of the owner that name
+an icon or replace or erase a link of the owner, and so is any request under
+`/api/v1/icons` that is not a `GET`. `origins` is passed only as a `GET` of
+exactly `/api/v1/icons/origins`, written as it is, with no query and no body. A
+test that reads the links, with types only, was not run on a clock yet. No
+hardware test renames an icon or saves or removes a link, and nothing about
+icons was seen on a clock.
+
 ### Inputs that the library refuses
 
 The library refuses the inputs below before it sends anything. A refused call
@@ -1218,6 +1323,9 @@ last column says where to read more.
 | A `files.upload` of bytes without a `filename`, of a path whose name is not valid, and of a `source` that is neither a path nor `bytes`, `bytearray` or `memoryview` | `ValueError` | A choice of this library: a `str` is never read as content, and the name is checked before a file is read. | Files |
 | A `path` of `files.delete` that is not `/FOLDER/name` with one of the four folders | `ValueError` | A choice of this library: awtrix-linux answered 400 `invalidPath` for a folder outside of the four and for `..`, and deleted a name written with a double slash between the folder and the name (`//ICONS/x` gave 400). | Files |
 | A `path` of `files.download` that is no `str`, is none of `/apploop.json` and `/radio.json`, and does not start with `/ICONS/`, `/MELODIES/`, `/PALETTES/`, `/MP3/` or `/SCRIPTS/` in capitals followed by a name, has more than 8 segments, an empty segment, a `.` or `..` segment or two dots in a row, or holds a control character or a backslash | `ValueError` | A choice of this library, so that a path names one file: awtrix-linux served the same file for a double slash, a `.` segment and an encoded slash or letter, answered `..`, a folder in another case and a folder name without its slash with 404 `unknown route`, and a line break with 404 and no body. | Files |
+| **Icons** | | | |
+| A value of `icons.rename`, `icons.set_origin` or `icons.delete_origin` that is no `str`, `None` included, or holds a lone surrogate | `ValueError` | A choice of this library: the value becomes a part of the body or of the query, and a lone surrogate cannot be written as UTF-8. The form of a name, a hub, a slug and a checksum is left to the clock, which answered 400 for what did not fit in awtrix-linux. | Icons |
+| An `icons.set_origin` whose encoded body is larger than 1024 bytes | `PayloadTooLargeError` | awtrix-linux took a body of 1024 bytes and answered 413 for 1025, so the library does not send it. | Icons |
 | **Size** | | | |
 | A request body of more than 2 MiB, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3`, but not an MP3 upload or a file upload, which have no limit here | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took more. | Connections |
 
