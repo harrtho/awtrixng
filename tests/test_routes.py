@@ -32,10 +32,54 @@ _PACKAGE = Path(awtrixng.__file__).parent
 _SPECIFICATION = Path(__file__).parent.parent / "feature-specification.md"
 
 
+# What "*" stands for: one or more segments, none of them empty, "." or "..".
+_WILDCARD = r"(?!\.{1,2}(?:/|$))[^/]+(?:/(?!\.{1,2}(?:/|$))[^/]+)*"
+
+
 def _matches(template: str, path: str) -> bool:
-    """Return whether a path is the one of a template."""
+    """Return whether a path is the one of a template.
+
+    A name in braces stands for one segment, and ``*`` for one or more.
+    """
     literals = _PARAMETER.split(template)
-    return re.fullmatch("[^/]+".join(map(re.escape, literals)), path) is not None
+    pattern = "[^/]+".join(
+        re.escape(literal).replace(r"\*", _WILDCARD) for literal in literals
+    )
+    return re.fullmatch(pattern, path) is not None
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/ICONS/a.gif", "/ICONS/a/b.gif", "/ICONS/a/b/c", "/ICONS/.a", "/ICONS/a%2Fb"],
+)
+def test_a_wildcard_stands_for_one_or_more_names(path: str) -> None:
+    assert _matches("/ICONS/*", path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/ICONS",
+        "/ICONS/",
+        "/ICONS//a.gif",
+        "/ICONS/a.gif/",
+        "/ICONS/./a.gif",
+        "/ICONS/../a.gif",
+        "/ICONS/a/..",
+        "/ICONS/a/./b",
+        "/MELODIES/a.gif",
+        "/icons/a.gif",
+        "/ICONS/*x/",
+    ],
+)
+def test_a_wildcard_does_not_stand_for_an_empty_or_dot_segment(path: str) -> None:
+    assert not _matches("/ICONS/*", path)
+
+
+def test_a_template_without_a_wildcard_is_taken_as_it_is() -> None:
+    assert _matches("/radio.json", "/radio.json")
+    assert not _matches("/radio.json", "/radioxjson")
+    assert not _matches("/a/{name}", "/a/b/c")
 
 
 def _request_modules() -> list[ModuleType]:

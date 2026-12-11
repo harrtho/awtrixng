@@ -261,7 +261,11 @@ def test_the_files_routes_of_the_package_are_compared() -> None:
 
 
 def test_the_files_routes_are_those_of_the_route_table() -> None:
-    table = {(route.method, route.path) for route in ROUTES if route.feature >= "F45"}
+    table = {
+        (route.method, route.path)
+        for route in ROUTES
+        if route.feature in {"F45", "F46", "F47"}
+    }
 
     assert table == _FILES_ROUTES
 
