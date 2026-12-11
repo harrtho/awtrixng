@@ -826,6 +826,101 @@ def test_mp3_calls_that_mypy_refuses_are_refused_at_runtime(
     assert handler.sent == []
 
 
+_FILES = "/api/v1/files"
+_FILES_ANSWER = {
+    "files": [{"name": "tune.txt", "size": 30}, {"size": 3}],
+    "usedBytes": 16,
+    "totalBytes": 8388608,
+}
+
+
+class _FilesClock:
+    """A handler that notes what is sent and answers like a clock with files."""
+
+    def __init__(self) -> None:
+        self.sent: _Sent = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.sent.append(
+            (request.method, request.url.raw_path.decode(), request.read())
+        )
+        if request.method == "GET":
+            return httpx.Response(200, json=_FILES_ANSWER)
+        return ok_answer()
+
+
+def _without_bodies(sent: _Sent) -> list[tuple[str, str]]:
+    # A multipart body holds a random boundary, so only method and path are kept.
+    return [(method, path) for method, path, _ in sent]
+
+
+_FILE_CHANGES: list[tuple[str, str]] = [
+    ("POST", f"{_FILES}?dir=%2FICONS"),
+    ("POST", f"{_FILES}?dir=%2FPALETTES"),
+    ("POST", f"{_FILES}?dir=%2FICONS"),
+    ("POST", f"{_FILES}?dir=%2FICONS"),
+    ("POST", f"{_FILES}?dir=%2FMP3"),
+    ("DELETE", f"{_FILES}?path=%2FICONS%2Fa.gif"),
+]
+
+
+def test_the_files_are_used(tmp_path: Path) -> None:
+    (tmp_path / "a.gif").write_bytes(b"GIF89a")
+    handler = _FilesClock()
+
+    with AwtrixClient("clock.invalid", transport=httpx.MockTransport(handler)) as clock:
+        names = usage.list_the_files(clock)
+        usage.upload_and_delete_files(clock, tmp_path)
+
+    assert names == ["tune.txt"]
+    assert _without_bodies(handler.sent) == [
+        ("GET", f"{_FILES}?dir=%2FMELODIES"),
+        ("GET", f"{_FILES}?dir=%2FICONS"),
+        *_FILE_CHANGES,
+    ]
+    assert handler.sent[-1][2] == b""
+
+
+async def test_the_files_are_used_with_the_async_client(tmp_path: Path) -> None:
+    (tmp_path / "a.gif").write_bytes(b"GIF89a")
+    handler = _FilesClock()
+    transport = httpx.MockTransport(handler)
+
+    async with AsyncAwtrixClient("clock.invalid", transport=transport) as clock:
+        total = await usage.list_the_files_of_async_clock(clock)
+        await usage.upload_and_delete_files_of_async_clock(clock, tmp_path)
+
+    assert total == 8388608
+    assert _without_bodies(handler.sent) == [
+        ("GET", f"{_FILES}?dir=%2FICONS"),
+        ("POST", f"{_FILES}?dir=%2FICONS"),
+        ("POST", f"{_FILES}?dir=%2FICONS"),
+        ("DELETE", f"{_FILES}?path=%2FICONS%2Fa.gif"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        usage.upload_a_file_from_a_number,
+        usage.delete_a_file_with_a_number_as_its_path,
+    ],
+)
+def test_file_calls_that_mypy_refuses_are_refused_at_runtime(
+    call: Callable[[AwtrixClient], None],
+) -> None:
+    handler = _FilesClock()
+
+    transport = httpx.MockTransport(handler)
+    with (
+        AwtrixClient("clock.invalid", transport=transport) as clock,
+        pytest.raises(ValueError),
+    ):
+        call(clock)
+
+    assert handler.sent == []
+
+
 _PLAY = "/api/v1/audio/play"
 _STOP = "/api/v1/audio/stop"
 

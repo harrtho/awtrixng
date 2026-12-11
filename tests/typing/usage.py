@@ -36,6 +36,7 @@ from awtrixng import (
     DrawRect,
     DrawText,
     DrawValue,
+    FileList,
     Hsv,
     IconMode,
     Melody,
@@ -66,6 +67,7 @@ from awtrixng import (
     SettingsUpdate,
     Sound,
     SoundInput,
+    StoredFile,
     TextAlign,
     TextCase,
     TextFragment,
@@ -359,6 +361,46 @@ def upload_an_mp3_file_from_a_number(clock: AwtrixClient) -> None:
 
 def delete_an_mp3_file_with_a_number_as_its_name(clock: AwtrixClient) -> None:
     clock.audio.mp3.delete(5)  # type: ignore[arg-type]
+
+
+def list_the_files(clock: AwtrixClient) -> list[str]:
+    files = clock.files.list("/MELODIES")
+    assert_type(files, FileList)
+    assert_type(files.files, list[StoredFile])
+    assert_type(files.used_bytes, int | None)
+    assert_type(clock.files.list(), FileList)
+    return [file.name for file in files.files if file.name is not None]
+
+
+async def list_the_files_of_async_clock(clock: AsyncAwtrixClient) -> int | None:
+    files = await clock.files.list()
+    assert_type(files.files, list[StoredFile])
+    return files.total_bytes
+
+
+def upload_and_delete_files(clock: AwtrixClient, folder: Path) -> None:
+    assert_type(clock.files.upload(folder / "a.gif"), None)
+    clock.files.upload(str(folder / "a.gif"), "/PALETTES")
+    clock.files.upload(b"GIF89a", "/ICONS", "raw.gif")
+    clock.files.upload(bytearray(b"GIF89a"), filename="array.gif")
+    clock.files.upload(memoryview(b"GIF89a"), directory="/MP3", filename="view.mp3")
+    assert_type(clock.files.delete("/ICONS/a.gif"), None)
+
+
+async def upload_and_delete_files_of_async_clock(
+    clock: AsyncAwtrixClient, folder: Path
+) -> None:
+    await clock.files.upload(folder / "a.gif")
+    await clock.files.upload(b"GIF89a", "/ICONS", "raw.gif")
+    await clock.files.delete("/ICONS/a.gif")
+
+
+def upload_a_file_from_a_number(clock: AwtrixClient) -> None:
+    clock.files.upload(5, "/ICONS", "a.gif")  # type: ignore[arg-type]
+
+
+def delete_a_file_with_a_number_as_its_path(clock: AwtrixClient) -> None:
+    clock.files.delete(5)  # type: ignore[arg-type]
 
 
 def play_sounds(clock: AwtrixClient) -> None:
