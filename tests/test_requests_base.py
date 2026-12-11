@@ -25,6 +25,7 @@ from awtrixng._requests.base import (
     encode_json,
     list_parser,
     model_parser,
+    parse_bytes,
     parse_ok,
     parse_text,
     quote_segment,
@@ -263,6 +264,26 @@ def test_text_is_read(content: bytes, text: str) -> None:
 def test_text_that_is_not_utf_8_is_invalid() -> None:
     with pytest.raises(InvalidResponseError):
         _read(parse_text, b"\xff")
+
+
+@pytest.mark.parametrize(
+    "content", [b"", b"\xff\x00\xfe", b'{"ok":true}', b"\xc3\xa4", b"x" * 100_000]
+)
+def test_bytes_are_returned_as_they_are(content: bytes) -> None:
+    operation = Operation(method="GET", path="/a", parse=parse_bytes)
+
+    answer = read_answer(operation, 200, {}, content)
+
+    assert_type(answer, bytes)
+    assert answer == content
+
+
+def test_bytes_ignore_the_headers() -> None:
+    operation = Operation(method="GET", path="/a", parse=parse_bytes)
+
+    answer = read_answer(operation, 200, {"content-type": "application/json"}, b"{")
+
+    assert answer == b"{"
 
 
 def test_model_is_read() -> None:
