@@ -1615,20 +1615,34 @@ tests/integration/run.sh
 ```
 
 It builds an image of firmware release 1.3.0, which takes a few minutes the first
-time, starts a container that only your computer can reach, runs the tests and
-removes the container. The image is kept, so that later runs start quickly.
+time, starts containers that only your computer can reach, runs the tests and
+removes the containers. The image is kept, so that later runs start quickly.
 Arguments of the script are passed to pytest. To use an image that exists already
 instead of building one, set `AWTRIX_LINUX_IMAGE` to its name.
+
+The tests run in parallel with pytest-xdist, on one worker and one container each.
+`AWTRIX_INTEGRATION_WORKERS` sets the number of workers, from 1 to 16. The default
+is the number of processors, but at most 4. On a computer with 12 processors, the
+tests took about 3.5 minutes with 4 workers and about 13.8 minutes with one
+container. A value of 1 runs the tests one after the other in one container. Each
+container is a program of its own that needs memory and processor time, and the
+tests of one module always run on the same worker, so a computer with little of
+either can use fewer workers. A `-n` in the arguments must not exceed the number of
+containers, so `-n auto` fails if it starts more workers than there are containers.
 
 The firmware has its own license, the PolyForm Noncommercial License 1.0.0. It is
 downloaded while the image is built. Do not publish the image or anything from it.
 
-`AWTRIX_LINUX_URL`, which the script sets, is the address that the tests use. They
-expect a new clock of that release, and they may change it, so do not set the
-variable to a clock that you use.
+`AWTRIX_LINUX_URL`, which the script sets, is the address that the tests use. With
+more than one worker the script also sets `AWTRIX_LINUX_URLS`, a list of addresses
+separated by commas, in which empty entries are dropped and no address may appear
+twice. The worker `gw0` takes the first, `gw1` the second and so
+on. A worker without an address of its own fails, so that two workers never share a
+program. The tests expect a new clock of that release, and they may change it, so do not
+set the variables to a clock that you use.
 
-Before the first of these tests, the address is checked, and all of them fail if
-it is refused:
+Before the first of these tests of a worker, its address is checked, and all of them
+fail if it is refused:
 
 - Its host must be `localhost` or a loopback address, such as `127.0.0.1`.
   Nothing is sent to another host. To use a program on another computer, set

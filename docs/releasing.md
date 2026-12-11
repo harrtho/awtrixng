@@ -135,7 +135,9 @@ Run these on the commit that you will tag, in this order.
    uv run python -m scripts.check_dist dist
    ```
 
-2. The integration tests against `awtrix-linux`: `tests/integration/run.sh`.
+2. The integration tests against `awtrix-linux`: `tests/integration/run.sh`. It runs
+   them on up to 4 containers at once; `AWTRIX_INTEGRATION_WORKERS=1` runs them in
+   one container, one after the other.
 3. Set the variables of the clocks as the README describes under Hardware tests,
    and run the hardware tests on both clocks, first reading only, then with
    changes:
