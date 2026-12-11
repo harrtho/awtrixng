@@ -6,7 +6,8 @@ firmware release to compare with:
     uv run python -m scripts.check_upstream_routes path/to/openapi.yaml
 
 It lists the routes that only the file has, and those that only
-``tests/routes.py`` has. The names of path parameters do not count. The exit
+``tests/routes.py`` has. The names of path parameters do not count. The stored
+files that the clock serves outside of its API are not compared. The exit
 status is 0 if there are no differences, 1 if there are some and 2 if the file
 cannot be used.
 """
@@ -30,6 +31,12 @@ _PARAMETER: Final = re.compile(r"\{[^{}/]*\}")
 
 # A method and a path, such as ("GET", "/api/v1/device").
 Route = tuple[str, str]
+
+# The stored files that the clock serves outside of its API (F48). An OpenAPI
+# file does not describe them, so they are left out on both sides.
+_STATIC_ROUTES: Final = frozenset(
+    (route.method, route.path) for route in ROUTES if route.feature == "F48"
+)
 
 
 class _Loader(yaml.SafeLoader):  # type: ignore[misc]
@@ -112,7 +119,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
         # A broken file can make the loader raise almost any error.
         # Exits with status 2.
         parser.error(f"cannot use {file}: {error}")
-    package = {(route.method, route.path) for route in ROUTES}
+    package = {(route.method, route.path) for route in ROUTES} - _STATIC_ROUTES
+    upstream -= _STATIC_ROUTES
     only_upstream = missing_from(upstream, package)
     only_package = missing_from(package, upstream)
     if not only_upstream and not only_package:
