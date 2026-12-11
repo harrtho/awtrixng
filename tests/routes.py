@@ -47,7 +47,7 @@ from awtrixng._requests.display import (
     update_overlay,
     update_power,
 )
-from awtrixng._requests.files import delete_file, list_files, upload_file
+from awtrixng._requests.files import delete_file, download_file, list_files, upload_file
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.settings import get_settings, reset_settings, update_settings
@@ -63,7 +63,7 @@ class Route:
 
     feature: str
     method: str
-    # A name in braces stands for one segment of the path.
+    # A name in braces stands for one segment of the path, and "*" for one or more.
     path: str
     builder: Callable[..., Operation[object]]
     # What the builder is called with.
@@ -215,4 +215,11 @@ ROUTES: Final = (
         {"data": b"x", "directory": "/ICONS", "filename": "x.gif"},
     ),
     Route("F47", "DELETE", "/api/v1/files", delete_file, {"path": "/ICONS/x.gif"}),
+    Route("F48", "GET", "/ICONS/*", download_file, {"path": "/ICONS/a.gif"}),
+    Route("F48", "GET", "/MELODIES/*", download_file, {"path": "/MELODIES/a.txt"}),
+    Route("F48", "GET", "/PALETTES/*", download_file, {"path": "/PALETTES/a.txt"}),
+    Route("F48", "GET", "/MP3/*", download_file, {"path": "/MP3/a.mp3"}),
+    Route("F48", "GET", "/SCRIPTS/*", download_file, {"path": "/SCRIPTS/a.ax"}),
+    Route("F48", "GET", "/apploop.json", download_file, {"path": "/apploop.json"}),
+    Route("F48", "GET", "/radio.json", download_file, {"path": "/radio.json"}),
 )

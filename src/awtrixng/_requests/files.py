@@ -9,7 +9,9 @@ from awtrixng._requests.base import (
     FilePart,
     Operation,
     model_parser,
+    parse_bytes,
     parse_ok,
+    quote_segment,
 )
 from awtrixng.models.files import FileList
 
@@ -21,6 +23,12 @@ _CONTENT_TYPE: Final = "application/octet-stream"
 # clock writes them.
 _ASSET_FOLDERS: Final = ("/ICONS", "/MELODIES", "/PALETTES", "/MP3")
 _MP3_FOLDER: Final = "/MP3"
+# What a download can name: any file below one of these folders, and the two
+# files of the clock that are outside of them.
+_DOWNLOAD_FOLDERS: Final = (*_ASSET_FOLDERS, "/SCRIPTS")
+_DOWNLOAD_FILES: Final = frozenset({"/apploop.json", "/radio.json"})
+# The most segments of a path to download, the folder included.
+_MAX_DOWNLOAD_SEGMENTS: Final = 8
 # What the clock takes as the name of a file in /MP3, with the ending.
 _MP3_FILE_NAME: Final = re.compile(r"[A-Za-z0-9_-]{1,32}\.mp3")
 
@@ -124,6 +132,43 @@ def check_file_path(path: str) -> str:
     return checked
 
 
+def check_download_path(path: str) -> str:
+    """Return the path of a file to download, after it has been checked.
+
+    The path is one of ``/apploop.json`` and ``/radio.json``, or it starts with
+    ``/ICONS/``, ``/MELODIES/``, ``/PALETTES/``, ``/MP3/`` or ``/SCRIPTS/``, in
+    capital letters, followed by a name, which may lie in folders of its own. It
+    has at most 8 segments, the folder included. A path is refused if it is no
+    text or cannot be written as UTF-8, holds a control character or a backslash,
+    has an empty segment (a double slash or a slash at its end), a ``.`` or ``..``
+    segment, or two dots in a row anywhere. The message of ``ValueError`` never
+    holds the path.
+    """
+    checked = _is_text_for_the_wire(path, "a path")
+    if _has_control_character(checked):
+        raise ValueError("a path must not hold a control character")
+    if "\\" in checked:
+        raise ValueError("a path must not hold a backslash")
+    if checked in _DOWNLOAD_FILES:
+        return checked
+    folder = next((f for f in _DOWNLOAD_FOLDERS if checked.startswith(f + "/")), None)
+    if folder is None:
+        raise ValueError(
+            "a path must be /apploop.json, /radio.json or start with one of "
+            + ", ".join(folder + "/" for folder in _DOWNLOAD_FOLDERS)
+        )
+    segments = checked.split("/")[1:]
+    if len(segments) > _MAX_DOWNLOAD_SEGMENTS:
+        raise ValueError(f"a path must have at most {_MAX_DOWNLOAD_SEGMENTS} segments")
+    if "" in segments:
+        raise ValueError("a path must not have an empty segment")
+    if ".." in checked:
+        raise ValueError("a path must not hold two dots in a row")
+    if "." in segments:
+        raise ValueError("a path must not have a . segment")
+    return checked
+
+
 def list_files(directory: str = "/ICONS") -> Operation[FileList]:
     """Read the files of the folder ``directory`` and the storage in use.
 
@@ -201,4 +246,31 @@ def delete_file(path: str) -> Operation[None]:
         path=_PATH,
         query={"path": check_file_path(path)},
         parse=parse_ok,
+    )
+
+
+def download_file(path: str) -> Operation[bytes]:
+    """Download the file at ``path`` and return its content as ``bytes``.
+
+    ``path`` is checked by ``check_download_path``: ``/apploop.json``,
+    ``/radio.json``, or a file below ``/ICONS/``, ``/MELODIES/``, ``/PALETTES/``,
+    ``/MP3/`` or ``/SCRIPTS/``, which may lie in folders of its own. Every segment
+    is encoded, so a character such as ``?``, ``#`` or ``%`` is part of a name and
+    never ends the path. The request is a ``GET`` without a body and a query, and
+    asks for the content as it is stored with ``Accept-Encoding: identity``. The
+    whole file is read into memory, and no size limit applies. The content is
+    never read as JSON or text, whatever its type, and an empty file is a valid
+    answer.
+
+    ``ValueError`` is raised for a ``path`` that is refused; the message never
+    holds the path. A file that does not exist, and a folder, are answered with 404
+    and raised as ``NotFoundError``.
+    """
+    checked = check_download_path(path)
+    encoded = "/".join(quote_segment(segment) for segment in checked.split("/")[1:])
+    return Operation(
+        method="GET",
+        path="/" + encoded,
+        headers={"Accept-Encoding": "identity"},
+        parse=parse_bytes,
     )
