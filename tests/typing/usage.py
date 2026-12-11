@@ -403,6 +403,22 @@ def delete_a_file_with_a_number_as_its_path(clock: AwtrixClient) -> None:
     clock.files.delete(5)  # type: ignore[arg-type]
 
 
+def download_files(clock: AwtrixClient) -> int:
+    icon = clock.files.download("/ICONS/a.gif")
+    assert_type(icon, bytes)
+    return len(icon) + len(clock.files.download("/radio.json"))
+
+
+async def download_files_of_async_clock(clock: AsyncAwtrixClient) -> bytes:
+    data = await clock.files.download("/SCRIPTS/clock/ding.mp3")
+    assert_type(data, bytes)
+    return data
+
+
+def download_a_file_with_a_number_as_its_path(clock: AwtrixClient) -> None:
+    clock.files.download(5)  # type: ignore[arg-type]
+
+
 def play_sounds(clock: AwtrixClient) -> None:
     clock.audio.play("ding")
     clock.audio.play(Sound.rtttl("d:d=4,o=5,b=120:c,e,g", loop=True))
