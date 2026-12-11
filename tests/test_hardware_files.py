@@ -1,8 +1,6 @@
 """Tests for what the safe transport does with the files of a clock.
 
-Nothing here opens a socket. Every listing here is refused because of its folder
-or its query; that a listing of an asset folder is allowed is checked where the
-route of the listing is part of the table of routes.
+Nothing here opens a socket.
 """
 
 import httpx
@@ -10,10 +8,13 @@ import pytest
 
 from tests.hardware.transport import (
     READ_METHODS,
+    REFUSED_FEATURES,
+    REVERSIBLE_FEATURES,
     RefusedRequestError,
     check_request,
     normalize_path,
 )
+from tests.routes import ROUTES
 
 _HOST = "http://clock.invalid"
 _PATH = "/api/v1/files"
@@ -200,3 +201,40 @@ def test_a_listing_with_a_body_is_refused(method: str) -> None:
 
 def test_the_path_of_the_files_is_normalized_like_every_other() -> None:
     assert normalize_path("/API/V1/%46iles/?dir=/SCRIPTS") == _PATH
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", sorted(READ_METHODS))
+@pytest.mark.parametrize("folder", ["/ICONS", "/MELODIES", "/PALETTES", "/MP3"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/files?dir={}",
+        "/api/v1/files?dir=%2F{name}",
+        "/api/v1/files?%64ir=/{name}",
+        "/api/v1/%66iles?dir={}",
+        "/API/V1/Files?dir={}",
+        "/api/v1/files/?dir={}",
+    ],
+)
+def test_an_asset_folder_may_be_listed(
+    method: str, folder: str, path: str, writes: bool
+) -> None:
+    _check(method, path.format(folder, name=folder[1:]), writes=writes)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", sorted(READ_METHODS))
+def test_a_listing_without_a_query_is_the_listing_of_the_icons(
+    method: str, writes: bool
+) -> None:
+    _check(method, _PATH, writes=writes)
+
+
+def test_the_listing_is_a_route_that_is_read_and_never_changes_anything() -> None:
+    (route,) = [
+        route for route in ROUTES if route.path == _PATH and route.method == "GET"
+    ]
+
+    assert route.feature == "F45"
+    assert not {"F45"} & (REVERSIBLE_FEATURES | REFUSED_FEATURES)
