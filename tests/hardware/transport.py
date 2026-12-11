@@ -76,6 +76,18 @@ The rules, in this order:
    path outside of the API, as it can be a stored file written in an encoding.
    These routes are not in the routes that are read by the table of
    ``tests/routes.py``: no path outside of the API is.
+10. The icons of the clock and their links to the icon hubs. Any request under
+   ``/api/v1/icons`` (normalized path) that is not a GET is refused by a rule of
+   its own, with every option, even if a feature of it were added to
+   ``REVERSIBLE_FEATURES`` by mistake: renaming an icon (F49) would break the
+   apps of the owner that name it, and saving (F51) or removing (F52) a link
+   would replace or erase one of the owner. The links may be read (F50) at
+   exactly ``/api/v1/icons/origins``, with a GET, no query and no body, and
+   a raw path that is exactly that: another case, a double slash, a dot
+   segment, an encoding or a slash behind it is refused. Any other path under
+   ``/api/v1/icons``, a GET of ``/api/v1/icons/rename`` among them, and a HEAD,
+   is refused. The message of such a refusal never holds the
+   path, as it can hold the name of an icon.
 """
 
 import json
@@ -216,6 +228,9 @@ _AUDIO_PATH: Final = "/api/v1/audio"
 # be listed.
 _FILES_PATH: Final = "/api/v1/files"
 _ASSET_FOLDERS: Final = frozenset({"/ICONS", "/MELODIES", "/PALETTES", "/MP3"})
+# Nothing under this path may be changed, and only the links may be read.
+_ICONS_PATH: Final = "/api/v1/icons"
+_ICONS_READ_PATH: Final = "/api/v1/icons/origins"
 _MAX_DECODINGS: Final = 5
 # The first segments of the paths that are served outside of the API and that
 # hold files of the owner, in the form of a normalized path (F48).
@@ -465,6 +480,29 @@ def _check_download(request: httpx.Request, method: str, path: str) -> None:
         raise RefusedRequestError(f"{method}: refused, {why}")
 
 
+def _check_icons(request: httpx.Request, method: str, path: str) -> None:
+    """Refuse everything under the icons but a plain read of their links.
+
+    Only a GET of exactly the path of the links, with no query and no body, is
+    let through to the later checks. Every message leaves the path out, as it
+    can hold the name of an icon.
+    """
+    why = None
+    if method != "GET":
+        why = "the icons are never changed and only read with a GET"
+    elif path != _ICONS_READ_PATH:
+        why = "only the links of the icons may be read"
+    elif b"?" in request.url.raw_path:
+        why = "the links are read without a query"
+    elif request.url.raw_path != _ICONS_READ_PATH.encode():
+        # The path as it was sent, so no other spelling of it passes.
+        why = "only the links of the icons may be read, written as they are"
+    elif _has_body(request):
+        why = "a read has a body"
+    if why is not None:
+        raise RefusedRequestError(f"{method}: refused, {why}")
+
+
 def check_request(request: httpx.Request, *, writes: bool) -> None:
     """Raise ``RefusedRequestError`` unless the request may be sent."""
     method = request.method.upper()
@@ -478,6 +516,9 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
     if path not in _KNOWN_PATHS and not path.startswith(_KNOWN_PREFIXES):
         # The message has no path: it can be one that is encoded to hide a name.
         raise RefusedRequestError(f"{method}: refused, not a path of the API")
+    # First, so that no message under the icons can hold a path with a name.
+    if path == _ICONS_PATH or path.startswith(_ICONS_PATH + "/"):
+        _check_icons(request, method, path)
     # Only the exact path is let by, so /settings/reset and every other path with
     # the word, and every method that changes something, stay refused.
     exempt = method in READ_METHODS and path == _SETTINGS_READ_PATH
