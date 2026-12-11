@@ -50,13 +50,24 @@ The rules, in this order:
    ``REVERSIBLE_FEATURES`` by mistake. Reading the
    audio state (F32), the stations (F43), the melodies (F36) and the MP3 files
    (F39) is allowed.
+8. The files of the clock follow the same pattern. Any request under
+   ``/api/v1/files`` (normalized path) that is not a GET or a HEAD is refused by
+   a rule of its own, with every option: an upload (F46) or a delete (F47)
+   could replace or erase an icon, a melody, a palette or an MP3 file of the
+   owner. A listing of the files (F45) is allowed only with no query at all, or
+   with the single parameter ``dir`` set to exactly ``/ICONS``, ``/MELODIES``,
+   ``/PALETTES`` or ``/MP3``. The value is compared as it is decoded once, with
+   the case kept, so a folder written in another case, with a slash behind it,
+   encoded twice or empty is refused, and so is any other parameter, a repeated
+   one included. The clock lists any folder, which is why the folder is
+   restricted here: the names of the scripts of the owner are never read.
 """
 
 import json
 import re
 from collections.abc import Iterator
 from typing import Final
-from urllib.parse import unquote
+from urllib.parse import parse_qsl, unquote
 
 import httpx
 
@@ -175,6 +186,10 @@ _FORBIDDEN_WORDS: Final = (
 _SETTINGS_READ_PATH: Final = "/api/v1/settings"
 # Nothing under this path may be changed, whatever REVERSIBLE_FEATURES holds.
 _AUDIO_PATH: Final = "/api/v1/audio"
+# Nothing under this path may be changed either, and only the asset folders may
+# be listed.
+_FILES_PATH: Final = "/api/v1/files"
+_ASSET_FOLDERS: Final = frozenset({"/ICONS", "/MELODIES", "/PALETTES", "/MP3"})
 _MAX_DECODINGS: Final = 5
 
 
@@ -340,6 +355,28 @@ def _check_enabled(method: str, path: str, request: httpx.Request) -> None:
         raise _refuse(method, path, "the body is not true or false")
 
 
+def _check_listed_folder(method: str, path: str, request: httpx.Request) -> None:
+    """Refuse a listing of anything but one of the asset folders.
+
+    The query must be empty, or hold the one parameter ``dir`` with the name of a
+    folder exactly as it is written in ``_ASSET_FOLDERS``. Nothing else is
+    passed, so no script name is read and no part of the query is guessed.
+    """
+    try:
+        pairs = parse_qsl(
+            request.url.query.decode("ascii"),
+            keep_blank_values=True,
+            strict_parsing=bool(request.url.query),
+            errors="strict",
+        )
+    except (UnicodeError, ValueError):
+        raise _refuse(method, path, "the query cannot be read") from None
+    if not pairs:
+        return
+    if len(pairs) != 1 or pairs[0][0] != "dir" or pairs[0][1] not in _ASSET_FOLDERS:
+        raise _refuse(method, path, "only an asset folder may be listed")
+
+
 def _has_body(request: httpx.Request) -> bool:
     # A body could hide another request from the check.
     # A length that is not 0 announces a body, whatever was read.
@@ -369,6 +406,10 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
         path == _AUDIO_PATH or path.startswith(_AUDIO_PATH + "/")
     ):
         raise _refuse(method, path, "the audio is never changed")
+    if method not in READ_METHODS and (
+        path == _FILES_PATH or path.startswith(_FILES_PATH + "/")
+    ):
+        raise _refuse(method, path, "the files are never changed")
     if any(name.casefold() in _OVERRIDE_HEADERS for name in request.headers):
         raise _refuse(method, path, "the method is overridden by a header")
     if any(name.casefold() in _CODING_HEADERS for name in request.headers):
@@ -376,6 +417,8 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
     if method in READ_METHODS:
         if _has_body(request):
             raise _refuse(method, path, "a read has a body")
+        if path == _FILES_PATH:
+            _check_listed_folder(method, path, request)
         if not any(pattern.fullmatch(path) for pattern in _READ_ROUTES):
             raise _refuse(method, path, "not a route to use")
         return
