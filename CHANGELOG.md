@@ -105,6 +105,38 @@ What is listed here was seen on `awtrix-linux` only, not on a clock.
   `audio.mp3.delete`, and passes `audio.mp3.list`. A hardware test reads the list
   with counts and storage numbers only; it was not run on a clock yet. No hardware
   test uploads, renames or deletes an MP3 file.
+- `files.list(directory="/ICONS")` reads the files of a folder as a `FileList`
+  of `StoredFile` objects (`name` without the folder, and `size`), with the
+  storage that is used. `files.upload(source, directory="/ICONS",
+  filename=None)` stores one file from a path or from `bytes`, `bytearray` or
+  `memoryview` in `/ICONS`, `/MELODIES`, `/PALETTES` or `/MP3`, and
+  `files.delete(path)` deletes the file at `/FOLDER/name`; both return `None`. A
+  `str` is always a path, never content. The library refuses a folder that is
+  not exactly one of the four, a name that is empty, `.` or `..`, holds a slash,
+  a backslash, a quote, a control character or two dots in a row, a name in
+  `/MP3` that is not `[A-Za-z0-9_-]{1,32}.mp3`, and bytes without a `filename`,
+  with `ValueError` before it sends anything; a folder of a listing is only
+  refused if it cannot be a path. A colon is left to the clock. A file is read
+  completely, and an upload holds it twice in memory (three times for
+  `bytearray` and `memoryview`). There is no size limit in the library for an
+  upload; the clock decides. Nothing is played. These calls do not rewrite what
+  `audio.melodies` and `audio.mp3` check; prefer those for melodies and MP3
+  files. On `awtrix-linux` the folder decided what content the clock took,
+  content that does not fit gave 415 (`ApiError`), a file of 8 MiB and above
+  gave 413 (raw bodies of 9 and 16 MiB too) while a file of 7 MiB was taken, a
+  name in conflict between `name.txt` in `/MELODIES` and `name.mp3` in `/MP3`
+  gave 409 `nameTaken`, a file that does not exist gave 404 on a delete, and the
+  clock listed most folders with no order (a colon or `..` in a folder name gave
+  400). A login was refused with 401 at once for an upload, unlike the upstream
+  text, which says after the whole body. That deleting an icon removes its link
+  to the icon hub, and the 403 in setup mode, are the upstream description, not
+  seen. The models `FileList` and `StoredFile`, and the resources
+  `FilesResource` and `AsyncFilesResource`, are exported.
+- The hardware transport always refuses `files.upload` and `files.delete`, and
+  any change under `/api/v1/files`. It passes `files.list` only for the four
+  folders above, so the names of scripts are never read. A hardware test reads
+  the four folders with types and storage numbers only; it was not run on a
+  clock yet.
 
 ## [0.2.0] - 2026-12-09
 
