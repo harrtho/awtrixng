@@ -1425,6 +1425,102 @@ included.
   type for further endings.
 - Not seen: anything on a clock, and any answer of a clock that compressed.
 
+#### Icons
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own. The
+integration test `tests/integration/test_icons.py` covers the round trip, the
+404, 409 and 400 answers, the removal of a link by a delete, a link that stays
+after an upload, the values that were stored as sent, the size of the body and
+the 401; the other facts were probed by hand. The output of the probes is not
+part of the repository. Nothing was played. Nothing here was seen on a TC001 or
+a TC002. The hardware transport refuses every request under `/api/v1/icons`
+that is not a `GET`, and passes a `GET` only of exactly `/api/v1/icons/origins`,
+written as it is, with no query and no body.
+
+- Links, read. A program without links answered
+  `{"icons":[]}` with `Cache-Control: no-store`. A link has `name`, `hub`,
+  `slug` and `sha256`. A `HEAD` gave 405. A query on the `GET` was ignored.
+- Links, save. A `PUT` with the four values gave 200 `{"ok":true}` and the link
+  was read back as sent. The same call again gave 200, and other values replaced
+  the whole link. The icon had to exist: otherwise 404 `notFound` with the
+  message `icon file not found`.
+- Values that were taken, and stored as sent: a name of 1 to 32 letters, digits,
+  underscores or hyphens with `.gif` or `.jpg`; a slug of 1 to 32 of `a-z`,
+  `0-9`, `_` and `-`; a checksum of 64 lower-case hexadecimal digits; a hub that
+  starts with `https://` and ends in `/icons/`, of at most 240 characters, also
+  with a port, a path in front of `/icons/`, an upper-case host and an IPv4
+  address. Nothing that was stored was changed by the clock.
+- Values that were refused with 400 `invalidOrigin` and the message
+  `invalid origin`: an upper-case or a mixed-case checksum, one of 63 or 65
+  characters, one that is not hexadecimal, an empty one, one with a space or a
+  line break and one with a prefix; a hub with `http`, without `/icons/` at its
+  end, with a user name, a query, a fragment, a `%`, a `.` or `..` segment, a
+  double slash, a space, an IPv6 address, an upper-case scheme or path, and one
+  of 241 characters; an upper-case slug, an empty one, one of 33 characters and
+  one with a dot, a space, a slash, `%` or a non-ASCII letter; a name with
+  `.png`, `.jpeg`, `.GIF`, `x.y.gif`, a slash, `..`, a space or a non-ASCII
+  letter, without an extension, and one of 33 characters.
+- Body. An array, a string, a number, `null`, `{}`, an empty body, JSON that was
+  cut off, one with trailing text, with a byte order mark or with invalid UTF-8,
+  a missing key, a value that was no string and a key that appeared twice gave
+  400 `invalidOrigin`. Unknown keys and trailing white space were taken. A
+  `Content-Type` of `text/plain`, a form and `application/vnd.x+json` gave 415
+  `unsupportedMediaType`; `application/json` with or without a charset, in any
+  case, an empty one and none at all were taken.
+- Size. A body of 1023 and of 1024 bytes was taken, one of 1025 bytes and above
+  gave 413 `payloadTooLarge` with the message `over 1024 bytes`, also sent in
+  chunks. The bytes count, not the characters: 755 bytes with 455 characters
+  were taken and 1179 bytes with 667 characters were refused, and spaces after
+  the object count as well.
+- Links, remove. A `DELETE` with the name in the query value `name` gave 200 with
+  a link, without one, and for an icon that does not exist. 400 `invalidName`
+  with the message `invalid icon name` followed for `.png`, `.jpeg`, a name in
+  upper case, with a slash, encoded or not, a space, `+`, `..`, `%`, a
+  non-ASCII letter or a NUL, an empty name, a missing name, another parameter
+  than `name`, a name of 33 characters and one without an extension. Of a
+  repeated `name` the first one was used (the link stayed for
+  `name=nope.gif&name=a.gif`, and was removed for `name=a.gif&name=x.png`), an extra parameter was ignored, and a
+  JSON body without the query gave 400.
+- Rename. A rename gave 200 `{"ok":true}`, also to the same name, and the link
+  moved with the icon. A missing icon gave 404 `notFound` with the message
+  `icon not found`. A name that exists gave 409 `nameTaken` with the message
+  `name taken` and the field `to`; the same was answered when only an icon with
+  the same name part and the other extension existed, and nothing changed, links
+  included. A changed extension gave 400 `invalidName` with the message
+  `extension must stay` and the field `to`. A name of 33 characters, with a dot
+  in the name part, a space, a slash, `..`, an extension in upper case or no
+  name part gave 400 `invalidName`, `invalid icon name`, with the field `to`
+  (`from` for the first name). A body that was no object, was empty or had a
+  value that was no string gave 400 `invalidJson`; `{}` and a missing key gave
+  `invalidName` with the field of the missing name. Unknown keys, any
+  `Content-Type` and bodies of 1024 bytes to 70000 bytes were taken. A change of
+  the case alone was taken. A `PUT`, a `GET` and a `DELETE` gave 405 with
+  `allowed: POST`.
+- Methods on the links. A `POST` and a `PATCH` gave 405 with
+  `allowed: GET, PUT, DELETE`. `/api/v1/icons`, a path with a slash behind
+  `origins` and a name in another case gave 404 `unknown route`.
+- Files. A file that was uploaded over a linked icon kept the link with its old
+  checksum. Deleting the file removed the link, and a file of the same name that
+  was uploaded later had none. Links were still there after a restart of the
+  program, which keeps them in `/data/config/icon-origins.json`.
+- Storage. With the folder `config` that was not writable, a save, a remove of an
+  existing link and a rename of a linked icon gave 500 `storageError` with the
+  message `save failed`, the links stayed as they were, and `files.delete` of a
+  linked icon gave 500 `storageError` and left the icon. A remove for an icon
+  without a link and a rename of an unlinked icon still worked. With `/ICONS`
+  that was not writable, a rename gave 500 `internalError` with the message
+  `rename failed` and the icon kept its name and its link. A store file that was
+  damaged or empty gave 500 `storageError` with the message `read failed` for a
+  read and a save, also after a restart, and a missing store file read as an
+  empty list.
+- Login. With a login set, all four routes gave 401 `unauthorized` with
+  `WWW-Authenticate: Basic`, before the body was looked at, for missing and for
+  wrong credentials, and worked with the right ones.
+- Upstream only, not seen: 403 in setup mode, 507 for 64 links or 16 KiB, that
+  the list holds at most 64 links and leaves out links of icons that no longer
+  exist, and anything about apps or notifications that use a renamed icon.
+- Not seen: anything on a clock, and how much concurrent requests change.
+
 ### Observed by hand
 
 No test checks the following.
