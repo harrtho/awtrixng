@@ -137,6 +137,30 @@ What is listed here was seen on `awtrix-linux` only, not on a clock.
   folders above, so the names of scripts are never read. A hardware test reads
   the four folders with types and storage numbers only; it was not run on a
   clock yet.
+- `files.download(path)` returns the content of a stored file as `bytes`. The
+  path is `/apploop.json`, `/radio.json`, or a name below `/ICONS/`,
+  `/MELODIES/`, `/PALETTES/`, `/MP3/` or `/SCRIPTS/`, which may lie in folders of
+  its own, with at most 8 segments. Every segment is encoded. The library
+  refuses a path that is no `str`, a folder without a name, another folder or
+  case, an empty, `.` or `..` segment, two dots in a row, a control character and
+  a backslash with `ValueError`, and the message never holds the path. The
+  content is returned as it is, never read as JSON or text, and an empty file
+  gives empty `bytes`. The whole file is read into memory and there is no size
+  limit. The request asks for `Accept-Encoding: identity`. On `awtrix-linux` a
+  file that does not exist gave 404 (`NotFoundError`), the uploaded files of the
+  four folders and the sound of a script were served with the same bytes, a
+  login was needed for every download, and `/radio.json` and `/apploop.json` gave
+  404 until they had been written. `/radio.json` can hold addresses of stations
+  with credentials, and `/SCRIPTS` holds the scripts of the owner: the library
+  never logs the content, while the path appears in its debug log and in the
+  `httpx` log at the level INFO. The 403 in setup mode, and that `/SCRIPTS`,
+  `/apploop.json` and `/radio.json` are served outside of it only, are the
+  upstream description, not seen.
+- The hardware transport passes only a `GET` or a `HEAD` of one flat file of
+  `/ICONS`, `/MELODIES` or `/PALETTES`, with a raw path of exactly
+  `/FOLDER/name` and no query, and refuses every other request for a stored file,
+  `/MP3`, `/SCRIPTS`, `/radio.json` and `/apploop.json` included, with every
+  option. No hardware test downloads a file.
 
 ## [0.2.0] - 2026-12-09
 
