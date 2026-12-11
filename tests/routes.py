@@ -48,6 +48,12 @@ from awtrixng._requests.display import (
     update_power,
 )
 from awtrixng._requests.files import delete_file, download_file, list_files, upload_file
+from awtrixng._requests.icons import (
+    delete_icon_origin,
+    list_icon_origins,
+    rename_icon,
+    set_icon_origin,
+)
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.settings import get_settings, reset_settings, update_settings
@@ -222,4 +228,27 @@ ROUTES: Final = (
     Route("F48", "GET", "/SCRIPTS/*", download_file, {"path": "/SCRIPTS/a.ax"}),
     Route("F48", "GET", "/apploop.json", download_file, {"path": "/apploop.json"}),
     Route("F48", "GET", "/radio.json", download_file, {"path": "/radio.json"}),
+    Route(
+        "F49",
+        "POST",
+        "/api/v1/icons/rename",
+        rename_icon,
+        {"old": "a.gif", "new": "b.gif"},
+    ),
+    Route("F50", "GET", "/api/v1/icons/origins", list_icon_origins),
+    Route(
+        "F51",
+        "PUT",
+        "/api/v1/icons/origins",
+        set_icon_origin,
+        {
+            "name": "a.gif",
+            "hub": "https://h.invalid/icons/",
+            "slug": "a",
+            "sha256": "0" * 64,
+        },
+    ),
+    Route(
+        "F52", "DELETE", "/api/v1/icons/origins", delete_icon_origin, {"name": "a.gif"}
+    ),
 )

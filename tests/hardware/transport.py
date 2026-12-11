@@ -125,7 +125,10 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # refused with every option too. F46 uploads a file into one of the asset
 # folders, which can replace an icon, a melody, a palette or an MP3 file of the
 # owner, and is refused with every option as well. F47 deletes one of these
-# files and is refused with every option too.
+# files and is refused with every option too. F49 renames an icon, which would
+# break the apps of the owner that name it, F51 saves a link of an icon to its hub
+# and F52 removes one, so the links of the owner could be replaced or lost; all
+# three are refused with every option.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F17",
@@ -143,6 +146,9 @@ REFUSED_FEATURES: Final = frozenset(
         "F44",
         "F46",
         "F47",
+        "F49",
+        "F51",
+        "F52",
     }
 )
 # Apps and notifications of the tests have this prefix, and no others may be

@@ -25,6 +25,7 @@ from awtrixng import _requests
 from awtrixng._requests.audio import upload_mp3
 from awtrixng._requests.base import BodyLimit, Operation
 from awtrixng._requests.files import upload_file
+from awtrixng._requests.icons import set_icon_origin
 from tests.routes import ROUTES, Route
 
 _PARAMETER = re.compile(r"\{[a-z_]+\}")
@@ -222,6 +223,7 @@ def test_builder_requests_its_route(route: Route) -> None:
 _BODY_LIMITS: dict[Callable[..., Operation[object]], BodyLimit | int] = {
     upload_file: BodyLimit.NONE,
     upload_mp3: BodyLimit.NONE,
+    set_icon_origin: 1024,
 }
 
 
