@@ -20,6 +20,7 @@ from awtrixng._resources.apps import AsyncAppsResource
 from awtrixng._resources.audio import AsyncAudioResource
 from awtrixng._resources.device import AsyncDeviceResource
 from awtrixng._resources.display import AsyncDisplayResource
+from awtrixng._resources.files import AsyncFilesResource
 from awtrixng._resources.indicators import AsyncIndicatorsResource
 from awtrixng._resources.notifications import AsyncNotificationsResource
 from awtrixng._resources.settings import AsyncSettingsResource
@@ -115,6 +116,7 @@ class AsyncAwtrixClient:
         self.audio = AsyncAudioResource(self)
         self.device = AsyncDeviceResource(self)
         self.display = AsyncDisplayResource(self)
+        self.files = AsyncFilesResource(self)
         self.indicators = AsyncIndicatorsResource(self)
         self.notifications = AsyncNotificationsResource(self)
         self.settings = AsyncSettingsResource(self)

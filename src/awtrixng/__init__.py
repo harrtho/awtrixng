@@ -15,6 +15,7 @@ from awtrixng._resources.audio import (
 )
 from awtrixng._resources.device import AsyncDeviceResource, DeviceResource
 from awtrixng._resources.display import AsyncDisplayResource, DisplayResource
+from awtrixng._resources.files import AsyncFilesResource, FilesResource
 from awtrixng._resources.indicators import AsyncIndicatorsResource, IndicatorsResource
 from awtrixng._resources.notifications import (
     AsyncNotificationsResource,
@@ -157,6 +158,7 @@ __all__ = [
     "AsyncAwtrixClient",
     "AsyncDeviceResource",
     "AsyncDisplayResource",
+    "AsyncFilesResource",
     "AsyncIndicatorsResource",
     "AsyncNotificationsResource",
     "AsyncSettingsResource",
@@ -205,6 +207,7 @@ __all__ = [
     "Drawing",
     "DurationValue",
     "FileList",
+    "FilesResource",
     "FontMetrics",
     "ForbiddenError",
     "GpioRules",
