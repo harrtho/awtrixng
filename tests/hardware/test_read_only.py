@@ -269,3 +269,30 @@ async def test_the_files_are_read(clock: Clock) -> None:
             assert isinstance(size, int | None)
             name_is_text = isinstance(file.name, str | None)
             assert name_is_text
+
+
+async def test_the_icon_origins_are_read(clock: Clock) -> None:
+    """Read the links of the icons to their hubs, and change nothing.
+
+    This test was NOT run on a clock yet. The links are whatever the owner has
+    stored, so only types are checked: no name, hub or slug is asserted or shown,
+    and the order is not relied on. Every key of the answer must be one that the
+    model knows. At most 64 links are expected, as the upstream documentation
+    says. Only a GET of the links is sent, which the safe transport allows;
+    nothing is renamed, saved or removed, and nothing is played.
+    """
+    origins = await resolve(clock.icons.origins())
+
+    assert isinstance(origins, list)
+    assert len(origins) <= 64
+    # Plain loops over booleans, so that a failure cannot show a name or an address.
+    for origin in origins:
+        assert unknown_fields(origin) == []
+        name_is_text = isinstance(origin.name, str | None)
+        hub_is_text = isinstance(origin.hub, str | None)
+        slug_is_text = isinstance(origin.slug, str | None)
+        checksum_is_text = isinstance(origin.sha256, str | None)
+        assert name_is_text
+        assert hub_is_text
+        assert slug_is_text
+        assert checksum_is_text
