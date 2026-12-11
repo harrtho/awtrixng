@@ -109,7 +109,8 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # replace one of the owner, F41 deletes one and F42 renames one; all three are
 # refused with every option too. F46 uploads a file into one of the asset
 # folders, which can replace an icon, a melody, a palette or an MP3 file of the
-# owner, and is refused with every option as well.
+# owner, and is refused with every option as well. F47 deletes one of these
+# files and is refused with every option too.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F17",
@@ -126,6 +127,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F42",
         "F44",
         "F46",
+        "F47",
     }
 )
 # Apps and notifications of the tests have this prefix, and no others may be

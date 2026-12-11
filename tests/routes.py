@@ -47,7 +47,7 @@ from awtrixng._requests.display import (
     update_overlay,
     update_power,
 )
-from awtrixng._requests.files import list_files, upload_file
+from awtrixng._requests.files import delete_file, list_files, upload_file
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.settings import get_settings, reset_settings, update_settings
@@ -214,4 +214,5 @@ ROUTES: Final = (
         upload_file,
         {"data": b"x", "directory": "/ICONS", "filename": "x.gif"},
     ),
+    Route("F47", "DELETE", "/api/v1/files", delete_file, {"path": "/ICONS/x.gif"}),
 )

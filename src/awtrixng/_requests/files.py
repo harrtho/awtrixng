@@ -181,3 +181,24 @@ def upload_file(
         parse=parse_ok,
         body_limit=BodyLimit.NONE,
     )
+
+
+def delete_file(path: str) -> Operation[None]:
+    """Delete the file at ``path``, which is ``/FOLDER/name``.
+
+    The folder is exactly ``/ICONS``, ``/MELODIES``, ``/PALETTES`` or ``/MP3`` and
+    the name is checked as ``check_file_name`` does for that folder, so a path with
+    more folders, a ``..`` or an empty name is refused. The query holds the path
+    as ``path``, the request has no body, and it is a real ``DELETE``.
+
+    ``ValueError`` is raised for a ``path`` that is refused; the message never
+    holds the path. A file that does not exist is answered with 404 and raised as
+    ``NotFoundError``, so a delete is not idempotent. Deleting an icon also
+    removes its link to the icon hub, according to the upstream documentation.
+    """
+    return Operation(
+        method="DELETE",
+        path=_PATH,
+        query={"path": check_file_path(path)},
+        parse=parse_ok,
+    )
