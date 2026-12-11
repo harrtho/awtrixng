@@ -27,6 +27,7 @@ from awtrixng import (
     Drawing,
     DrawPixel,
     DrawPixels,
+    FilesResource,
     Hsv,
     IndicatorsResource,
     Notification,
@@ -67,11 +68,13 @@ from awtrixng._requests.audio import (
 )
 from awtrixng._requests.base import BodyLimit
 from awtrixng._requests.display import update_moodlight, update_overlay
+from awtrixng._requests.files import delete_file, list_files, upload_file
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.limits import LARGE_LIMIT, check_size, payload_too_large
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.settings import reset_settings, update_settings
 from awtrixng._resources.audio import read_source
+from awtrixng._resources.files import _read_source as read_file_source
 
 _ROOT = Path(__file__).parent.parent
 _README = (_ROOT / "README.md").read_text(encoding="utf-8")
@@ -767,6 +770,89 @@ _CASES: list[_Case] = [
             lambda: read_source(_bad(["a"]), "a"),
         )
     ),
+    # Files.
+    *(
+        ("A `directory` of `files.list`", call, ValueError)
+        for call in (
+            lambda: list_files(_bad(None)),
+            lambda: list_files(_bad(5)),
+            lambda: list_files(_bad(b"/ICONS")),
+            lambda: list_files("/ICONS\n"),
+            lambda: list_files("/ICONS\x00"),
+            lambda: list_files("\\ICONS"),
+            lambda: list_files("/a\\b"),
+            lambda: list_files("/ICONS/.."),
+            lambda: list_files(".."),
+            lambda: list_files("/\ud800"),
+        )
+    ),
+    *(
+        ("A `directory` of `files.upload`", call, ValueError)
+        for call in (
+            lambda: upload_file(b"x", "", "a"),
+            lambda: upload_file(b"x", "/", "a"),
+            lambda: upload_file(b"x", "ICONS", "a"),
+            lambda: upload_file(b"x", "/icons", "a"),
+            lambda: upload_file(b"x", "/ICONS/", "a"),
+            lambda: upload_file(b"x", "/ICONS/sub", "a"),
+            lambda: upload_file(b"x", "/SCRIPTS", "a"),
+            lambda: upload_file(b"x", _bad(None), "a"),
+        )
+    ),
+    *(
+        ("A `filename` of `files.upload`", call, ValueError)
+        for call in (
+            lambda: upload_file(b"x", "/ICONS", ""),
+            lambda: upload_file(b"x", "/ICONS", "."),
+            lambda: upload_file(b"x", "/ICONS", ".."),
+            lambda: upload_file(b"x", "/ICONS", "a/b"),
+            lambda: upload_file(b"x", "/ICONS", "/a"),
+            lambda: upload_file(b"x", "/ICONS", "a\\b"),
+            lambda: upload_file(b"x", "/ICONS", 'a"b'),
+            lambda: upload_file(b"x", "/ICONS", "a\nb"),
+            lambda: upload_file(b"x", "/ICONS", "a..b"),
+            lambda: upload_file(b"x", "/ICONS", _bad(None)),
+            lambda: upload_file(b"x", "/ICONS", _bad(5)),
+            lambda: upload_file(b"x", "/MP3", "a"),
+            lambda: upload_file(b"x", "/MP3", "a.MP3"),
+            lambda: upload_file(b"x", "/MP3", "a b.mp3"),
+            lambda: upload_file(b"x", "/MP3", "a" * 33 + ".mp3"),
+            lambda: delete_file("/ICONS/"),
+            lambda: delete_file("/ICONS/.."),
+            lambda: delete_file("/ICONS/a..b"),
+            lambda: delete_file("/MP3/a"),
+        )
+    ),
+    *(
+        ("A `files.upload` of bytes without a `filename`", call, ValueError)
+        for call in (
+            lambda: read_file_source(b"x", "/ICONS", None),
+            lambda: read_file_source(bytearray(b"x"), "/ICONS", None),
+            lambda: read_file_source(Path("a/b/"), "/ICONS", "a/b"),
+            lambda: read_file_source(Path(), "/ICONS", None),
+            lambda: read_file_source(_bad(5), "/ICONS", "a"),
+            lambda: read_file_source(_bad(None), "/ICONS", "a"),
+            lambda: read_file_source(_bad(["a"]), "/ICONS", "a"),
+        )
+    ),
+    *(
+        ("A `path` of `files.delete`", call, ValueError)
+        for call in (
+            lambda: delete_file(""),
+            lambda: delete_file("/"),
+            lambda: delete_file("a.gif"),
+            lambda: delete_file("ICONS/a.gif"),
+            lambda: delete_file("/ICONS"),
+            lambda: delete_file("//ICONS/a.gif"),
+            lambda: delete_file("/ICONS//a.gif"),
+            lambda: delete_file("/ICONS/sub/a.gif"),
+            lambda: delete_file("/icons/a.gif"),
+            lambda: delete_file("/SCRIPTS/a"),
+            lambda: delete_file("/ICONS/../ICONS/a.gif"),
+            lambda: delete_file(_bad(None)),
+            lambda: delete_file(_bad(5)),
+        )
+    ),
     # Size.
     ("A request body of more than 2 MiB", _too_large, PayloadTooLargeError),
 ]
@@ -879,6 +965,7 @@ _RESOURCES = {
     "audio.mp3": AudioMp3Resource,
     "device": DeviceResource,
     "display": DisplayResource,
+    "files": FilesResource,
     "indicators": IndicatorsResource,
     "notifications": NotificationsResource,
     "settings": SettingsResource,
@@ -913,7 +1000,8 @@ def test_the_readme_names_only_methods_that_exist() -> None:
             continue
         owner, _, method = name.partition(".")
         if owner in _RESOURCES:
-            assert hasattr(_RESOURCES[owner], method), name
+            # A bare name such as `files` is the field of an answer, not a call.
+            assert not method or hasattr(_RESOURCES[owner], method), name
         elif owner in awtrixng.__all__ and method:
             assert hasattr(getattr(awtrixng, owner), method), name
 

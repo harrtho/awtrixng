@@ -49,7 +49,9 @@ hardware tests that read the audio state were not run on a clock yet.
 `awtrix-linux` has no audio output, so no sound was played or heard, and no
 hardware test plays or stops a sound. It also lists, saves and deletes the
 stored melodies, which was seen on `awtrix-linux` only as well, and lists,
-uploads, renames and deletes MP3 files, which was seen there only too.
+uploads, renames and deletes MP3 files, which was seen there only too. It also
+lists, uploads and deletes files in the four asset folders (icons, melodies,
+palettes and MP3 files), which was seen on `awtrix-linux` only as well.
 
 Guides for the apps and for the settings are in
 [`docs/apps.md`](https://github.com/harrtho/awtrixng/blob/main/docs/apps.md) and
@@ -954,6 +956,123 @@ every option, as they would change or erase a file of the owner. `list` is passe
 and a test that reads the list, with counts and storage numbers only, was not run
 on a clock yet. Nothing about MP3 files was seen on a clock.
 
+### Files
+
+The files in the four asset folders of the clock, `/ICONS`, `/MELODIES`,
+`/PALETTES` and `/MP3`, are listed, uploaded and deleted with `files.list`,
+`upload` and `delete`. These calls are the general way to the files. For
+melodies and MP3 files, prefer `audio.melodies.save` and `audio.mp3.upload`,
+which check the names the way those files are played by. Nothing here plays a
+sound. All of it was seen on `awtrix-linux` only, not on a clock.
+
+```python
+from pathlib import Path
+
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    clock.files.upload(Path("1234.gif"))  # into /ICONS, as 1234.gif
+    clock.files.upload(b"FF0000\n00FF00\n", "/PALETTES", "warm")
+    for file in clock.files.list("/ICONS").files:
+        print(file.name, file.size)
+    clock.files.delete("/ICONS/1234.gif")
+```
+
+`list(directory="/ICONS")` returns a `FileList`: its `files` are `StoredFile`
+objects with a `name`, without the folder, and a `size`, and `used_bytes` and
+`total_bytes` count the whole storage of the clock. The answer must hold a list
+of `files`, otherwise `InvalidResponseError` is raised; the other keys are
+optional. Most folders can be listed, with or without the slash at its start:
+`awtrix-linux` and the upstream documentation list any folder, but a colon or
+`..` in a folder name gave 400 `invalidPath` there. A folder that does not
+exist, or that is a file, gave an empty list and no error, and a folder inside
+the listed one was not reported, only files. The order was not sorted on
+`awtrix-linux`, so do not rely on one. An empty folder name and `/` listed the
+top folder of the storage, where the clock keeps files that are no assets. The
+folder is sent as a query value, so no character of it changes the path. A very
+long folder (20000 characters) made `awtrix-linux` drop the connection on a raw
+request, while 1000 characters were fine; this was not run through the client.
+
+`upload(source, directory="/ICONS", filename=None)` returns `None`. `source` is
+a path (`str` or `os.PathLike`) or the data itself as `bytes`, `bytearray` or
+`memoryview`. A `str` is always a path and never the content. Without a
+`filename`, a path gives its name with the ending (`1234.gif`), and bytes need a
+`filename`. `directory` is exactly `/ICONS`, `/MELODIES`, `/PALETTES` or `/MP3`,
+in capitals and without a slash at the end. One file is sent per call. A file of
+that name is replaced, and a replacement that the clock refused left the old
+file in place. The file is read completely into memory before it is sent, and
+the body is built from it in memory: a file read from a path, or `bytes`, is
+held twice while it is sent, and `bytearray` or `memoryview` data three times. A
+missing file raises `FileNotFoundError` and a directory `IsADirectoryError`,
+before anything is sent.
+
+A name is refused locally if it is empty, `.` or `..`, holds a slash, a
+backslash, a quote or a control character, or holds two dots in a row anywhere.
+A name without a slash cannot be taken by the clock for a full path or make a
+folder. Two dots anywhere are refused as the upstream documentation refuses `..`
+in a path; `awtrix-linux` agreed. A colon was refused by the clock with 400
+`invalidPath`, and the library leaves it to the clock. A name in `/MP3` must be
+1 to 32 characters of `A-Z`, `a-z`, `0-9`, `_` and `-` followed by `.mp3` (the
+ending belongs to the name here, unlike for `audio.mp3.upload`); the clock
+answered 400 `invalidName` for 33 characters, for `.MP3`, for a space and for a
+name without the ending. The messages never hold the path, the folder, the name
+or the data.
+
+The library does not look at the content, and it sets no size limit. The folder
+decides what the clock takes: GIF and JPEG for `/ICONS`, by their first bytes
+and whatever the ending of the name, RTTTL text for `/MELODIES`, lines of six
+hexadecimal digits for `/PALETTES` and an MP3 file for `/MP3`. Other content,
+also a PNG and empty data, was answered with 415 `unsupportedMediaType` and
+raised as `ApiError` with the status 415, and the old file stayed. A file of 7
+MiB was taken, and a file of 8 MiB and above, also of 16 MiB, was answered with
+413, raised as `PayloadTooLargeError`. The limit counts the whole multipart
+body: a file of 8 MiB less 1 KiB was taken. With 7 MiB in use, a file of 1 MiB
+was answered with 507 `insufficientStorage` and raised as
+`InsufficientStorageError`; the same answer came for every upload into a folder
+that could not be written.
+
+An MP3 file and a melody never share a name, and `awtrix-linux` applied this
+between `name.txt` in `/MELODIES`, which is what `audio.melodies.save` stores,
+and `name.mp3` in `/MP3`, in both directions: the upload was answered with 409
+`nameTaken`, and `ConflictError` is raised without a retry. A melody file
+without `.txt` had no such conflict and is not listed by `audio.melodies.list`.
+Files do not rewrite what those calls check: a name that they would refuse can
+be stored, and a melody file of 25 characters before `.txt` was stored and not
+listed. A file uploaded to `/MP3` was listed by `audio.mp3.list`.
+
+`delete(path)` returns `None`. The `path` is `/FOLDER/name` with the folder as
+above and the name checked as for an upload, so a path with a further folder, a
+`..` or an empty name is refused; the name is the one that the list gives, such
+as `/MP3/ding.mp3`. A file that does not exist raises `NotFoundError` (404,
+"file not found"), and so did a second delete and a name in another case, so a
+delete is not hidden as idempotent. In a folder that could not be written, a
+delete answered 404 and the file stayed listed. Deleting a file of `/MELODIES`
+or `/MP3` removed it from the audio lists. Deleting an icon also removes its
+link to the icon hub (upstream documentation, not seen).
+
+A busy clock (503) is retried with the same bytes, and `DeviceBusyError` is
+raised if it stays busy. No feature of the clock is checked first. An upload
+uses the `upload_timeout` of the client instead of `timeout`. A request that
+timed out is never retried, and an upload that raised `RequestTimeout` may have
+been stored all the same, so list the files before it is sent again. With a
+login set, every call needs the credentials and raises `AuthenticationError`
+without them. The upstream documentation says that the 401 for an upload comes
+only after the whole body was sent; `awtrix-linux` answered at once, also for a
+body that was cut off, and stored nothing. A clock that answers early may end a
+big upload as a connection error; this was not probed. The upstream
+documentation adds 403 in setup mode, raised as `ForbiddenError`; not seen.
+
+On the hardware tests, `upload` and `delete` are always refused, with every
+option, as they would replace or erase an icon, a melody, a palette or an MP3
+file of the owner, and so is any request under `/api/v1/files` that is not a
+`GET` or a `HEAD`. `list` is passed only for the four asset folders above (the
+default is `/ICONS`): `awtrix-linux` and the upstream documentation list any
+folder, and the names of the scripts of the owner are never read, so a folder in
+another case, with a slash at its end, empty, encoded twice or given with
+another parameter is refused. A test that reads the four folders, with types and
+storage numbers only, was not run on a clock yet. Nothing about files was seen
+on a clock.
+
 ### Inputs that the library refuses
 
 The library refuses the inputs below before it sends anything. A refused call
@@ -1039,8 +1158,14 @@ last column says where to read more.
 | **MP3 files** | | | |
 | A `name` of `audio.mp3.upload`, `audio.mp3.rename` and `audio.mp3.delete` that is empty, longer than 32 characters, ends with `.mp3` or has a character other than `A-Z`, `a-z`, `0-9`, `_` and `-` (a trailing line break included), and a name that is no `str` | `ValueError` | The name becomes a part of the file name or of the path. awtrix-linux answered 400 `invalidName` for a name of 33 characters, one with a space, a dot or a non-ASCII letter, and one with a second `.mp3`. | MP3 files |
 | An `audio.mp3.upload` of bytes without a `name`, of a path whose stem is no valid name, and of a `source` that is neither a path nor `bytes`, `bytearray` or `memoryview` | `ValueError` | A choice of this library: the name of the file is the name that it is played by, and a `str` is never read as content. | MP3 files |
+| **Files** | | | |
+| A `directory` of `files.list` that is no `str`, holds a control character, a backslash or a `..` segment, or cannot be written as UTF-8 | `ValueError` | The folder becomes a query value. awtrix-linux answered 400 `invalidPath` for `..`, a backslash and a control character. Any other folder is left to the clock: awtrix-linux and the upstream documentation list any folder, though a colon or `..` in a folder name gave 400. | Files |
+| A `directory` of `files.upload` that is not exactly `/ICONS`, `/MELODIES`, `/PALETTES` or `/MP3` | `ValueError` | A choice of this library: awtrix-linux took a nested folder and made it, and refused a folder in another case with 400 `invalidPath`. | Files |
+| A `filename` of `files.upload`, and the name in the `path` of `files.delete`, that is empty, `.` or `..`, holds a slash, a backslash, a quote, a control character or two dots in a row, or is no `str`, and a name in `/MP3` that does not match `[A-Za-z0-9_-]{1,32}.mp3` | `ValueError` | A name with a slash makes a folder or is a full path for the clock, and awtrix-linux took a quote only as `%22`; these are a choice of this library. It answered 400 `invalidPath` for two dots, and 400 `invalidName` for a name in `/MP3` of 33 characters, with `.MP3`, with a space or without the ending. | Files |
+| A `files.upload` of bytes without a `filename`, of a path whose name is not valid, and of a `source` that is neither a path nor `bytes`, `bytearray` or `memoryview` | `ValueError` | A choice of this library: a `str` is never read as content, and the name is checked before a file is read. | Files |
+| A `path` of `files.delete` that is not `/FOLDER/name` with one of the four folders | `ValueError` | A choice of this library: awtrix-linux answered 400 `invalidPath` for a folder outside of the four and for `..`, and deleted a name written with a double slash between the folder and the name (`//ICONS/x` gave 400). | Files |
 | **Size** | | | |
-| A request body of more than 2 MiB, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3`, but not an MP3 upload, which has no limit here | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took more. | Connections |
+| A request body of more than 2 MiB, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3`, but not an MP3 upload or a file upload, which have no limit here | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took more. | Connections |
 
 That is all that the library checks on its own. What the clock checks itself is
 left to it. It answers an unknown name of an effect, an overlay or a palette, the
@@ -1230,10 +1355,11 @@ TC002, and `awtrix-linux` took larger bodies than 2 MiB, see
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
 Known limitation: with this client a JSON or raw body of more than 2 MiB is
-refused for every clock, including `awtrix-linux`, which took bodies of more than
-2 MiB in the probe. There is no option to lift this limit yet. An MP3 upload is
-no such body: it has no limit of its own in the library, and the clock decides
-(`awtrix-linux` took a file of 4 MiB and refused 8 MiB and 16 MiB). The check
+refused for every clock, including `awtrix-linux`, which took bodies of more
+than 2 MiB in the probe. There is no option to lift this limit yet. An MP3
+upload and a file upload (`files.upload`) are no such body: they have no limit
+of their own in the library, and the clock decides (`awtrix-linux` took a file
+of 4 MiB and one of 7 MiB, and refused files of 8 MiB and 16 MiB). The check
 trusts the platform id in the cached capabilities, so a clock whose firmware was
 swapped is noticed only after the cache is dropped.
 
