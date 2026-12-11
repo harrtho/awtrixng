@@ -104,6 +104,7 @@ from awtrixng.models.draw import (
     DrawValue,
 )
 from awtrixng.models.files import FileList, StoredFile
+from awtrixng.models.icon_origins import IconOrigin
 from awtrixng.models.icons import IconMode, PlacedIcon, icon_data_url
 from awtrixng.models.names import AppName, MelodyName, Mp3Name
 from awtrixng.models.notification import Notification
@@ -213,6 +214,7 @@ __all__ = [
     "GpioRules",
     "Hsv",
     "IconMode",
+    "IconOrigin",
     "IndicatorState",
     "IndicatorsResource",
     "InsufficientStorageError",
