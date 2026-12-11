@@ -283,3 +283,50 @@ def test_an_openapi_file_without_the_files_routes_lists_them(
         "  GET /api/v1/files\n"
         "  POST /api/v1/files\n"
     )
+
+
+_STORED_FILES = {
+    ("GET", "/ICONS/*"),
+    ("GET", "/MELODIES/*"),
+    ("GET", "/PALETTES/*"),
+    ("GET", "/MP3/*"),
+    ("GET", "/SCRIPTS/*"),
+    ("GET", "/apploop.json"),
+    ("GET", "/radio.json"),
+}
+
+
+def test_the_stored_file_routes_are_those_of_the_route_table() -> None:
+    table = {(route.method, route.path) for route in ROUTES if route.feature == "F48"}
+
+    assert table == _STORED_FILES
+    assert _STORED_FILES <= _OWN_ROUTES
+
+
+def test_an_openapi_file_without_the_stored_files_has_no_differences(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    file = _openapi(tmp_path, _OWN_ROUTES - _STORED_FILES)
+
+    assert main([str(file)]) == 0
+    assert capsys.readouterr().out == "No differences.\n"
+
+
+def test_an_openapi_file_with_the_stored_files_has_no_differences(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    file = _openapi(tmp_path, _OWN_ROUTES)
+
+    assert main([str(file)]) == 0
+    assert capsys.readouterr().out == "No differences.\n"
+
+
+def test_the_other_routes_are_still_compared_without_the_stored_files(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    file = _openapi(tmp_path, _OWN_ROUTES - _STORED_FILES - {("GET", "/version")})
+
+    assert main([str(file)]) == 1
+    assert capsys.readouterr().out == (
+        "Only in the OpenAPI file: 0\nOnly in the package: 1\n  GET /version\n"
+    )
