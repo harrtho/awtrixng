@@ -1,0 +1,111 @@
+"""Requests about the files of the clock: icons, melodies, palettes and MP3 files."""
+
+import re
+import unicodedata
+from typing import Final
+
+# The folders that a file can be uploaded to or deleted from, exactly as the
+# clock writes them.
+_ASSET_FOLDERS: Final = ("/ICONS", "/MELODIES", "/PALETTES", "/MP3")
+_MP3_FOLDER: Final = "/MP3"
+# What the clock takes as the name of a file in /MP3, with the ending.
+_MP3_FILE_NAME: Final = re.compile(r"[A-Za-z0-9_-]{1,32}\.mp3")
+
+
+def _has_control_character(text: str) -> bool:
+    return any(unicodedata.category(char) == "Cc" for char in text)
+
+
+def _is_text_for_the_wire(value: object, what: str) -> str:
+    """Return ``value`` if it is a ``str`` that can be written as UTF-8.
+
+    ``ValueError`` is raised otherwise; the message never holds the value.
+    """
+    if not isinstance(value, str):
+        raise ValueError(  # noqa: TRY004
+            f"{what} must be a str, not {type(value).__name__}"
+        )
+    try:
+        value.encode()
+    except UnicodeEncodeError:
+        # A lone surrogate cannot be written as UTF-8.
+        raise ValueError(f"{what} is not valid text") from None
+    return value
+
+
+def check_listed_folder(directory: str) -> str:
+    """Return the folder that is listed, after it has been checked.
+
+    Most folders are listed, as the clock answers a folder that does not exist
+    with an empty list. Only what cannot be a path is refused: a value that is no
+    text or cannot be written as UTF-8, one with a control character or a
+    backslash, and one with a ``..`` segment. The message of ``ValueError``
+    never holds the folder.
+    """
+    checked = _is_text_for_the_wire(directory, "a folder")
+    if _has_control_character(checked):
+        raise ValueError("a folder must not hold a control character")
+    if "\\" in checked:
+        raise ValueError("a folder must not hold a backslash")
+    if ".." in checked.split("/"):
+        raise ValueError("a folder must not hold a .. segment")
+    return checked
+
+
+def check_asset_folder(directory: str) -> str:
+    """Return the folder of a file that is uploaded or deleted, after a check.
+
+    It must be exactly ``/ICONS``, ``/MELODIES``, ``/PALETTES`` or ``/MP3``, in
+    capital letters and without a slash at the end. The message of ``ValueError``
+    never holds the folder.
+    """
+    checked = _is_text_for_the_wire(directory, "a folder")
+    if checked not in _ASSET_FOLDERS:
+        raise ValueError(
+            "a folder must be one of " + ", ".join(_ASSET_FOLDERS) + " exactly"
+        )
+    return checked
+
+
+def check_file_name(name: str, directory: str) -> str:
+    """Return the name of a file in ``directory``, after it has been checked.
+
+    ``directory`` must be a folder that ``check_asset_folder`` takes. A name is
+    refused if it is no text or cannot be written as UTF-8, is empty, ``.`` or
+    ``..``, holds a slash, a backslash, a quote or a control character, or holds
+    two dots in a row anywhere, as the clock refuses ``..`` in a path. A name
+    without a slash cannot be read as a full path, which the clock does for a
+    name that starts with a slash. A name in ``/MP3`` must be 1 to 32 letters,
+    digits, underscores or hyphens followed by ``.mp3``. The message of
+    ``ValueError`` never holds the name.
+    """
+    checked = _is_text_for_the_wire(name, "a file name")
+    if checked in ("", ".", ".."):
+        raise ValueError("a file name must not be empty, . or ..")
+    if "/" in checked or "\\" in checked:
+        raise ValueError("a file name must not hold a slash or a backslash")
+    if ".." in checked:
+        raise ValueError("a file name must not hold two dots in a row")
+    if '"' in checked:
+        raise ValueError("a file name must not hold a quote")
+    if _has_control_character(checked):
+        raise ValueError("a file name must not hold a control character")
+    if directory == _MP3_FOLDER and _MP3_FILE_NAME.fullmatch(checked) is None:
+        raise ValueError("a file name in /MP3 must match [A-Za-z0-9_-]{1,32}.mp3")
+    return checked
+
+
+def check_file_path(path: str) -> str:
+    """Return the full path of a file, ``/FOLDER/name``, after it has been checked.
+
+    The folder must be one that ``check_asset_folder`` takes and the name one that
+    ``check_file_name`` takes for it, so a path with more folders, a ``..`` or an
+    empty name is refused. The message of ``ValueError`` never holds the path.
+    """
+    checked = _is_text_for_the_wire(path, "a path")
+    folder, separator, name = checked.rpartition("/")
+    if not separator or not folder:
+        raise ValueError("a path must be /FOLDER/name")
+    check_asset_folder(folder)
+    check_file_name(name, folder)
+    return checked
