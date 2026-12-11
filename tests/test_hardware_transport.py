@@ -31,7 +31,11 @@ _HOST = "http://clock.invalid"
 
 def _concrete(path: str) -> str:
     """Return a path of a route with a name of the tests and indicator 1."""
-    return path.replace("{id}", "1").replace("{name}", "awtrixng-hw-test")
+    return (
+        path.replace("{id}", "1")
+        .replace("{name}", "awtrixng-hw-test")
+        .replace("/*", "/a.gif")
+    )
 
 
 _WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
@@ -570,6 +574,9 @@ def test_the_routes_of_the_library_are_not_all_refused_as_dangerous() -> None:
     for route in ROUTES:
         allowed = route.method in READ_METHODS or route.feature in REVERSIBLE_FEATURES
         path = _concrete(route.path)
+        if route.feature == "F48":
+            # Only a flat file of three folders may be read, see the guard.
+            allowed = path.startswith(("/ICONS/", "/MELODIES/", "/PALETTES/"))
         assert _passes(route.method, path, writes=True) is allowed, route
 
 
