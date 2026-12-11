@@ -247,3 +247,35 @@ def test_no_other_route_of_the_package_stands_for_the_rename_route() -> None:
     rename = ("POST", "/api/v1/audio/mp3/rename")
 
     assert missing_from([rename], _OWN_ROUTES - {rename}) == [rename]
+
+
+_FILES_ROUTES = {
+    ("GET", "/api/v1/files"),
+    ("POST", "/api/v1/files"),
+    ("DELETE", "/api/v1/files"),
+}
+
+
+def test_the_files_routes_of_the_package_are_compared() -> None:
+    assert _FILES_ROUTES <= _OWN_ROUTES
+
+
+def test_the_files_routes_are_those_of_the_route_table() -> None:
+    table = {(route.method, route.path) for route in ROUTES if route.feature >= "F45"}
+
+    assert table == _FILES_ROUTES
+
+
+def test_an_openapi_file_without_the_files_routes_lists_them(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    file = _openapi(tmp_path, _OWN_ROUTES - _FILES_ROUTES)
+
+    assert main([str(file)]) == 1
+    assert capsys.readouterr().out == (
+        "Only in the OpenAPI file: 0\n"
+        "Only in the package: 3\n"
+        "  DELETE /api/v1/files\n"
+        "  GET /api/v1/files\n"
+        "  POST /api/v1/files\n"
+    )
