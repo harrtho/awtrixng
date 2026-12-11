@@ -161,6 +161,34 @@ What is listed here was seen on `awtrix-linux` only, not on a clock.
   `/FOLDER/name` and no query, and refuses every other request for a stored file,
   `/MP3`, `/SCRIPTS`, `/radio.json` and `/apploop.json` included, with every
   option. No hardware test downloads a file.
+- `icons.rename(old, new)`, `icons.origins()`, `icons.set_origin(name, hub, slug,
+  sha256)` and `icons.delete_origin(name)` on both clients rename an icon and
+  manage its link to the icon hub that it came from. Every name is the full file
+  name with its extension, such as `mail.gif`. `origins()` returns a list of
+  `IconOrigin`, with `name`, `hub`, `slug` and `sha256`, each a `str` or `None`;
+  the three others return `None`. The library only refuses a value that is no
+  `str` or cannot be written as UTF-8, with `ValueError`, and leaves the form of
+  the names, hubs, slugs and checksums to the clock. The checksum is never
+  computed by the library: it stays the responsibility of the caller, and a file
+  that is uploaded over an icon keeps its link with the old checksum. The body of
+  `set_origin` is limited to 1024 bytes, the first request with a fixed limit of
+  its own, and a larger one raises `PayloadTooLargeError` without being sent. A
+  rename leaves apps, notifications and scripts that use the old name unchanged,
+  and the library cannot find them. The resources `IconsResource` and
+  `AsyncIconsResource` and the model `IconOrigin` are exported. On
+  `awtrix-linux`, a name that exists, also with the other extension, gave 409
+  (`ConflictError`, not retried), a changed extension 400 and a missing icon 404;
+  `files.delete` removed the link, a delete of a link that does not exist gave
+  200, and a store that could not be written gave 500 (`ApiError`, code
+  `storageError`). The 403 in setup mode, the 507 for 64 links or 16 KiB and the
+  limit of 64 links are the upstream description, not seen. The query of
+  `delete_origin` appears in the `httpx` log at the level INFO, the debug log of
+  the library holds the method and the path only.
+- The hardware transport always refuses `icons.rename`, `icons.set_origin` and
+  `icons.delete_origin`, and any request under `/api/v1/icons` that is not a
+  `GET`. It passes `icons.origins` only as a `GET` of exactly
+  `/api/v1/icons/origins`, written as it is, with no query and no body. A hardware
+  test reads the links with types only; it was not run on a clock yet.
 
 ## [0.2.0] - 2026-12-09
 
