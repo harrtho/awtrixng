@@ -50,8 +50,9 @@ hardware tests that read the audio state were not run on a clock yet.
 hardware test plays or stops a sound. It also lists, saves and deletes the
 stored melodies, which was seen on `awtrix-linux` only as well, and lists,
 uploads, renames and deletes MP3 files, which was seen there only too. It also
-lists, uploads and deletes files in the four asset folders (icons, melodies,
-palettes and MP3 files), which was seen on `awtrix-linux` only as well.
+lists, uploads, deletes and downloads files in the four asset folders (icons,
+melodies, palettes and MP3 files), and downloads the files of the scripts and
+two lists of the clock, which was seen on `awtrix-linux` only as well.
 
 Guides for the apps and for the settings are in
 [`docs/apps.md`](https://github.com/harrtho/awtrixng/blob/main/docs/apps.md) and
@@ -960,10 +961,10 @@ on a clock yet. Nothing about MP3 files was seen on a clock.
 
 The files in the four asset folders of the clock, `/ICONS`, `/MELODIES`,
 `/PALETTES` and `/MP3`, are listed, uploaded and deleted with `files.list`,
-`upload` and `delete`. These calls are the general way to the files. For
-melodies and MP3 files, prefer `audio.melodies.save` and `audio.mp3.upload`,
-which check the names the way those files are played by. Nothing here plays a
-sound. All of it was seen on `awtrix-linux` only, not on a clock.
+`upload` and `delete`, and a stored file is downloaded with `download`. These
+calls are the general way to the files. For melodies and MP3 files, prefer
+`audio.melodies.save` and `audio.mp3.upload`, which check the names the way those
+files are played by. Nothing here plays a sound. All of it was seen on `awtrix-linux` only, not on a clock.
 
 ```python
 from pathlib import Path
@@ -975,6 +976,7 @@ with AwtrixClient("awtrix.local") as clock:
     clock.files.upload(b"FF0000\n00FF00\n", "/PALETTES", "warm")
     for file in clock.files.list("/ICONS").files:
         print(file.name, file.size)
+    data = clock.files.download("/ICONS/1234.gif")  # the content, as bytes
     clock.files.delete("/ICONS/1234.gif")
 ```
 
@@ -1050,6 +1052,52 @@ delete answered 404 and the file stayed listed. Deleting a file of `/MELODIES`
 or `/MP3` removed it from the audio lists. Deleting an icon also removes its
 link to the icon hub (upstream documentation, not seen).
 
+`download(path)` returns the content of a stored file as `bytes`. The `path` is
+`/apploop.json`, `/radio.json`, or starts with `/ICONS/`, `/MELODIES/`,
+`/PALETTES/`, `/MP3/` or `/SCRIPTS/`, in capitals, followed by a name that can
+lie in folders of its own, with at most 8 segments in all: `/ICONS/1234.gif`, or
+`/SCRIPTS/clock/ding.mp3` for the sound of a script. A script itself is the file
+`/SCRIPTS/name.ax`. Every segment is encoded, so a `?`, a `#` or a `%` is part
+of a name. The request is a `GET` without a query, and it asks for the content as
+it is stored (`Accept-Encoding: identity`); `awtrix-linux` never compressed an
+answer. The content is returned as it is, whatever its type, so a file that looks
+like JSON is not read, and an empty file gives empty `bytes`: a file of zero
+bytes that was placed in the storage of `awtrix-linux` directly was served with
+200, although every upload of empty content was answered with 415. The whole file
+is read into memory and no size limit applies, so a large MP3 file or a sound of
+several MiB is held completely; a file of about 7 MiB was downloaded in a
+fraction of a second there. A file that does not exist raises `NotFoundError`
+(404, "file not found"), also in every one of the five folders and for a folder
+name with a slash at its end. `/radio.json` and `/apploop.json` answered 404
+until the stations were replaced and the order of the apps was set, and then
+gave a JSON object. A path that cannot name one file is refused locally with
+`ValueError`, before anything is sent, and the message never holds the path: a
+path that is no `str`, a folder name without a name behind it (`/ICONS`, `/ICONS/`),
+another folder or a folder in another case, an empty, `.` or `..` segment, two
+dots in a row, a control character or a backslash. A wrong case, such as
+`/icons/a.gif`, was answered with 404 "unknown route" by `awtrix-linux`; there a
+double slash, a `/./` segment and an encoded slash or letter reached the same
+file, which is why the library does not send them. With a login set, the
+credentials are needed for every download, also for a file that does not exist
+(401 without them, 404 with them). A busy clock (503) is retried. Any other
+answer, 304 included, raises `ApiError`: `awtrix-linux` answered a request with a
+matching `If-None-Match` with 304 and an empty body, and the library sends no such
+header. The upstream documentation adds that `/SCRIPTS`, `/apploop.json` and
+`/radio.json` are served only outside of the setup mode (not seen). `awtrix-linux`
+answered a `HEAD` of a file with 404, and the library sends `GET` only. The
+content type of the answer is not used.
+
+Some of these files are private. `/radio.json` holds the radio stations as they
+are stored, and a station address can hold a user name and a password (a made up
+pair was stored and served as it was on `awtrix-linux`); `/apploop.json` holds
+the order of the apps, and `/SCRIPTS` holds the scripts and the sounds of the
+owner. The library never logs or shows the content, in an error message or
+anywhere else. The path of a request is not hidden: the library writes it to its
+logger `awtrixng` at the level DEBUG, and `httpx` writes the whole URL, the path
+included, at the level INFO, so the names of the files of the owner can end up in
+logs. The path is also part of the message of a connection error and of an answer
+that cannot be read.
+
 A busy clock (503) is retried with the same bytes, and `DeviceBusyError` is
 raised if it stays busy. No feature of the clock is checked first. An upload
 uses the `upload_timeout` of the client instead of `timeout`. A request that
@@ -1070,8 +1118,13 @@ default is `/ICONS`): `awtrix-linux` and the upstream documentation list any
 folder, and the names of the scripts of the owner are never read, so a folder in
 another case, with a slash at its end, empty, encoded twice or given with
 another parameter is refused. A test that reads the four folders, with types and
-storage numbers only, was not run on a clock yet. Nothing about files was seen
-on a clock.
+storage numbers only, was not run on a clock yet. A download is passed only for
+one flat file of `/ICONS`, `/MELODIES` or `/PALETTES`, written exactly as
+`/FOLDER/name`, with a name of letters, digits, dots, underscores and hyphens,
+and with no query: nothing under `/MP3` or `/SCRIPTS`, and neither `/radio.json`
+nor `/apploop.json`, is ever read, in any case or encoding, and a `files.download`
+of them is refused with every option. No hardware test downloads a file. Nothing
+about files was seen on a clock.
 
 ### Inputs that the library refuses
 
@@ -1164,6 +1217,7 @@ last column says where to read more.
 | A `filename` of `files.upload`, and the name in the `path` of `files.delete`, that is empty, `.` or `..`, holds a slash, a backslash, a quote, a control character or two dots in a row, or is no `str`, and a name in `/MP3` that does not match `[A-Za-z0-9_-]{1,32}.mp3` | `ValueError` | A name with a slash makes a folder or is a full path for the clock, and awtrix-linux took a quote only as `%22`; these are a choice of this library. It answered 400 `invalidPath` for two dots, and 400 `invalidName` for a name in `/MP3` of 33 characters, with `.MP3`, with a space or without the ending. | Files |
 | A `files.upload` of bytes without a `filename`, of a path whose name is not valid, and of a `source` that is neither a path nor `bytes`, `bytearray` or `memoryview` | `ValueError` | A choice of this library: a `str` is never read as content, and the name is checked before a file is read. | Files |
 | A `path` of `files.delete` that is not `/FOLDER/name` with one of the four folders | `ValueError` | A choice of this library: awtrix-linux answered 400 `invalidPath` for a folder outside of the four and for `..`, and deleted a name written with a double slash between the folder and the name (`//ICONS/x` gave 400). | Files |
+| A `path` of `files.download` that is no `str`, is none of `/apploop.json` and `/radio.json`, and does not start with `/ICONS/`, `/MELODIES/`, `/PALETTES/`, `/MP3/` or `/SCRIPTS/` in capitals followed by a name, has more than 8 segments, an empty segment, a `.` or `..` segment or two dots in a row, or holds a control character or a backslash | `ValueError` | A choice of this library, so that a path names one file: awtrix-linux served the same file for a double slash, a `.` segment and an encoded slash or letter, answered `..`, a folder in another case and a folder name without its slash with 404 `unknown route`, and a line break with 404 and no body. | Files |
 | **Size** | | | |
 | A request body of more than 2 MiB, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3`, but not an MP3 upload or a file upload, which have no limit here | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took more. | Connections |
 

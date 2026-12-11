@@ -68,7 +68,12 @@ from awtrixng._requests.audio import (
 )
 from awtrixng._requests.base import BodyLimit
 from awtrixng._requests.display import update_moodlight, update_overlay
-from awtrixng._requests.files import delete_file, list_files, upload_file
+from awtrixng._requests.files import (
+    delete_file,
+    download_file,
+    list_files,
+    upload_file,
+)
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.limits import LARGE_LIMIT, check_size, payload_too_large
 from awtrixng._requests.notifications import dismiss_notification, send_notification
@@ -851,6 +856,28 @@ _CASES: list[_Case] = [
             lambda: delete_file("/ICONS/../ICONS/a.gif"),
             lambda: delete_file(_bad(None)),
             lambda: delete_file(_bad(5)),
+        )
+    ),
+    *(
+        ("A `path` of `files.download`", call, ValueError)
+        for call in (
+            lambda: download_file(""),
+            lambda: download_file("/"),
+            lambda: download_file("/ICONS"),
+            lambda: download_file("/ICONS/"),
+            lambda: download_file("/icons/a.gif"),
+            lambda: download_file("/ICONS//a.gif"),
+            lambda: download_file("/ICONS/./a.gif"),
+            lambda: download_file("/ICONS/../a.gif"),
+            lambda: download_file("/ICONS/a..b"),
+            lambda: download_file("/ICONS/a\\b"),
+            lambda: download_file("/ICONS/a\nb"),
+            lambda: download_file("/radio.json/"),
+            lambda: download_file("/Radio.json"),
+            lambda: download_file("/device.json"),
+            lambda: download_file("/SCRIPTS/a/b/c/d/e/f/g/h.mp3"),
+            lambda: download_file(_bad(None)),
+            lambda: download_file(_bad(5)),
         )
     ),
     # Size.
