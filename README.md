@@ -1305,9 +1305,7 @@ without having been run.
 - **Settings of a script** are read and changed with `scripts.config` and
   `scripts.update_config`, described below.
 - **Stored data and shared values** are read with `scripts.data` and
-  `scripts.shared`, and changed with `scripts.update_data`, which restarts the
-  script and returns a `ScriptResult` to check with `raise_for_error()`. A value
-  of `None` removes a key, and an empty mapping raises `ValueError`.
+  `scripts.shared`, and changed with `scripts.update_data`, described below.
 - **Removing** a script is `apps.delete(name)`.
 - **Hardware tests.** The guard of the hardware tests refuses every script
   request, including reads, with every option, so no hardware test reads or
@@ -1466,6 +1464,113 @@ with AwtrixClient("192.0.2.10") as clock:
   script once more.
 - **Hardware tests.** The guard of the hardware tests refuses every request to
   the settings of a script, including reads, with every option.
+
+#### Data of a script and shared values
+
+A script keeps values with `store.set`. `scripts.data(name)` reads them as a
+`dict`, and `scripts.update_data(name, changes)` sets, adds and removes keys.
+`scripts.shared()` lists the values that scripts hand to each other with
+`shared.set`. All three exist on the synchronous and the asynchronous client, and
+none needs a capability. What follows was seen on `awtrix-linux` only, not on a
+clock.
+
+```python
+from awtrixng import AwtrixClient, InvalidValueError, ScriptError
+
+with AwtrixClient("192.0.2.10") as clock:
+    print(clock.scripts.data("game"))  # {"unl": 7, "best": [12, 40, 9, 0]}
+
+    try:
+        result = clock.scripts.update_data(
+            "game", {"unl": 8, "best": [12, 40, 9, 1], "old": None}
+        )
+        result.raise_for_error()
+    except InvalidValueError as error:
+        # The key is a setting of the script: nothing was changed.
+        print(error.field, error.message)
+    except ScriptError as error:
+        # The values were saved, but the restarted script failed.
+        print(error.hook, error.line, error.message)
+
+    for value in clock.scripts.shared():
+        print(value.owner, value.key, value.type, value.value, value.age_ms)
+```
+
+- **Reading.** `scripts.data` returns a plain `dict` with the types of JSON: a
+  `bool`, a number, a `str`, `None`, a `list` or a `dict`. It is empty for a script
+  that stored nothing. The settings of the script are not in it, and a key that
+  the script cleared with `store.set(key, nil)` is gone. The order of the keys is
+  not the order of writing. The data is kept when the clock restarts.
+- **Changing.** Every key that is given is set, which adds it or replaces what was
+  there. `None` removes the key, and the keys that are not given are kept. A
+  nested mapping replaces the stored one and is not merged, and a `None` inside
+  it stays a null. A key that the script declares as a setting is refused by the
+  clock with `InvalidValueError` (422, the `field` is the key), and nothing is
+  written, also for the other keys of the call. `update_config` changes settings.
+- **Saving restarts the script.** Every successful change starts the script again,
+  also one that changes nothing, so `init` and `setup` run again and read the new
+  values, and what the script held in memory is gone.
+- **Check the result.** `update_data` returns a `ScriptResult`. The restarted
+  script can fail, and the clock still answers 200 with its `error` and has saved
+  the values, so `raise_for_error()` is the check to make. A later change that
+  makes the script work clears the error.
+- **An empty mapping raises `ValueError`.** The clock restarted the script for
+  `{}` and changed nothing.
+- **What the clock does silently.** The clock keeps about 6 significant digits of
+  a float, writes 2.0 as the whole number 2, stores 1e-300 as 0, and reads `-0.0`
+  back as `-0`, and as 0 only after a restart. These are not checked here. Three things destroy data and
+  are refused with `ValueError`, naming the key and never the value: a text with a
+  NUL, in a value or in a key, made the clock drop all the data of the script and
+  answer 200; a whole number outside of 64 bits (-2**63 to 2**63 - 1) was wrapped
+  around and stored as another number; and a float beyond what fits in 32 bits
+  (3.4028234663852886e38) was not stored, and removed the key if it was stored.
+  `nan` and the infinities are refused as well.
+- **What is taken.** A value is `None`, a `bool`, a `str`, a number, or a `list`
+  or a mapping of these, nested up to 14 levels, which is what `awtrix-linux`
+  took (15 levels of mappings and 16 of lists were refused as invalid JSON; it was
+  not checked on an ESP32). A `Color`, an `Hsv`, `bytes`, a `set` and a `tuple`
+  raise `ValueError`, and so does an empty key, a key that is no `str` and a value
+  that holds the same value so often that the changes hold more than 5 million
+  values. Any other key was taken (1024 characters, spaces, dots, which do not
+  nest). A character outside of the first plane is sent as UTF-8 and stored as it
+  was sent.
+- **Limits.** The library refuses a body above the limit of the platform before
+  it sends `update_data` (and `update_config`): 2 MiB, and 8192 bytes for `esp32`
+  and `esp32s3`, which raises `PayloadTooLargeError` (see Connections). The
+  figures below are what `awtrix-linux` did, not the limits of a clock. A body of
+  8388608 bytes was answered with 200 and one of 8388609 bytes with 413, and the
+  value in the body of 8388608 bytes was not stored, which is above the 7 MiB
+  that a script kept. With about 7 MiB of data in a script, a further value was
+  answered with 200 and was not stored; the library does not detect this.
+- **A script that does not exist**, `Time` and `Date` raise `NotFoundError`. With
+  scripting switched off on the clock, after a restart, `data` still answers and
+  `update_data` raises `UnavailableError` (503). 403 in setup mode, 507 for not
+  enough memory (nothing was changed) and 409 `scriptsOnHost` (`ConflictError`,
+  the scripts run on a script host) are upstream documentation and were not seen.
+- **Timeouts.** A request that times out is not sent again, and it may have been
+  applied. The same call can be repeated: it sets the same values and restarts the
+  script once more.
+- **The values can be secrets.** The library never logs them and never puts them
+  in a message.
+- **Shared values.** `scripts.shared()` returns a list of `SharedValue` with the
+  `owner` (the name of the script), the `key`, the `type`, the `value` and the age
+  `age_ms` in milliseconds, which grows until the script writes the value again.
+  The list is sorted by owner and then by key in the order of the bytes of the
+  text, and it is empty when nothing is shared. The `type` is `int`, `real`,
+  `bool` or `string`. A `real` with no fraction has a whole number as its value
+  (2.0 came as 2), and a `real` that is not finite, or beyond 32 bits, has the
+  value `None`, so `type` says what the script shared. Only the owner can change a
+  value, and only a key of 1 to 24 letters, digits, `_` and `-` and a single
+  value is shared.
+- **What drops shared values.** Nothing that is shared survives a restart of the
+  clock, unlike the data of a script. A value is also dropped when the script is
+  removed, saved again or restarted, which a change of its data or its settings
+  does, and the script shares it again only if it does so when it starts. With
+  scripting switched off, after a restart, `shared` raises `UnavailableError`
+  (503, `no scripting`).
+- **Hardware tests.** The guard of the hardware tests refuses every request to
+  the data of a script and to the shared values, reads included, with every
+  option, so no hardware test reads or changes them.
 
 ### Inputs that the library refuses
 
