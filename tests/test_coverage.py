@@ -37,8 +37,7 @@ def _python_names() -> dict[str, list[str]]:
 
     A name without a dot continues the one before it (``display.on()``,
     ``off()``). One with no earlier name is no call of the clients and is left
-    out: F03 is only "used by ``wait_until_online()``", which the library does
-    not have yet.
+    out.
     """
     text = _SPECIFICATION.read_text(encoding="utf-8")
     section = text.split("\n## 4. ")[1].split("\n## 5. ")[0]
@@ -78,9 +77,7 @@ _IN_CHANGELOG = _mentioned(_CHANGELOG)
 
 
 def test_every_routed_feature_has_a_call_in_the_specification() -> None:
-    # F03 has no public call yet: get_plain_version in _requests/device.py is
-    # used only by tests, and the specification names a future wait_until_online().
-    assert [feature for feature in _FEATURES if not _NAMES[feature]] == ["F03"]
+    assert [feature for feature in _FEATURES if not _NAMES[feature]] == []
 
 
 @pytest.mark.parametrize(("feature", "name"), _CALLS)

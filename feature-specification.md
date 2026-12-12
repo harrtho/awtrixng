@@ -258,7 +258,7 @@ integration tests. **Phase** refers to [section 5](#5-implementation-plan).
 | --- | --- | --- | --- | --- | --- |
 | F01 | State and statistics | `GET /api/v1/device` | `device.state()` | all | 1 |
 | F02 | Firmware version | `GET /api/v1/version` | `device.version()` | all | 1 |
-| F03 | Version as plain text | `GET /version` | used by `wait_until_online()` | all | 1 |
+| F03 | Version as plain text | `GET /version` | `device.wait_until_online()` (polls this route) | all | 1 |
 | F04 | Capabilities (cached, refreshable) | `GET /api/v1/capabilities` | `device.capabilities()` | all | 1 |
 | F05 | Reboot | `POST /api/v1/device/reboot` | `device.reboot()` | all | 6 |
 | F06 | Deep sleep | `POST /api/v1/device/sleep` | `device.sleep(duration)` | E, S | 6 |
