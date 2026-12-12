@@ -75,6 +75,7 @@ a restart of its container:
 | F51 | `PUT /api/v1/icons/origins` | saves the link of an icon to its hub, and replaces a link of that icon |
 | F52 | `DELETE /api/v1/icons/origins` | removes the link of an icon |
 | F53 | `GET /api/v1/apps/script/{name}` | answers with the source of a script, as stored |
+| F54 | `PUT /api/v1/apps/script/{name}` | installs a script, or replaces the one of that name, and answers with its error, if it has one |
 
 #### Capabilities
 

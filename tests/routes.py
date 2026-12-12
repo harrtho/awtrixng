@@ -56,7 +56,7 @@ from awtrixng._requests.icons import (
 )
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.notifications import dismiss_notification, send_notification
-from awtrixng._requests.scripts import get_script_source
+from awtrixng._requests.scripts import get_script_source, install_script
 from awtrixng._requests.settings import get_settings, reset_settings, update_settings
 from awtrixng.models.audio import RadioStation
 from awtrixng.models.notification import Notification
@@ -253,4 +253,11 @@ ROUTES: Final = (
         "F52", "DELETE", "/api/v1/icons/origins", delete_icon_origin, {"name": "a.gif"}
     ),
     Route("F53", "GET", "/api/v1/apps/script/{name}", get_script_source, {"name": "a"}),
+    Route(
+        "F54",
+        "PUT",
+        "/api/v1/apps/script/{name}",
+        install_script,
+        {"name": "a", "source": "return nil"},
+    ),
 )
