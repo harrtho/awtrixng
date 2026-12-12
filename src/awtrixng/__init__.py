@@ -73,6 +73,8 @@ from awtrixng.models.audio import (
     Mp3Script,
     RadioState,
     RadioStation,
+    ScriptSound,
+    ScriptSoundList,
 )
 from awtrixng.models.base import (
     UNSET,
@@ -270,6 +272,8 @@ __all__ = [
     "ScriptNeed",
     "ScriptRequirement",
     "ScriptResult",
+    "ScriptSound",
+    "ScriptSoundList",
     "ScriptsResource",
     "Scroll",
     "ScrollDirection",
