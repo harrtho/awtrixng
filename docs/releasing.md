@@ -153,14 +153,34 @@ Run these on the commit that you will tag, in this order.
    to the next and the previous one, which passed on both clocks on 2026-12-09,
    so a first failure may be a wrong expectation or a change since. Put what you
    find in `docs/platforms.md` and fix the test or the library before you go on.
+
+   The reads of phase 4 have never run on a clock:
+
+   Six hardware tests are written and were not run on a TC001 or a TC002. They only
+   read. `uv run pytest tests/hardware --hardware -s` runs them with the other read
+   tests:
+
+   - `test_the_audio_state_is_read` (TC001 and TC002)
+   - `test_the_stations_are_read` (TC002 only)
+   - `test_the_melodies_are_read` (TC001 and TC002)
+   - `test_the_mp3s_are_read` (TC001 and TC002)
+   - `test_the_files_are_read` (TC001 and TC002)
+   - `test_the_icon_origins_are_read` (TC001 and TC002)
+
+   No write route of the audio, the melodies, the MP3 files, the files and the icons
+   was ever seen on a clock: the hardware transport refuses all of them, and no
+   hardware test plays, uploads, deletes, renames or saves anything.
+
 4. The example of section 3.3 of the specification, on the TC001 and on the
    TC002. It is one of the hardware tests, and it is sent without its sound. It
    was seen on the TC001 and the TC002 on 2026-12-07.
-5. Set the date of the release in the heading `## [0.1.0] - YYYY-MM-DD` of
-   `CHANGELOG.md`, as `2026-12-31` for example. On a tag, the release workflow
-   fails unless that heading has a date of the form `YYYY-MM-DD` with digits. On a
-   manual run the placeholder passes, so the dry run does not catch a missing
-   date: look at the heading yourself.
+5. Check the date of the release in the heading `## [X.Y.Z] - YYYY-MM-DD` of
+   `CHANGELOG.md`. The commit that sets the version carries a real date, as the
+   release workflow fails on a tag unless that heading has a date of the form
+   `YYYY-MM-DD` with digits. The date is that of the day on which the commit was
+   made: if it differs from the date of the tag, change it before tagging. On a
+   manual run a placeholder passes, so the dry run does not catch a wrong date:
+   look at the heading yourself.
 6. Run the release workflow by hand once (Actions, Release, Run workflow) on the
    branch. It builds and tests and never publishes. It succeeded on 2026-12-07,
    so run it again only if the workflow changed since.
@@ -269,5 +289,5 @@ yet. Do not re-tag once the publish job has run.
 Bump `project.version` to the next version, add an empty `## [Unreleased]` section
 above the released one in `CHANGELOG.md` if it is not there, and update the
 compare links at its end. Between releases the version is a development version
-`X.Y.Z.devN`, for example `0.2.0.dev0`. Set the final version before tagging,
+`X.Y.Z.devN`, for example `0.4.0.dev0`. Set the final version before tagging,
 because the release check requires the tag to match `project.version`.
