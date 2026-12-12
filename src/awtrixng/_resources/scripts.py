@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.scripts import get_script_source, install_script
+from awtrixng._requests.scripts import get_script_source, install_script, update_script
 from awtrixng.models.apps import ScriptResult
 
 if TYPE_CHECKING:
@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 
 class ScriptsResource:
-    """The scripts of the clock: reading and installing the source of a script.
+    """The scripts of the clock: reading, installing and updating a script.
 
     Use it as ``client.scripts``. A script is a program in the Berry language
     that the clock keeps as an app.
@@ -126,9 +126,73 @@ class ScriptsResource:
         """
         return self._client._send(install_script(name, source))
 
+    def update(self, name: str, source: str, *, expected_source: str | None) -> None:
+        """Replace the script ``name`` with ``source`` if it is unchanged.
+
+        ``expected_source`` is the source that the caller read, and it is
+        required: take it unmodified from ``scripts.source(name)``, as the clock
+        compares it byte for byte (CRLF, a lone CR, a missing newline at the end,
+        a byte order mark, a tab, a NUL and characters outside the BMP all
+        matched on ``awtrix-linux``). ``None`` creates the script only if no
+        script of that name exists. The clock checks and installs in one step, so
+        of two calls with the same ``expected_source`` exactly one succeeds
+        (seen on ``awtrix-linux``); the other raises ``ConflictError``. The
+        call returns ``None``, and nothing about the script is reported: an error
+        that happens when it runs later is not part of the answer, so read it from
+        the app (``apps.list()``) if it matters. The settings of the app, such as
+        whether it is enabled, stayed on ``awtrix-linux``.
+
+        ``ConflictError`` has the code ``scriptChanged`` when the stored source is
+        no longer ``expected_source``, and also when ``expected_source`` is
+        ``None`` and the script exists. The two cannot be told apart: both answers
+        are the same, and both mean that the script was not changed. A text as
+        ``expected_source`` for a script that does not exist raises
+        ``NotFoundError`` (404). A new source that does not compile or fails in
+        its ``setup`` raises ``InvalidValueError`` (422, code ``validationFailed``)
+        with the message of the compiler. For a script that exists, the message ends
+        with ``old version restored`` and the old script is stored and kept; it
+        ends with ``old version kept, restart`` if the old script did not compile
+        either, and the old source stays. For a name that does not exist, the
+        message has no such ending and nothing is stored. The error holds no line and no hook, and a field
+        only for the name of a built-in app, such as ``Time``. An empty source
+        raises the same error. A ``source`` that is the same as the stored one is
+        answered with 200 also if it does not compile, as nothing is replaced.
+
+        The clock must report the capability ``scriptUpdates``; if it does not,
+        ``UnsupportedFeatureError`` is raised before anything is written, and
+        this call never falls back to ``install``. No size limit applies here: the
+        clock decides, and ``awtrix-linux`` refused a body of more than 8388608
+        bytes with 413 (``PayloadTooLargeError``). Both texts are held in memory.
+        A clock whose scripting is switched off answered 503 (``UnavailableError``,
+        seen on ``awtrix-linux`` after a restart), also where ``source`` can still
+        be read. 507 (``InsufficientStorageError``) and 409 with the code
+        ``scriptsOnHost`` are upstream documentation and were not seen. With a
+        login set, the clock answers 401 (``AuthenticationError``, seen). A busy
+        clock is retried with the same bytes.
+
+        **A repeated call is not safe.** A request that times out is never sent
+        again by the library, and it may have been applied all the same. If it
+        was, calling again with the same arguments raises ``ConflictError``, as
+        the stored source is already the new one. Read the source and decide.
+
+        ``ValueError`` is raised, before anything is sent, for a ``name`` that is
+        refused, and for a ``source`` or an ``expected_source`` that is no ``str``
+        (``expected_source`` may be ``None``) or cannot be written as UTF-8, such
+        as one with a lone surrogate; the messages never hold a text or the name,
+        except one of the four reserved words. Leaving out ``expected_source``
+        raises ``TypeError``.
+
+        The texts are not logged by this library. The name is part of the path,
+        which the ``httpx`` logger writes at the level INFO and the debug log of
+        the ``awtrixng`` logger holds with the method. The message of an error of
+        the transport, such as a timeout, also holds the request path with the
+        name.
+        """
+        self._client._send(update_script(name, source, expected_source=expected_source))
+
 
 class AsyncScriptsResource:
-    """The scripts of the clock: reading and installing the source of a script.
+    """The scripts of the clock: reading, installing and updating a script.
 
     Use it as ``client.scripts``. A script is a program in the Berry language
     that the clock keeps as an app.
@@ -241,3 +305,71 @@ class AsyncScriptsResource:
         name.
         """
         return await self._client._send(install_script(name, source))
+
+    async def update(
+        self, name: str, source: str, *, expected_source: str | None
+    ) -> None:
+        """Replace the script ``name`` with ``source`` if it is unchanged.
+
+        ``expected_source`` is the source that the caller read, and it is
+        required: take it unmodified from ``scripts.source(name)``, as the clock
+        compares it byte for byte (CRLF, a lone CR, a missing newline at the end,
+        a byte order mark, a tab, a NUL and characters outside the BMP all
+        matched on ``awtrix-linux``). ``None`` creates the script only if no
+        script of that name exists. The clock checks and installs in one step, so
+        of two calls with the same ``expected_source`` exactly one succeeds
+        (seen on ``awtrix-linux``); the other raises ``ConflictError``. The
+        call returns ``None``, and nothing about the script is reported: an error
+        that happens when it runs later is not part of the answer, so read it from
+        the app (``apps.list()``) if it matters. The settings of the app, such as
+        whether it is enabled, stayed on ``awtrix-linux``.
+
+        ``ConflictError`` has the code ``scriptChanged`` when the stored source is
+        no longer ``expected_source``, and also when ``expected_source`` is
+        ``None`` and the script exists. The two cannot be told apart: both answers
+        are the same, and both mean that the script was not changed. A text as
+        ``expected_source`` for a script that does not exist raises
+        ``NotFoundError`` (404). A new source that does not compile or fails in
+        its ``setup`` raises ``InvalidValueError`` (422, code ``validationFailed``)
+        with the message of the compiler. For a script that exists, the message ends
+        with ``old version restored`` and the old script is stored and kept; it
+        ends with ``old version kept, restart`` if the old script did not compile
+        either, and the old source stays. For a name that does not exist, the
+        message has no such ending and nothing is stored. The error holds no line and no hook, and a field
+        only for the name of a built-in app, such as ``Time``. An empty source
+        raises the same error. A ``source`` that is the same as the stored one is
+        answered with 200 also if it does not compile, as nothing is replaced.
+
+        The clock must report the capability ``scriptUpdates``; if it does not,
+        ``UnsupportedFeatureError`` is raised before anything is written, and
+        this call never falls back to ``install``. No size limit applies here: the
+        clock decides, and ``awtrix-linux`` refused a body of more than 8388608
+        bytes with 413 (``PayloadTooLargeError``). Both texts are held in memory.
+        A clock whose scripting is switched off answered 503 (``UnavailableError``,
+        seen on ``awtrix-linux`` after a restart), also where ``source`` can still
+        be read. 507 (``InsufficientStorageError``) and 409 with the code
+        ``scriptsOnHost`` are upstream documentation and were not seen. With a
+        login set, the clock answers 401 (``AuthenticationError``, seen). A busy
+        clock is retried with the same bytes.
+
+        **A repeated call is not safe.** A request that times out is never sent
+        again by the library, and it may have been applied all the same. If it
+        was, calling again with the same arguments raises ``ConflictError``, as
+        the stored source is already the new one. Read the source and decide.
+
+        ``ValueError`` is raised, before anything is sent, for a ``name`` that is
+        refused, and for a ``source`` or an ``expected_source`` that is no ``str``
+        (``expected_source`` may be ``None``) or cannot be written as UTF-8, such
+        as one with a lone surrogate; the messages never hold a text or the name,
+        except one of the four reserved words. Leaving out ``expected_source``
+        raises ``TypeError``.
+
+        The texts are not logged by this library. The name is part of the path,
+        which the ``httpx`` logger writes at the level INFO and the debug log of
+        the ``awtrixng`` logger holds with the method. The message of an error of
+        the transport, such as a timeout, also holds the request path with the
+        name.
+        """
+        await self._client._send(
+            update_script(name, source, expected_source=expected_source)
+        )

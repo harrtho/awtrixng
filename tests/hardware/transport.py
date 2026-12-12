@@ -150,7 +150,8 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # break the apps of the owner that name it, F51 saves a link of an icon to its hub
 # and F52 removes one, so the links of the owner could be replaced or lost; all
 # three are refused with every option. F54 installs or replaces a script, which
-# can overwrite one of the owner, and is refused with every option too. F53 only
+# can overwrite one of the owner, and is refused with every option too, and so is
+# F55, which replaces one of the owner if its source is the one that is given. F53 only
 # reads the source of a script, but the source is the property of the owner, so it
 # is refused with every option; as it changes nothing, it is in neither of the two
 # sets, like F48, and is decided on by its own rule.
@@ -175,6 +176,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F51",
         "F52",
         "F54",
+        "F55",
     }
 )
 # Apps and notifications of the tests have this prefix, and no others may be

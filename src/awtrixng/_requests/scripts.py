@@ -1,4 +1,4 @@
-"""Requests about the scripts of the clock: reading and installing their source."""
+"""Requests about the scripts of the clock: reading, installing and updating them."""
 
 from typing import Final
 
@@ -6,7 +6,9 @@ from awtrixng._requests.base import (
     BodyLimit,
     Operation,
     RawContent,
+    Requirement,
     model_parser,
+    parse_ok,
     parse_text,
     quote_segment,
 )
@@ -15,7 +17,13 @@ from awtrixng.models.apps import ScriptResult
 from awtrixng.models.names import check_app_name
 
 _PATH: Final = "/api/v1/apps/script"
+_UPDATE_PATH: Final = "/api/v1/apps/script-update"
 _CONTENT_TYPE: Final = "text/plain; charset=utf-8"
+# The clock offers the conditional update with this flag. A route that is behind
+# a flag has no fallback: the update is never replaced by an install.
+_UPDATES: Final = Requirement(
+    "the conditional update of a script", flags=frozenset({"scriptUpdates"})
+)
 
 
 def _script_path(name: str) -> str:
@@ -110,5 +118,83 @@ def install_script(name: str, source: str) -> Operation[ScriptResult]:
         path=path,
         content=RawContent(data, _CONTENT_TYPE),
         parse=model_parser(ScriptResult),
+        body_limit=BodyLimit.NONE,
+    )
+
+
+def update_script(
+    name: str, source: str, *, expected_source: str | None
+) -> Operation[None]:
+    """Replace the script ``name`` with ``source`` if it is unchanged.
+
+    The request is a ``PUT`` whose body is the JSON object with the keys
+    ``expected_source`` and ``source``, in this order, as UTF-8 that is not
+    escaped, with the type ``application/json``. ``expected_source`` is always
+    sent, also as ``null``: ``None`` asks the clock to create the script only if
+    no script of that name exists. Both texts are sent as they are given, and the
+    clock compared them byte for byte (seen on ``awtrix-linux`` for CRLF, a lone
+    CR, a missing newline at the end, a byte order mark, a tab, a NUL and
+    characters outside the BMP); the text of ``get_script_source`` is the one to
+    send back. The size is not limited here: the clock decides, and
+    ``awtrix-linux`` refused a body of more than 8388608 bytes with 413
+    (``PayloadTooLargeError``, ``body exceeds 8388608 bytes``), which counts both
+    texts and the JSON around them.
+
+    The answer is ``{"ok": true}`` and the call returns ``None``. Nothing about
+    the script is reported: an error that happens while it runs later is not
+    part of the answer. A source that is the same as the stored one was answered
+    with 200 also if it did not compile, as nothing was replaced.
+
+    A source that has changed, and a script that was to be created but exists, are
+    answered with 409 (``ConflictError``, code ``scriptChanged``, message ``script
+    changed``) and cannot be told apart. A script that does not exist, for a text
+    as ``expected_source``, is answered with 404 (``NotFoundError``). A new
+    source that does not compile or fails in its ``setup`` is answered with 422
+    (``InvalidValueError``, code ``validationFailed``), and the old script is
+    stored and kept; the message ends with ``old version restored``, or with
+    ``old version kept, restart`` if the script before was one that did not
+    compile, and a script that was to be created is not stored. The 422 holds no
+    line and no hook, and a field only for the name of a built-in app, such as
+    ``Time``. An empty source is answered with 422 as well, with the message
+    ``invalid source or expected_source`` and no field. Malformed JSON is answered
+    with 400 (``invalidJson``).
+    507 (``InsufficientStorageError``) means that there is not enough room, and a
+    clock whose scripts run on a script host answers the script routes with 409
+    (``ConflictError``, code ``scriptsOnHost``); both are upstream documentation
+    and were not seen on ``awtrix-linux`` for this request.
+    A clock whose scripting is switched off answered with 503 (``UnavailableError``,
+    ``scripting is off``), after the name was checked. A request that is repeated
+    after it was applied is answered with 409, so it is NOT safe to repeat, and a
+    request that timed out may have been applied all the same.
+
+    The clock must report the capability ``scriptUpdates``. If it does not,
+    ``UnsupportedFeatureError`` is raised before anything is sent, and a 404 is
+    read as the same error if the capabilities no longer have the flag. This
+    request is never replaced by an install. A busy clock is retried with the
+    same bytes.
+
+    ``name`` is checked as for ``get_script_source``. ``ValueError`` is raised,
+    before anything is sent, for a name that is refused, and for a ``source`` or
+    an ``expected_source`` that is no ``str`` (``expected_source`` may also be
+    ``None``) or cannot be written as UTF-8, such as one with a lone surrogate;
+    the messages never hold the name or a text, except one of the four reserved
+    words. ``expected_source`` is required: leaving it out raises ``TypeError``.
+    """
+    path = f"{_UPDATE_PATH}/{quote_segment(check_app_name(name))}"
+    expected = (
+        None
+        if expected_source is None
+        else _is_text_for_the_wire(expected_source, "an expected source")
+    )
+    body = {
+        "expected_source": expected,
+        "source": _is_text_for_the_wire(source, "a source"),
+    }
+    return Operation(
+        method="PUT",
+        path=path,
+        json_body=body,
+        parse=parse_ok,
+        requires=_UPDATES,
         body_limit=BodyLimit.NONE,
     )
