@@ -74,19 +74,34 @@ All notable changes to this package are listed here. The format follows
   off after a restart.
 - `scripts.config()` on both clients reads the settings that a script declares
   with `@config` lines in its header, as a `ScriptConfig` of `ScriptConfigField`
-  entries: the key, the type, the label, the optional help, unit, group, hint,
-  limits and options, the default and the value now. A script without settings
-  gives an empty list, and `warnings` lists the lines that the clock could not
-  read. `scripts.update_config()` changes some of them and returns a
-  `ScriptResult`. All changes are applied or none: a key that is not declared, a
-  value of the wrong type, a `select` value that is not offered and a text that
-  is too long raise `InvalidValueError`. A number beyond its limits is set to
-  the nearest limit. **Saving restarts the script**, and the restarted script
-  can fail with a 200 answer, so `raise_for_error()` of the result is the check
-  to make. An empty mapping raises `ValueError`, as it would restart the script
-  and change nothing. A request that timed out is not sent again. The routes
-  were seen on `awtrix-linux` only, not on a clock, and the hardware tests never
-  read or change the settings of a script.
+  entries in the order of the header: the key, the type (`bool`, `text`,
+  `number`, `slider`, `select` or `color`), the label, the default and the value
+  now, and help, unit, group, hint, limits, `maxlen` and options only where the
+  header gave them. `value_as_color()` and `default_as_color()` make a `Color` of
+  a color setting. A script without settings gives an empty list, and `warnings`
+  lists the lines of the header that the clock could not read. The clock listed
+  more than 12 settings and 12 options when a script declared them.
+- `scripts.update_config()` on both clients changes some settings of a script
+  and returns a `ScriptResult`. All changes are applied or none: a key that is
+  not declared, a value of the wrong type, a `select` value that is not offered,
+  a text that is too long and a script without settings raise `InvalidValueError`
+  with the field, and nothing is changed and the script is not restarted. A
+  number beyond its limits is set to the nearest limit, `step` is not applied
+  and large numbers keep about ten significant digits. **Saving restarts the
+  script**, also for a value that is the same, and the restarted script can fail
+  with a 200 answer, so `raise_for_error()` of the result is the check to make.
+  A `Color`, an `Hsv` and `"#RRGGBB"` are stored as the number of the color; a
+  whole number beyond 0 to 16777215 was changed by the clock for a color setting
+  without a sign, and it is not refused here because the type of a setting is
+  not known. Before anything is sent, `ValueError` is raised for a name that is
+  refused, for an empty mapping (the clock restarted the script and changed
+  nothing), for a key that does not match `[A-Za-z_][A-Za-z0-9_]{0,23}` and for a
+  value that is no `bool`, `str`, whole number, finite `float`, `Color` or `Hsv`;
+  the messages name the key and never the value. A request that timed out is not
+  sent again. With scripting switched off after a restart, `config` worked and
+  `update_config` answered 503. The routes were seen on `awtrix-linux` only, not
+  on a clock, and the hardware tests refuse every request to the settings of a
+  script, reads included.
 - The models and resources `ScriptResult`, `ScriptsResource` and
   `AsyncScriptsResource`. `ScriptResult` and `ConfigWriteResult` share their
   behaviour; the latter is unchanged.
