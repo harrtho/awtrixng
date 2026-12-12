@@ -9,11 +9,20 @@ All notable changes to this package are listed here. The format follows
 ### Added
 
 - `device.wait_until_online()` on both clients polls `GET /version` until the
-  clock answers and returns the version text. A failed connection, a timeout, a
-  busy or unavailable clock and an empty answer keep the wait going; every other
-  error is raised. When `timeout` runs out, `RequestTimeout` is raised with the
-  last error as its cause. `wait_for_offline` first lets a clock that is about to
-  restart go away. The cached capabilities are dropped once the clock answers.
+  clock answers and returns the version text as it was sent. The arguments are
+  keyword-only: `timeout` (default 120 seconds), `interval` (default 1) and
+  `wait_for_offline` (default 0). A failed connection, a timeout, a busy or
+  unavailable clock (503) and an empty answer keep the wait going; every other
+  error, such as a wrong login, is raised after one request. A busy clock is not
+  asked again within an attempt. Each network phase of an attempt waits for at
+  most 5 seconds, so `timeout` is a target and not a hard limit. When it runs
+  out, `RequestTimeout` is raised with the last error as its `__cause__`. With
+  `wait_for_offline`, a clock that is about to restart is first given up to that
+  many seconds to go away, which only works if an attempt falls into the time in
+  which it is gone; a short `interval` was needed for that on `awtrix-linux`.
+  The cached capabilities are dropped once the clock has answered. The
+  arguments are checked before anything is sent, with `TypeError` or
+  `ValueError`. It was seen on `awtrix-linux` only, not on a clock.
 
 ## [0.3.0] - 2026-12-12
 
