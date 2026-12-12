@@ -51,6 +51,19 @@ All notable changes to this package are listed here. The format follows
   413, an empty source with 422, and scripts that were installed with the storage
   in use were answered with 200 and no `error` while they were missing from
   `/SCRIPTS`.
+- `scripts.update()` on both clients replaces a script only if its stored source
+  is still exactly `expected_source`, and creates one only if `expected_source`
+  is `None` and no script of that name exists. `expected_source` is a required
+  keyword argument, and the call returns `None`. A source that changed in the
+  meantime raises `ConflictError` with the code `scriptChanged`, also for a
+  script that already exists under a name that was to be created. A new source
+  that does not compile, or fails in its `setup`, raises `InvalidValueError`,
+  and the old script stays. The request needs the capability `scriptUpdates`:
+  without it, `UnsupportedFeatureError` is raised before anything is sent, and
+  the call never falls back to `scripts.install()`. A request that timed out is
+  not sent again; sending it again is not safe, as it is answered with 409 if
+  the first one was applied. The route was seen on `awtrix-linux` only, not on
+  a clock.
 - The models and resources `ScriptResult`, `ScriptsResource` and
   `AsyncScriptsResource`. `ScriptResult` and `ConfigWriteResult` share their
   behaviour; the latter is unchanged.
