@@ -27,6 +27,9 @@ def get_version() -> Operation[str]:
     return Operation(method="GET", path="/api/v1/version", parse=_parse_version)
 
 
-def get_plain_version() -> Operation[str]:
-    """Read the firmware version from the route that answers with plain text."""
-    return Operation(method="GET", path="/version", parse=parse_text)
+def get_plain_version(timeout: float | None = None) -> Operation[str]:
+    """Read the firmware version from the route that answers with plain text.
+
+    ``timeout`` is used instead of the timeout of the client, in seconds.
+    """
+    return Operation(method="GET", path="/version", parse=parse_text, timeout=timeout)
