@@ -1235,38 +1235,76 @@ icons was seen on a clock.
 
 ### Scripts
 
-`scripts.source(name)` reads the source of an installed script as text, exactly
-as the clock stores it: no newline is changed, a byte order mark stays, and an
-empty source is a valid answer. A source that is no valid UTF-8 raises
-`InvalidResponseError`, which never holds the content. The name follows the rule
-of an app name, and `active`, `next`, `previous` and `order` are refused before
-anything is sent. A script that does not exist raises `NotFoundError`. It was
-seen on `awtrix-linux` only, not on a clock.
+A script is a program in the Berry language that the clock keeps as an app.
+`scripts.source` reads the source of an installed script and `scripts.install`
+installs or replaces one. Both exist on the synchronous and the asynchronous
+client. What follows was seen on `awtrix-linux` only, not on a clock; the
+details are in [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
 ```python
 from awtrixng import AwtrixClient
 
-with AwtrixClient("192.0.2.10") as clock:
-    source = clock.scripts.source("clock")
-```
+SOURCE = """\
+# Draws once.
+class Hello
+  def draw()
+    clear()
+    text(1, 6, "hi", 0x00FF00)
+  end
+end
+return Hello()
+"""
 
-`scripts.install(name, source)` installs the script `name` with `source`, or
-replaces the script of that name, and returns a `ScriptResult` with `ok`, `name`
-and `error`. The text is sent as UTF-8 and is not changed: no newline is
-normalised, a byte order mark is neither added nor removed, and nothing is
-stripped. **A call that returns does not mean that the script works.** A script
-that does not compile or fails in its `setup` is installed all the same, and the
-answer is 200 with an `error`, so `result.raise_for_error()` is the check to
-make: it raises `ScriptError` with the message, the line and the hook. No local
-size limit applies. A request that timed out may have installed the script, and
-sending it again is safe. The hardware tests never install a script. It was seen
-on `awtrix-linux` only, not on a clock.
-
-```python
 with AwtrixClient("192.0.2.10") as clock:
-    result = clock.scripts.install("clock", source)
+    result = clock.scripts.install("hello", SOURCE)
+    # The call returned, which does not mean that the script works.
     result.raise_for_error()
+    assert clock.scripts.source("hello") == SOURCE
 ```
+
+**An install that returns does not mean that the script works.** A script that
+does not compile, or that fails in its `setup`, is installed all the same: the
+clock stores the source and answers 200 with an `error`. `scripts.install`
+returns a `ScriptResult` with `ok`, `name` and `error`, and raises nothing for
+such a script. Either read `result.error`, which is `None` for a script that
+started, or call `result.raise_for_error()`, which raises `ScriptError` with the
+`message`, the `line` and the `hook` of the error. `line` and `hook` are `None`
+where the clock did not send them. The `message` can hold the token of the
+source that the clock failed on, so it can be as large as the source. `ok` is
+not looked at by `raise_for_error`. With scripting switched off on the clock,
+after the clock was restarted, a script is saved and answered with no error
+without having been run.
+
+- **The text is never changed.** `source` is sent as UTF-8 exactly as it is
+  given, and `scripts.source` returns what the clock stores: no newline is
+  normalised (CRLF, a lone CR and a missing newline at the end stay), nothing is
+  stripped, and a byte order mark is neither added nor removed. A source that
+  is no valid UTF-8 raises `InvalidResponseError`, which never holds the content.
+  An empty source from the clock is a valid answer.
+- **The library neither compiles nor lints Berry.** Comments in Berry start with
+  `#`. A source that begins with a byte order mark is stored unchanged, but the
+  clock reports a syntax error and the script never runs.
+- **Names** follow the rule of an app name: 1 to 32 letters, digits, underscores
+  or hyphens. `active`, `next`, `previous` and `order` are refused before
+  anything is sent, as the clock refuses them. The clock tells two names apart that
+  differ in case and refuses the name of a built-in app such as `Time` with 422
+  (`InvalidValueError`). The source of a script that does not exist raises
+  `NotFoundError`.
+- **An empty source** is refused by the clock with 422 (`InvalidValueError`,
+  field `source`) and nothing is stored. A source of whitespace only is stored
+  and answered with an `error`.
+- **Size.** The library sets no limit. `awtrix-linux` took 8 MiB and refused
+  16 MiB with 413 (`PayloadTooLargeError`). With the 8 MiB of storage in use,
+  scripts of 3 MiB and 4 MiB that were installed further were answered with 200
+  and no `error`, and were missing from `/SCRIPTS`; the library does not
+  detect this.
+- **Timeouts.** A request that times out is not sent again, and the script may
+  have been installed all the same. Calling `install` again is safe, as it
+  replaces the script.
+- **Removing** a script is `apps.delete(name)`.
+- **Hardware tests.** The guard of the hardware tests refuses every script
+  request, including reads, with every option, so no hardware test reads or
+  installs a script.
 
 ### Inputs that the library refuses
 
