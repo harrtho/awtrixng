@@ -1679,6 +1679,109 @@ a sound: the scripts drew once.
 - Not seen: anything on a clock, a 507, a 403 and a script that runs for a long
   time.
 
+#### Conditional update
+
+Seen on `awtrix-linux` 1.3.0 with probes in a container of its own, and partly
+checked by `tests/integration/test_scripts.py`: the capability, the creation, the
+update with a source that was read (also with CRLF, a lone CR, a tab, a byte
+order mark, a NUL and characters outside the BMP), the conflicts, the rollback of
+a source that does not compile, the missing script and the kept disabled state.
+The rest was seen by the probes only, and their output is not part of the
+repository. Nothing here was seen on a TC001 or a TC002, and no probe played a
+sound: the scripts drew once. The route is `PUT
+/api/v1/apps/script-update/{name}`, and the capability `scriptUpdates` was true.
+
+- The body. A JSON object with `expected_source`, a string or `null`, and
+  `source`, a string. Both keys were needed: a body without one of them, a body
+  that was `[]`, `"x"`, `null`, `5` or `{}`, and one whose `source` or
+  `expected_source` was no string (`null` for `source`, a number, `true`, an
+  array or an object) were refused with 422, code `validationFailed`, message
+  `invalid source or expected_source`, without a field. Extra keys were taken,
+  and so was a body with `source` before `expected_source`. A key that was given
+  twice counted with its last value. Malformed JSON, an empty body and text after
+  the object were refused with 400, code `invalidJson`, message `invalid JSON`.
+- The success. 200 with `{"ok":true}` and `Content-Type: application/json`, for
+  a replacement whose `expected_source` matched and for `null` on a name that did
+  not exist. The script was listed with the origin `script` and `error: null`. A
+  script that was disabled before the update was still disabled and out of the
+  loop after it.
+- A conflict. 409 with `{"error":{"code":"scriptChanged","message":"script
+  changed"}}` and no field, for a source that had changed since it was read, for
+  one that was read before an earlier update, for any other text, and for `null`
+  on a name that existed. The stored source was the same after each of them.
+- A script that does not exist. A string as `expected_source` was answered with
+  404, code `notFound`, message `not found`, which is not the `no such script` of
+  the `GET`. A string as `expected_source` for `Time` or `Date` was answered with
+  404 too, while `null` for them was refused with 422, message `'Time' is a
+  built-in app`, field `name`. `time` was taken as a name.
+- The compare. It was byte for byte. A source with a newline at the end, one
+  without, with CRLF, with a lone CR, with a tab, with a byte order mark, with a
+  NUL and with characters outside the BMP was stored, and the text that `GET`
+  returned for it was taken as `expected_source` and replaced it. The same text
+  without the CRLF, without the byte order mark, with a newline added or with the
+  last newline removed was a conflict. `expected_source` bytes that were no UTF-8
+  were a conflict, not a 400. A source that was identical to the stored one,
+  also one that did not compile, was answered with 200, and the app kept its
+  `error`.
+- A source that did not work. For a script that existed, a source that did not
+  compile was refused with 422, code `validationFailed`, and a message such as
+  `syntax_error: expected ')' before 'end'; old version restored`. A source
+  with an undeclared name in `setup` was refused in the same way
+  (`syntax_error: 'nosuchthing' undeclared (first use in this function); old
+  version restored`); no error that only appears when a hook runs was seen. A
+  source without a final `return`, one of whitespace and one that was a comment
+  were refused with `script must end with 'return YourApp()'` and `; old version
+  restored`. An empty source was refused with `invalid source or
+  expected_source`. None of these answers had a line, a hook or a field, except
+  the name of a built-in app. After each of them, `GET` returned the old source
+  and `GET /api/v1/apps` listed the script with `error: null`. For a name that
+  did not exist, the same sources were refused without the suffix, nothing was
+  stored, and `GET` answered 404.
+- A script that had an error. Replacing a script that did not compile (installed
+  with `PUT /api/v1/apps/script/{name}`) with a good source was answered with 200
+  and cleared the `error`. Replacing it with another source that did not compile
+  was refused with 422 and the message ended with `old version kept, restart`; the
+  old source and its `error` stayed.
+- The names. 1 and 32 characters of `A-Za-z0-9_-` were taken, as were `-` and
+  `_`, and `Foo` and `foo` were two scripts. A name of 33 characters, with a
+  space, a `%2F`, a `%00` or a non-ASCII character, one with a dot inside,
+  `active`, `next`, `previous` and `order`, a trailing slash and an empty name
+  were refused with 400, code `invalidName`, message `invalid name`, field
+  `name`. A query string was ignored. A `.` and a `..`, which the HTTP client
+  resolved, gave 405 for the other routes they came to.
+- The type of the request. Without a `Content-Type`, with `text/plain`,
+  `application/json`, `application/json; charset=utf-8`,
+  `application/x-www-form-urlencoded` and `application/octet-stream`, the body
+  was taken. `multipart/form-data` was refused with 400 and an empty body.
+- The size. The whole body counts, with both texts and the JSON around them.
+  Bodies of 64 KiB, 1 MiB and 4 MiB were taken. Bodies of 8388609 bytes, of
+  8388709 bytes and of 16 MiB were refused with 413, code `payloadTooLarge`,
+  message `body exceeds 8388608 bytes`, and nothing was stored. A body of
+  8388509 bytes was answered with 200, and `GET` returned the script, but
+  `/SCRIPTS` held no file for it, as was seen for the installation near the
+  limit. A small script was replaced by one of 1 MiB, and that one by a small
+  script with its 1 MiB as `expected_source`. No 507 was seen.
+- Two requests at once. Two threads that sent the same `expected_source` with
+  different sources were answered with one 200 and one 409 in each of 5 rounds,
+  and two that created the same name with `null` in each of 3 rounds.
+- Scripting switched off. After a restart of the container with
+  `scriptingEnabled: false`, every update, also for a name that existed and for
+  a body that was refused otherwise, was answered with 503, code `unavailable`,
+  message `scripting is off`, while a `GET` of the source and a `PUT` of the
+  installation worked. A name that was refused was answered with 400 first.
+  Before the restart, the update still worked with the setting off.
+- The login. With the login on, a request without credentials and one with a
+  wrong password were answered with 401, code `unauthorized`, and the header
+  `WWW-Authenticate: Basic realm="AWTRIX NG"`; the right credentials were taken.
+- The methods. `GET`, `POST`, `DELETE` and `PATCH` were answered with 405 and
+  `allowed: PUT`, `HEAD` with 405 and an empty body, and `OPTIONS` with 204.
+- Upstream documentation, not seen here: 409 `scriptsOnHost` for clocks whose
+  scripts run on a script host (the documentation of this route names
+  `scriptChanged` only), 507 for a script that does not fit into the memory, and
+  503 when the clock is busy. A busy 503 was never seen on this route. Not seen:
+  anything on a clock, and an error that only appears after the update, which
+  the documentation says is reported in the script log.
+
 ### Observed by hand
 
 No test checks the following.
