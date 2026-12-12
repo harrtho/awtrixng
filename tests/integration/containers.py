@@ -8,11 +8,14 @@ afterwards, also if the test fails. Docker is asked for the restart policy
 policy does no harm to a test that does not restart. Every wait ends at a
 deadline of ``LIMIT`` seconds, and so do the commands and requests inside of it.
 All tests that use a container are skipped without the docker command or the
-image, or if ``DOCKER_HOST`` names another computer.
+image, or if ``DOCKER_HOST`` names another computer. A test that needs the address
+of the program to stay the same after a restart starts its container with
+``start_container_on_fixed_port``, which publishes a port that was picked first.
 """
 
 import os
 import shutil
+import socket
 import subprocess
 import time
 import uuid
@@ -164,6 +167,88 @@ def start_container(prefix: str) -> Iterator[Container]:
             "127.0.0.1::8080",
             image,
         )
+        yield container
+    finally:
+        container.remove()
+
+
+def _image_or_skip() -> str:
+    """Return the image, or skip the test if a container cannot be started."""
+    if shutil.which("docker") is None:
+        pytest.skip("the docker command was not found")
+    if not _docker_is_local():
+        pytest.skip("DOCKER_HOST does not name this computer")
+    image = _image()
+    if subprocess.run(
+        ["docker", "image", "inspect", image],
+        capture_output=True,
+        check=False,
+        timeout=30,
+    ).returncode:
+        pytest.skip(f"the image {image} does not exist")
+    return image
+
+
+def free_port() -> int:
+    """Return a port of the loopback address that nothing listens on now."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+class FixedPortContainer(Container):
+    """A container whose program stays on one host port, also after a restart.
+
+    A container with a random host port can get another one when Docker starts
+    it again, which a client that waits for the restart cannot follow.
+    """
+
+    def __init__(self, name: str, port: int) -> None:
+        super().__init__(name)
+        self.port = port
+
+    def url(self, end: float) -> str | None:
+        """Return the address of the program, which never changes."""
+        return f"http://127.0.0.1:{self.port}"
+
+
+@contextmanager
+def start_container_on_fixed_port(prefix: str) -> Iterator[FixedPortContainer]:
+    """Start a container like ``start_container`` does, on a port that is fixed.
+
+    The port is a free one of the loopback address that is picked first. It stays
+    the one of the container for as long as it exists. If another program takes
+    the port in between, Docker refuses to start the container, and a new port is
+    picked, up to five times.
+    """
+    image = _image_or_skip()
+    name = f"{prefix}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
+    attempts = 5
+    while True:
+        port = free_port()
+        container = FixedPortContainer(name, port)
+        try:
+            docker(
+                "run",
+                "--detach",
+                "--pull",
+                "never",
+                "--restart",
+                "unless-stopped",
+                "--name",
+                name,
+                "--publish",
+                f"127.0.0.1:{port}:8080",
+                image,
+            )
+            break
+        except subprocess.CalledProcessError:
+            # Another program may have taken the port since it was picked.
+            container.remove()
+            attempts -= 1
+            if attempts == 0:
+                raise
+    try:
         yield container
     finally:
         container.remove()
