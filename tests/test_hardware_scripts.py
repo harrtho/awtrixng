@@ -6,12 +6,16 @@ Nothing here opens a socket.
 import httpx
 import pytest
 
+from awtrixng import AsyncAwtrixClient, AwtrixClient
 from tests.hardware.transport import (
     REFUSED_FEATURES,
     REVERSIBLE_FEATURES,
     RefusedRequestError,
+    SafeAsyncTransport,
+    SafeTransport,
     check_request,
 )
+from tests.routes import ROUTES
 
 _HOST = "http://clock.invalid"
 _SECRET = "SECRET-SCRIPT-7731"
@@ -143,7 +147,12 @@ def test_the_routes_of_the_apps_are_not_caught_by_the_rule(
     assert _REASON not in str(error.value)
 
 
-def test_the_source_of_a_script_is_decided_on_by_a_rule_of_its_own() -> None:
+def test_the_routes_of_the_scripts_are_decided_on() -> None:
+    by_feature = {route.feature: route for route in ROUTES if "/script/" in route.path}
+
+    assert sorted(by_feature) == ["F53", "F54"]
+    assert "F54" in REFUSED_FEATURES
+    assert "F54" not in REVERSIBLE_FEATURES
     assert "F53" not in REFUSED_FEATURES | REVERSIBLE_FEATURES
 
 
@@ -160,3 +169,69 @@ def test_a_script_route_that_is_made_reversible_is_still_refused(
 
     with pytest.raises(RefusedRequestError, match=_REASON):
         _check("PUT", "/api/v1/apps/script/awtrixng-hw-x", writes=True, content=b"x")
+
+
+class _NeverCalled(httpx.BaseTransport, httpx.AsyncBaseTransport):
+    """Fails the test if it is used."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        self.calls += 1
+        raise AssertionError("a refused request reached the transport")
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        self.calls += 1
+        raise AssertionError("a refused request reached the transport")
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_script_call_reaches_the_transport_below(writes: bool) -> None:
+    inner = _NeverCalled()
+    with AwtrixClient(
+        "clock.invalid", transport=SafeTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_REASON):
+            client.scripts.source(_SECRET)
+        with pytest.raises(RefusedRequestError, match=_REASON):
+            client.scripts.install("awtrixng-hw-clock", f"-- {_SECRET}\n")
+        with pytest.raises(RefusedRequestError, match=_REASON):
+            client.scripts.install("clock", "return nil")
+
+    assert inner.calls == 0
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_script_call_reaches_the_transport_below_with_the_async_client(
+    writes: bool,
+) -> None:
+    inner = _NeverCalled()
+    async with AsyncAwtrixClient(
+        "clock.invalid", transport=SafeAsyncTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_REASON):
+            await client.scripts.source(_SECRET)
+        with pytest.raises(RefusedRequestError, match=_REASON):
+            await client.scripts.install("awtrixng-hw-clock", f"-- {_SECRET}\n")
+        with pytest.raises(RefusedRequestError, match=_REASON):
+            await client.scripts.install("clock", "return nil")
+
+    assert inner.calls == 0
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_the_refusal_of_a_script_call_shows_neither_the_name_nor_the_source(
+    writes: bool,
+) -> None:
+    with AwtrixClient(
+        "clock.invalid", transport=SafeTransport(_NeverCalled(), writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError) as read:
+            client.scripts.source(_SECRET)
+        with pytest.raises(RefusedRequestError) as write:
+            client.scripts.install(_SECRET, f"-- {_SECRET}")
+
+    for error in (read.value, write.value):
+        assert _SECRET not in str(error)
+        assert "/" not in str(error)
