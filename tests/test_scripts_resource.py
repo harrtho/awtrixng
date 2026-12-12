@@ -23,6 +23,7 @@ from awtrixng import (
     NotPersistedError,
     PayloadTooLargeError,
     RequestTimeout,
+    ScriptConfig,
     ScriptError,
     ScriptResult,
     ScriptsResource,
@@ -81,6 +82,8 @@ def test_the_signatures_are_the_same_on_both_clients() -> None:
         "source": (["self", "name"], str),
         "install": (["self", "name", "source"], ScriptResult),
         "update": (["self", "name", "source", "expected_source"], None),
+        "config": (["self", "name"], ScriptConfig),
+        "update_config": (["self", "name", "changes"], ScriptResult),
     }
     for name, (parameters, result) in expected.items():
         for cls in (ScriptsResource, awtrixng.AsyncScriptsResource):
