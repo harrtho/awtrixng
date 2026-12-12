@@ -72,6 +72,21 @@ All notable changes to this package are listed here. The format follows
   `awtrix-linux` only, not on a clock: a body of more than 8388608 bytes was
   refused with 413, and the clock answered 503 when its scripting was switched
   off after a restart.
+- `scripts.config()` on both clients reads the settings that a script declares
+  with `@config` lines in its header, as a `ScriptConfig` of `ScriptConfigField`
+  entries: the key, the type, the label, the optional help, unit, group, hint,
+  limits and options, the default and the value now. A script without settings
+  gives an empty list, and `warnings` lists the lines that the clock could not
+  read. `scripts.update_config()` changes some of them and returns a
+  `ScriptResult`. All changes are applied or none: a key that is not declared, a
+  value of the wrong type, a `select` value that is not offered and a text that
+  is too long raise `InvalidValueError`. A number beyond its limits is set to
+  the nearest limit. **Saving restarts the script**, and the restarted script
+  can fail with a 200 answer, so `raise_for_error()` of the result is the check
+  to make. An empty mapping raises `ValueError`, as it would restart the script
+  and change nothing. A request that timed out is not sent again. The routes
+  were seen on `awtrix-linux` only, not on a clock, and the hardware tests never
+  read or change the settings of a script.
 - The models and resources `ScriptResult`, `ScriptsResource` and
   `AsyncScriptsResource`. `ScriptResult` and `ConfigWriteResult` share their
   behaviour; the latter is unchanged.
