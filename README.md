@@ -1301,16 +1301,85 @@ without having been run.
 - **Timeouts.** A request that times out is not sent again, and the script may
   have been installed all the same. Calling `install` again is safe, as it
   replaces the script.
-- **Updating only what was read.** `scripts.update` replaces a script only if
-  its stored source is still exactly `expected_source`, and
-  `expected_source=None` creates one only if no script of that name exists. A
-  changed source raises `ConflictError`, whose `code` is `scriptChanged`, and a
-  new source that does not compile raises `InvalidValueError` while the old
-  script stays. The clock must report the capability `scriptUpdates`.
+- **Updating** a script that was read is `scripts.update`, described below.
 - **Removing** a script is `apps.delete(name)`.
 - **Hardware tests.** The guard of the hardware tests refuses every script
   request, including reads, with every option, so no hardware test reads or
   installs a script.
+
+#### Updating a script only if it has not changed
+
+`scripts.update(name, source, expected_source=...)` replaces a script only if the
+source that the clock stores is still exactly `expected_source`, and the check
+and the replacement happen in one step on the clock. `expected_source=None`
+creates a script only if none of that name exists. The argument is required, the
+call returns `None`, and the clock must report the capability `scriptUpdates`.
+The method is described by the upstream documentation; the rest below was seen
+on `awtrix-linux` only, not on a clock.
+
+```python
+from awtrixng import AwtrixClient, ConflictError, InvalidValueError, NotFoundError
+
+SOURCE = """\
+# Draws once.
+class Hello
+  def draw()
+    clear()
+    text(1, 6, "hi", 0x00FF00)
+  end
+end
+return Hello()
+"""
+
+with AwtrixClient("192.0.2.10") as clock:
+    result = clock.scripts.install("hello", SOURCE)
+    result.raise_for_error()
+
+    stored = clock.scripts.source("hello")
+    edited = stored.replace('"hi"', '"hello"')
+    try:
+        clock.scripts.update("hello", edited, expected_source=stored)
+    except ConflictError as error:
+        # The stored source is no longer `stored`: read it again and decide.
+        assert error.code == "scriptChanged"
+    except InvalidValueError as error:
+        # The new source did not compile, and the old script is still in place.
+        print(error.message)
+    except NotFoundError:
+        # The script was deleted after it was read: create it, if that is wanted.
+        clock.scripts.update("hello", edited, expected_source=None)
+```
+
+- **Read, edit, update.** Take `expected_source` unmodified from
+  `scripts.source(name)`. The clock compares byte for byte, so a changed newline,
+  a stripped byte order mark or a trimmed end makes the call fail with a conflict.
+- **A conflict is `ConflictError` with the code `scriptChanged`.** The code is
+  the same for a source that has changed and for `expected_source=None` on a name
+  that exists, so the two cannot be told apart, and in both the script is left
+  as it was. `ConflictError` with the code `scriptsOnHost` is described by the
+  upstream documentation for clocks whose scripts run on a script host; it was
+  not seen.
+- **A source that does not compile** raises `InvalidValueError`, with the message
+  of the compiler. The old script is still in place, and a script that was to be
+  created is not stored. This differs from `scripts.install`, which stores such a
+  script and reports an `error`. A source that is identical to the stored one is
+  answered with 200 even if it does not compile, as nothing is replaced.
+- **Later errors are not reported.** An error that happens when the script runs
+  after the update is not part of the answer.
+- **A repeat is not safe.** A request that times out is never sent again, and it
+  may have been applied. Unlike `scripts.install`, calling `update` again with the
+  same arguments would then raise `ConflictError`, as the stored source is
+  already the new one. This is deduced from the answer to a stale
+  `expected_source`; no timeout was tried. Read the source and decide.
+- **No fallback.** The call never replaces itself with `scripts.install`. If the
+  clock does not report `scriptUpdates`, `UnsupportedFeatureError` is raised
+  before anything is sent.
+- **A script that does not exist** raises `NotFoundError` for a string as
+  `expected_source`. With scripting switched off on the clock, after a restart,
+  `update` answers 503 (`UnavailableError`), while `scripts.install` stores the
+  script.
+- **Hardware tests.** The guard of the hardware tests refuses every script
+  request, including this one.
 
 ### Inputs that the library refuses
 
