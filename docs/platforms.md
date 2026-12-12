@@ -2060,8 +2060,113 @@ TC001 or a TC002, and no probe played a sound. The routes are `GET` and `PATCH
     and for the shared values on a build without a scripting platform.
   - 503 `serviceBusy` with `Retry-After: 2` for the change while a script waits
     for a web request.
-- The sounds of scripts (F60 to F63) are other script features. They belong to
-  scripting as well, and nothing of them is part of this section.
+
+#### Script sounds
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own, and partly
+checked by `tests/integration/test_scripts.py`: the store, the list with the
+sizes and hashes, the replacement, the two deletes, the sounds that stay when the
+app is deleted, `scripts.remove`, the 415 and the names. The rest was seen by the
+probes only, and their output is not part of the repository. Nothing here was seen
+on a TC001 or a TC002, and nothing was played: the scripts of the probes never
+call a sound. The routes are `GET`, `POST` and `DELETE
+/api/v1/apps/script/{name}/sounds` and `DELETE
+/api/v1/apps/script/{name}/sounds/{sound}`, and `DELETE /api/v1/apps/{name}`
+for the app. The sounds are files in `/data/SCRIPTS/<name>/` next to the source.
+
+- The list. 200 with `files` (each with `name` with the ending `.mp3`, `size` and
+  `sha256`), `usedBytes` and `totalBytes`. The hash was 64 lower-case hexadecimal
+  digits and matched the SHA-256 of the bytes that had been sent, and it changed
+  when a sound was replaced. A script without sounds was answered with `files`
+  as `[]`. The order was not sorted. `totalBytes` was 8388608 every time, and
+  `usedBytes` counted the whole data folder: the sounds, the sources of the
+  scripts (100 bytes for the fixture), the settings of the clock and a file of 16
+  bytes, so a clock without anything was at 16. A query was ignored.
+- Which script. The list was answered for an installed script, and for a script
+  that had been deleted and left sounds. With neither, 404, code `notFound`,
+  message `no such script`, also for `Time`, `Date`, `builtin`, `script`, `data`,
+  `config`, an unknown name, and a name in another case than that of the script.
+  A script of 32 characters worked and one of 33 characters, one with a space, a
+  dot or an encoded slash was answered with 400, code `invalidName`, field `name`,
+  by all four routes. A script that did not compile, and one that failed in
+  `setup`, behaved like any other.
+- The upload. 200 with `{"ok":true}`. The body is multipart; the filename is
+  `[A-Za-z0-9_-]{1,32}.mp3` with the ending in lower case. Names of 1 and of 32
+  characters, `A.mp3` next to `a.mp3`, `-`, `_` and `0` were taken. A name of 33
+  characters, `.MP3`, `.Mp3`, a dot inside, a space, no ending, a second ending,
+  a path, `..`, a tab, an accent, `%41`, `;`, `'`, a space at either end and an
+  escaped quote were answered with 400, code `invalidName`, message `invalid file
+  name`. A NUL in the name was answered with 400 and no body. No filename, an empty
+  one, a body that is no multipart and an empty multipart body were answered with
+  400 (`badRequest`, `no file received`, or no body). The name of the field was
+  not looked at (`file`, `x`, an empty one and `File` were taken), nor was the type
+  of the part. `filename*=UTF-8''name.mp3` and a filename without quotes were
+  taken. A text field in front of the file was ignored. **A request with two files
+  stored both**, although the upstream documentation says to send one.
+- The script. An upload to a script that was not installed was answered with 404,
+  `no such script`, also if it had left sounds, and for `Time`, `Date` and
+  `builtin`.
+- The content. Data that began with `ID3` (three bytes were enough, and what came
+  after was not looked at) and data that began with `FF` and a second byte of
+  `E0`, `F3`, `FA`, `FB` or `FF` were taken, also in two bytes. Empty data, a
+  single `FF`, `ID`, `ID4`, `id3`, `TAG`, `FF 00`, `FE FB`, four zero bytes, text,
+  a WAV header, Ogg data, a zero byte in front of `ID3` and any junk in front of a
+  header were answered with 415, code `unsupportedMediaType`, message `expected
+  MP3`, and nothing was stored. When the first bytes arrived in separate chunks
+  they were counted together. Garbage behind `ID3` or a frame header was taken.
+  An answer now and then took about 5 seconds, whatever the request was.
+- The size. A sound of 3 bytes, 64 KiB, 1 MiB and 4 MiB was taken. The limit is
+  that of the whole body: a body of exactly 8388608 bytes (a file of 8388483
+  bytes) was taken and one of 8388609 bytes was answered with 413, code
+  `payloadTooLarge`, message `body exceeds 8388608 bytes`, as was a file of 8 MiB,
+  and a replacement that was too large left the old sound. 400 sounds in one
+  script were taken and listed in 20 ms; no limit of their number was seen.
+- The storage. With two sounds of 3 MiB in the storage, a third was answered with
+  507, code `insufficientStorage`, message `write failed`, and the two stayed. A
+  replacement of one of them by a sound of the same size went through, and a
+  replacement that did not fit was answered with 507 and left the old sound.
+- A folder that cannot be written. With `/data/SCRIPTS/<name>/` made read-only, a
+  new sound and a replacement were answered with 507. A delete of one sound was
+  answered with 404 `no such MP3` and the sound stayed in the list, and **a delete
+  of all sounds was answered with 200 and left them**. After the rights were
+  restored, the calls worked. A data folder that was read-only above it made no
+  difference, and a read-only sound could be replaced.
+- Delete one. The sound is named without `.mp3`, and 200 deleted it. A sound that
+  was not there, the second delete, a script that was not there and a sound in
+  another case were answered with 404, code `notFound`, message `no such MP3`, so
+  a missing script and a missing sound could not be told apart. `.mp3` or `.MP3`
+  in the name, a space, 33 characters, an encoded dot or slash and a trailing
+  slash were answered with 400, code `invalidName`, message `invalid name`, with no
+  field. A query was ignored. It worked for a script that was not installed, and
+  the folder went with the last sound: the list was 404 afterwards.
+- Delete all. 200 with `{"ok":true}` for a script with sounds, one without, one
+  that was not installed, a second call, `Time`, `Date` and `builtin`. The script
+  stayed installed, and the list gave `files` as `[]`. A name in another case
+  deleted nothing of the other script. A name that did not match was answered with
+  400.
+- The app. `DELETE /api/v1/apps/{name}` was answered with 200 and kept the sounds,
+  the second and third call, an unknown name, `Date` (which stayed) and a script
+  without a source included. The sounds stayed listed, and `audio.mp3.list` showed
+  them with `orphan` as `true` where the script was installed with `false`. A
+  script that was installed again found them. After the app delete, the delete of
+  all sounds removed them and the list was 404.
+- Removing. The app delete followed by the delete of all sounds left nothing, and
+  both steps could be repeated, each with 200. `usedBytes` was back at the value
+  without them.
+- The methods. `HEAD` was answered with 405 and no body. `PUT` and `PATCH`
+  were answered with 405, message `allowed: GET, POST, DELETE` for the folder and
+  `allowed: DELETE` for one sound, as were `GET` and `POST` on one sound.
+  `OPTIONS` was answered with 204.
+- A login. With a login set, all four routes were answered with 401 without a
+  login and with a wrong one, and worked with the right one.
+- A restart of the container. The sounds were kept. Scripting off made no
+  difference: the list, an upload and a delete were answered as usual after a
+  restart. A script with neither an app nor sounds is 404 in every state.
+- Upstream documentation, not seen here, and not seen on a clock:
+  - 403 `forbidden` for a clock in setup mode, for the upload and both deletes.
+  - A sound that is playing is stopped by a delete (this was not tried, as nothing
+    was played).
+  - 409 `scriptsOnHost` for clocks whose scripts run on a script host.
 
 ### Observed by hand
 
