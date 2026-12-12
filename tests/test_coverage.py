@@ -205,3 +205,36 @@ def test_every_routed_feature_has_a_row_in_the_table_of_routes(feature: str) -> 
 
 def test_the_table_of_routes_has_rows_of_routed_features_only() -> None:
     assert sorted(_table()) == _FEATURES
+
+
+# The hardware tests that were not run on a clock, which four pages list alike.
+
+_FIRST = "Six hardware tests are written and were not run"
+_LAST = "hardware test plays, uploads, deletes, renames or saves anything."
+_PAGES = ("README.md", "CHANGELOG.md", "docs/releasing.md", "docs/platforms.md")
+
+
+def _unrun_block(page: str) -> str:
+    """Return the block about the tests that were not run, on one line."""
+    text = (_ROOT / page).read_text(encoding="utf-8")
+    start = text.find(_FIRST)
+    assert start >= 0, f"{page} does not hold the block, which starts '{_FIRST}'"
+    end = text.find(_LAST, start)
+    assert end >= 0, f"the block of {page} does not end with '{_LAST}'"
+    end += len(_LAST)
+    return " ".join(text[start:end].split())
+
+
+@pytest.mark.parametrize("page", _PAGES[1:])
+def test_the_tests_that_were_not_run_are_listed_alike_on_every_page(page: str) -> None:
+    assert _unrun_block(page) == _unrun_block("README.md")
+
+
+def test_the_tests_that_were_not_run_exist() -> None:
+    """Check that each named test is an ``async def name(`` of the read tests."""
+    source = (_ROOT / "tests" / "hardware" / "test_read_only.py").read_text("utf-8")
+    named = re.findall(r"`(test_[a-z0-9_]+)`", _unrun_block("README.md"))
+
+    assert len(named) == 6
+    for name in named:
+        assert f"async def {name}(" in source
