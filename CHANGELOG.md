@@ -6,6 +6,15 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `device.wait_until_online()` on both clients polls `GET /version` until the
+  clock answers and returns the version text. A failed connection, a timeout, a
+  busy or unavailable clock and an empty answer keep the wait going; every other
+  error is raised. When `timeout` runs out, `RequestTimeout` is raised with the
+  last error as its cause. `wait_for_offline` first lets a clock that is about to
+  restart go away. The cached capabilities are dropped once the clock answers.
+
 ## [0.3.0] - 2026-12-12
 
 This release adds the audio and the files: the audio state, the radio stations,

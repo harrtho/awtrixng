@@ -1506,6 +1506,10 @@ request, not the request as a whole.
 The client reads the capabilities once and keeps them. Use
 `clock.device.capabilities(refresh=True)` to read them again.
 
+After a restart of the clock, `clock.device.wait_until_online()` polls until the
+clock answers and returns its version. The cached capabilities are dropped then,
+as the clock may offer something else after the restart.
+
 A request body that the clock cannot take is not sent. According to the
 documentation of the firmware, an ESP32 takes a JSON body of up to 8192 bytes and
 a TC002 one of up to 2 MiB. Up to 8192 bytes are always sent, and more than
