@@ -8,6 +8,7 @@ from pydantic import TypeAdapter, ValidationError
 import awtrixng
 from awtrixng import AppName, MelodyName, Mp3Name, RequestModel
 from awtrixng.models.base import _wire_dump
+from awtrixng.models.names import check_app_name
 
 _ADAPTERS: dict[str, TypeAdapter[str]] = {
     "app": TypeAdapter(AppName),
@@ -119,3 +120,35 @@ def test_invalid_name_added_in_place_is_not_sent(value: Any) -> None:
 
     with pytest.raises(ValueError, match="_Request holds an invalid value"):
         _wire_dump(request)
+
+
+@pytest.mark.parametrize("name", ["a", "Z", "My_App-2", "Active", "a" * 32])
+def test_check_app_name_returns_a_valid_name(name: str) -> None:
+    assert check_app_name(name) == name
+
+
+@pytest.mark.parametrize("name", _RESERVED)
+def test_check_app_name_refuses_a_reserved_name(name: str) -> None:
+    with pytest.raises(ValueError, match="reserved"):
+        check_app_name(name)
+
+
+@pytest.mark.parametrize(
+    "name", ["", ".", "..", "a b", "a/b", "a.b", "ä", "a" * 33, "a\n", "a\ud800"]
+)
+def test_check_app_name_refuses_a_name_that_does_not_match(name: str) -> None:
+    with pytest.raises(ValueError, match="a name must match"):
+        check_app_name(name)
+
+
+@pytest.mark.parametrize("name", [None, 1, b"a", ["a"], 1.5])
+def test_check_app_name_refuses_a_name_that_is_no_text(name: Any) -> None:
+    with pytest.raises(ValueError, match="a name must be a str"):
+        check_app_name(name)
+
+
+def test_the_message_of_a_refused_name_does_not_hold_it() -> None:
+    with pytest.raises(ValueError, match=r".") as error:
+        check_app_name("SECRET-VALUE-7731/x")
+
+    assert "SECRET-VALUE-7731" not in str(error.value)
