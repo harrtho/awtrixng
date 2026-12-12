@@ -2156,6 +2156,39 @@ frame of `mark` on a clock, as only the program was watched; and
 the 50 apps and the 8192 bytes on a clock. Nothing of this was seen on a TC001 or
 a TC002, which were only read.
 
+## Hardware tests not yet run
+
+Six hardware tests are written and were not run on a TC001 or a TC002. They only
+read. `uv run pytest tests/hardware --hardware -s` runs them with the other read
+tests:
+
+- `test_the_audio_state_is_read` (TC001 and TC002)
+- `test_the_stations_are_read` (TC002 only)
+- `test_the_melodies_are_read` (TC001 and TC002)
+- `test_the_mp3s_are_read` (TC001 and TC002)
+- `test_the_files_are_read` (TC001 and TC002)
+- `test_the_icon_origins_are_read` (TC001 and TC002)
+
+No write route of the audio, the melodies, the MP3 files, the files and the icons
+was ever seen on a clock: the hardware transport refuses all of them, and no
+hardware test plays, uploads, deletes, renames or saves anything.
+
+What no hardware test does on a clock, as the hardware transport refuses it with
+every option:
+
+- uploading a file (`files.upload`) or an MP3 file (`audio.mp3.upload`);
+- deleting a file (`files.delete`), an MP3 file (`audio.mp3.delete`) or a melody
+  (`audio.melodies.delete`);
+- renaming an icon (`icons.rename`) or an MP3 file (`audio.mp3.rename`);
+- saving a melody (`audio.melodies.save`), and saving or removing the link of an
+  icon to its hub (`icons.set_origin`, `icons.delete_origin`);
+- replacing the radio stations (`audio.stations.replace`);
+- playing or stopping a sound (`audio.play`, `audio.stop`);
+- changing or resetting the settings (`settings.update`, `settings.reset`).
+
+The download of a file (`files.download`) is passed for one flat file of
+`/ICONS`, `/MELODIES` or `/PALETTES`, and no hardware test downloads one.
+
 ## TC001 (`esp32`, firmware 1.3.0)
 
 Read with `GET` requests only, on 3 December 2026. Nothing was written to the
@@ -2214,6 +2247,10 @@ Still to check by hand on this clock, which no test has done yet:
 - the limit of 50 pushed apps and the answer 507 beyond it;
 - a body of more than 8192 bytes, which the client refuses for this platform
   without sending it;
+- the reads of phase 4 and the calls of the audio, the melodies, the MP3 files,
+  the files and the icons, see "Hardware tests not yet run"; the stations are
+  refused locally on this platform with `UnsupportedFeatureError`, which was seen
+  with mock data only;
 - the sound, as far as the capabilities say that the clock has audio (take care,
   it can be loud).
 
@@ -2279,6 +2316,9 @@ Still to check by hand on this clock, which no test has done yet:
 - the knob and the brightness that it sets;
 - the grid of 26 by 8 for drawing with `enlargeApps` on;
 - a body between 8192 bytes and 2 MiB, which the client sends to this platform;
+- the reads of phase 4 and the calls of the audio, the melodies, the MP3 files,
+  the files and the icons, see "Hardware tests not yet run";
+  `test_the_stations_are_read` needs this clock;
 - the sound, as far as the capabilities say that the clock has audio (take care,
   it can be loud).
 
