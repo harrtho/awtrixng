@@ -1580,6 +1580,104 @@ part of the repository. Nothing here was seen on a TC001 or a TC002.
   of the firmware reads the uptime from `/proc/uptime`, which is that of the
   kernel, so it is not expected to.
 
+#### Source and install
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own, and checked
+by `tests/integration/test_scripts.py`. The output of the probes is not part of
+the repository. Nothing here was seen on a TC001 or a TC002, and no probe played
+a sound: the scripts drew once.
+
+- Names. 1 and 32 characters of `A-Za-z0-9_-` were taken for a `PUT` and a `GET`.
+  For a `PUT`, a name of 33 characters, with a space, a `%2F`, a `+` or a
+  non-ASCII character, and one such as `name.x` with a dot inside were refused
+  with 400, code `invalidName`, field `name` (a `GET` of `name.x` too).
+  `active`, `next`, `previous` and `order` were refused the same way for both
+  methods. A `PUT` to `/api/v1/apps/script/`, which is what an empty name and a
+  `.` (resolved by the HTTP client) came to, gave 415, `expected
+  application/json`, and a `%0A` in a name gave 404 with an empty body. Names are case
+  sensitive: `Foo` and `foo` were two scripts, and `Active` and `time` were
+  taken. `Time` and `Date` were refused with 422, code `validationFailed`,
+  message `'Time' is a built-in app`, field `name`, and a `GET` of `Time` gave
+  404. A `GET` of `/api/v1/apps/script/` gave 400 `invalidName`, and one of
+  `/api/v1/apps/script` gave 405 with `allowed: DELETE`.
+- A missing script. `GET` answered 404, code `notFound`, message `no such script`.
+- The answer to `GET`. 200, `Content-Type: text/plain` without a charset, and the
+  bytes that were installed. `HEAD` gave 405, and `POST`, `PATCH` and `DELETE`
+  gave 405 with `allowed: GET, PUT`. A header `X-HTTP-Method-Override` on a `POST`
+  gave 400, code `invalidMethodOverride`.
+- The answer to `PUT`. 200 with `{"ok":true,"name":"X","error":null}` for a
+  script that started. A script that did not compile was stored all the same and
+  answered with 200 and an `error`, and a new `PUT` over it with a good source
+  gave `error: null`. A good script that was replaced by a bad one was replaced
+  and answered with an `error`.
+- The shape of the error. A compile error had `message` and `line` and no `hook`
+  (`syntax_error: expected ')' before 'end'`, line 3). An error in `setup` had
+  `message`, `line` and `hook` `setup` (`attribute_error: 'nil' value has no
+  method 'nothing'`, line 4). A `raise` at the top had `message` and `line`
+  (`boom_top: msg`, line 1). A source without a final `return` had `message`
+  only (`script must end with 'return YourApp()'`). `GET /api/v1/apps` showed the
+  same `error` under the script. An error in `draw` was not seen before the
+  script was shown. The `message` can hold the token of the source that the
+  clock failed on: the answer to a source of 1 KiB with one long token held it,
+  and the answer to one of 8 MiB was as large as the source.
+- The source of a script is stored as it was sent. These came back identical:
+  ASCII with and without a newline at the end, accents, characters outside the
+  BMP, a byte order mark, CRLF, a lone CR, a tab, a NUL, a mix of line breaks and
+  blank lines at the end. A source that is no UTF-8 (the bytes `\xff\xfe` after a
+  `--`, which is no comment in Berry, and a gzip file that was sent without a
+  coding) was stored and returned as it was, and answered with an `error`
+  (`stray '\255'` and `stray '\31'`, line 1).
+- A byte order mark. A source that starts with a byte order mark, even a good
+  one, or that is only a byte order mark, was stored and answered with a syntax
+  error (`stray '\239' in program`, line 1).
+- An empty body was refused with 422, code `validationFailed`, message `body must
+  be the script`, field `source`, and nothing was stored. A body of spaces, of a
+  newline, of CRLF or of a NUL was stored and answered with `message` only; a
+  source of one line `-- nothing` was stored with a syntax error, as `--` is no
+  comment in Berry.
+- The type of the request. Without a `Content-Type`, with `text/plain` with a
+  charset of `iso-8859-1`, `application/json`, `application/octet-stream`,
+  `application/x-www-form-urlencoded`, `text/x-berry`, an empty value and a
+  nonsense value, the same source was taken and stored. `multipart/form-data`
+  was refused with 400 and an empty body. A `Content-Encoding` of `gzip`,
+  `deflate` or `br` was refused with 415 and an empty body, which is no JSON;
+  `identity` was taken.
+- Sizes. Sources of 1 KiB to 8 MiB (8388608 bytes) were taken and returned
+  identical, and 60 sources of about 200 KB were taken one after the other.
+  16 MiB was refused with 413, code `payloadTooLarge`, message `body exceeds
+  8388608 bytes`.
+- Storage in use. Four scripts of 3 MiB, with a comment as the filler and a valid
+  end, were all answered with 200 and `error: null`, listed as apps, with no
+  `error` in `GET /api/v1/apps`, and a `GET` of each answered 200, but
+  `/SCRIPTS` held the first two only. Four scripts of 4 MiB were answered the
+  same way with 200 and `error: null` and listed as apps; the first was on disk
+  and readable, the second was readable but not on disk, and a `GET` of the third
+  and the fourth gave 404. No 507 was seen.
+- A module. A source whose first line was `# @module` was listed with the origin
+  `module` and the import name, and the answer to the `PUT` had `error: null`,
+  also for a module of 53 bytes that did not compile (`# @module`, then `class
+  Helper`, `  def hi(`, `end` and `return Helper()`, one on each line).
+- Scripting switched off. `PUT /api/v1/system` with `scriptingEnabled: false` took
+  effect only after a restart of the container. Before it, a `PUT` still
+  compiled and reported errors. After it, `GET` answered, and a `PUT` stored the
+  source and answered `error: null` also for a source that did not compile; the
+  apps of the scripts were listed with `enabled` and `inLoop` false.
+- The login. With the login on, `GET` and `PUT` answered 401, code `unauthorized`,
+  message `authentication required`, with the header `WWW-Authenticate: Basic
+  realm="AWTRIX NG"`, without credentials and with a wrong password, and worked
+  with the right ones.
+- Removing. `DELETE /api/v1/apps/{name}` removed the app and its file in
+  `/SCRIPTS`; nothing of the tests was left in `/api/v1/apps` or in `/SCRIPTS`.
+- Upstream documentation, not seen here: 403 (`forbidden`) in setup mode for the
+  installation; 409 `scriptsOnHost` for clocks whose scripts run on a script
+  host; 503 (`unavailable`, `no scripting`) for firmware without scripting, and
+  503 when busy; 507 (`insufficientStorage`) for a script that does not fit into
+  the memory, with five messages that depend on the platform; and the same limits
+  of memory for the installation on the clocks, which are lower than the 8 MiB
+  seen here. The paths of the script host were not probed.
+- Not seen: anything on a clock, a 507, a 403 and a script that runs for a long
+  time.
+
 ### Observed by hand
 
 No test checks the following.
