@@ -36,13 +36,24 @@ All notable changes to this package are listed here. The format follows
 - `scripts.install()` on both clients installs a script, or replaces the script
   of that name, from a `str` that is sent as UTF-8 and is not changed in any way.
   It returns a `ScriptResult` with `ok`, `name` and `error`, and
-  `raise_for_error()` raises `ScriptError` with the message, line and hook. A
-  script that fails to compile or to run its `setup` is installed all the same
-  and is answered with 200 and an `error`, so the result must be checked. There
-  is no local size limit, and nothing but a `str` that can be written as UTF-8
-  is refused. A request that timed out is not sent again, and sending it again
-  is safe. The hardware tests never install a script. It was seen on
-  `awtrix-linux` only, not on a clock.
+  `raise_for_error()` raises `ScriptError` with the message, line and hook.
+  **A call that returns does not mean that the script works**: a script that
+  fails to compile or to run its `setup` is installed all the same and is
+  answered with 200 and an `error`, so the result must be checked. `line` and
+  `hook` are `None` where the clock did not send them. There is no local size
+  limit, and nothing but a `str` that can be written as UTF-8 is refused; the
+  name rule is that of `scripts.source()`. A request that timed out is not sent
+  again, the script may have been installed all the same, and sending it again is
+  safe. A source that starts with a byte order mark is stored unchanged, but the
+  clock reports a syntax error for it. The hardware tests refuse every script
+  request, reads included, and never install a script. It was seen on
+  `awtrix-linux` only, not on a clock: 8 MiB was taken and 16 MiB was refused with
+  413, an empty source with 422, and scripts that were installed with the storage
+  in use were answered with 200 and no `error` while they were missing from
+  `/SCRIPTS`.
+- The models and resources `ScriptResult`, `ScriptsResource` and
+  `AsyncScriptsResource`. `ScriptResult` and `ConfigWriteResult` share their
+  behaviour; the latter is unchanged.
 
 ## [0.3.0] - 2026-12-12
 
