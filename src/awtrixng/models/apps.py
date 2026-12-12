@@ -197,6 +197,98 @@ class BuiltinAppConfig(ResponseModel):
         raise KeyError(key)
 
 
+class ScriptConfigField(ResponseModel):
+    """One setting that a script offers, with its default and its value now.
+
+    ``key`` is what the script reads with ``store.get`` and what a change sends.
+    ``type`` is ``"bool"``, ``"text"``, ``"number"``, ``"slider"``, ``"select"``
+    or ``"color"``; a type that is not known is kept as it is. ``label`` is the
+    text of the author of the script, in whatever language. ``help``, ``unit``,
+    ``group``, ``hint``, ``min``, ``max``, ``step``, ``maxlen`` and ``options``
+    are ``None`` when the clock did not send them, and ``model_fields_set`` tells
+    that from a ``null`` that was sent. ``hint`` is gray text for an empty box and
+    is never sent back in a change.
+
+    ``default`` and ``value`` keep their JSON types: a ``bool`` stays a ``bool``,
+    a ``text`` and a ``select`` are a ``str``, a ``color`` is an ``int`` from 0 to
+    16777215, and a ``number`` or a ``slider`` is an ``int`` or a ``float``. A
+    ``number`` that was set to a large or fractional value came back as a
+    ``float`` such as ``2147483647.0``. The value is whatever the script stored
+    last, so it can differ from ``default`` without any change by a client.
+
+    Seen on ``awtrix-linux``, which sent each key of this model, in the order of
+    the model and without the keys that the declaration of the script did not
+    give.
+    """
+
+    key: str
+    type: str
+    label: str
+    help: str | None = None
+    unit: str | None = None
+    group: str | None = None
+    hint: str | None = None
+    min: int | float | None = None
+    max: int | float | None = None
+    step: int | float | None = None
+    maxlen: int | None = None
+    options: list[str] | None = None
+    default: JsonValue
+    value: JsonValue
+
+    def value_as_color(self) -> Color:
+        """Return the value of a color setting as a ``Color``.
+
+        ``ValueError`` is raised if the setting is not a ``color`` or if the
+        value is not a whole number from 0 to 16777215. The message names the
+        key and never shows the value.
+        """
+        return self._color(self.value)
+
+    def default_as_color(self) -> Color:
+        """Return the default of a color setting as a ``Color``.
+
+        ``ValueError`` is raised as for ``value_as_color``.
+        """
+        return self._color(self.default)
+
+    def _color(self, raw: JsonValue) -> Color:
+        if self.type != "color":
+            raise ValueError(f"the setting {self.key} is not a color")
+        if isinstance(raw, bool) or not isinstance(raw, int):
+            raise ValueError(  # noqa: TRY004
+                f"the setting {self.key} does not hold a color number"
+            )
+        if not 0 <= raw <= MAX_PACKED_COLOR:
+            raise ValueError(f"the color of the setting {self.key} is out of range")
+        return Color.from_int(raw)
+
+
+class ScriptConfig(ResponseModel):
+    """The settings that a script offers, as the clock lists them.
+
+    ``fields`` is empty for a script that declares none, which the clock answers
+    with 200. ``warnings`` holds the ``@config`` lines that the clock could not
+    read, each starting with ``line`` and its number; such a line is skipped and
+    is no field. The clock listed more than 12 fields and more than 12 options
+    when the script declared them (seen on ``awtrix-linux``).
+    """
+
+    name: str
+    fields: list[ScriptConfigField] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+    def field(self, key: str) -> ScriptConfigField:
+        """Return the setting with this ``key``.
+
+        ``KeyError`` is raised if the script offers no such setting.
+        """
+        for candidate in self.fields:
+            if candidate.key == key:
+                return candidate
+        raise KeyError(key)
+
+
 class _ScriptWriteResult(ResponseModel):
     """What the clock answers to a write that starts a script: ``ok``, the name
     and the error of the script, if there is one.
