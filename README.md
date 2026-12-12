@@ -15,16 +15,20 @@ apps.
 
 ## Status
 
-This is version 0.2.0, and it is alpha software. It reads the state, the
-firmware version and the capabilities of a clock, sets and clears its indicators,
-sends and dismisses notifications, and reads and switches its display, including
-the weather overlay that all apps share, the mood light and a picture of the
-screen. A notification or an app can hold text, icons, charts, a progress bar, a
-palette, a drawing and, for a notification, a sound.
+This is version 0.2.0, and it is alpha software. It reads the state
+(`device.state`), the firmware version (`device.version`) and the capabilities of
+a clock, sets and clears its indicators (`indicators.set`, `indicators.clear`),
+sends and dismisses notifications (`notifications.send`,
+`notifications.dismiss`), and reads and switches its display (`display.state`,
+`display.on`, `display.off`), including the weather overlay that all apps share
+(`display.set_overlay`), the mood light (`display.set_moodlight`,
+`display.clear_moodlight`) and a picture of the screen. A notification or an app
+can hold text, icons, charts, a progress bar, a palette, a drawing and, for a
+notification, a sound.
 
-It also works with the apps: it pushes, deletes, lists, shows, switches and orders
-them, and reads and changes the settings of the built-in apps. It reads, changes
-and resets the settings of the clock.
+It also works with the apps: it pushes, deletes (`apps.delete`), lists, shows,
+switches and orders them, and reads and changes the settings of the built-in apps.
+It reads, changes and resets the settings of the clock.
 
 The rest of the API of the firmware is not covered yet, for example the system
 configuration, the scripts and the factory reset. By the rules of semantic
