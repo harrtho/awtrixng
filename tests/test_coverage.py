@@ -137,7 +137,13 @@ def test_every_routed_feature_is_decided_on_by_the_transport(feature: str) -> No
     routes = [route for route in ROUTES if route.feature == feature]
     changes = any(route.method not in READ_METHODS for route in routes)
 
-    if changes:
+    if feature == "F53":
+        # The source of a script is only read, but the transport refuses it with
+        # every option: it is decided on by a rule of its own.
+        assert feature not in REVERSIBLE_FEATURES | REFUSED_FEATURES
+        assert not _passes("GET", _read_path(feature), writes=False)
+        assert not _passes("GET", _read_path(feature), writes=True)
+    elif changes:
         assert (feature in REVERSIBLE_FEATURES) != (feature in REFUSED_FEATURES)
     else:
         assert feature not in REVERSIBLE_FEATURES | REFUSED_FEATURES
