@@ -22,13 +22,14 @@ documentation of the firmware. They use these routes with both clients, to read
 from the clock and to change its indicators, its display, its notifications,
 its pushed apps, the settings of its built-in apps, its settings, its radio
 stations, its sounds, its melodies, its MP3 files, its files, its icons and the
-links of its icons to their hub, and to reset its settings:
+links of its icons to their hub, to reset its settings, and to wait for it after
+a restart of its container:
 
 | Feature | Route | Observed |
 | --- | --- | --- |
 | F01 | `GET /api/v1/device` | answers |
 | F02 | `GET /api/v1/version` | answers |
-| F03 | `GET /version` | answers with plain text |
+| F03 | `GET /version` | answers with plain text; used by `device.wait_until_online()` |
 | F04 | `GET /api/v1/capabilities` | answers |
 | F09 | `GET /api/v1/display` | answers |
 | F10 | `PATCH /api/v1/display` | switches the display and changes the overlay |
@@ -933,8 +934,10 @@ hardware test resets a clock.
   a container, in two probes. In a probe of six resets in a row, the sixth took
   3.39 seconds. Longer waits for later resets in a row were seen too, and are
   possibly caused by the restart delay of Docker, which was not checked. Whether
-  Docker gives a restarted container another port on the host was not checked
-  either, so the probes and the tests ask for the port again.
+  Docker gives a restarted container another port on the host: with a random
+  host port it did (51655 became 51683 after a restart of the container, and
+  52613 became 52641 after a reset), so the probes and the tests ask for the port
+  again, or publish a fixed one.
 - Settings. In two probes, all 46 keys read as those of a fresh container after a
   reset. In the probe with the most changes, they were brightness, saturation,
   gamma, colors, `scroll`, the weekday bars and others, and `settings.json` in
@@ -1530,6 +1533,50 @@ written as it is, with no query and no body.
   the list holds at most 64 links and leaves out links of icons that no longer
   exist, and anything about apps or notifications that use a renamed icon.
 - Not seen: anything on a clock, and how much concurrent requests change.
+
+#### Waiting for the clock
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own, and checked
+by `tests/integration/test_device_online.py`. The output of the probes is not
+part of the repository. Nothing here was seen on a TC001 or a TC002.
+
+- The route. `GET /version` answered 200 with the content type `text/plain` and
+  the body `1.3.0`, without a line break at the end (5 bytes), which is the version
+  that `GET /api/v1/version` gave. An answer took 5 to 50 milliseconds.
+- The login. With the login on, `/version` was not exempt: it answered 401, code
+  `unauthorized`, with the header `WWW-Authenticate: Basic realm="AWTRIX NG"`,
+  without credentials and with a wrong password, and 200 with the right ones. A
+  `PUT` to `/api/v1/system` with only `authUser` and `authPass` left the login
+  off; it was on once `authEnabled` was true as well.
+- A restart of the container (`docker restart`, also with `-t 0`). The old
+  process answered for about 30 to 80 milliseconds. Then requests failed for about
+  0.12 to 0.16 seconds, first with the connection closed without an answer, then with the
+  connection refused, and the first answer came about 0.2 seconds after the
+  command started. Nothing hung and nothing timed out. The first answer was
+  complete: `/version`, `/api/v1/capabilities`, `/api/v1/device` and
+  `/api/v1/version` all answered at that moment. `RestartCount` of the container
+  stayed 0, as Docker did not count it as a restart of the policy.
+- An empty answer. In the time in which the old process shut down, an answer 200
+  without a body and without a content type was seen on `/version` and on two
+  other routes, in four of six restarts of the probes. None was seen after a
+  restart, and none in the two probes of a reset.
+- A refused port. With the container stopped, every request was refused at once
+  (4 to 12 milliseconds), also through the proxy of Docker Desktop.
+- `docker kill` with the policy `unless-stopped` did not start the container
+  again. A reset (`POST /api/v1/settings/reset`) was answered, the first request
+  after it failed about 17 milliseconds later with the connection closed, the
+  connection was refused from about 0.12 seconds, and the first answer came about
+  0.2 seconds after the reset. `RestartCount` was 1.
+- Noticing a restart. A call of `wait_until_online` with `wait_for_offline` of 5
+  seconds and a `docker restart` started at the same time returned after about
+  0.2 seconds in five of five runs with an `interval` of 0.05 (0.21 seconds) and
+  in five of five with 0.1 (0.25 to 0.27 seconds). With an `interval` of 1 it
+  returned after about 5 seconds in five of five runs, so no attempt fell into the
+  time in which the program was gone.
+- Not seen: anything on a clock, how long a restart of a clock takes, and whether
+  the uptime of a TC002 starts again with the service. For the TC002 the installer
+  of the firmware reads the uptime from `/proc/uptime`, which is that of the
+  kernel, so it is not expected to.
 
 ### Observed by hand
 
