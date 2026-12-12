@@ -80,6 +80,7 @@ def test_the_signatures_are_the_same_on_both_clients() -> None:
     expected = {
         "source": (["self", "name"], str),
         "install": (["self", "name", "source"], ScriptResult),
+        "update": (["self", "name", "source", "expected_source"], None),
     }
     for name, (parameters, result) in expected.items():
         for cls in (ScriptsResource, awtrixng.AsyncScriptsResource):
@@ -88,6 +89,14 @@ def test_the_signatures_are_the_same_on_both_clients() -> None:
             assert signature.return_annotation is result
         assert inspect.iscoroutinefunction(getattr(awtrixng.AsyncScriptsResource, name))
         assert not inspect.iscoroutinefunction(getattr(ScriptsResource, name))
+
+
+def test_the_expected_source_of_an_update_is_a_required_keyword() -> None:
+    for cls in (ScriptsResource, awtrixng.AsyncScriptsResource):
+        parameter = inspect.signature(cls.update).parameters["expected_source"]
+
+        assert parameter.kind is inspect.Parameter.KEYWORD_ONLY
+        assert parameter.default is inspect.Parameter.empty
 
 
 def test_the_clients_have_the_resource() -> None:
