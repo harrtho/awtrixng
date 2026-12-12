@@ -54,16 +54,24 @@ All notable changes to this package are listed here. The format follows
 - `scripts.update()` on both clients replaces a script only if its stored source
   is still exactly `expected_source`, and creates one only if `expected_source`
   is `None` and no script of that name exists. `expected_source` is a required
-  keyword argument, and the call returns `None`. A source that changed in the
-  meantime raises `ConflictError` with the code `scriptChanged`, also for a
-  script that already exists under a name that was to be created. A new source
-  that does not compile, or fails in its `setup`, raises `InvalidValueError`,
-  and the old script stays. The request needs the capability `scriptUpdates`:
-  without it, `UnsupportedFeatureError` is raised before anything is sent, and
-  the call never falls back to `scripts.install()`. A request that timed out is
-  not sent again; sending it again is not safe, as it is answered with 409 if
-  the first one was applied. The route was seen on `awtrix-linux` only, not on
-  a clock.
+  keyword argument, and the call returns `None`. The text is compared byte for
+  byte, so the source that `scripts.source()` returned is the one to give back.
+  A source that changed in the meantime raises `ConflictError` with the code
+  `scriptChanged`, also for a script that already exists under a name that was
+  to be created; the two cannot be told apart. A new source that does not
+  compile raises `InvalidValueError` with the message of the compiler, and the
+  old script stays in place, where `scripts.install()` would store it with an
+  `error`. A source that is identical to the stored one is answered with 200 even
+  if it does not compile. An error that happens when the script runs later is not
+  reported. The request needs the capability `scriptUpdates`: without it,
+  `UnsupportedFeatureError` is raised before anything is sent, and the call never
+  falls back to `scripts.install()`. A request that timed out is not sent again;
+  sending it again is not safe, as it is answered with 409 if the first one was
+  applied. No local size limit applies, and the arguments are checked before
+  anything is sent, with `ValueError` or `TypeError`. The route was seen on
+  `awtrix-linux` only, not on a clock: a body of more than 8388608 bytes was
+  refused with 413, and the clock answered 503 when its scripting was switched
+  off after a restart.
 - The models and resources `ScriptResult`, `ScriptsResource` and
   `AsyncScriptsResource`. `ScriptResult` and `ConfigWriteResult` share their
   behaviour; the latter is unchanged.
