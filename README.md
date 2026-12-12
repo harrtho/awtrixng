@@ -15,7 +15,7 @@ apps.
 
 ## Status
 
-This is version 0.2.0, and it is alpha software. It reads the state
+This is version 0.3.0, and it is alpha software. It reads the state
 (`device.state`), the firmware version (`device.version`) and the capabilities of
 a clock, sets and clears its indicators (`indicators.set`, `indicators.clear`),
 sends and dismisses notifications (`notifications.send`,
@@ -30,35 +30,33 @@ It also works with the apps: it pushes, deletes (`apps.delete`), lists, shows,
 switches and orders them, and reads and changes the settings of the built-in apps.
 It reads, changes and resets the settings of the clock.
 
-The rest of the API of the firmware is not covered yet, for example the system
-configuration, the scripts and the factory reset. By the rules of semantic
-versioning, the interface can change between versions as long as the major version
-is 0.
+Version 0.3.0 adds the audio and the files. It reads the audio state and the
+radio stations, replaces the stations, and plays and stops sounds. It lists,
+saves and deletes the stored melodies, and lists, uploads, renames and deletes MP3
+files. It lists, uploads, deletes and downloads files in the four asset folders
+(icons, melodies, palettes and MP3 files), also the files of the scripts and two
+lists of the clock, and it renames icons and saves, reads and removes their links
+to the icon hub.
 
-Most of the features of the apps and of the settings were seen on `awtrix-linux`,
-the firmware as a Linux program, and not on a clock. On a TC001 and a TC002, the
-owner reported that the hardware tests passed: the whole set on 2026-12-07,
-writes included, and again on 2026-12-09 with the tests of the app list, of
-showing an app, of switching an app off and on, and of reading the settings of
-`Time` and of the clock. No test changes or resets the settings of a clock, or
-changes the settings of a built-in app, so none of that was seen on a clock. See
+The rest of the API of the firmware is not covered yet, for example playing an
+audio clip, the scripts, the system configuration, the logs, the discovery of
+clocks, the factory reset and the features that are specific to a platform. By the rules of semantic versioning, the interface can change
+between versions as long as the major version is 0.
+
+Most of the features were seen on `awtrix-linux`, the firmware as a Linux
+program, and not on a clock. On a TC001 and a TC002, the owner reported that the
+hardware tests passed: the whole set on 2026-12-07, writes included, and again on
+2026-12-09 with the tests of the app list, of showing an app, of switching an app
+off and on, and of reading the settings of `Time` and of the clock. No test
+changes or resets the settings of a clock, or changes the settings of a built-in
+app, so none of that was seen on a clock. Everything about the audio and the
+files was seen on `awtrix-linux` only. It has no audio output, so no sound was
+played or heard, and no hardware test plays or stops a sound. Six hardware tests
+that only read the audio, the melodies, the MP3 files, the files and the icons
+were not run on a clock, see Hardware tests below. See
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md)
 for what was seen on each. What the library refuses to send is listed under
 Inputs that the library refuses.
-
-The development version 0.3.0.dev0 also reads the audio state of a clock and
-reads and replaces its list of radio stations, and plays and stops sounds. This
-was seen on `awtrix-linux` only: none of it was seen on a clock, and the
-hardware tests that read the audio state were not run on a clock yet.
-`awtrix-linux` has no audio output, so no sound was played or heard, and no
-hardware test plays or stops a sound. It also lists, saves and deletes the
-stored melodies, which was seen on `awtrix-linux` only as well, and lists,
-uploads, renames and deletes MP3 files, which was seen there only too. It also
-lists, uploads, deletes and downloads files in the four asset folders (icons,
-melodies, palettes and MP3 files), and downloads the files of the scripts and
-two lists of the clock, which was seen on `awtrix-linux` only as well. It also
-renames icons and saves, reads and removes their links to the icon hub, which was
-seen there only too.
 
 Guides for the apps and for the settings are in
 [`docs/apps.md`](https://github.com/harrtho/awtrixng/blob/main/docs/apps.md) and
