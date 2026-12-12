@@ -1302,6 +1302,13 @@ without having been run.
   have been installed all the same. Calling `install` again is safe, as it
   replaces the script.
 - **Updating** a script that was read is `scripts.update`, described below.
+- **Settings of a script.** `scripts.config(name)` lists the settings that the
+  header of a script declares, with their values, and
+  `scripts.update_config(name, changes)` changes some of them and restarts the
+  script. The result of a change is a `ScriptResult`, and `raise_for_error()` is
+  the check to make. An empty mapping raises `ValueError`. The guard of the
+  hardware tests refuses every request to the settings of a script, with every
+  option.
 - **Removing** a script is `apps.delete(name)`.
 - **Hardware tests.** The guard of the hardware tests refuses every script
   request, including reads, with every option, so no hardware test reads or
