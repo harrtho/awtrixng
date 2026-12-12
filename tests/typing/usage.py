@@ -61,6 +61,8 @@ from awtrixng import (
     ScriptConfigField,
     ScriptErrorInfo,
     ScriptResult,
+    ScriptSound,
+    ScriptSoundList,
     Scroll,
     ScrollDirection,
     ScrollEntry,
@@ -626,6 +628,74 @@ async def read_the_shared_values_with_the_async_client(
 
 def read_the_shared_values_with_an_argument(clock: AwtrixClient) -> None:
     clock.scripts.shared("weather")  # type: ignore[call-arg]
+
+
+def list_the_sounds_of_a_script(clock: AwtrixClient) -> ScriptSoundList:
+    sounds = clock.scripts.sounds.list("clock")
+    assert_type(sounds, ScriptSoundList)
+    assert_type(sounds.files, list[ScriptSound])
+    assert_type(sounds.files[0].name, str | None)
+    assert_type(sounds.files[0].size, int | None)
+    assert_type(sounds.files[0].sha256, str | None)
+    assert_type(sounds.used_bytes, int | None)
+    assert_type(sounds.total_bytes, int | None)
+    return sounds
+
+
+async def list_the_sounds_with_the_async_client(
+    clock: AsyncAwtrixClient,
+) -> ScriptSoundList:
+    sounds = await clock.scripts.sounds.list("clock")
+    assert_type(sounds, ScriptSoundList)
+    return sounds
+
+
+def store_and_delete_the_sounds_of_a_script(clock: AwtrixClient, folder: Path) -> None:
+    assert_type(clock.scripts.sounds.upload("clock", folder / "boost.mp3"), None)
+    clock.scripts.sounds.upload("clock", str(folder / "boost.mp3"), "boost")
+    clock.scripts.sounds.upload("clock", b"ID3", "raw")
+    clock.scripts.sounds.upload("clock", bytearray(b"ID3"), sound="array")
+    clock.scripts.sounds.upload("clock", memoryview(b"ID3"), sound="view")
+    assert_type(clock.scripts.sounds.delete("clock", "boost"), None)
+    assert_type(clock.scripts.sounds.delete_all("clock"), None)
+
+
+async def store_and_delete_the_sounds_with_the_async_client(
+    clock: AsyncAwtrixClient, folder: Path
+) -> None:
+    await clock.scripts.sounds.upload("clock", folder / "boost.mp3")
+    await clock.scripts.sounds.upload("clock", b"ID3", "raw")
+    assert_type(await clock.scripts.sounds.delete("clock", "boost"), None)
+    assert_type(await clock.scripts.sounds.delete_all("clock"), None)
+
+
+def use_the_sounds_of_a_script_with_wrong_arguments(clock: AwtrixClient) -> None:
+    clock.scripts.sounds.list(5)  # type: ignore[arg-type]
+    clock.scripts.sounds.list()  # type: ignore[call-arg]
+    clock.scripts.sounds.upload("clock")  # type: ignore[call-arg]
+    clock.scripts.sounds.upload("clock", 5, "boost")  # type: ignore[arg-type]
+    clock.scripts.sounds.upload("clock", b"ID3", 5)  # type: ignore[arg-type]
+    clock.scripts.sounds.delete("clock")  # type: ignore[call-arg]
+    clock.scripts.sounds.delete("clock", 5)  # type: ignore[arg-type]
+    clock.scripts.sounds.delete_all()  # type: ignore[call-arg]
+    clock.scripts.sounds.delete_all(5)  # type: ignore[arg-type]
+
+
+def remove_a_script(clock: AwtrixClient) -> None:
+    assert_type(clock.scripts.remove("clock"), None)
+    assert_type(clock.scripts.remove("clock", sounds=False), None)
+
+
+async def remove_a_script_with_the_async_client(clock: AsyncAwtrixClient) -> None:
+    assert_type(await clock.scripts.remove("clock"), None)
+    assert_type(await clock.scripts.remove("clock", sounds=True), None)
+
+
+def remove_a_script_with_wrong_arguments(clock: AwtrixClient) -> None:
+    clock.scripts.remove()  # type: ignore[call-arg]
+    clock.scripts.remove(5)  # type: ignore[arg-type]
+    clock.scripts.remove("clock", False)  # type: ignore[call-arg]
+    clock.scripts.remove("clock", sounds="yes")  # type: ignore[arg-type]
 
 
 def rename_an_icon_with_a_number_as_its_name(clock: AwtrixClient) -> None:
