@@ -1,13 +1,15 @@
 """Tests of ``scripts`` against awtrix-linux.
 
 They install, read, replace and conditionally update scripts of the prefix
-``itscript`` and never play anything: a fixture script draws once and has no loop. Only what was seen on
-awtrix-linux is asserted, not what a clock does.
+``itscript``, and read and change the settings of scripts of the prefix
+``itsetting``. The built-in apps ``Time`` and ``Date`` are only asked for their
+settings as scripts, which the clock refuses. They never play anything: a fixture script draws once and has no
+loop. Only what was seen on awtrix-linux is asserted, not what a clock does.
 
-A test installs scripts whose names begin with ``itscript`` and removes every
-app of that prefix in a ``finally`` block, which also removes its source, so
-that none is left. The apps and the files of ``/SCRIPTS`` are looked at for that
-prefix only, as the program may hold scripts of others. No test installs a name
+A test installs scripts whose names begin with one of the two prefixes and
+removes every app of that prefix in a ``finally`` block, which also removes its
+source, so that none is left. The apps and the files of ``/SCRIPTS`` are looked
+at for that prefix only, as the program may hold scripts of others. No test installs a name
 that does not carry the prefix, so that no script of another user can be
 replaced: the shortest name of one character is checked without a clock only.
 
@@ -24,10 +26,14 @@ import pytest
 from awtrixng import (
     AsyncAwtrixClient,
     AwtrixClient,
+    Color,
     ConflictError,
+    Hsv,
     InvalidValueError,
     NotFoundError,
+    ScriptConfig,
     ScriptError,
+    ScriptResult,
 )
 from tests.clients import resolve
 
@@ -43,20 +49,20 @@ _BAD = "class Tiny\n  def draw(\nend\nreturn Tiny()\n"
 _OTHER = "class Other\n  def draw()\n    clear()\n  end\nend\nreturn Other()\n"
 
 
-async def _apps(clock: _Clock) -> list[str]:
+async def _apps(clock: _Clock, prefix: str = _PREFIX) -> list[str]:
     apps = await resolve(clock.apps.list())
-    return [app.name for app in apps if app.name.startswith(_PREFIX)]
+    return [app.name for app in apps if app.name.startswith(prefix)]
 
 
-async def _files(clock: _Clock) -> list[str]:
+async def _files(clock: _Clock, prefix: str = _PREFIX) -> list[str]:
     files = await resolve(clock.files.list("/SCRIPTS"))
-    return [f.name for f in files.files if f.name and f.name.startswith(_PREFIX)]
+    return [f.name for f in files.files if f.name and f.name.startswith(prefix)]
 
 
-async def _remove_leftovers(clock: _Clock) -> None:
+async def _remove_leftovers(clock: _Clock, prefix: str = _PREFIX) -> None:
     """Remove every app of the tests, and raise failures."""
     errors: list[Exception] = []
-    for name in await _apps(clock):
+    for name in await _apps(clock, prefix):
         try:
             await resolve(clock.apps.delete(name))
         except NotFoundError:
@@ -64,7 +70,7 @@ async def _remove_leftovers(clock: _Clock) -> None:
         except Exception as error:  # noqa: BLE001
             errors.append(error)
     # A file of the prefix without an app is removed with the app route as well.
-    for file in await _files(clock):
+    for file in await _files(clock, prefix):
         try:
             await resolve(clock.apps.delete(file.removesuffix(".ax")))
         except NotFoundError:
@@ -73,8 +79,8 @@ async def _remove_leftovers(clock: _Clock) -> None:
             errors.append(error)
     if errors:
         raise ExceptionGroup("scripts were left on the clock", errors)
-    assert await _apps(clock) == []
-    assert await _files(clock) == []
+    assert await _apps(clock, prefix) == []
+    assert await _files(clock, prefix) == []
 
 
 @pytest.fixture
@@ -555,3 +561,408 @@ async def test_a_disabled_script_stays_disabled_after_the_update(
 
     assert await _source(scripts, name) == _OTHER
     assert (await _app(scripts, name)).enabled is False
+
+
+# The settings of a script.
+
+_SETTING = "itsetting"
+# One setting of each type, and one that the script counts its starts in: the
+# script adds 1 to it every time it is started, so that a restart can be seen.
+_SIX_HEADER = (
+    '# @config who    text   "Your name"  default="World" maxlen=8 help="the name"'
+    ' hint=Anna group="Names"\n'
+    '# @config on     bool   "Switch"     default=true\n'
+    '# @config every  number "Refresh"    default=15 min=1 max=60 unit=min step=5\n'
+    '# @config mode   select "Show"       default=now options=now,today,week\n'
+    '# @config bright slider "Brightness" default=80 min=0 max=100 unit=%\n'
+    '# @config tint   color  "Color"      default=#FF8800\n'
+    '# @config count  number "Starts"     default=0\n'
+)
+_COUNTING = (
+    "class Tiny\n  def init()\n"
+    '    store.set("count", store.get("count") + 1)\n  end\n'
+    "  def draw()\n    clear()\n  end\nend\nreturn Tiny()\n"
+)
+_SIX = _SIX_HEADER + _COUNTING
+# The text setting "who" makes the script fail in setup when it says "boom".
+_FAILING = (
+    '# @config who text "Name" default=ok\n'
+    "class Tiny\n  def setup()\n"
+    '    if store.get("who") == "boom"\n      var x = nil\n      x.nothing()\n'
+    "    end\n  end\n  def draw()\n    clear()\n  end\nend\nreturn Tiny()\n"
+)
+
+
+@pytest.fixture
+async def settings(clock: _Clock) -> AsyncIterator[_Clock]:
+    """Return the client, and remove every script of the tests of the settings."""
+    await _remove_leftovers(clock, _SETTING)
+    try:
+        yield clock
+    finally:
+        await _remove_leftovers(clock, _SETTING)
+
+
+async def _config(clock: _Clock, name: str) -> ScriptConfig:
+    result: ScriptConfig = await resolve(clock.scripts.config(name))
+    return result
+
+
+async def _change(clock: _Clock, name: str, changes: Any) -> ScriptResult:
+    result: ScriptResult = await resolve(clock.scripts.update_config(name, changes))
+    return result
+
+
+async def _values(clock: _Clock, name: str) -> dict[str, Any]:
+    return {f.key: f.value for f in (await _config(clock, name)).fields}
+
+
+async def test_the_six_types_of_settings_are_read(settings: _Clock) -> None:
+    # WRITE: installs a script of the tests.
+    name = f"{_SETTING}-six"
+    (await _install(settings, name, _SIX)).raise_for_error()
+
+    config = await _config(settings, name)
+
+    assert (config.name, config.warnings) == (name, [])
+    assert [(f.key, f.type) for f in config.fields] == [
+        ("who", "text"),
+        ("on", "bool"),
+        ("every", "number"),
+        ("mode", "select"),
+        ("bright", "slider"),
+        ("tint", "color"),
+        ("count", "number"),
+    ]
+    who = config.field("who")
+    assert (who.label, who.help, who.group, who.hint, who.maxlen) == (
+        "Your name",
+        "the name",
+        "Names",
+        "Anna",
+        8,
+    )
+    assert (who.default, who.value) == ("World", "World")
+    assert config.field("on").value is True
+    every = config.field("every")
+    assert (every.unit, every.min, every.max, every.step) == ("min", 1, 60, 5)
+    assert config.field("mode").options == ["now", "today", "week"]
+    bright = config.field("bright")
+    assert (bright.unit, bright.min, bright.max, bright.value) == ("%", 0, 100, 80)
+    assert config.field("tint").default_as_color() == Color(255, 136, 0)
+    assert config.field("tint").value_as_color() == Color(255, 136, 0)
+    assert config.field("who").min is None
+    assert "min" not in config.field("who").model_fields_set
+    assert config.field("count").value == 1
+
+
+async def test_a_changed_setting_restarts_the_script_and_keeps_the_others(
+    settings: _Clock,
+) -> None:
+    # WRITE: changes the settings of a script of the tests.
+    name = f"{_SETTING}-one"
+    (await _install(settings, name, _SIX)).raise_for_error()
+    before = await _values(settings, name)
+
+    result = await _change(settings, name, {"who": "Ada"})
+
+    assert (result.ok, result.name, result.error) == (True, name, None)
+    result.raise_for_error()
+    after = await _values(settings, name)
+    assert after["who"] == "Ada"
+    assert after["count"] == before["count"] + 1
+    assert {k: v for k, v in after.items() if k not in ("who", "count")} == {
+        k: v for k, v in before.items() if k not in ("who", "count")
+    }
+    assert (await _config(settings, name)).field("who").default == "World"
+    assert await _values(settings, name) == after
+
+
+async def test_a_change_that_sets_the_same_value_restarts_the_script_too(
+    settings: _Clock,
+) -> None:
+    # WRITE: changes the settings of a script of the tests.
+    name = f"{_SETTING}-same"
+    (await _install(settings, name, _SIX)).raise_for_error()
+    before = (await _values(settings, name))["count"]
+
+    await _change(settings, name, {"on": True})
+    await _change(settings, name, {"on": True})
+
+    assert (await _values(settings, name))["count"] == before + 2
+
+
+async def test_a_number_beyond_its_limits_is_set_to_the_nearest_limit(
+    settings: _Clock,
+) -> None:
+    # WRITE: changes the settings of a script of the tests.
+    name = f"{_SETTING}-clamp"
+    (await _install(settings, name, _SIX)).raise_for_error()
+
+    for sent, kept in ((0, 1), (-5, 1), (100, 60), (10**15, 60), (7, 7)):
+        result = await _change(settings, name, {"every": sent})
+        result.raise_for_error()
+        assert (await _values(settings, name))["every"] == kept, sent
+    for sent, kept in ((-1, 0), (101, 100), (55, 55)):
+        await _change(settings, name, {"bright": sent})
+        assert (await _values(settings, name))["bright"] == kept, sent
+
+
+async def test_the_step_is_not_applied_and_a_float_is_kept(settings: _Clock) -> None:
+    # WRITE: changes the settings of a script of the tests.
+    name = f"{_SETTING}-step"
+    (await _install(settings, name, _SIX)).raise_for_error()
+
+    await _change(settings, name, {"every": 7})
+    assert (await _values(settings, name))["every"] == 7
+    await _change(settings, name, {"every": 7.5})
+    assert (await _values(settings, name))["every"] == 7.5
+    await _change(settings, name, {"every": 3.0})
+    assert (await _values(settings, name))["every"] == 3
+
+
+@pytest.mark.parametrize(
+    ("sent", "kept"),
+    [
+        ("#00FF00", 0x00FF00),
+        ("#00ff00", 0x00FF00),
+        (Color(0, 255, 0), 0x00FF00),
+        (Color(1, 2, 3), 0x010203),
+        (Hsv(120, 100, 100), 0x00FF00),
+        (Hsv(0, 0, 100), 0xFFFFFF),
+        (255, 255),
+    ],
+)
+async def test_a_color_is_stored_as_its_number(
+    settings: _Clock, sent: Any, kept: int
+) -> None:
+    # WRITE: changes the settings of a script of the tests.
+    name = f"{_SETTING}-color"
+    (await _install(settings, name, _SIX)).raise_for_error()
+
+    await _change(settings, name, {"tint": sent})
+
+    config = await _config(settings, name)
+    assert config.field("tint").value == kept
+    assert config.field("tint").value_as_color() == Color.from_int(kept)
+
+
+async def test_a_select_value_that_is_not_offered_changes_nothing(
+    settings: _Clock,
+) -> None:
+    # WRITE: tries to change the settings of a script of the tests.
+    name = f"{_SETTING}-select"
+    (await _install(settings, name, _SIX)).raise_for_error()
+    before = await _values(settings, name)
+
+    with pytest.raises(InvalidValueError) as raised:
+        await _change(settings, name, {"who": "Bob", "mode": "nope"})
+
+    assert (raised.value.status, raised.value.code) == (422, "validationFailed")
+    assert raised.value.field == "mode"
+    assert raised.value.message == "mode: not an option"
+    assert await _values(settings, name) == before
+
+
+@pytest.mark.parametrize(
+    ("changes", "field", "message"),
+    [
+        ({"nokey": 1}, "nokey", "unknown setting"),
+        ({"who": 5}, "who", "who: expected a string"),
+        ({"on": "yes"}, "on", "on: expected true or false"),
+        ({"every": "5"}, "every", "every: expected a number"),
+        ({"who": "123456789"}, "who", "who: longer than 8 characters"),
+        ({"tint": "red"}, "tint", "tint: expected a color"),
+        ({"who": "Zed", "every": "bad"}, "every", "every: expected a number"),
+    ],
+)
+async def test_a_change_that_the_clock_refuses_changes_nothing_and_does_not_restart(
+    settings: _Clock, changes: Any, field: str, message: str
+) -> None:
+    # WRITE: tries to change the settings of a script of the tests.
+    name = f"{_SETTING}-bad"
+    (await _install(settings, name, _SIX)).raise_for_error()
+    before = await _values(settings, name)
+
+    with pytest.raises(InvalidValueError) as raised:
+        await _change(settings, name, changes)
+
+    assert (raised.value.field, raised.value.message) == (field, message)
+    assert await _values(settings, name) == before
+
+
+async def test_an_empty_mapping_is_refused_here_and_does_not_restart(
+    settings: _Clock,
+) -> None:
+    # WRITE: installs a script of the tests.
+    name = f"{_SETTING}-empty"
+    (await _install(settings, name, _SIX)).raise_for_error()
+    before = await _values(settings, name)
+
+    with pytest.raises(ValueError, match="at least one setting"):
+        await _change(settings, name, {})
+
+    assert await _values(settings, name) == before
+
+
+async def test_a_script_without_settings_has_no_fields_and_refuses_a_change(
+    settings: _Clock,
+) -> None:
+    # WRITE: installs a script of the tests.
+    name = f"{_SETTING}-none"
+    (await _install(settings, name, _GOOD)).raise_for_error()
+
+    config = await _config(settings, name)
+
+    assert (config.name, config.fields, config.warnings) == (name, [], [])
+    with pytest.raises(InvalidValueError) as raised:
+        await _change(settings, name, {"who": "x"})
+    assert raised.value.message == "no settings"
+    assert raised.value.field is None
+
+
+@pytest.mark.parametrize("name", ["Time", "Date", f"{_SETTING}-missing"])
+async def test_a_script_that_is_not_there_is_not_found(
+    settings: _Clock, name: str
+) -> None:
+    # WRITE: tries to change the settings of a script that is not there. Time
+    # and Date are built-in apps, so the clock refuses and changes nothing.
+    with pytest.raises(NotFoundError) as read:
+        await _config(settings, name)
+    with pytest.raises(NotFoundError) as write:
+        await _change(settings, name, {"who": "x"})
+
+    assert read.value.message == "no such script"
+    assert write.value.message == "no such script"
+    assert await _apps(settings, _SETTING) == []
+
+
+async def test_a_script_that_fails_after_the_restart_is_reported_and_fixed(
+    settings: _Clock,
+) -> None:
+    # WRITE: changes the settings of a script of the tests that then fails.
+    name = f"{_SETTING}-fail"
+    (await _install(settings, name, _FAILING)).raise_for_error()
+
+    result = await _change(settings, name, {"who": "boom"})
+
+    assert result.ok is True
+    assert result.error is not None
+    assert result.error.hook == "setup"
+    assert result.error.line == 6
+    with pytest.raises(ScriptError) as raised:
+        result.raise_for_error()
+    assert raised.value.hook == "setup"
+    assert (await _values(settings, name))["who"] == "boom"
+    (listed,) = [a for a in await resolve(settings.apps.list()) if a.name == name]
+    assert listed.error is not None
+    assert listed.error.hook == "setup"
+
+    fixed = await _change(settings, name, {"who": "fine"})
+
+    assert fixed.error is None
+    fixed.raise_for_error()
+    (listed,) = [a for a in await resolve(settings.apps.list()) if a.name == name]
+    assert listed.error is None
+
+
+async def test_the_lines_of_the_header_that_could_not_be_read_are_warnings(
+    settings: _Clock,
+) -> None:
+    # WRITE: installs a script of the tests.
+    name = f"{_SETTING}-warn"
+    source = (
+        '# @config ok text "Fine" default=x\n'
+        "# @config 1bad text\n"
+        '# @config sel select "No options"\n' + _GOOD
+    )
+    (await _install(settings, name, source)).raise_for_error()
+
+    config = await _config(settings, name)
+
+    assert [f.key for f in config.fields] == ["ok"]
+    assert config.warnings == [
+        "line 2: '1bad' is not a usable key",
+        "line 3: sel: select needs options",
+    ]
+
+
+async def test_more_than_twelve_settings_are_listed(settings: _Clock) -> None:
+    # WRITE: installs a script of the tests.
+    name = f"{_SETTING}-many"
+    header = "".join(f'# @config k{i} text "K{i}" default=v{i}\n' for i in range(14))
+    (await _install(settings, name, header + _GOOD)).raise_for_error()
+
+    config = await _config(settings, name)
+
+    assert len(config.fields) == 14
+    await _change(settings, name, {"k13": "z"})
+    assert (await _values(settings, name))["k13"] == "z"
+
+
+@pytest.mark.parametrize(
+    "name", [f"{_SETTING} b", f"{_SETTING}/b", f"{_SETTING}\u00e4", "active", "a" * 33]
+)
+async def test_a_name_that_is_refused_here_sends_nothing_for_the_settings(
+    linux_url: str, name: str
+) -> None:
+    counting = _Counting()
+    async with AsyncAwtrixClient(linux_url, transport=counting) as asynchronous:
+        with pytest.raises(ValueError, match=r"."):
+            await asynchronous.scripts.config(name)
+        with pytest.raises(ValueError, match=r"."):
+            await asynchronous.scripts.update_config(name, {"who": "x"})
+    with AwtrixClient(linux_url, transport=counting) as synchronous:
+        with pytest.raises(ValueError, match=r"."):
+            synchronous.scripts.config(name)
+        with pytest.raises(ValueError, match=r"."):
+            synchronous.scripts.update_config(name, {"who": "x"})
+
+    assert counting.requests == 0
+
+
+async def test_a_key_of_24_characters_is_a_setting_and_one_of_25_is_not(
+    settings: _Clock,
+) -> None:
+    # WRITE: installs scripts of the tests and changes the settings of one.
+    longest = "k" * 24
+    too_long = "k" * 25
+    name = f"{_SETTING}-keys"
+    (
+        await _install(
+            settings, name, f'# @config {longest} text "K" default=v\n' + _GOOD
+        )
+    ).raise_for_error()
+
+    assert (await _values(settings, name)) == {longest: "v"}
+    await _change(settings, name, {longest: "z"})
+    assert (await _values(settings, name)) == {longest: "z"}
+    with pytest.raises(ValueError, match="the key of a setting must match"):
+        await _change(settings, name, {too_long: "z"})
+
+    other = f"{_SETTING}-long"
+    source = f'# @config {too_long} text "K" default=v\n' + _GOOD
+    (await _install(settings, other, source)).raise_for_error()
+
+    config = await _config(settings, other)
+    assert config.fields == []
+    assert config.warnings == [f"line 1: '{too_long}' is not a usable key"]
+    with pytest.raises(InvalidValueError) as raised:
+        await _change(settings, other, {"who": "x"})
+    assert raised.value.message == "no settings"
+
+
+async def test_a_text_is_counted_in_characters_and_sent_as_utf_8(
+    settings: _Clock,
+) -> None:
+    # WRITE: changes the settings of a script of the tests.
+    name = f"{_SETTING}-utf"
+    (await _install(settings, name, _SIX)).raise_for_error()
+
+    await _change(settings, name, {"who": "\u00e4" * 8})
+    assert (await _values(settings, name))["who"] == "\u00e4" * 8
+    with pytest.raises(InvalidValueError) as raised:
+        await _change(settings, name, {"who": "\u00e4" * 9})
+
+    assert raised.value.message == "who: longer than 8 characters"
+    assert (await _values(settings, name))["who"] == "\u00e4" * 8
