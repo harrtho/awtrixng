@@ -190,6 +190,23 @@ What is listed here was seen on `awtrix-linux` only, not on a clock.
   `/api/v1/icons/origins`, written as it is, with no query and no body. A hardware
   test reads the links with types only; it was not run on a clock yet.
 
+### Hardware tests not yet run
+
+Six hardware tests are written and were not run on a TC001 or a TC002. They only
+read. `uv run pytest tests/hardware --hardware -s` runs them with the other read
+tests:
+
+- `test_the_audio_state_is_read` (TC001 and TC002)
+- `test_the_stations_are_read` (TC002 only)
+- `test_the_melodies_are_read` (TC001 and TC002)
+- `test_the_mp3s_are_read` (TC001 and TC002)
+- `test_the_files_are_read` (TC001 and TC002)
+- `test_the_icon_origins_are_read` (TC001 and TC002)
+
+No write route of the audio, the melodies, the MP3 files, the files and the icons
+was ever seen on a clock: the hardware transport refuses all of them, and no
+hardware test plays, uploads, deletes, renames or saves anything.
+
 ## [0.2.0] - 2026-12-09
 
 This release adds the apps and the settings: the list of apps, showing, switching
