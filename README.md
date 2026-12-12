@@ -1302,13 +1302,8 @@ without having been run.
   have been installed all the same. Calling `install` again is safe, as it
   replaces the script.
 - **Updating** a script that was read is `scripts.update`, described below.
-- **Settings of a script.** `scripts.config(name)` lists the settings that the
-  header of a script declares, with their values, and
-  `scripts.update_config(name, changes)` changes some of them and restarts the
-  script. The result of a change is a `ScriptResult`, and `raise_for_error()` is
-  the check to make. An empty mapping raises `ValueError`. The guard of the
-  hardware tests refuses every request to the settings of a script, with every
-  option.
+- **Settings of a script** are read and changed with `scripts.config` and
+  `scripts.update_config`, described below.
 - **Removing** a script is `apps.delete(name)`.
 - **Hardware tests.** The guard of the hardware tests refuses every script
   request, including reads, with every option, so no hardware test reads or
@@ -1387,6 +1382,86 @@ with AwtrixClient("192.0.2.10") as clock:
   script.
 - **Hardware tests.** The guard of the hardware tests refuses every script
   request, including this one.
+
+#### Settings of a script
+
+A script declares settings as `# @config` lines in its header, such as a city, a
+switch or a color. `scripts.config(name)` lists them with their values, and
+`scripts.update_config(name, changes)` changes some of them. Both exist on the
+synchronous and the asynchronous client, and neither needs a capability. What
+follows was seen on `awtrix-linux` only, not on a clock.
+
+```python
+from awtrixng import AwtrixClient, Color, InvalidValueError, ScriptError
+
+with AwtrixClient("192.0.2.10") as clock:
+    config = clock.scripts.config("weather")
+    for field in config.fields:
+        print(field.key, field.type, field.label, field.default, field.value)
+    for line in config.warnings:
+        print("not read:", line)
+
+    try:
+        result = clock.scripts.update_config(
+            "weather", {"city": "Berlin", "metric": True, "tint": Color(0, 255, 0)}
+        )
+        result.raise_for_error()
+    except InvalidValueError as error:
+        # Nothing was changed and the script was not restarted.
+        print(error.field, error.message)
+    except ScriptError as error:
+        # The settings were saved, but the restarted script failed.
+        print(error.hook, error.line, error.message)
+```
+
+- **Reading.** `scripts.config` returns a `ScriptConfig` with the `fields` in the
+  order of the header and the `warnings` of the clock for lines that it could
+  not read. A `ScriptConfigField` has the `key`, the `type` (`bool`, `text`,
+  `number`, `slider`, `select` or `color`), the `label`, the `default` and the
+  `value` now, and `help`, `unit`, `group`, `hint`, `min`, `max`, `step`,
+  `maxlen` and `options` only where the header gave them, otherwise `None`. A
+  script without settings gives an empty list. The `value` is whatever the
+  script stored last, so it can differ from the `default` without a change by a
+  client. A color is a number, and `value_as_color()` makes a `Color` of it.
+  `hint` is gray text for an empty box and is never a value: it is not sent back.
+- **Saving restarts the script.** Every successful change starts the script
+  again, also one that sets the value that a setting has, so `init` and `setup`
+  run again with the new values and what the script held in memory is gone. What
+  it stored stays.
+- **Check the result.** `update_config` returns a `ScriptResult`. The restarted
+  script can fail, and the clock still answers 200 with its `error`, so
+  `raise_for_error()` is the check to make. It raises `ScriptError` with the
+  message, the line and the hook, for example `setup`. A later change that makes
+  the script work clears the error.
+- **All or nothing.** If one setting is refused, the clock answers with 422 and
+  nothing is changed and the script is not restarted. The library raises
+  `InvalidValueError` with the `field` and the reason, for a key that the script
+  did not declare, a value of the wrong type, a `select` value that is not on
+  the list, a text that is too long, a color that is not one, and for a script
+  without settings (`no settings`).
+- **Numbers are limited, not refused.** A `number` or a `slider` beyond its `min`
+  or `max` is set to the nearest limit. `step` is not applied, and a `float` is
+  kept. Large numbers keep about ten significant digits.
+- **Colors.** Send a `Color`, an `Hsv` or text such as `"#00FF00"`: the clock
+  stores each of them as the number of the color. A whole number is sent as it
+  is, and for a color setting the clock changed one beyond 0 to 16777215 without
+  a sign (-1 and 16777216 became 0). The library does not know the type of a
+  setting, so it does not refuse such a number.
+- **No local checks against the settings.** Only the shape is checked before
+  anything is sent: a mapping of at least one setting, keys of the form
+  `[A-Za-z_][A-Za-z0-9_]{0,23}`, and values that are a `bool`, a `str`, a whole
+  number, a finite `float`, a `Color` or an `Hsv`. Anything else raises
+  `ValueError`, naming the key and never the value.
+- **An empty mapping raises `ValueError`.** The clock restarted the script for
+  `{}` and changed nothing.
+- **A script that does not exist**, `Time` and `Date` raise `NotFoundError`. With
+  scripting switched off on the clock, after a restart, `config` works and
+  `update_config` raises `UnavailableError` (503).
+- **Timeouts.** A request that times out is not sent again, and it may have been
+  applied. The same call can be repeated: it sets the same values and restarts the
+  script once more.
+- **Hardware tests.** The guard of the hardware tests refuses every request to
+  the settings of a script, including reads, with every option.
 
 ### Inputs that the library refuses
 
