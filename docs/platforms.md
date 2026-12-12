@@ -21,7 +21,8 @@ The tests check what this section says, apart from what it quotes from the
 documentation of the firmware. They use these routes with both clients, to read
 from the clock and to change its indicators, its display, its notifications,
 its pushed apps, the settings of its built-in apps, its settings, its radio
-stations, its sounds, its melodies and its MP3 files:
+stations, its sounds, its melodies, its MP3 files, its files, its icons and the
+links of its icons to their hub, and to reset its settings:
 
 | Feature | Route | Observed |
 | --- | --- | --- |
@@ -51,6 +52,7 @@ stations, its sounds, its melodies and its MP3 files:
 | F28 | `PATCH /api/v1/apps/builtin/{name}/config` | changes the settings of a built-in app |
 | F29 | `GET /api/v1/settings` | answers with all settings |
 | F30 | `PATCH /api/v1/settings` | changes settings and answers with all settings |
+| F31 | `POST /api/v1/settings/reset` | resets the settings and restarts the program |
 | F32 | `GET /api/v1/audio` | answers with the audio state and the stations |
 | F33 | `POST /api/v1/audio/play` | answers 503 for a sound that passes the checks, as there is no audio |
 | F34 | `POST /api/v1/audio/stop` | answers 200 with nothing playing |
@@ -63,6 +65,14 @@ stations, its sounds, its melodies and its MP3 files:
 | F42 | `POST /api/v1/audio/mp3/rename` | renames an MP3 file |
 | F43 | `GET /api/v1/audio/stations` | answers with the list of stations |
 | F44 | `PUT /api/v1/audio/stations` | replaces the whole list of stations |
+| F45 | `GET /api/v1/files` | lists the files of a folder and the storage in use |
+| F46 | `POST /api/v1/files` | stores one uploaded file in an asset folder, and replaces a file of that name |
+| F47 | `DELETE /api/v1/files` | deletes a file |
+| F48 | `GET /ICONS/*`, `/MELODIES/*`, `/PALETTES/*`, `/MP3/*`, `/SCRIPTS/*`, `/apploop.json`, `/radio.json` | answers with the stored file |
+| F49 | `POST /api/v1/icons/rename` | renames an icon |
+| F50 | `GET /api/v1/icons/origins` | answers with the links of the icons to their hub |
+| F51 | `PUT /api/v1/icons/origins` | saves the link of an icon to its hub, and replaces a link of that icon |
+| F52 | `DELETE /api/v1/icons/origins` | removes the link of an icon |
 
 #### Capabilities
 
