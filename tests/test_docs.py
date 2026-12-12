@@ -1,6 +1,8 @@
 """Tests that keep the readme and the docs in step with the code."""
 
+import ast
 import builtins
+import inspect
 import math
 import re
 from collections.abc import Callable
@@ -1149,3 +1151,67 @@ def test_every_draw_command_is_in_the_payload_doc(command: type[DrawCommand]) ->
 
     assert command.__name__ in documented
     assert command._NAME in documented
+
+
+def _python_blocks(text: str) -> list[str]:
+    """Return the fenced blocks of Python code of a markdown text."""
+    return re.findall(r"^```python\n(.*?)^```", text, flags=re.DOTALL | re.MULTILINE)
+
+
+_PYTHON_BLOCKS = _python_blocks(_README)
+
+
+def test_the_readme_has_python_blocks() -> None:
+    assert _PYTHON_BLOCKS
+
+
+@pytest.mark.parametrize("block", _PYTHON_BLOCKS)
+def test_every_python_block_of_the_readme_parses(block: str) -> None:
+    ast.parse(block)
+
+
+def _called_names(block: str) -> list[tuple[list[str], int, list[str]]]:
+    """Return the calls on ``clock``: the attribute chain, the number of arguments
+    by position and the names of the arguments by keyword."""
+    calls: list[tuple[list[str], int, list[str]]] = []
+    for node in ast.walk(ast.parse(block)):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+            continue
+        names: list[str] = []
+        target: ast.expr = node.func
+        while isinstance(target, ast.Attribute):
+            names.append(target.attr)
+            target = target.value
+        if isinstance(target, ast.Name) and target.id == "clock":
+            keywords = [k.arg for k in node.keywords if k.arg is not None]
+            calls.append((names[::-1], len(node.args), keywords))
+    return calls
+
+
+def _clock_calls() -> list[tuple[str, int, tuple[str, ...]]]:
+    return sorted(
+        {
+            (".".join(chain), count, tuple(keywords))
+            for block in _PYTHON_BLOCKS
+            for chain, count, keywords in _called_names(block)
+        }
+    )
+
+
+@pytest.mark.parametrize(("path", "count", "keywords"), _clock_calls())
+def test_a_call_on_the_clock_in_the_readme_exists_and_takes_its_arguments(
+    path: str, count: int, keywords: tuple[str, ...]
+) -> None:
+    with AwtrixClient("clock.invalid") as clock:
+        target: Any = clock
+        for name in path.split("."):
+            assert hasattr(target, name), path
+            target = getattr(target, name)
+
+        inspect.signature(target).bind(*[None] * count, **dict.fromkeys(keywords))
+
+
+def test_the_scripts_calls_of_the_readme_are_among_those_checked() -> None:
+    paths = {path for path, _, _ in _clock_calls()}
+
+    assert {"scripts.install", "scripts.source"} <= paths
