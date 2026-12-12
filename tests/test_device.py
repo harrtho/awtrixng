@@ -76,6 +76,28 @@ async def test_version_is_read_as_plain_text(connect: Connect) -> None:
     handler.assert_one_read_of(b"/version")
 
 
+def test_plain_version_uses_the_timeout_of_the_client_by_default() -> None:
+    assert get_plain_version().timeout is None
+
+
+def test_plain_version_can_set_its_own_timeout() -> None:
+    assert get_plain_version(timeout=2.5).timeout == 2.5
+
+
+async def test_plain_version_is_sent_with_its_own_timeout(connect: Connect) -> None:
+    timeouts: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        timeouts.append(request.extensions["timeout"])
+        return httpx.Response(200, content=b"1.3.0")
+
+    clock = connect(handler, timeout=10.0)
+
+    assert await clock.send(get_plain_version(timeout=2.5)) == "1.3.0"
+    assert await clock.send(get_plain_version()) == "1.3.0"
+    assert [extension["read"] for extension in timeouts] == [2.5, 10.0]
+
+
 @pytest.mark.parametrize(
     ("status", "code", "expected"),
     [
