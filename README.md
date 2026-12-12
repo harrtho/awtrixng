@@ -1736,14 +1736,36 @@ every option, as it would erase the stations of the owner. So are playing a soun
 off what the owner is hearing. So is any request under `/api/v1/audio` that is not
 a `GET` or a `HEAD`, by a rule of its own that holds even if a route of it were
 marked as reversible by mistake; no test plays or stops a sound, and a test of a
-sound on a clock, with a volume that is safe, is left for later. Reading the audio
-state (`audio.state`), the stations (`audio.stations.get`) and the melodies
-(`audio.melodies.list`) is passed. Saving (`audio.melodies.save`) and deleting
-(`audio.melodies.delete`) a melody are always refused, with every option, as they
-would change or erase a melody of the owner. The tests that read the audio,
-`test_the_audio_state_is_read` and `test_the_melodies_are_read` (neither needs a
-capability, so both run for every configured clock) and
-`test_the_stations_are_read` (the TC002 only), were not run on a clock yet.
+sound on a clock, with a volume that is safe, is left for later.
+
+Reading the audio state (`audio.state`), the stations (`audio.stations.get`), the
+melodies (`audio.melodies.list`) and the MP3 files (`audio.mp3.list`) is passed.
+Saving (`audio.melodies.save`) and deleting (`audio.melodies.delete`) a melody are
+always refused, with every option, as they would change or erase a melody of the
+owner. So are uploading (`audio.mp3.upload`), deleting (`audio.mp3.delete`) and
+renaming (`audio.mp3.rename`) an MP3 file, as they would change or erase an MP3
+file of the owner.
+
+The files are guarded in the same way. Listing a folder (`files.list`) is passed
+with no query, or with `dir` set to exactly `/ICONS`, `/MELODIES`, `/PALETTES` or
+`/MP3`. Uploading (`files.upload`) and deleting (`files.delete`) a file are always
+refused, with every option, and so is every request under `/api/v1/files` that is
+not a `GET` or a `HEAD`. Downloading a stored file (`files.download`) is passed
+for one flat file of `/ICONS`, `/MELODIES` or `/PALETTES` only, with a path of
+exactly `/FOLDER/name` and no query; `/MP3`, `/SCRIPTS`, `/radio.json` and
+`/apploop.json` are never read, as they hold the stations, the scripts and the
+sounds of the owner. There is no hardware test for the download. The links of the
+icons to their hub are read (`icons.origins`) at exactly `/api/v1/icons/origins`.
+Renaming an icon (`icons.rename`), saving a link (`icons.set_origin`) and removing
+one (`icons.delete_origin`) are always refused, with every option, as they would
+break the apps of the owner or replace or erase a link of the owner.
+
+Six read tests were not run on a clock yet: `test_the_audio_state_is_read`
+(TC001 and TC002), `test_the_stations_are_read` (the TC002 only),
+`test_the_melodies_are_read`, `test_the_mp3s_are_read`, `test_the_files_are_read`
+and `test_the_icon_origins_are_read` (each for both clocks). None changes
+anything. No write route of the audio, the files or the icons was ever seen on a
+clock.
 
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.
