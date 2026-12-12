@@ -1,12 +1,14 @@
 """Tests of ``scripts`` against awtrix-linux.
 
 They install, read, replace and conditionally update scripts of the prefix
-``itscript``, and read and change the settings of scripts of the prefix
-``itsetting``. The built-in apps ``Time`` and ``Date`` are only asked for their
-settings as scripts, which the clock refuses. They never play anything: a fixture script draws once and has no
-loop. Only what was seen on awtrix-linux is asserted, not what a clock does.
+``itscript``, read and change the settings of scripts of the prefix
+``itsetting``, and read and change the data of scripts and read what scripts
+share with the prefix ``itdata``. The built-in apps ``Time`` and ``Date`` are
+only asked for their settings and data as scripts, which the clock refuses. They
+never play anything: a fixture script draws once and has no loop. Only what was
+seen on awtrix-linux is asserted, not what a clock does.
 
-A test installs scripts whose names begin with one of the two prefixes and
+A test installs scripts whose names begin with one of the three prefixes and
 removes every app of that prefix in a ``finally`` block, which also removes its
 source, so that none is left. The apps and the files of ``/SCRIPTS`` are looked
 at for that prefix only, as the program may hold scripts of others. No test installs a name
@@ -17,6 +19,7 @@ The tests that change the clock carry the comment ``WRITE``, as a convention of
 this folder: they change the clock in ``AWTRIX_LINUX_URL`` and put it back.
 """
 
+import asyncio
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -34,6 +37,7 @@ from awtrixng import (
     ScriptConfig,
     ScriptError,
     ScriptResult,
+    SharedValue,
 )
 from tests.clients import resolve
 
@@ -966,3 +970,438 @@ async def test_a_text_is_counted_in_characters_and_sent_as_utf_8(
 
     assert raised.value.message == "who: longer than 8 characters"
     assert (await _values(settings, name))["who"] == "\u00e4" * 8
+
+
+# The data of a script and the values that scripts share.
+
+_DATA = "itdata"
+# Stores values of every type, counts its starts, reads what a request stored
+# before the start and fails in setup if the key "boom" is true. It draws once
+# and has no loop.
+_STORING = (
+    '# @config who text "Name" default=ok\n'
+    "class Tiny\n  def init()\n"
+    '    var c = store.get("starts")\n'
+    '    store.set("starts", c == nil ? 1 : c + 1)\n'
+    '    store.set("sawinit", store.get("probe"))\n'
+    "  end\n  def setup()\n"
+    '    if store.get("boom") == true\n      var x = nil\n      x.nothing()\n'
+    "    end\n  end\n  def draw()\n    clear()\n  end\nend\nreturn Tiny()\n"
+)
+_TYPED = (
+    "class Tiny\n  def init()\n"
+    '    store.set("an_int", 7)\n    store.set("neg", -3)\n'
+    '    store.set("real", 1.5)\n    store.set("text", "hello")\n'
+    '    store.set("yes", true)\n    store.set("no", false)\n'
+    '    store.set("lst", [1, "a", [2]])\n    store.set("map", {"a": 1, "b": [true]})\n'
+    '    store.set("empty", "")\n    store.set("uni", "Gr\u00fc\u00dfe \U0001f600")\n'
+    '    store.set("gone", 1)\n    store.set("gone", nil)\n'
+    "  end\n  def draw()\n    clear()\n  end\nend\nreturn Tiny()\n"
+)
+_TYPED_DATA = {
+    "an_int": 7,
+    "neg": -3,
+    "real": 1.5,
+    "text": "hello",
+    "yes": True,
+    "no": False,
+    "lst": [1, "a", [2]],
+    "map": {"a": 1, "b": [True]},
+    "empty": "",
+    "uni": "Gr\u00fc\u00dfe \U0001f600",
+}
+# Shares one value of each type when it starts, and a late one in setup unless the
+# key "skip" is stored.
+_PUBLISHING = (
+    "class Tiny\n  def init()\n"
+    '    shared.set("an_int", 7)\n    shared.set("real", 1.5)\n'
+    '    shared.set("whole", 2.0)\n    shared.set("flag", true)\n'
+    '    shared.set("text", "hello")\n    shared.set("huge", 1e300)\n'
+    "  end\n  def setup()\n"
+    '    if store.get("skip") == nil\n      shared.set("late", 9)\n    end\n'
+    "  end\n  def draw()\n    clear()\n  end\nend\nreturn Tiny()\n"
+)
+_PUBLISHING_ENTRIES = [
+    ("an_int", "int", 7),
+    ("flag", "bool", True),
+    ("huge", "real", None),
+    ("late", "int", 9),
+    ("real", "real", 1.5),
+    ("text", "string", "hello"),
+    ("whole", "real", 2),
+]
+
+
+@pytest.fixture
+async def stored(clock: _Clock) -> AsyncIterator[_Clock]:
+    """Return the client, and remove every script of the tests of the data."""
+    await _remove_leftovers(clock, _DATA)
+    try:
+        yield clock
+    finally:
+        await _remove_leftovers(clock, _DATA)
+
+
+async def _data(clock: _Clock, name: str) -> dict[str, Any]:
+    result: dict[str, Any] = await resolve(clock.scripts.data(name))
+    return result
+
+
+async def _store(clock: _Clock, name: str, changes: Any) -> ScriptResult:
+    result: ScriptResult = await resolve(clock.scripts.update_data(name, changes))
+    return result
+
+
+async def _shared(clock: _Clock, owner: str = _DATA) -> list[SharedValue]:
+    values: list[SharedValue] = await resolve(clock.scripts.shared())
+    return [value for value in values if value.owner.startswith(owner)]
+
+
+async def test_the_data_comes_back_in_the_types_that_the_script_stored(
+    stored: _Clock,
+) -> None:
+    # WRITE: installs a script of the tests.
+    name = f"{_DATA}-typed"
+    (await _install(stored, name, _TYPED)).raise_for_error()
+
+    data = await _data(stored, name)
+
+    assert data == _TYPED_DATA
+    assert type(data["an_int"]) is int
+    assert type(data["real"]) is float
+    assert data["yes"] is True
+    assert data["no"] is False
+    assert "gone" not in data
+
+
+async def test_a_script_that_stored_nothing_has_empty_data(stored: _Clock) -> None:
+    # WRITE: installs scripts of the tests.
+    (await _install(stored, f"{_DATA}-none", _GOOD)).raise_for_error()
+    await _install(stored, f"{_DATA}-bad", _BAD)
+
+    assert await _data(stored, f"{_DATA}-none") == {}
+    assert await _data(stored, f"{_DATA}-bad") == {}
+
+
+async def test_the_settings_of_a_script_are_not_in_its_data(stored: _Clock) -> None:
+    # WRITE: installs a script of the tests.
+    name = f"{_DATA}-set"
+    (await _install(stored, name, _STORING)).raise_for_error()
+
+    assert await _data(stored, name) == {"starts": 1}
+    assert (await resolve(stored.scripts.config(name))).field("who").value == "ok"
+
+
+async def test_a_change_sets_adds_and_removes_and_keeps_the_others(
+    stored: _Clock,
+) -> None:
+    # WRITE: changes the data of a script of the tests.
+    name = f"{_DATA}-change"
+    (await _install(stored, name, _STORING)).raise_for_error()
+
+    result = await _store(stored, name, {"probe": 5, "keep": [1, 2], "gone": "x"})
+    result.raise_for_error()
+    assert result.error is None
+    assert await _data(stored, name) == {
+        "starts": 2,
+        "sawinit": 5,
+        "probe": 5,
+        "keep": [1, 2],
+        "gone": "x",
+    }
+
+    (
+        await _store(stored, name, {"probe": 6, "gone": None, "new": True})
+    ).raise_for_error()
+
+    assert await _data(stored, name) == {
+        "starts": 3,
+        "sawinit": 6,
+        "probe": 6,
+        "keep": [1, 2],
+        "new": True,
+    }
+
+
+async def test_a_change_restarts_the_script_also_for_a_key_that_is_not_there(
+    stored: _Clock,
+) -> None:
+    # WRITE: changes the data of a script of the tests.
+    name = f"{_DATA}-restart"
+    (await _install(stored, name, _STORING)).raise_for_error()
+
+    (await _store(stored, name, {"neverthere": None})).raise_for_error()
+    (await _store(stored, name, {"same": 1})).raise_for_error()
+    (await _store(stored, name, {"same": 1})).raise_for_error()
+
+    assert (await _data(stored, name))["starts"] == 4
+
+
+async def test_a_nested_mapping_replaces_the_stored_one_and_keeps_its_nulls(
+    stored: _Clock,
+) -> None:
+    # WRITE: changes the data of a script of the tests.
+    name = f"{_DATA}-nest"
+    (await _install(stored, name, _STORING)).raise_for_error()
+
+    await _store(stored, name, {"m": {"a": 1, "b": 2}, "l": [1, {"z": None}]})
+    await _store(stored, name, {"m": {"b": 3}})
+    data = await _data(stored, name)
+
+    assert data["m"] == {"b": 3}
+    assert data["l"] == [1, {"z": None}]
+    await _store(stored, name, {"m": {"b": None}})
+    assert (await _data(stored, name))["m"] == {"b": None}
+    await _store(stored, name, {"m": None})
+    assert "m" not in await _data(stored, name)
+
+
+async def test_text_beyond_the_first_plane_is_stored_as_it_was_sent(
+    stored: _Clock,
+) -> None:
+    # WRITE: changes the data of a script of the tests.
+    name = f"{_DATA}-utf"
+    (await _install(stored, name, _STORING)).raise_for_error()
+
+    await _store(stored, name, {"face": "\U0001f600", "\U0001f600": "\u00e4\u20ac"})
+
+    data = await _data(stored, name)
+    assert data["face"] == "\U0001f600"
+    assert data["\U0001f600"] == "\u00e4\u20ac"
+
+
+async def test_a_script_that_fails_after_the_restart_is_reported_and_fixed_by_data(
+    stored: _Clock,
+) -> None:
+    # WRITE: changes the data of a script of the tests that then fails.
+    name = f"{_DATA}-fail"
+    (await _install(stored, name, _STORING)).raise_for_error()
+
+    result = await _store(stored, name, {"boom": True})
+
+    assert result.ok is True
+    assert result.error is not None
+    assert result.error.hook == "setup"
+    assert isinstance(result.error.line, int)
+    with pytest.raises(ScriptError) as raised:
+        result.raise_for_error()
+    assert raised.value.hook == "setup"
+    assert (await _data(stored, name))["boom"] is True
+    (listed,) = [a for a in await resolve(stored.apps.list()) if a.name == name]
+    assert listed.error is not None
+    assert listed.error.hook == "setup"
+
+    fixed = await _store(stored, name, {"boom": None})
+
+    assert fixed.error is None
+    fixed.raise_for_error()
+    assert "boom" not in await _data(stored, name)
+    (listed,) = [a for a in await resolve(stored.apps.list()) if a.name == name]
+    assert listed.error is None
+
+
+@pytest.mark.parametrize("name", ["Time", "Date", f"{_DATA}-missing"])
+async def test_the_data_of_a_script_that_is_not_there_is_not_found(
+    stored: _Clock, name: str
+) -> None:
+    # WRITE: tries to change the data of a script that is not there. Time and
+    # Date are built-in apps, so the clock refuses and changes nothing.
+    with pytest.raises(NotFoundError) as read:
+        await _data(stored, name)
+    with pytest.raises(NotFoundError) as write:
+        await _store(stored, name, {"a": 1})
+
+    assert read.value.message == "no such script"
+    assert write.value.message == "no such script"
+    assert await _apps(stored, _DATA) == []
+
+
+async def test_a_key_that_is_a_setting_is_refused_and_nothing_is_changed(
+    stored: _Clock,
+) -> None:
+    # WRITE: changes the data of a script of the tests.
+    name = f"{_DATA}-setting"
+    (await _install(stored, name, _STORING)).raise_for_error()
+    await _store(stored, name, {"probe": 1})
+    before = await _data(stored, name)
+    settings_before = (await resolve(stored.scripts.config(name))).field("who").value
+
+    with pytest.raises(InvalidValueError) as raised:
+        await _store(stored, name, {"other": 2, "who": "x"})
+
+    assert raised.value.field == "who"
+    assert "setting" in (raised.value.message or "")
+    assert await _data(stored, name) == before
+    assert (await resolve(stored.scripts.config(name))).field("who").value == (
+        settings_before
+    )
+
+
+_REFUSED_CHANGES: list[Any] = [
+    {},
+    {"a\x00b": 1},
+    {"a": "x\x00y"},
+    {"a": [{"b": "\x00"}]},
+    {"a": {"b\x00": 1}},
+    {"": 1},
+    {"a": 2**63},
+    {"a": -(2**63) - 1},
+    {"a": 1e300},
+    {"a": float("nan")},
+    {"a": b"x"},
+    {"a": "\ud800"},
+]
+
+
+@pytest.mark.parametrize("changes", _REFUSED_CHANGES)
+async def test_changes_that_are_refused_here_send_nothing(
+    linux_url: str, changes: Any
+) -> None:
+    counting = _Counting()
+    async with AsyncAwtrixClient(linux_url, transport=counting) as asynchronous:
+        with pytest.raises(ValueError, match=r"."):
+            await asynchronous.scripts.update_data(f"{_DATA}-x", changes)
+    with (
+        AwtrixClient(linux_url, transport=counting) as synchronous,
+        pytest.raises(ValueError, match=r"."),
+    ):
+        synchronous.scripts.update_data(f"{_DATA}-x", changes)
+
+    assert counting.requests == 0
+
+
+@pytest.mark.parametrize(
+    "name", [f"{_DATA} b", f"{_DATA}/b", f"{_DATA}\u00e4", "active", "a" * 33]
+)
+async def test_a_name_that_is_refused_here_sends_nothing_for_the_data(
+    linux_url: str, name: str
+) -> None:
+    counting = _Counting()
+    async with AsyncAwtrixClient(linux_url, transport=counting) as asynchronous:
+        with pytest.raises(ValueError, match=r"."):
+            await asynchronous.scripts.data(name)
+        with pytest.raises(ValueError, match=r"."):
+            await asynchronous.scripts.update_data(name, {"a": 1})
+    with AwtrixClient(linux_url, transport=counting) as synchronous:
+        with pytest.raises(ValueError, match=r"."):
+            synchronous.scripts.data(name)
+        with pytest.raises(ValueError, match=r"."):
+            synchronous.scripts.update_data(name, {"a": 1})
+
+    assert counting.requests == 0
+
+
+async def test_a_refused_change_does_not_restart_the_script(stored: _Clock) -> None:
+    # WRITE: tries to change the data of a script of the tests.
+    name = f"{_DATA}-norestart"
+    (await _install(stored, name, _STORING)).raise_for_error()
+
+    with pytest.raises(ValueError, match="at least one key"):
+        await _store(stored, name, {})
+    with pytest.raises(ValueError, match="NUL"):
+        await _store(stored, name, {"a": "x\x00"})
+
+    assert await _data(stored, name) == {"starts": 1}
+
+
+async def test_the_shared_values_are_empty_before_a_script_shares(
+    stored: _Clock,
+) -> None:
+    # Reads only.
+    assert await _shared(stored) == []
+
+
+async def test_a_script_shares_a_value_of_each_type(stored: _Clock) -> None:
+    # WRITE: installs a script of the tests.
+    name = f"{_DATA}-pub"
+    (await _install(stored, name, _PUBLISHING)).raise_for_error()
+
+    values = await _shared(stored)
+
+    assert [(v.key, v.type, v.value) for v in values] == _PUBLISHING_ENTRIES
+    assert {v.owner for v in values} == {name}
+    assert [type(v.value) for v in values if v.type == "int"] == [int, int]
+    assert next(v for v in values if v.key == "flag").value is True
+    assert all(type(v.age_ms) is int for v in values)
+
+
+async def test_the_age_of_a_shared_value_grows(stored: _Clock) -> None:
+    # WRITE: installs a script of the tests.
+    name = f"{_DATA}-age"
+    (await _install(stored, name, _PUBLISHING)).raise_for_error()
+
+    first = {v.key: v.age_ms for v in await _shared(stored)}
+    await asyncio.sleep(0.6)
+    second = {v.key: v.age_ms for v in await _shared(stored)}
+
+    assert first.keys() == second.keys()
+    assert all(second[key] >= first[key] + 500 for key in first)
+
+
+async def test_shared_values_are_ordered_by_owner_and_then_by_key(
+    stored: _Clock,
+) -> None:
+    # WRITE: installs scripts of the tests, in the opposite order.
+    owners = [f"{_DATA}_c", f"{_DATA}0", f"{_DATA}-b", f"{_DATA}-a"]
+    for owner in owners:
+        (await _install(stored, owner, _PUBLISHING)).raise_for_error()
+
+    values = await _shared(stored)
+
+    assert [(v.owner, v.key) for v in values] == [
+        (owner, key)
+        for owner in sorted(owners, key=lambda o: o.encode())
+        for key, _, _ in _PUBLISHING_ENTRIES
+    ]
+    assert sorted(owners, key=lambda o: o.encode()) == [
+        f"{_DATA}-a",
+        f"{_DATA}-b",
+        f"{_DATA}0",
+        f"{_DATA}_c",
+    ]
+
+
+async def test_what_a_script_shared_is_gone_when_it_is_removed(stored: _Clock) -> None:
+    # WRITE: installs scripts of the tests and removes one.
+    for owner in (f"{_DATA}-keep", f"{_DATA}-drop"):
+        (await _install(stored, owner, _PUBLISHING)).raise_for_error()
+
+    await resolve(stored.apps.delete(f"{_DATA}-drop"))
+
+    assert {v.owner for v in await _shared(stored)} == {f"{_DATA}-keep"}
+    assert await _apps(stored, f"{_DATA}-drop") == []
+
+
+async def test_a_change_of_the_data_drops_what_was_shared_and_shares_it_again(
+    stored: _Clock,
+) -> None:
+    # WRITE: changes the data of a script of the tests.
+    name = f"{_DATA}-again"
+    (await _install(stored, name, _PUBLISHING)).raise_for_error()
+    await asyncio.sleep(0.6)
+    before = {v.key: v.age_ms for v in await _shared(stored)}
+    assert "late" in before
+
+    (await _store(stored, name, {"skip": 1})).raise_for_error()
+
+    after = {v.key: v.age_ms for v in await _shared(stored)}
+    assert "late" not in after
+    assert after.keys() == before.keys() - {"late"}
+    assert all(after[key] < before[key] for key in after)
+
+
+async def test_a_change_of_the_settings_shares_what_the_script_shares_again(
+    stored: _Clock,
+) -> None:
+    # WRITE: changes the settings of a script of the tests.
+    name = f"{_DATA}-cfg"
+    source = '# @config n number "N" default=1\n' + _PUBLISHING
+    (await _install(stored, name, source)).raise_for_error()
+    await asyncio.sleep(0.6)
+    before = {v.key: v.age_ms for v in await _shared(stored)}
+
+    (await _change(stored, name, {"n": 5})).raise_for_error()
+
+    after = {v.key: v.age_ms for v in await _shared(stored)}
+    assert after.keys() == before.keys()
+    assert all(after[key] < before[key] for key in after)
