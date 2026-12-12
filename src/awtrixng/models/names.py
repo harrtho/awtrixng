@@ -27,6 +27,21 @@ def _check_app_name(name: str) -> str:
     return _match(_APP_NAME, name)
 
 
+def check_app_name(name: object) -> str:
+    """Return the name of an app or a script, after it has been checked.
+
+    ``ValueError`` is raised for a name that is no ``str``, is reserved or does
+    not match the rule of the clock. The message of a name that is no ``str`` or
+    does not match holds neither the name nor its content. The message of a
+    reserved name holds that name, which is one of the four reserved words.
+    """
+    if not isinstance(name, str):
+        raise ValueError(  # noqa: TRY004
+            f"a name must be a str, not {type(name).__name__}"
+        )
+    return _check_app_name(name)
+
+
 def _check_melody_name(name: str) -> str:
     return _match(_MELODY_NAME, name)
 
