@@ -343,3 +343,207 @@ def test_the_refusal_of_an_update_shows_neither_the_name_nor_a_source(
 
     assert _SECRET not in str(raised.value)
     assert "/" not in str(raised.value)
+
+
+# The settings of a script, at one segment below the apps.
+
+_CONFIG_REASON = "the settings of the scripts are never read or changed"
+_CONFIG_PATHS = [
+    "/api/v1/apps/clock/config",
+    f"/api/v1/apps/{_SECRET}/config",
+    "/api/v1/apps/awtrixng-hw-clock/config",
+    "/api/v1/apps/Time/config",
+    "/api/v1/apps/builtin/config",
+    "/api/v1/apps/clock/config?x=1",
+    "/api/v1/apps/clock/config/",
+]
+_CONFIG_SPELLINGS = [
+    "/API/V1/Apps/Clock/Config",
+    "/api/v1/apps/clock/CONFIG",
+    "/api/v1/apps/clock/%63onfig",
+    "/api/v1/apps/clock%2Fconfig",
+    "/api/v1/apps/clock/%2563onfig",
+    "/api/v1//apps/clock/config",
+    "/api/v1/apps//clock/config",
+    "/api/v1/apps/clock//config",
+    "/api/v1/apps/./clock/config",
+    "/api/v1/apps/clock/./config",
+    "/api/v1/apps/x/../clock/config",
+    "/api/v1/apps/clock/x/../config",
+    "/api/v1/apps/clock/config/../config",
+    "/api/v1/apps%2fclock/config",
+    "/api/v1/apps/awtrixng-hw-clock/CONFIG/",
+]
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", _METHODS)
+@pytest.mark.parametrize("content", _BODIES)
+@pytest.mark.parametrize("path", _CONFIG_PATHS)
+def test_every_request_to_the_settings_of_a_script_is_refused(
+    path: str, content: bytes | None, method: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=_CONFIG_REASON):
+        _check(method, path, writes=writes, content=content)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", ["GET", "PATCH", "PUT"])
+@pytest.mark.parametrize("path", _CONFIG_SPELLINGS)
+def test_every_spelling_of_the_settings_of_a_script_is_refused(
+    path: str, method: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=_CONFIG_REASON):
+        _check(method, path, writes=writes, content=b'{"who":"x"}')
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", _METHODS)
+@pytest.mark.parametrize("path", [*_CONFIG_PATHS, *_CONFIG_SPELLINGS])
+def test_no_refusal_of_the_settings_shows_the_path_or_a_name(
+    path: str, method: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError) as error:
+        _check(method, path.replace("clock", _SECRET), writes=writes, content=b"x")
+
+    assert _SECRET not in str(error.value)
+    assert "/" not in str(error.value)
+    assert "config" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("header", ["X-HTTP-Method-Override", "x-method-override"])
+def test_a_read_of_the_settings_with_an_override_header_is_refused_as_well(
+    header: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=_CONFIG_REASON):
+        _check(
+            "GET",
+            "/api/v1/apps/clock/config",
+            writes=writes,
+            headers={header: "PATCH"},
+        )
+
+
+# The settings of a built-in app have two segments below the apps, and what the
+# guard said to them before is unchanged: they may be read, and never changed.
+_BUILTIN_READS = [
+    "/api/v1/apps/builtin/Time/config",
+    "/api/v1/apps/builtin/date/config",
+    "/api/v1/apps/builtin/awtrixng-hw-x/config",
+    "/API/V1/APPS/BUILTIN/TIME/CONFIG",
+    "/api/v1/apps/builtin/time/%63onfig",
+]
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("path", _BUILTIN_READS)
+def test_the_settings_of_a_built_in_app_may_still_be_read(
+    path: str, writes: bool
+) -> None:
+    _check("GET", path, writes=writes)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("path", _BUILTIN_READS)
+def test_the_settings_of_a_built_in_app_are_still_never_changed(
+    path: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=r"not a route to use|only reading"):
+        _check("PATCH", path, writes=writes, content=b'{"timeMode":1}')
+
+
+def test_the_routes_of_the_settings_of_a_script_are_decided_on() -> None:
+    by_feature = {
+        route.feature: route
+        for route in ROUTES
+        if route.path == "/api/v1/apps/{name}/config"
+    }
+
+    assert sorted(by_feature) == ["F56", "F57"]
+    assert by_feature["F56"].method == "GET"
+    assert by_feature["F57"].method == "PATCH"
+    assert "F57" in REFUSED_FEATURES
+    assert "F57" not in REVERSIBLE_FEATURES
+    assert "F56" not in REFUSED_FEATURES | REVERSIBLE_FEATURES
+
+
+def test_the_read_of_the_settings_is_not_one_of_the_routes_that_are_read() -> None:
+    from tests.hardware import transport
+
+    assert not any(
+        pattern.fullmatch("/api/v1/apps/awtrixng-hw-x/config")
+        for pattern in transport._READ_ROUTES
+    )
+
+
+def test_a_settings_route_that_is_made_reversible_is_still_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.hardware import transport
+
+    pattern = transport._template_pattern("/api/v1/apps/{name}/config")
+    monkeypatch.setattr(transport, "_WRITE_ROUTES", (("PATCH", pattern, "F57"),))
+    monkeypatch.setattr(transport, "_READ_ROUTES", (pattern,))
+
+    with pytest.raises(RefusedRequestError, match=_CONFIG_REASON):
+        _check("PATCH", "/api/v1/apps/awtrixng-hw-x/config", writes=True, content=b"{}")
+    with pytest.raises(RefusedRequestError, match=_CONFIG_REASON):
+        _check("GET", "/api/v1/apps/awtrixng-hw-x/config", writes=False)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_call_for_the_settings_of_a_script_reaches_the_transport_below(
+    writes: bool,
+) -> None:
+    inner = _NeverCalled()
+    with AwtrixClient(
+        "clock.invalid", transport=SafeTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_CONFIG_REASON):
+            client.scripts.config("clock")
+        with pytest.raises(RefusedRequestError, match=_CONFIG_REASON):
+            client.scripts.config("awtrixng-hw-clock")
+        with pytest.raises(RefusedRequestError, match=_CONFIG_REASON):
+            client.scripts.update_config("clock", {"who": _SECRET})
+        with pytest.raises(RefusedRequestError, match=_CONFIG_REASON):
+            client.scripts.update_config("awtrixng-hw-clock", {"who": "x"})
+
+    assert inner.calls == 0
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_call_for_the_settings_reaches_the_transport_below_with_async(
+    writes: bool,
+) -> None:
+    inner = _NeverCalled()
+    async with AsyncAwtrixClient(
+        "clock.invalid", transport=SafeAsyncTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_CONFIG_REASON):
+            await client.scripts.config("clock")
+        with pytest.raises(RefusedRequestError, match=_CONFIG_REASON):
+            await client.scripts.config("awtrixng-hw-clock")
+        with pytest.raises(RefusedRequestError, match=_CONFIG_REASON):
+            await client.scripts.update_config("clock", {"who": _SECRET})
+        with pytest.raises(RefusedRequestError, match=_CONFIG_REASON):
+            await client.scripts.update_config("awtrixng-hw-clock", {"who": "x"})
+
+    assert inner.calls == 0
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_the_refusal_of_a_settings_call_shows_neither_the_name_nor_a_value(
+    writes: bool,
+) -> None:
+    with AwtrixClient(
+        "clock.invalid", transport=SafeTransport(_NeverCalled(), writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError) as read:
+            client.scripts.config(_SECRET)
+        with pytest.raises(RefusedRequestError) as write:
+            client.scripts.update_config(_SECRET, {"who": _SECRET})
+
+    for error in (read.value, write.value):
+        assert _SECRET not in str(error)
+        assert "/" not in str(error)
