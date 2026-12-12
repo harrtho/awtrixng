@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "awtrixng"
-version = "0.3.0.dev0"
+version = "0.3.0"
 description = "Python package for interacting with pixel clocks running the AWTRIX NG firmware."
 readme = "README.md"
 requires-python = ">=3.11"

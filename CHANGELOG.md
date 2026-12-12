@@ -6,6 +6,13 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
+This release adds the audio and the files: the audio state, the radio stations,
+playing and stopping sounds, the melodies, the MP3 files, the files of the four
+asset folders with their download, and the icons with their links to the icon
+hub. It is alpha software.
+
 What is listed here was seen on `awtrix-linux` only, not on a clock.
 
 ### Added
@@ -686,6 +693,7 @@ were written without a remote and checked by tests that read the files only. The
 owner reported a successful dry run of the release workflow on 2026-12-07. A real
 release, with a tag, has not been made yet.
 
-[Unreleased]: https://github.com/harrtho/awtrixng/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/harrtho/awtrixng/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/harrtho/awtrixng/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/harrtho/awtrixng/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/harrtho/awtrixng/releases/tag/v0.1.0
