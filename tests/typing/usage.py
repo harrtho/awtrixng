@@ -70,6 +70,7 @@ from awtrixng import (
     SecretValue,
     Settings,
     SettingsUpdate,
+    SharedValue,
     Sound,
     SoundInput,
     StoredFile,
@@ -556,6 +557,75 @@ def change_the_settings_of_a_script_with_wrong_arguments(clock: AwtrixClient) ->
     clock.scripts.update_config("clock")  # type: ignore[call-arg]
     clock.scripts.update_config("clock", ["who"])  # type: ignore[arg-type]
     clock.scripts.update_config(5, {"who": "Ada"})  # type: ignore[arg-type]
+
+
+def read_the_data_of_a_script(clock: AwtrixClient) -> dict[str, JsonValue]:
+    data = clock.scripts.data("clock")
+    assert_type(data, dict[str, JsonValue])
+    assert_type(data["unl"], JsonValue)
+    return data
+
+
+async def read_the_data_with_the_async_client(
+    clock: AsyncAwtrixClient,
+) -> dict[str, JsonValue]:
+    data = await clock.scripts.data("clock")
+    assert_type(data, dict[str, JsonValue])
+    return data
+
+
+def read_the_data_of_a_script_with_a_number_as_its_name(clock: AwtrixClient) -> None:
+    clock.scripts.data(5)  # type: ignore[arg-type]
+
+
+def change_the_data_of_a_script_and_check_its_result(
+    clock: AwtrixClient,
+) -> ScriptResult:
+    result = clock.scripts.update_data(
+        "clock", {"unl": 7, "best": [12, 40, 9, 0], "gone": None, "on": True}
+    )
+    assert_type(result, ScriptResult)
+    assert_type(result.error, ScriptErrorInfo | None)
+    assert_type(result.raise_for_error(), None)
+    clock.scripts.update_data(name="clock", changes={"nested": {"a": [1.5, "x"]}})
+    return result
+
+
+async def change_the_data_with_the_async_client(
+    clock: AsyncAwtrixClient,
+) -> ScriptResult:
+    result = await clock.scripts.update_data("clock", {"unl": 7})
+    assert_type(result, ScriptResult)
+    return result
+
+
+def change_the_data_of_a_script_with_wrong_arguments(clock: AwtrixClient) -> None:
+    clock.scripts.update_data("clock")  # type: ignore[call-arg]
+    clock.scripts.update_data("clock", ["unl"])  # type: ignore[arg-type]
+    clock.scripts.update_data(5, {"unl": 7})  # type: ignore[arg-type]
+
+
+def read_the_values_that_scripts_share(clock: AwtrixClient) -> list[SharedValue]:
+    values = clock.scripts.shared()
+    assert_type(values, list[SharedValue])
+    assert_type(values[0].owner, str)
+    assert_type(values[0].key, str)
+    assert_type(values[0].type, str)
+    assert_type(values[0].value, bool | int | float | str | None)
+    assert_type(values[0].age_ms, int)
+    return values
+
+
+async def read_the_shared_values_with_the_async_client(
+    clock: AsyncAwtrixClient,
+) -> list[SharedValue]:
+    values = await clock.scripts.shared()
+    assert_type(values, list[SharedValue])
+    return values
+
+
+def read_the_shared_values_with_an_argument(clock: AwtrixClient) -> None:
+    clock.scripts.shared("weather")  # type: ignore[call-arg]
 
 
 def rename_an_icon_with_a_number_as_its_name(clock: AwtrixClient) -> None:
