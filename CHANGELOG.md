@@ -103,23 +103,42 @@ All notable changes to this package are listed here. The format follows
   on a clock, and the hardware tests refuse every request to the settings of a
   script, reads included.
 - `scripts.data()` on both clients reads what a script stored with `store.set`
-  as a `dict`, which is empty for a script that stored nothing. The settings of
-  the script are not in it. `scripts.update_data()` sets keys and removes those
-  whose value is `None`, restarts the script and returns a `ScriptResult`, so
-  `raise_for_error()` of the result is the check to make. Before anything is
-  sent, `ValueError` is raised for a name that is refused, for an empty mapping
-  (the clock restarted the script and changed nothing), for a key that is empty
-  or no `str` or holds a NUL, and for a value that is no `None`, `bool`, `str`
-  without a NUL, whole number of 64 bits, finite `float` that fits in 32 bits,
-  or list or mapping of these (the clock dropped all the data for a NUL,
-  wrapped large numbers around and dropped the key for a large float); the
-  messages name the key and never the value. A key that is a setting of the script is refused by the
-  clock with `InvalidValueError`.
+  as a plain `dict` with the types of JSON, which is empty for a script that
+  stored nothing. The settings of the script are not in it, and the data is kept
+  when the clock restarts. With scripting switched off, after a restart, the
+  data could still be read.
+- `scripts.update_data()` on both clients sets keys and removes those whose value
+  is `None`, and keeps the others. A nested mapping replaces the stored one.
+  **Saving restarts the script**, also for a change that changes nothing, and the
+  restarted script can fail with a 200 answer, so `raise_for_error()` of the
+  `ScriptResult` is the check to make; the values were saved all the same. A key
+  that is a setting of the script raises `InvalidValueError` with the field and
+  nothing is changed. Before anything is sent, `ValueError` is raised for a name
+  that is refused, for an empty mapping (the clock restarted the script and
+  changed nothing), for a key that is empty, no `str` or holds a NUL, and for a
+  value that is no `None`, `bool`, `str` without a NUL, whole number of 64 bits,
+  finite `float` that fits in 32 bits, or list or mapping of these, nested at most
+  14 levels, or that holds the same value so often that the changes hold more
+  than 5 million values; the messages name the key and never the value. The
+  refusals are of what destroyed data on the clock: a NUL made it drop all the
+  data of the script, a number beyond 64 bits was wrapped around, and a float
+  beyond 32 bits was not stored and removed the key. The clock keeps about 6
+  significant digits of a float, which is not checked. With scripting switched off
+  after a restart, the change answered 503. 403 in setup mode, 409
+  `scriptsOnHost` and 507 for a full memory are upstream documentation and were
+  not seen. A request that timed out is not sent again. A body above the limit of the platform (2 MiB, and 8192 bytes
+  for `esp32` and `esp32s3`) raises `PayloadTooLargeError` before it is sent, as
+  for `update_config`; the 8 MiB that `awtrix-linux` took are no limit of a clock.
 - `scripts.shared()` on both clients lists the values that scripts share as
-  `SharedValue` entries: the owner, the key, the type, the value and the age in
-  milliseconds. It only reads.
+  `SharedValue` entries: the owner, the key, the type (`int`, `real`, `bool` or
+  `string`), the value and the age in milliseconds, sorted by owner and key. A
+  `real` with no fraction has a whole number as its value, and one that is not
+  finite has `None`. It only reads. What a script shared is dropped by a restart
+  of the clock, and when the script is removed, saved again or restarted, and
+  with scripting switched off, after a restart, the route answered 503.
 - The hardware tests refuse every request to the data of a script and to the
-  values that scripts share, reads included.
+  values that scripts share, reads included. The routes were seen on
+  `awtrix-linux` only, not on a clock.
 - The models and resources `ScriptResult`, `ScriptsResource` and
   `AsyncScriptsResource`. `ScriptResult` and `ConfigWriteResult` share their
   behaviour; the latter is unchanged.
