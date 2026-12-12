@@ -1220,4 +1220,7 @@ def test_the_scripts_calls_of_the_readme_are_among_those_checked() -> None:
         "scripts.update",
         "scripts.config",
         "scripts.update_config",
+        "scripts.data",
+        "scripts.update_data",
+        "scripts.shared",
     } <= paths
