@@ -58,10 +58,13 @@ from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.scripts import (
     get_script_config,
+    get_script_data,
     get_script_source,
+    get_shared_values,
     install_script,
     update_script,
     update_script_config,
+    update_script_data,
 )
 from awtrixng._requests.settings import get_settings, reset_settings, update_settings
 from awtrixng.models.audio import RadioStation
@@ -281,4 +284,13 @@ ROUTES: Final = (
         update_script_config,
         {"name": "a", "changes": {"who": "x"}},
     ),
+    Route("F58", "GET", "/api/v1/apps/{name}/data", get_script_data, {"name": "a"}),
+    Route(
+        "F59",
+        "PATCH",
+        "/api/v1/apps/{name}/data",
+        update_script_data,
+        {"name": "a", "changes": {"k": 1}},
+    ),
+    Route("F64", "GET", "/api/v1/scripts/shared", get_shared_values),
 )

@@ -5,27 +5,46 @@ import re
 from collections.abc import Mapping
 from typing import Final
 
+from pydantic import JsonValue, TypeAdapter
+
 from awtrixng._requests.base import (
     BodyLimit,
     Operation,
     RawContent,
     Requirement,
+    list_parser,
     model_parser,
     parse_ok,
     parse_text,
     quote_segment,
 )
 from awtrixng._requests.files import _is_text_for_the_wire
-from awtrixng.models.apps import ScriptConfig, ScriptResult
+from awtrixng.models.apps import ScriptConfig, ScriptResult, SharedValue
 from awtrixng.models.colors import Color, Hsv, _color_to_wire
 from awtrixng.models.names import check_app_name
 
 _PATH: Final = "/api/v1/apps/script"
 _UPDATE_PATH: Final = "/api/v1/apps/script-update"
 _APPS_PATH: Final = "/api/v1/apps"
+_SHARED_PATH: Final = "/api/v1/scripts/shared"
 _CONTENT_TYPE: Final = "text/plain; charset=utf-8"
 # The key of a setting, as the clock accepts it in the header of a script.
 _SETTING_KEY: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,23}")
+# How many lists and objects may be nested in one value of the data of a script. The
+# clock read a list in 15 levels and an object in 14 (seen on awtrix-linux) and
+# refused deeper ones as JSON that is not valid, so the limit is the lower one.
+_MAX_DATA_DEPTH: Final = 14
+# The range of a whole number that the clock keeps, and the largest float that fits
+# in 32 bits, which the clock uses for a float (seen on awtrix-linux).
+_INT64_MIN: Final = -(2**63)
+_INT64_MAX: Final = 2**63 - 1
+_MAX_FLOAT: Final = 3.4028234663852886e38
+# How many values, with those inside lists and mappings, one call may hold. A body
+# of the size that the clock takes (8 MiB) holds fewer than this many numbers.
+_MAX_DATA_NODES: Final = 5_000_000
+# How much of a key is shown in a message.
+_SHOWN_KEY: Final = 40
+_DATA_ADAPTER: Final = TypeAdapter(dict[str, JsonValue])
 # The clock offers the conditional update with this flag. A route that is behind
 # a flag has no fallback: the update is never replaced by an install.
 _UPDATES: Final = Requirement(
@@ -373,3 +392,265 @@ def update_script_config(
     return Operation(
         method="PATCH", path=path, json_body=body, parse=model_parser(ScriptResult)
     )
+
+
+def _data_path(name: str) -> str:
+    """Return the path of the data of a script, after the name was checked."""
+    return f"{_APPS_PATH}/{quote_segment(check_app_name(name))}/data"
+
+
+def _parse_data(
+    status: int, headers: Mapping[str, str], content: bytes
+) -> dict[str, JsonValue]:
+    """Return the data of a script, which is one JSON object."""
+    return _DATA_ADAPTER.validate_json(content)
+
+
+def get_script_data(name: str) -> Operation[dict[str, JsonValue]]:
+    """Read what the script ``name`` stored with ``store.set``, as a ``dict``.
+
+    The request is a ``GET`` without a body and a query. The answer is one JSON
+    object, and anything else raises ``InvalidResponseError``. A script that
+    stored nothing and one that did not compile are answered with ``{}`` and 200
+    (seen on ``awtrix-linux``). The settings of the script are not in it, and a
+    key that the script cleared with ``store.set(key, nil)`` is gone (seen). The
+    order of the keys is not the order of writing. A script that is named
+    ``builtin`` or ``data`` has its data under this route like any other
+    (seen).
+
+    The values keep their JSON types, with these limits of the clock (seen on
+    ``awtrix-linux``): a float is written with six digits, so 123456789.125
+    came back as ``1.23457e+08``, a float with no fraction such as 2.0 came back
+    as the whole number 2, and -0.0 as ``-0`` and after a restart of the script
+    as 0.
+
+    ``name`` must follow the rule of the name of an app: 1 to 32 letters, digits,
+    underscores or hyphens, and none of ``active``, ``next``, ``previous`` and
+    ``order``. ``ValueError`` is raised for any other name, before anything is
+    sent; the message never holds the name, except one of the four reserved
+    words. The clock refused the same names with 400 (``BadRequestError``, code
+    ``invalidName``, field ``name``; seen). A script that does not exist is
+    answered with 404 (``NotFoundError``, ``no such script``), also for ``Time``
+    and ``Date``, which are no scripts (seen). The data answered while scripting
+    was switched off (seen after a restart on ``awtrix-linux``); a clock
+    without scripting answers 503 (``UnavailableError``, upstream documentation;
+    not seen), and one that answers 507 (``InsufficientStorageError``) has not
+    enough memory (upstream documentation; not seen). With a login set, the
+    clock answers 401 (``AuthenticationError``, seen). ``HEAD`` was answered
+    with 405 and is not used. A busy clock is retried.
+    """
+    return Operation(method="GET", path=_data_path(name), parse=_parse_data)
+
+
+def _shown(key: str) -> str:
+    """Return a key as it is named in a message: escaped and cut short."""
+    text = repr(key)
+    return text if len(text) <= _SHOWN_KEY else text[: _SHOWN_KEY - 1] + "…"
+
+
+def _check_data_key(key: object, where: str) -> str:
+    """Return a key of the data, or raise ``ValueError`` without echoing it."""
+    if not isinstance(key, str):
+        raise ValueError(  # noqa: TRY004
+            f"{where} must be a str, not {type(key).__name__}"
+        )
+    try:
+        key.encode()
+    except UnicodeEncodeError:
+        raise ValueError(f"{where} is not valid text") from None
+    if "\x00" in key:
+        raise ValueError(f"{where} must not hold a NUL")
+    return key
+
+
+def _check_data_value(
+    key: str, value: object, budget: list[int], depth: int = 0
+) -> object:
+    """Return a copy of one value of the data as it is sent, or raise ``ValueError``.
+
+    ``depth`` is the number of lists and objects around the value. ``budget``
+    holds the number of values that may still be looked at, for the whole of the
+    changes: a list that holds the same list many times is no deeper than the
+    limit but is as large as all its copies. The message names the top key and
+    never shows the value.
+    """
+    shown = _shown(key)
+    budget[0] -= 1
+    if budget[0] < 0:
+        raise ValueError(
+            f"{shown}: more than {_MAX_DATA_NODES} values in the changes, "
+            "or a value that holds the same value many times"
+        )
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        try:
+            text = _is_text_for_the_wire(value, "a text")
+        except ValueError:
+            raise ValueError(f"{shown}: the text is not valid text") from None
+        if "\x00" in text:
+            # The clock dropped all the data of the script for a NUL.
+            raise ValueError(f"{shown}: a text must not hold a NUL")
+        return text
+    if isinstance(value, int):
+        # The clock wrapped a number outside of 64 bits around.
+        if not _INT64_MIN <= value <= _INT64_MAX:
+            raise ValueError(f"{shown}: a whole number must fit in 64 bits")
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError(f"{shown}: a float must be finite")
+        if abs(value) > _MAX_FLOAT:
+            # The clock dropped the key, and deleted one that was there.
+            raise ValueError(f"{shown}: a float is too large for the clock")
+        return value
+    if isinstance(value, list | Mapping):
+        if depth >= _MAX_DATA_DEPTH:
+            raise ValueError(
+                f"{shown}: nested deeper than {_MAX_DATA_DEPTH} levels, "
+                "or it holds itself"
+            )
+        if isinstance(value, list):
+            return [_check_data_value(key, item, budget, depth + 1) for item in value]
+        return {
+            _check_data_key(item_key, f"{shown}: a key inside the value"): (
+                _check_data_value(key, item, budget, depth + 1)
+            )
+            for item_key, item in value.items()
+        }
+    raise ValueError(
+        f"{shown}: a {type(value).__name__} cannot be sent, only None, a bool, a "
+        "str, a number, and lists and mappings of these"
+    )
+
+
+def update_script_data(
+    name: str, changes: Mapping[str, object]
+) -> Operation[ScriptResult]:
+    """Change what the script ``name`` stored, and restart it.
+
+    The request is a ``PATCH`` whose body is the JSON object of the changes, in
+    the order of the mapping, as UTF-8 that is not escaped (seen on
+    ``awtrix-linux``: a character outside of the first plane was stored
+    correctly only as UTF-8, not as the escape of its two halves), with the type
+    ``application/json``. The body is built here, so a later change of
+    ``changes`` is not seen. A key is set to its value, replacing what was there
+    or adding it, and a key whose value is ``None`` is removed (seen). A key
+    that is not given is kept. A key that is declared as a setting of the script
+    is refused by the clock with 422 and nothing is written; the settings are
+    changed by ``get_script_config`` and ``update_script_config``.
+
+    **Saving restarts the script**, as sending its source again does: ``init``
+    and ``setup`` run again and see the new values, and what the script held in
+    memory is dropped (seen: a counter that the script keeps in ``store`` went
+    up by one for each request, also for the empty object). A request that the
+    clock refused with 422 did not restart it. Whatever the script had shared is
+    dropped with the restart and shared again by the script, if it does (seen).
+
+    The answer is a ``ScriptResult``. The restarted script can fail, and the
+    answer is 200 with its ``error`` set, and the new values are saved all the
+    same (seen). ``raise_for_error`` of the result is the check to make.
+
+    A value of ``changes`` is ``None`` (to remove the key), a ``bool``, a
+    ``str`` that can be written as UTF-8 and holds no NUL, a whole number from
+    -2**63 to 2**63 - 1, a finite ``float`` of at most 3.4028234663852886e38, or
+    a ``list`` or a mapping of these, nested at most 14 levels. A nested value
+    is stored as it is: a nested mapping replaces what was stored for the key,
+    and a ``None`` in it stays a null (seen). ``ValueError`` is raised for
+    ``Color``, ``Hsv``, ``nan``, infinities, ``bytes``, sets, tuples and every
+    other type, and for a nested key that is no ``str``.
+
+    The clock does not check the types, and changed some values silently (seen
+    on ``awtrix-linux``). What destroys data is refused here: a text with a NUL,
+    in a value or a key, made the clock drop all the data of the script and
+    answer 200; a whole number beyond 64 bits was wrapped around into another
+    number; a float beyond 32 bits was not stored, and removed the key if it
+    was stored (3.4028235e38 was kept, 3.45e38 was not). The depth of 14 comes
+    from ``awtrix-linux``, which refused 15 levels of mappings and 16 of lists
+    as invalid JSON; it was not checked on an ESP32. The clock keeps about 6
+    significant digits of a float (123456789.125 came back as 1.23457e+08),
+    stored 1e-300 as 0, wrote 2.0 as 2 and read -0.0 back as -0; this is not
+    checked here.
+
+    ``name`` is checked as for ``get_script_data``. ``ValueError`` is raised,
+    before anything is sent, for a ``name`` that is refused and then for
+    ``changes`` that are no ``Mapping``, are empty, hold a key that is no
+    ``str``, is empty, holds a NUL or cannot be written as UTF-8, or hold a
+    value that is refused, or more than 5 million values. The messages name the
+    key in escaped and shortened form, and never the value. An empty mapping is
+    refused because the clock restarted the script for it and changed nothing
+    (seen). Any other key was taken (seen: 1024 characters, spaces, dots, which
+    do not nest, and a key that the script writes itself).
+
+    A body above the limit of the platform raises ``PayloadTooLargeError``
+    before it is sent: 2 MiB, and 8192 bytes for ``esp32`` and ``esp32s3``.
+    ``awtrix-linux`` took a body of 8388608 bytes and answered 413 for one of
+    8388609; that is no limit of a clock.
+
+    A script that does not exist is answered with 404 (``NotFoundError``), also
+    for ``Time`` and ``Date``. A body that is no JSON is answered with 400
+    (``invalidJson``), and one that is no object, is empty or has a key of a
+    setting with 422 (``InvalidValueError``, code ``validationFailed``; the
+    ``field`` is the key for a setting), as seen. A body with another type than
+    ``application/json`` is answered with 415; it cannot be sent from here. A
+    clock whose scripting is switched off answered 503 (``UnavailableError``,
+    ``scripting is off``, seen) and one in setup mode answers 403
+    (``ForbiddenError``, upstream documentation; not seen). 409
+    (``ConflictError``, ``scriptsOnHost``) is upstream documentation as well, and
+    507 (``InsufficientStorageError``, nothing changed). Memory ran out without
+    an error on ``awtrix-linux``: it kept 7 MiB of the values of a script and
+    left out what was written beyond that, with 200. A busy clock is retried with
+    the same bytes. A request that times out is not sent again, and it may have
+    been applied all the same.
+    """
+    path = _data_path(name)
+    if not isinstance(changes, Mapping):
+        raise ValueError(  # noqa: TRY004
+            f"changes must be a mapping, not {type(changes).__name__}"
+        )
+    if not changes:
+        raise ValueError(
+            "changes must hold at least one key: the clock restarts the script "
+            "even if nothing is changed"
+        )
+    body = {}
+    budget = [_MAX_DATA_NODES]
+    for key, value in changes.items():
+        _check_data_key(key, "a key")
+        if not key:
+            raise ValueError("a key must not be empty")
+        body[key] = _check_data_value(key, value, budget)
+    return Operation(
+        method="PATCH", path=path, json_body=body, parse=model_parser(ScriptResult)
+    )
+
+
+def get_shared_values() -> Operation[list[SharedValue]]:
+    """Read the values that scripts share with each other, as a list.
+
+    The request is a ``GET`` without a body and a query. The list is grouped by
+    the owner and sorted by key, and empty if nothing is shared (seen on
+    ``awtrix-linux``: owners in the order of their bytes, so an owner with a
+    capital letter came before every owner in small letters, and keys in the
+    same order). It
+    only reads: ``POST``, ``PUT``, ``PATCH`` and ``DELETE`` were answered with
+    405 (``allowed: GET``) and the route does not take a trailing slash. An
+    answer that is no list raises ``InvalidResponseError``.
+
+    A value is shared by one script and can be changed only by it. Only keys of
+    1 to 24 letters, digits, underscores and hyphens, and single values (a
+    number, a bool or a text) are shared, and the script is told by the
+    ``False`` of ``shared.set`` when a write is refused (seen: dots, spaces and
+    an empty or a longer key, lists and mappings). A ``real`` that is not finite
+    has the value ``None``, and so has one beyond what fits in 32 bits, which
+    the clock took for an infinity (seen).
+
+    What a script shares is empty after a restart of the clock, and is dropped
+    when the script is removed, saved again or restarted, which includes a
+    change of its settings and of its data, and then shared again if the script
+    does that (seen). A clock without scripting answers 503
+    (``UnavailableError``, ``no scripting``) (seen on ``awtrix-linux`` while
+    scripting was switched off). With a login set, the clock answers 401
+    (``AuthenticationError``, seen). A busy clock is retried.
+    """
+    return Operation(method="GET", path=_SHARED_PATH, parse=list_parser(SharedValue))

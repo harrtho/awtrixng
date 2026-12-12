@@ -13,6 +13,7 @@ import pytest
 
 from awtrixng import AsyncAwtrixClient, AwtrixClient
 from tests.hardware.transport import (
+    NEVER_READ_FEATURES,
     READ_METHODS,
     REFUSED_FEATURES,
     REVERSIBLE_FEATURES,
@@ -577,8 +578,8 @@ def test_the_routes_of_the_library_are_not_all_refused_as_dangerous() -> None:
         if route.feature == "F48":
             # Only a flat file of three folders may be read, see the guard.
             allowed = path.startswith(("/ICONS/", "/MELODIES/", "/PALETTES/"))
-        if route.feature in {"F53", "F56"}:
-            # The source and the settings of a script are never read, see the guard.
+        if route.feature == "F53" or route.feature in NEVER_READ_FEATURES:
+            # What a script holds or shares is never read, see the guard.
             allowed = False
         assert _passes(route.method, path, writes=True) is allowed, route
 

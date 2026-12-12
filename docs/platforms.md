@@ -79,6 +79,9 @@ a restart of its container:
 | F55 | `PUT /api/v1/apps/script-update/{name}` | replaces a script only if its source is the expected one, or creates one if none of that name exists, and answers with `{"ok":true}` |
 | F56 | `GET /api/v1/apps/{name}/config` | lists the settings that a script declares, with their values now, and the lines of its header that could not be read; the hardware tests never send it |
 | F57 | `PATCH /api/v1/apps/{name}/config` | changes settings of a script, all or none, restarts the script and answers with its error, if it has one; the hardware tests never send it |
+| F58 | `GET /api/v1/apps/{name}/data` | answers with what a script stored, as one object, which is empty for a script that stored nothing and has no settings in it; the hardware tests never send it |
+| F59 | `PATCH /api/v1/apps/{name}/data` | sets the given keys of a script and removes those that are null, restarts the script and answers with its error, if it has one; the hardware tests never send it |
+| F64 | `GET /api/v1/scripts/shared` | lists the values that scripts share, by owner and key, with their type and age; the hardware tests never send it |
 
 #### Capabilities
 

@@ -105,6 +105,22 @@ The rules, in this order:
    settings of a built-in app have two segments below the apps and are not
    matched. The message of such a refusal never holds the path, as it holds the
    name of a script.
+13. The data of a script. Any request, with any method, whose normalized path
+   starts with ``/api/v1/apps/``, has at least one segment after that and ends
+   in the segment ``data`` is refused by a rule of its own, with every option and
+   before the table of routes is looked at. Reading the data (F58) is refused as
+   well as changing it (F59), as the data of a script is the property of the
+   owner, can hold secrets, and saving it restarts the script. The rule is wider
+   than the path of the route, so that no path of another depth gets past it.
+   The path ``/api/v1/apps/data`` has no segment before ``data`` and is no
+   match. The message of such a refusal never holds the path, as it holds the
+   name of a script.
+14. The values that scripts share. Any request, with any method, whose
+   normalized path is ``/api/v1/scripts`` or starts with ``/api/v1/scripts/`` is
+   refused by a rule of its own, with every option, before the table of routes
+   and the list of forbidden words are looked at. Reading them (F64) is refused,
+   as they come from the scripts of the owner and can hold secrets. The message
+   of such a refusal never holds the path.
 """
 
 import json
@@ -164,7 +180,10 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # source of a script, but the source is the property of the owner, so it is refused
 # with every option; as it changes nothing, it is in neither of the two sets, like
 # F48, and is decided on by its own rule. F56 reads the settings of a script and
-# is refused in the same way, by the rule for the settings of a script.
+# is refused in the same way, by the rule for the settings of a script. F59 changes
+# the data of a script and restarts it, and is refused with every option. F58 reads
+# the data of a script and F64 the values that scripts share: both are refused by
+# the rules for them, and are in neither of the two sets.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F17",
@@ -188,8 +207,13 @@ REFUSED_FEATURES: Final = frozenset(
         "F54",
         "F55",
         "F57",
+        "F59",
     }
 )
+# The features that only read, and that no request may ever reach: each is
+# refused with every option by a rule of its own, and no route of them is let
+# through the table of the routes that are read.
+NEVER_READ_FEATURES: Final = frozenset({"F56", "F58", "F64"})
 # Apps and notifications of the tests have this prefix, and no others may be
 # pushed, deleted or dismissed. The path is lower case when it is compared.
 NAME_PREFIX: Final = "awtrixng-hw-"
@@ -265,6 +289,10 @@ _SCRIPT_SEGMENTS: Final = frozenset({"script", "script-update"})
 # The settings of a script: one segment, the name, between the apps and "config".
 # The settings of a built-in app have a second segment and are not matched.
 _SCRIPT_CONFIG: Final = re.compile(re.escape(_APPS_PATH) + r"/[^/]+/config")
+# The data of a script: whatever lies between the apps and a last segment "data".
+_SCRIPT_DATA: Final = re.compile(re.escape(_APPS_PATH) + r"/.+/data")
+# The values that scripts share, and everything else under the scripts.
+_SCRIPTS_PATH: Final = "/api/v1/scripts"
 _MAX_DECODINGS: Final = 5
 # The first segments of the paths that are served outside of the API and that
 # hold files of the owner, in the form of a normalized path (F48).
@@ -330,8 +358,10 @@ _READ_ROUTES: Final = tuple(
     _template_pattern(route.path, any_name=route.feature in _ANY_NAME_READ_FEATURES)
     for route in ROUTES
     # The stored files are guarded by _is_readable_file, not by their pattern, and
-    # the settings of a script are never read.
-    if route.method == "GET" and route.feature not in {"F48", "F56"}
+    # the settings and the data of a script and the shared values are never read.
+    if route.method == "GET"
+    and route.feature != "F48"
+    and route.feature not in NEVER_READ_FEATURES
 )
 _WRITE_ROUTES: Final = tuple(
     (route.method, _template_pattern(route.path), route.feature)
@@ -551,6 +581,16 @@ def _is_script_config_path(path: str) -> bool:
     return _SCRIPT_CONFIG.fullmatch(path) is not None
 
 
+def _is_script_data_path(path: str) -> bool:
+    """Tell whether a normalized path is that of the data of a script, at any depth."""
+    return _SCRIPT_DATA.fullmatch(path) is not None
+
+
+def _is_scripts_path(path: str) -> bool:
+    """Tell whether a normalized path is below the routes of the shared values."""
+    return path == _SCRIPTS_PATH or path.startswith(_SCRIPTS_PATH + "/")
+
+
 def check_request(request: httpx.Request, *, writes: bool) -> None:
     """Raise ``RefusedRequestError`` unless the request may be sent."""
     method = request.method.upper()
@@ -574,6 +614,17 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
     if _is_script_config_path(path):
         raise RefusedRequestError(
             f"{method}: refused, the settings of the scripts are never read or changed"
+        )
+    # The same for the data of a script, written at any depth.
+    if _is_script_data_path(path):
+        raise RefusedRequestError(
+            f"{method}: refused, the data of the scripts is never read or changed"
+        )
+    # Before the forbidden words, whose message would be the wrong one here.
+    if _is_scripts_path(path):
+        raise RefusedRequestError(
+            f"{method}: refused, the values that the scripts share are never read "
+            "or changed"
         )
     # First, so that no message under the icons can hold a path with a name.
     if path == _ICONS_PATH or path.startswith(_ICONS_PATH + "/"):

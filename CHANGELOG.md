@@ -102,6 +102,24 @@ All notable changes to this package are listed here. The format follows
   `update_config` answered 503. The routes were seen on `awtrix-linux` only, not
   on a clock, and the hardware tests refuse every request to the settings of a
   script, reads included.
+- `scripts.data()` on both clients reads what a script stored with `store.set`
+  as a `dict`, which is empty for a script that stored nothing. The settings of
+  the script are not in it. `scripts.update_data()` sets keys and removes those
+  whose value is `None`, restarts the script and returns a `ScriptResult`, so
+  `raise_for_error()` of the result is the check to make. Before anything is
+  sent, `ValueError` is raised for a name that is refused, for an empty mapping
+  (the clock restarted the script and changed nothing), for a key that is empty
+  or no `str` or holds a NUL, and for a value that is no `None`, `bool`, `str`
+  without a NUL, whole number of 64 bits, finite `float` that fits in 32 bits,
+  or list or mapping of these (the clock dropped all the data for a NUL,
+  wrapped large numbers around and dropped the key for a large float); the
+  messages name the key and never the value. A key that is a setting of the script is refused by the
+  clock with `InvalidValueError`.
+- `scripts.shared()` on both clients lists the values that scripts share as
+  `SharedValue` entries: the owner, the key, the type, the value and the age in
+  milliseconds. It only reads.
+- The hardware tests refuse every request to the data of a script and to the
+  values that scripts share, reads included.
 - The models and resources `ScriptResult`, `ScriptsResource` and
   `AsyncScriptsResource`. `ScriptResult` and `ConfigWriteResult` share their
   behaviour; the latter is unchanged.

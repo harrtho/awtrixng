@@ -1304,6 +1304,10 @@ without having been run.
 - **Updating** a script that was read is `scripts.update`, described below.
 - **Settings of a script** are read and changed with `scripts.config` and
   `scripts.update_config`, described below.
+- **Stored data and shared values** are read with `scripts.data` and
+  `scripts.shared`, and changed with `scripts.update_data`, which restarts the
+  script and returns a `ScriptResult` to check with `raise_for_error()`. A value
+  of `None` removes a key, and an empty mapping raises `ValueError`.
 - **Removing** a script is `apps.delete(name)`.
 - **Hardware tests.** The guard of the hardware tests refuses every script
   request, including reads, with every option, so no hardware test reads or

@@ -16,6 +16,7 @@ import pytest
 from awtrixng import AsyncAwtrixClient, AwtrixClient
 from tests.hardware import transport
 from tests.hardware.transport import (
+    NEVER_READ_FEATURES,
     READ_METHODS,
     REFUSED_FEATURES,
     REVERSIBLE_FEATURES,
@@ -137,10 +138,10 @@ def test_every_routed_feature_is_decided_on_by_the_transport(feature: str) -> No
     routes = [route for route in ROUTES if route.feature == feature]
     changes = any(route.method not in READ_METHODS for route in routes)
 
-    if feature in {"F53", "F56"}:
-        # The source and the settings of a script are only read, but the transport
-        # refuses them with every option: they are decided on by a rule of their
-        # own.
+    if feature == "F53" or feature in NEVER_READ_FEATURES:
+        # The source and the settings and the data of a script and the values that
+        # scripts share are only read, but the transport refuses them with every
+        # option: they are decided on by a rule of their own.
         assert feature not in REVERSIBLE_FEATURES | REFUSED_FEATURES
         assert not _passes("GET", _read_path(feature), writes=False)
         assert not _passes("GET", _read_path(feature), writes=True)

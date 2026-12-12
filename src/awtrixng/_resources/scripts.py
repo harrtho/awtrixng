@@ -3,14 +3,19 @@
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
+from pydantic import JsonValue
+
 from awtrixng._requests.scripts import (
     get_script_config,
+    get_script_data,
     get_script_source,
+    get_shared_values,
     install_script,
     update_script,
     update_script_config,
+    update_script_data,
 )
-from awtrixng.models.apps import ScriptConfig, ScriptResult
+from awtrixng.models.apps import ScriptConfig, ScriptResult, SharedValue
 
 if TYPE_CHECKING:
     # The clients import this module.
@@ -19,7 +24,7 @@ if TYPE_CHECKING:
 
 
 class ScriptsResource:
-    """The scripts of the clock: reading, installing, updating and configuring them.
+    """The scripts of the clock: reading, installing, updating, configuring and sharing them.
 
     Use it as ``client.scripts``. A script is a program in the Berry language
     that the clock keeps as an app.
@@ -316,9 +321,134 @@ class ScriptsResource:
         """
         return self._client._send(update_script_config(name, changes))
 
+    def data(self, name: str) -> dict[str, JsonValue]:
+        """Read what the script ``name`` stored with ``store.set``.
+
+        The result maps each key to its value, in the types of JSON, as a plain
+        ``dict``. It is empty for a script that stored nothing. The settings of
+        the script are not in it, and a key that the script cleared with
+        ``store.set(key, nil)`` is gone. The order of the keys is not the order
+        of writing. A ``float`` has about six digits, and one without a fraction
+        can come back as an ``int``. The data is kept when the clock restarts,
+        unlike what scripts share. All of this was seen on ``awtrix-linux``.
+
+        **The data can hold secrets** such as tokens and addresses. This library
+        never logs the values and never puts them in a message.
+
+        ``name`` follows the rule of the name of an app: 1 to 32 letters, digits,
+        underscores or hyphens, and not ``active``, ``next``, ``previous`` or
+        ``order``. ``ValueError`` is raised, before anything is sent, for a name
+        that does not, and for one that is no ``str``. A script that does not
+        exist raises ``NotFoundError`` (404, seen), also for ``Time``. A script
+        that did not compile has no data and gives ``{}``. An answer that is no
+        JSON object raises ``InvalidResponseError``.
+
+        With scripting switched off, ``awtrix-linux`` still answered. The
+        upstream documentation names 503 (``UnavailableError``), 507
+        (``InsufficientStorageError``) and 409 (``ConflictError``,
+        ``scriptsOnHost``) for other clocks; they were not seen. With a login
+        set, the clock answers 401 (``AuthenticationError``, seen). A busy clock
+        is retried. This only reads.
+
+        The name is part of the path, which the ``httpx`` logger writes at the
+        level INFO. The message of an error of the transport also holds it.
+        """
+        return self._client._send(get_script_data(name))
+
+    def update_data(self, name: str, changes: Mapping[str, object]) -> ScriptResult:
+        """Change what the script ``name`` stored, and restart it.
+
+        ``changes`` maps a key to its new value, such as ``{"unl": 7, "best":
+        [12, 40, 9, 0]}``. A key that is given is set, which adds it or replaces
+        what was there, a value of ``None`` **removes** the key, and the keys
+        that are not given keep their values. A nested ``dict`` replaces the
+        stored one and is not merged. A key that the script declares as a
+        setting is refused by the clock with ``InvalidValueError`` (422, the
+        ``field`` is the key) and nothing is written. ``update_config`` changes
+        settings.
+
+        A value is ``None``, a ``bool``, a ``str`` without a NUL, a whole number
+        from -2**63 to 2**63 - 1, a finite ``float`` of at most
+        3.4028234663852886e38, or a ``list`` or a mapping of these, nested up to
+        14 levels. Other types, such as ``Color``, ``bytes``, sets and tuples,
+        are refused with ``ValueError``. What destroyed data on ``awtrix-linux``
+        is refused as well: a NUL in a text or a key, a whole number beyond 64
+        bits and a float beyond 32 bits. The clock keeps about 6 significant
+        digits of a ``float``; this is not checked here. A body above the limit
+        of the platform (2 MiB, 8192 bytes for ``esp32`` and ``esp32s3``) raises
+        ``PayloadTooLargeError`` before it is sent; the 8 MiB and the 7 MiB of
+        ``awtrix-linux`` are no limits of a clock.
+
+        **Saving restarts the script**, also for a change of nothing, which is
+        why an empty mapping is refused: ``init`` and ``setup`` run again and
+        read the new values, and what the script held in memory is dropped. What
+        it had shared is dropped too, and shared again if the script does it at
+        its start. **The call returning does not mean that the script works
+        again.** The restarted script can fail, and the clock answers 200 with
+        its ``error`` and has saved the values: check the result with
+        ``raise_for_error()``, which raises ``ScriptError``. The values are kept
+        when the clock restarts. All of this was seen on ``awtrix-linux``.
+
+        ``name`` is checked as for ``data``. ``ValueError`` is raised, before
+        anything is sent, for a ``name`` that is refused and for ``changes`` that
+        are refused: no mapping, empty, a key that is no ``str``, empty, with a
+        NUL or not UTF-8, or a value that is refused. The messages name the key
+        and never the value. The body is built before the request, so a later
+        change of ``changes`` is not seen.
+
+        A script that does not exist raises ``NotFoundError`` (404). A clock
+        whose scripting is switched off answered 503 (``UnavailableError``,
+        seen). 403 for the setup mode (``ForbiddenError``), 409
+        (``ConflictError``, ``scriptsOnHost``) and 507
+        (``InsufficientStorageError``, nothing changed) are upstream
+        documentation and were not seen. With a login set, the clock answers 401
+        (``AuthenticationError``, seen). A busy clock is retried with the same
+        bytes. No capability is needed.
+
+        A request that times out is never sent again, and it may have been
+        applied all the same. The same call can be repeated: it sets the same
+        values and restarts the script once more.
+
+        The values can be secrets. They are not logged by this library and are
+        not in its messages. The name is part of the path, which the ``httpx``
+        logger writes at the level INFO, and the message of an error of the
+        transport holds it.
+        """
+        return self._client._send(update_script_data(name, changes))
+
+    def shared(self) -> list[SharedValue]:
+        """Read the values that the scripts share with each other.
+
+        The result lists a ``SharedValue`` for each key of each script that
+        shares it, grouped by ``owner`` and sorted by ``key``, in the order of
+        the bytes of the text (seen on ``awtrix-linux``: an owner with a capital
+        letter came before every owner in small letters). It is empty if
+        nothing is shared. Only the owner can change a value, and this call only
+        reads. The types ``int``, ``real``, ``bool`` and ``string`` were all
+        seen. A ``real`` that is not finite, or beyond what fits in 32 bits, has
+        the value ``None``, and a ``real`` with no fraction can come as a whole
+        number, so the ``type`` says what the script shared. ``age_ms`` grew with
+        the time and was a whole number.
+
+        **Nothing that is shared survives a restart of the clock** (seen),
+        unlike the data of a script. A value is also dropped when its script is
+        removed, saved again or restarted, by a change of its settings or of its
+        data as well, and the script shares it again if it does so at its start.
+
+        A clock without scripting answers 503 (``UnavailableError``, ``no
+        scripting``), as ``awtrix-linux`` did while scripting was switched off.
+        With a login set, the clock answers 401 (``AuthenticationError``, seen).
+        A busy clock is retried. The route takes no query and no body. No
+        capability is needed.
+
+        The values can be secrets. This library never logs them and never puts
+        them in a message.
+        """
+        return self._client._send(get_shared_values())
+
 
 class AsyncScriptsResource:
-    """The scripts of the clock: reading, installing, updating and configuring them.
+    """The scripts of the clock: reading, installing, updating, configuring and sharing them.
 
     Use it as ``client.scripts``. A script is a program in the Berry language
     that the clock keeps as an app.
@@ -620,3 +750,130 @@ class AsyncScriptsResource:
         the name.
         """
         return await self._client._send(update_script_config(name, changes))
+
+    async def data(self, name: str) -> dict[str, JsonValue]:
+        """Read what the script ``name`` stored with ``store.set``.
+
+        The result maps each key to its value, in the types of JSON, as a plain
+        ``dict``. It is empty for a script that stored nothing. The settings of
+        the script are not in it, and a key that the script cleared with
+        ``store.set(key, nil)`` is gone. The order of the keys is not the order
+        of writing. A ``float`` has about six digits, and one without a fraction
+        can come back as an ``int``. The data is kept when the clock restarts,
+        unlike what scripts share. All of this was seen on ``awtrix-linux``.
+
+        **The data can hold secrets** such as tokens and addresses. This library
+        never logs the values and never puts them in a message.
+
+        ``name`` follows the rule of the name of an app: 1 to 32 letters, digits,
+        underscores or hyphens, and not ``active``, ``next``, ``previous`` or
+        ``order``. ``ValueError`` is raised, before anything is sent, for a name
+        that does not, and for one that is no ``str``. A script that does not
+        exist raises ``NotFoundError`` (404, seen), also for ``Time``. A script
+        that did not compile has no data and gives ``{}``. An answer that is no
+        JSON object raises ``InvalidResponseError``.
+
+        With scripting switched off, ``awtrix-linux`` still answered. The
+        upstream documentation names 503 (``UnavailableError``), 507
+        (``InsufficientStorageError``) and 409 (``ConflictError``,
+        ``scriptsOnHost``) for other clocks; they were not seen. With a login
+        set, the clock answers 401 (``AuthenticationError``, seen). A busy clock
+        is retried. This only reads.
+
+        The name is part of the path, which the ``httpx`` logger writes at the
+        level INFO. The message of an error of the transport also holds it.
+        """
+        return await self._client._send(get_script_data(name))
+
+    async def update_data(
+        self, name: str, changes: Mapping[str, object]
+    ) -> ScriptResult:
+        """Change what the script ``name`` stored, and restart it.
+
+        ``changes`` maps a key to its new value, such as ``{"unl": 7, "best":
+        [12, 40, 9, 0]}``. A key that is given is set, which adds it or replaces
+        what was there, a value of ``None`` **removes** the key, and the keys
+        that are not given keep their values. A nested ``dict`` replaces the
+        stored one and is not merged. A key that the script declares as a
+        setting is refused by the clock with ``InvalidValueError`` (422, the
+        ``field`` is the key) and nothing is written. ``update_config`` changes
+        settings.
+
+        A value is ``None``, a ``bool``, a ``str`` without a NUL, a whole number
+        from -2**63 to 2**63 - 1, a finite ``float`` of at most
+        3.4028234663852886e38, or a ``list`` or a mapping of these, nested up to
+        14 levels. Other types, such as ``Color``, ``bytes``, sets and tuples,
+        are refused with ``ValueError``. What destroyed data on ``awtrix-linux``
+        is refused as well: a NUL in a text or a key, a whole number beyond 64
+        bits and a float beyond 32 bits. The clock keeps about 6 significant
+        digits of a ``float``; this is not checked here. A body above the limit
+        of the platform (2 MiB, 8192 bytes for ``esp32`` and ``esp32s3``) raises
+        ``PayloadTooLargeError`` before it is sent; the 8 MiB and the 7 MiB of
+        ``awtrix-linux`` are no limits of a clock.
+
+        **Saving restarts the script**, also for a change of nothing, which is
+        why an empty mapping is refused: ``init`` and ``setup`` run again and
+        read the new values, and what the script held in memory is dropped. What
+        it had shared is dropped too, and shared again if the script does it at
+        its start. **The call returning does not mean that the script works
+        again.** The restarted script can fail, and the clock answers 200 with
+        its ``error`` and has saved the values: check the result with
+        ``raise_for_error()``, which raises ``ScriptError``. The values are kept
+        when the clock restarts. All of this was seen on ``awtrix-linux``.
+
+        ``name`` is checked as for ``data``. ``ValueError`` is raised, before
+        anything is sent, for a ``name`` that is refused and for ``changes`` that
+        are refused: no mapping, empty, a key that is no ``str``, empty, with a
+        NUL or not UTF-8, or a value that is refused. The messages name the key
+        and never the value. The body is built before the request, so a later
+        change of ``changes`` is not seen.
+
+        A script that does not exist raises ``NotFoundError`` (404). A clock
+        whose scripting is switched off answered 503 (``UnavailableError``,
+        seen). 403 for the setup mode (``ForbiddenError``), 409
+        (``ConflictError``, ``scriptsOnHost``) and 507
+        (``InsufficientStorageError``, nothing changed) are upstream
+        documentation and were not seen. With a login set, the clock answers 401
+        (``AuthenticationError``, seen). A busy clock is retried with the same
+        bytes. No capability is needed.
+
+        A request that times out is never sent again, and it may have been
+        applied all the same. The same call can be repeated: it sets the same
+        values and restarts the script once more.
+
+        The values can be secrets. They are not logged by this library and are
+        not in its messages. The name is part of the path, which the ``httpx``
+        logger writes at the level INFO, and the message of an error of the
+        transport holds it.
+        """
+        return await self._client._send(update_script_data(name, changes))
+
+    async def shared(self) -> list[SharedValue]:
+        """Read the values that the scripts share with each other.
+
+        The result lists a ``SharedValue`` for each key of each script that
+        shares it, grouped by ``owner`` and sorted by ``key``, in the order of
+        the bytes of the text (seen on ``awtrix-linux``: an owner with a capital
+        letter came before every owner in small letters). It is empty if
+        nothing is shared. Only the owner can change a value, and this call only
+        reads. The types ``int``, ``real``, ``bool`` and ``string`` were all
+        seen. A ``real`` that is not finite, or beyond what fits in 32 bits, has
+        the value ``None``, and a ``real`` with no fraction can come as a whole
+        number, so the ``type`` says what the script shared. ``age_ms`` grew with
+        the time and was a whole number.
+
+        **Nothing that is shared survives a restart of the clock** (seen),
+        unlike the data of a script. A value is also dropped when its script is
+        removed, saved again or restarted, by a change of its settings or of its
+        data as well, and the script shares it again if it does so at its start.
+
+        A clock without scripting answers 503 (``UnavailableError``, ``no
+        scripting``), as ``awtrix-linux`` did while scripting was switched off.
+        With a login set, the clock answers 401 (``AuthenticationError``, seen).
+        A busy clock is retried. The route takes no query and no body. No
+        capability is needed.
+
+        The values can be secrets. This library never logs them and never puts
+        them in a message.
+        """
+        return await self._client._send(get_shared_values())
