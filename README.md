@@ -1328,6 +1328,8 @@ last column says where to read more.
 | **Icons** | | | |
 | A value of `icons.rename`, `icons.set_origin` or `icons.delete_origin` that is no `str`, `None` included, or holds a lone surrogate | `ValueError` | A choice of this library: the value becomes a part of the body or of the query, and a lone surrogate cannot be written as UTF-8. The form of a name, a hub, a slug and a checksum is left to the clock, which answered 400 for what did not fit in awtrix-linux. | Icons |
 | An `icons.set_origin` whose encoded body is larger than 1024 bytes | `PayloadTooLargeError` | awtrix-linux took a body of 1024 bytes and answered 413 for 1025, so the library does not send it. | Icons |
+| **Waiting for the clock** | | | |
+| A `timeout`, `interval` or `wait_for_offline` of `device.wait_until_online` that is a `bool` or no number (`TypeError`), a `timeout` or `interval` that is 0, negative, `nan`, `inf` or more than the limit of the socket module, and a `wait_for_offline` that is negative, `nan`, `inf` or not less than `timeout` | `TypeError`, `ValueError` | A choice of this library: such a value cannot be waited for, and a `wait_for_offline` that is not less than `timeout` would leave no time for the second phase. | Waiting until the clock is online |
 | **Size** | | | |
 | A request body of more than 2 MiB, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3`, but not an MP3 upload or a file upload, which have no limit here | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took more. | Connections |
 
@@ -1507,8 +1509,7 @@ The client reads the capabilities once and keeps them. Use
 `clock.device.capabilities(refresh=True)` to read them again.
 
 After a restart of the clock, `clock.device.wait_until_online()` polls until the
-clock answers and returns its version. The cached capabilities are dropped then,
-as the clock may offer something else after the restart.
+clock answers, see "Waiting until the clock is online" below.
 
 A request body that the clock cannot take is not sent. According to the
 documentation of the firmware, an ESP32 takes a JSON body of up to 8192 bytes and
@@ -1530,6 +1531,104 @@ of their own in the library, and the clock decides (`awtrix-linux` took a file
 of 4 MiB and one of 7 MiB, and refused files of 8 MiB and 16 MiB). The check
 trusts the platform id in the cached capabilities, so a clock whose firmware was
 swapped is noticed only after the cache is dropped.
+
+### Waiting until the clock is online
+
+`device.wait_until_online()` polls `GET /version` until the clock answers, and
+returns the version as text. It is meant for the time after a restart, when the
+clock is away for a while. All three arguments are keyword-only and in seconds:
+`timeout` (default 120) is the target for the whole wait, `interval` (default 1)
+is the pause between two attempts, and `wait_for_offline` (default 0) is
+explained below. A method that restarts the clock will come with a later release;
+until then, a restart can be started by hand or with `settings.reset(confirm=True)`,
+which restarts `awtrix-linux`.
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    clock.settings.reset(confirm=True)
+    version = clock.device.wait_until_online(
+        timeout=60, interval=0.1, wait_for_offline=2
+    )
+    print(version)
+```
+
+The short `interval` is for `awtrix-linux`, which is back within a fraction of a
+second, see below. `settings.reset` is used here only as a way to restart: on a
+real clock it also wipes the settings, so do not use it for that.
+
+The asynchronous client has the same method, which is awaited:
+
+```python
+import asyncio
+
+from awtrixng import AsyncAwtrixClient
+
+
+async def main() -> None:
+    async with AsyncAwtrixClient("awtrix.local") as clock:
+        await clock.settings.reset(confirm=True)
+        version = await clock.device.wait_until_online(
+            timeout=60, interval=0.1, wait_for_offline=2
+        )
+        print(version)
+
+
+asyncio.run(main())
+```
+
+What keeps the wait going, and what ends it:
+
+- A connection that fails (`ConnectionFailed`), a request that times out
+  (`RequestTimeout`), an answer 503 of a busy or unavailable clock
+  (`UnavailableError`, which includes `DeviceBusyError`) and an answer with an
+  empty body keep the wait going.
+- Every other error is raised at once, after one request: a wrong or missing
+  login (`AuthenticationError`, `ForbiddenError`), `NotFoundError`, any other
+  `ApiError` such as the answers 502 and 504, and an answer that is not text
+  (`InvalidResponseError`). A cancelled task and a closed client (`RuntimeError`)
+  end the wait too.
+- Any other answer with a body counts as the version and is returned as it was
+  sent, without a check. A page that a proxy answers with would count as the
+  clock.
+- If the clock has not answered when `timeout` is over, `RequestTimeout` is raised
+  with the message "the clock did not come online within N seconds". Its
+  `__cause__` is the last error that was tolerated. For an empty answer that is
+  a subclass of `InvalidResponseError`, whose class is not public.
+- `timeout` is a target, not a hard limit. Each network phase of an attempt waits
+  for at most 5 seconds, less if the `timeout` of the client or the time left is
+  shorter. As httpx applies a timeout to each phase of a request, one attempt can
+  take longer, and the synchronous client does not count the time that it waits
+  for its lock.
+- A busy clock is not asked again within an attempt, whatever `max_retries` and
+  `Retry-After` say: the next attempt follows after `interval`.
+- Once the clock has answered, the cached capabilities are dropped, as it may
+  offer something else after a restart. A failed wait leaves them alone.
+- `TypeError` or `ValueError` is raised, before anything is sent, for an argument
+  that cannot be used, see the table of refused inputs below.
+
+A clock that was just asked to restart can still answer for a short time, and
+the wait would return at once. With `wait_for_offline`, the wait first lets the
+clock go away: for at most that many seconds every answer is ignored, until an
+attempt finds the clock gone (a failed connection or a timeout; a busy answer does
+not count). Then the first answer ends the wait. A clock that answers all the time
+makes the call return after `wait_for_offline` seconds. It must be 0 or more and
+less than `timeout`, which also covers this first phase. It only works if an
+attempt falls into the time in which the clock is gone:
+
+- On `awtrix-linux`, a restart of the container took the program away for about
+  0.1 to 0.15 seconds. With `interval` of 0.05 and of 0.1, five of five restarts
+  were noticed, and the call returned after about 0.2 to 0.3 seconds. With the
+  default `interval` of 1, none of five was noticed, and the call returned after
+  the 5 seconds of `wait_for_offline`. So a short `interval` is needed there.
+- A restart of a real clock is expected to take seconds, for which the default
+  `interval` is fine. This was not seen on a clock.
+- `uptimeSeconds` of `device.state()` cannot be used to see a restart of the
+  program on `awtrix-linux`: it is the uptime of the kernel and did not start
+  from 0 again. On a TC002 the installer of the firmware also reads the uptime
+  from `/proc/uptime`, which is that of the kernel, so the same is expected there.
+  This is taken from upstream and was not seen on a TC002.
 
 ### Errors
 

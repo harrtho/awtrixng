@@ -1,6 +1,7 @@
 """Tests that keep the readme and the docs in step with the code."""
 
 import builtins
+import math
 import re
 from collections.abc import Callable
 from datetime import timedelta
@@ -86,6 +87,7 @@ from awtrixng._requests.notifications import dismiss_notification, send_notifica
 from awtrixng._requests.settings import reset_settings, update_settings
 from awtrixng._resources.audio import read_source
 from awtrixng._resources.files import _read_source as read_file_source
+from awtrixng._waiting import check_arguments
 
 _ROOT = Path(__file__).parent.parent
 _README = (_ROOT / "README.md").read_text(encoding="utf-8")
@@ -915,6 +917,37 @@ _CASES: list[_Case] = [
         "An `icons.set_origin` whose encoded body",
         _origin_too_large,
         PayloadTooLargeError,
+    ),
+    # Waiting for the clock.
+    *(
+        (
+            "A `timeout`, `interval` or `wait_for_offline` of `device.wait_until_online`",
+            lambda arguments=arguments: check_arguments(**arguments),
+            error,
+        )
+        for arguments, error in (
+            ({"timeout": True, "interval": 1.0, "wait_for_offline": 0.0}, TypeError),
+            ({"timeout": 10.0, "interval": "1", "wait_for_offline": 0.0}, TypeError),
+            ({"timeout": 10.0, "interval": 1.0, "wait_for_offline": True}, TypeError),
+            ({"timeout": 0, "interval": 1.0, "wait_for_offline": 0.0}, ValueError),
+            (
+                {"timeout": 10.0, "interval": math.nan, "wait_for_offline": 0},
+                ValueError,
+            ),
+            ({"timeout": 10.0, "interval": 1.0, "wait_for_offline": -1}, ValueError),
+            ({"timeout": 10.0, "interval": 1.0, "wait_for_offline": 10.0}, ValueError),
+            ({"timeout": -1, "interval": 1.0, "wait_for_offline": 0.0}, ValueError),
+            ({"timeout": math.inf, "interval": 1.0, "wait_for_offline": 0}, ValueError),
+            ({"timeout": 1e100, "interval": 1.0, "wait_for_offline": 0.0}, ValueError),
+            (
+                {"timeout": 10.0, "interval": math.inf, "wait_for_offline": 0},
+                ValueError,
+            ),
+            (
+                {"timeout": 10.0, "interval": 1.0, "wait_for_offline": math.nan},
+                ValueError,
+            ),
+        )
     ),
     # Size.
     ("A request body of more than 2 MiB", _too_large, PayloadTooLargeError),
