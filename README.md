@@ -1301,6 +1301,12 @@ without having been run.
 - **Timeouts.** A request that times out is not sent again, and the script may
   have been installed all the same. Calling `install` again is safe, as it
   replaces the script.
+- **Updating only what was read.** `scripts.update` replaces a script only if
+  its stored source is still exactly `expected_source`, and
+  `expected_source=None` creates one only if no script of that name exists. A
+  changed source raises `ConflictError`, whose `code` is `scriptChanged`, and a
+  new source that does not compile raises `InvalidValueError` while the old
+  script stays. The clock must report the capability `scriptUpdates`.
 - **Removing** a script is `apps.delete(name)`.
 - **Hardware tests.** The guard of the hardware tests refuses every script
   request, including reads, with every option, so no hardware test reads or
