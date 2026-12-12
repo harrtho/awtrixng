@@ -1760,12 +1760,20 @@ Renaming an icon (`icons.rename`), saving a link (`icons.set_origin`) and removi
 one (`icons.delete_origin`) are always refused, with every option, as they would
 break the apps of the owner or replace or erase a link of the owner.
 
-Six read tests were not run on a clock yet: `test_the_audio_state_is_read`
-(TC001 and TC002), `test_the_stations_are_read` (the TC002 only),
-`test_the_melodies_are_read`, `test_the_mp3s_are_read`, `test_the_files_are_read`
-and `test_the_icon_origins_are_read` (each for both clocks). None changes
-anything. No write route of the audio, the files or the icons was ever seen on a
-clock.
+Six hardware tests are written and were not run on a TC001 or a TC002. They only
+read. `uv run pytest tests/hardware --hardware -s` runs them with the other read
+tests:
+
+- `test_the_audio_state_is_read` (TC001 and TC002)
+- `test_the_stations_are_read` (TC002 only)
+- `test_the_melodies_are_read` (TC001 and TC002)
+- `test_the_mp3s_are_read` (TC001 and TC002)
+- `test_the_files_are_read` (TC001 and TC002)
+- `test_the_icon_origins_are_read` (TC001 and TC002)
+
+No write route of the audio, the melodies, the MP3 files, the files and the icons
+was ever seen on a clock: the hardware transport refuses all of them, and no
+hardware test plays, uploads, deletes, renames or saves anything.
 
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.
