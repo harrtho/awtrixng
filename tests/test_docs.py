@@ -1214,4 +1214,10 @@ def test_a_call_on_the_clock_in_the_readme_exists_and_takes_its_arguments(
 def test_the_scripts_calls_of_the_readme_are_among_those_checked() -> None:
     paths = {path for path, _, _ in _clock_calls()}
 
-    assert {"scripts.install", "scripts.source", "scripts.update"} <= paths
+    assert {
+        "scripts.install",
+        "scripts.source",
+        "scripts.update",
+        "scripts.config",
+        "scripts.update_config",
+    } <= paths
