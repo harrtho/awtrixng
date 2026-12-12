@@ -7,6 +7,7 @@ from typing import Any
 
 import httpx
 import pytest
+from pydantic import JsonValue
 
 import awtrixng
 from awtrixng import (
@@ -27,6 +28,7 @@ from awtrixng import (
     ScriptError,
     ScriptResult,
     ScriptsResource,
+    SharedValue,
     UnavailableError,
 )
 from tests.clients import Connect, Driver, error_answer, resolve
@@ -84,12 +86,15 @@ def test_the_signatures_are_the_same_on_both_clients() -> None:
         "update": (["self", "name", "source", "expected_source"], None),
         "config": (["self", "name"], ScriptConfig),
         "update_config": (["self", "name", "changes"], ScriptResult),
+        "data": (["self", "name"], dict[str, JsonValue]),
+        "update_data": (["self", "name", "changes"], ScriptResult),
+        "shared": (["self"], list[SharedValue]),
     }
     for name, (parameters, result) in expected.items():
         for cls in (ScriptsResource, awtrixng.AsyncScriptsResource):
             signature = inspect.signature(getattr(cls, name), eval_str=True)
             assert list(signature.parameters) == parameters
-            assert signature.return_annotation is result
+            assert signature.return_annotation == result
         assert inspect.iscoroutinefunction(getattr(awtrixng.AsyncScriptsResource, name))
         assert not inspect.iscoroutinefunction(getattr(ScriptsResource, name))
 
