@@ -23,6 +23,16 @@ All notable changes to this package are listed here. The format follows
   The cached capabilities are dropped once the clock has answered. The
   arguments are checked before anything is sent, with `TypeError` or
   `ValueError`. It was seen on `awtrix-linux` only, not on a clock.
+- `scripts.source()` on both clients reads the source of an installed script as
+  text, exactly as the clock stores it. No newline is changed, a byte order mark
+  stays, and an empty source is a valid answer. The request asks for the content
+  as it is stored (`Accept-Encoding: identity`). A source that is no valid UTF-8
+  raises `InvalidResponseError`, which never holds the content. The name follows
+  the rule of an app name: 1 to 32 letters, digits, underscores or hyphens, and
+  `active`, `next`, `previous` and `order` are refused before anything is sent,
+  as the clock refuses them with 400. A script that does not exist raises
+  `NotFoundError`. The hardware tests never read a script. It was seen on
+  `awtrix-linux` only, not on a clock.
 
 ## [0.3.0] - 2026-12-12
 
