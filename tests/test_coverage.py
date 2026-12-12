@@ -1,0 +1,207 @@
+"""Tests that every routed feature is complete: in the code, the docs and the guard.
+
+The features are those of ``tests/routes.py``, and their names in Python are
+those of section 4 of the feature specification. A feature that is added to the
+table of routes must be a method of both clients, be named in the README and the
+changelog, have been decided on by the transport of the hardware tests, and have
+a row in the table of routes in ``docs/platforms.md``.
+"""
+
+import inspect
+import re
+from pathlib import Path
+
+import pytest
+
+from awtrixng import AsyncAwtrixClient, AwtrixClient
+from tests.hardware import transport
+from tests.hardware.transport import (
+    READ_METHODS,
+    REFUSED_FEATURES,
+    REVERSIBLE_FEATURES,
+)
+from tests.routes import ROUTES
+from tests.test_docs import _prose
+from tests.test_hardware_transport import _concrete, _passes
+from tests.test_routes import _SPECIFICATION
+
+_ROOT = Path(__file__).parent.parent
+_README = _prose((_ROOT / "README.md").read_text(encoding="utf-8"))
+_CHANGELOG = _prose((_ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+_PLATFORMS = (_ROOT / "docs" / "platforms.md").read_text(encoding="utf-8")
+_FEATURES = sorted({route.feature for route in ROUTES})
+
+
+def _python_names() -> dict[str, list[str]]:
+    """Return the names of the calls of each feature in section 4 of the spec.
+
+    A name without a dot continues the one before it (``display.on()``,
+    ``off()``). One with no earlier name is no call of the clients and is left
+    out: F03 is only "used by ``wait_until_online()``", which the library does
+    not have yet.
+    """
+    text = _SPECIFICATION.read_text(encoding="utf-8")
+    section = text.split("\n## 4. ")[1].split("\n## 5. ")[0]
+    names: dict[str, list[str]] = {}
+    for line in section.splitlines():
+        cells = [cell.strip() for cell in line.split("|")[1:-1]]
+        if not cells or re.fullmatch(r"F[0-9]{2}", cells[0]) is None:
+            continue
+        owner = ""
+        names[cells[0]] = []
+        for call in re.findall(r"`([^`]+)`", cells[3]):
+            name = call.split("(")[0]
+            if "." in name:
+                owner = name.rpartition(".")[0]
+            elif owner:
+                name = f"{owner}.{name}"
+            else:
+                continue
+            names[cells[0]].append(name)
+    return names
+
+
+_NAMES = _python_names()
+_CALLS = [(feature, name) for feature in _FEATURES for name in _NAMES[feature]]
+
+
+def _mentioned(text: str) -> set[str]:
+    """Return the calls in backticks of a text, without their arguments."""
+    return {
+        span.split("(")[0].removeprefix("clock.")
+        for span in re.findall(r"`([^`\n]+)`", text)
+    }
+
+
+_IN_README = _mentioned(_README)
+_IN_CHANGELOG = _mentioned(_CHANGELOG)
+
+
+def test_every_routed_feature_has_a_call_in_the_specification() -> None:
+    # F03 has no public call yet: get_plain_version in _requests/device.py is
+    # used only by tests, and the specification names a future wait_until_online().
+    assert [feature for feature in _FEATURES if not _NAMES[feature]] == ["F03"]
+
+
+@pytest.mark.parametrize(("feature", "name"), _CALLS)
+def test_the_call_of_a_feature_is_a_method_of_the_sync_client(
+    feature: str, name: str
+) -> None:
+    with AwtrixClient("http://clock.invalid") as client:
+        target = client
+        for part in name.split("."):
+            target = getattr(target, part)
+
+        assert inspect.ismethod(target), feature
+        assert not inspect.iscoroutinefunction(target), feature
+
+
+@pytest.mark.parametrize(("feature", "name"), _CALLS)
+def test_the_call_of_a_feature_is_a_coroutine_of_the_async_client(
+    feature: str, name: str
+) -> None:
+    client = AsyncAwtrixClient("http://clock.invalid")
+    target = client
+    for part in name.split("."):
+        target = getattr(target, part)
+
+    assert inspect.iscoroutinefunction(target), feature
+
+
+@pytest.mark.parametrize(("feature", "name"), _CALLS)
+def test_the_call_of_a_feature_is_named_in_the_readme(feature: str, name: str) -> None:
+    assert name in _IN_README, feature
+
+
+@pytest.mark.parametrize(("feature", "name"), _CALLS)
+def test_the_call_of_a_feature_is_named_in_the_changelog(
+    feature: str, name: str
+) -> None:
+    assert name in _IN_CHANGELOG, feature
+
+
+# What the transport of the hardware tests decided.
+
+
+def _read_path(feature: str) -> str:
+    """Return a path of a read of the feature, as the tests of the transport send it."""
+    route = next(route for route in ROUTES if route.feature == feature)
+    path = _concrete(route.path)
+    if feature == "F45":
+        # The listing passes with no query or a folder of the four.
+        return f"{path}?dir=/ICONS"
+    if feature == "F48":
+        return "/ICONS/a.gif"
+    return path
+
+
+@pytest.mark.parametrize("feature", _FEATURES)
+def test_every_routed_feature_is_decided_on_by_the_transport(feature: str) -> None:
+    routes = [route for route in ROUTES if route.feature == feature]
+    changes = any(route.method not in READ_METHODS for route in routes)
+
+    if changes:
+        assert (feature in REVERSIBLE_FEATURES) != (feature in REFUSED_FEATURES)
+    else:
+        assert feature not in REVERSIBLE_FEATURES | REFUSED_FEATURES
+        assert _passes("GET", _read_path(feature), writes=False)
+
+
+def _explanations() -> list[str]:
+    """Return the paragraphs of the docstring and the comments of the transport.
+
+    A comment is a paragraph of its own for every run of comment lines.
+    """
+    blocks = (transport.__doc__ or "").split("\n\n")
+    run: list[str] = []
+    for line in [*inspect.getsource(transport).splitlines(), ""]:
+        if line.strip().startswith("#"):
+            run.append(line.strip().removeprefix("#").strip())
+        elif run:
+            blocks.append(" ".join(run))
+            run = []
+    return blocks
+
+
+@pytest.mark.parametrize("feature", sorted(REFUSED_FEATURES))
+def test_a_refused_feature_is_explained_in_the_transport(feature: str) -> None:
+    # The feature must be named in a paragraph that says that it is refused.
+    assert any(
+        re.search(rf"\b{feature}\b", block) and "refused" in block
+        for block in _explanations()
+    ), feature
+
+
+# The table of routes of docs/platforms.md.
+
+
+def _table() -> dict[str, set[tuple[str, str]]]:
+    """Return the methods and paths of the rows of the table of the routes."""
+    section = _PLATFORMS.split("### Checked by the integration tests")[1]
+    section = section.split("\n#### ")[0]
+    rows: dict[str, set[tuple[str, str]]] = {}
+    for line in section.splitlines():
+        cells = [cell.strip() for cell in line.split("|")[1:-1]]
+        if not cells or re.fullmatch(r"F[0-9]{2}", cells[0]) is None:
+            continue
+        assert cells[0] not in rows, f"{cells[0]} has two rows"
+        method = ""
+        rows[cells[0]] = set()
+        for operation in re.findall(r"`([^`]+)`", cells[1]):
+            *given, path = operation.split()
+            method = given[0] if given else method
+            rows[cells[0]].add((method, path))
+    return rows
+
+
+@pytest.mark.parametrize("feature", _FEATURES)
+def test_every_routed_feature_has_a_row_in_the_table_of_routes(feature: str) -> None:
+    expected = {
+        (route.method, route.path) for route in ROUTES if route.feature == feature
+    }
+
+    assert _table().get(feature) == expected
+
+
+def test_the_table_of_routes_has_rows_of_routed_features_only() -> None:
+    assert sorted(_table()) == _FEATURES
