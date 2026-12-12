@@ -26,6 +26,7 @@ from awtrixng._resources.files import AsyncFilesResource
 from awtrixng._resources.icons import AsyncIconsResource
 from awtrixng._resources.indicators import AsyncIndicatorsResource
 from awtrixng._resources.notifications import AsyncNotificationsResource
+from awtrixng._resources.scripts import AsyncScriptsResource
 from awtrixng._resources.settings import AsyncSettingsResource
 from awtrixng._transport import (
     RequestArguments,
@@ -125,6 +126,7 @@ class AsyncAwtrixClient:
         self.icons = AsyncIconsResource(self)
         self.indicators = AsyncIndicatorsResource(self)
         self.notifications = AsyncNotificationsResource(self)
+        self.scripts = AsyncScriptsResource(self)
         self.settings = AsyncSettingsResource(self)
 
     async def __aenter__(self) -> Self:

@@ -26,6 +26,7 @@ from awtrixng._resources.files import FilesResource
 from awtrixng._resources.icons import IconsResource
 from awtrixng._resources.indicators import IndicatorsResource
 from awtrixng._resources.notifications import NotificationsResource
+from awtrixng._resources.scripts import ScriptsResource
 from awtrixng._resources.settings import SettingsResource
 from awtrixng._transport import (
     RequestArguments,
@@ -114,6 +115,7 @@ class AwtrixClient:
         self.icons = IconsResource(self)
         self.indicators = IndicatorsResource(self)
         self.notifications = NotificationsResource(self)
+        self.scripts = ScriptsResource(self)
         self.settings = SettingsResource(self)
 
     def __enter__(self) -> Self:
