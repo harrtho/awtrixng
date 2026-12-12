@@ -10,6 +10,7 @@ from pydantic import SecretStr
 
 from awtrixng._requests.base import Operation, Requirement, read_answer
 from awtrixng._requests.capabilities import CapabilityCache, get_capabilities
+from awtrixng._requests.device import get_plain_version
 from awtrixng._requests.limits import (
     SizeCheck,
     check_size,
@@ -36,6 +37,7 @@ from awtrixng._transport import (
     request_failure,
     retry_delay,
 )
+from awtrixng._waiting import EmptyVersionError
 from awtrixng.exceptions import (
     ApiError,
     AwtrixError,
@@ -102,6 +104,7 @@ class AwtrixClient:
         )
         self._lock = threading.Lock()
         self._sleep: Callable[[float], None] = time.sleep
+        self._monotonic: Callable[[], float] = time.monotonic
         self._capability_cache = CapabilityCache()
         self.apps = AppsResource(self)
         self.audio = AudioResource(self)
@@ -144,6 +147,22 @@ class AwtrixClient:
         except NotFoundError:
             self._check_flags_after_not_found(operation.requires)
             raise
+
+    def _read_plain_version(self, timeout: float) -> str:
+        """Read the version once, with ``timeout``, and without any retry.
+
+        A busy clock is not asked again here and the capabilities are not
+        checked, as the caller decides what to do with every failure.
+        """
+        operation = get_plain_version(timeout)
+        arguments = request_arguments(self._config, operation)
+        response = self._exchange(operation, arguments)
+        version = read_answer(
+            operation, response.status_code, response.headers, response.content
+        )
+        if not version:
+            raise EmptyVersionError("GET /version: the answer holds no version")
+        return version
 
     def _check_body_size(
         self, operation: Operation[object], arguments: RequestArguments
