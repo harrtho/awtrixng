@@ -9,6 +9,7 @@ import pytest
 from awtrixng import AsyncAwtrixClient, AwtrixClient
 from tests.answers import LINUX_CAPABILITIES
 from tests.hardware.transport import (
+    NEVER_READ_FEATURES,
     REFUSED_FEATURES,
     REVERSIBLE_FEATURES,
     RefusedRequestError,
@@ -545,5 +546,336 @@ def test_the_refusal_of_a_settings_call_shows_neither_the_name_nor_a_value(
             client.scripts.update_config(_SECRET, {"who": _SECRET})
 
     for error in (read.value, write.value):
+        assert _SECRET not in str(error)
+        assert "/" not in str(error)
+
+
+# The data of a script, at any depth below the apps, and what scripts share.
+
+_DATA_REASON = "the data of the scripts is never read or changed"
+_DATA_PATHS = [
+    "/api/v1/apps/clock/data",
+    f"/api/v1/apps/{_SECRET}/data",
+    "/api/v1/apps/awtrixng-hw-clock/data",
+    "/api/v1/apps/Time/data",
+    "/api/v1/apps/builtin/data",
+    "/api/v1/apps/data/data",
+    "/api/v1/apps/clock/data?x=1",
+    "/api/v1/apps/clock/data/",
+    "/api/v1/apps/builtin/Time/data",
+    "/api/v1/apps/a/b/c/data",
+]
+_DATA_SPELLINGS = [
+    "/API/V1/Apps/Clock/Data",
+    "/api/v1/apps/clock/DATA",
+    "/api/v1/apps/clock/%64ata",
+    "/api/v1/apps/clock%2Fdata",
+    "/api/v1/apps/clock/%2564ata",
+    "/api/v1//apps/clock/data",
+    "/api/v1/apps//clock/data",
+    "/api/v1/apps/clock//data",
+    "/api/v1/apps/./clock/data",
+    "/api/v1/apps/clock/./data",
+    "/api/v1/apps/x/../clock/data",
+    "/api/v1/apps/clock/x/../data",
+    "/api/v1/apps/clock/data/../data",
+    "/api/v1/apps%2fclock/data",
+    "/api/v1/apps/awtrixng-hw-clock/DATA/",
+]
+_SHARED_REASON = "the values that the scripts share are never read or changed"
+_SHARED_PATHS = [
+    "/api/v1/scripts",
+    "/api/v1/scripts/",
+    "/api/v1/scripts/shared",
+    "/api/v1/scripts/shared/",
+    "/api/v1/scripts/shared?x=1",
+    "/api/v1/scripts/other",
+    "/api/v1/scripts/shared/awtrixng-hw-clock",
+    f"/api/v1/scripts/{_SECRET}",
+]
+_SHARED_SPELLINGS = [
+    "/API/V1/Scripts/Shared",
+    "/api/v1/%73cripts/shared",
+    "/api/v1/scripts/%73hared",
+    "/api/v1/%C5%BFcripts/shared",
+    "/api/v1//scripts/shared",
+    "/api/v1/scripts//shared",
+    "/api/v1/./scripts/shared",
+    "/api/v1/x/../scripts/shared",
+    "/api/v1/scripts/./shared",
+    "/api/v1/scripts%2Fshared",
+    "/api/v1/%2573cripts/shared",
+    "/api/v1/scripts/shared/../shared",
+]
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", _METHODS)
+@pytest.mark.parametrize("content", _BODIES)
+@pytest.mark.parametrize("path", _DATA_PATHS)
+def test_every_request_to_the_data_of_a_script_is_refused(
+    path: str, content: bytes | None, method: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=_DATA_REASON):
+        _check(method, path, writes=writes, content=content)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", ["GET", "PATCH", "PUT"])
+@pytest.mark.parametrize("path", _DATA_SPELLINGS)
+def test_every_spelling_of_the_data_of_a_script_is_refused(
+    path: str, method: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=_DATA_REASON):
+        _check(method, path, writes=writes, content=b'{"unl":7}')
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", _METHODS)
+@pytest.mark.parametrize("path", [*_DATA_PATHS, *_DATA_SPELLINGS])
+def test_no_refusal_of_the_data_shows_the_path_or_a_name(
+    path: str, method: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError) as error:
+        _check(method, path.replace("clock", _SECRET), writes=writes, content=b"x")
+
+    assert _SECRET not in str(error.value)
+    assert "/" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("header", ["X-HTTP-Method-Override", "x-method-override"])
+def test_a_read_of_the_data_with_an_override_header_is_refused_as_well(
+    header: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=_DATA_REASON):
+        _check(
+            "GET",
+            "/api/v1/apps/clock/data",
+            writes=writes,
+            headers={header: "PATCH"},
+        )
+
+
+# What the guard says to a path that is near the data but is not it: none of these
+# is refused by the rule of the data.
+_NEAR_THE_DATA = {
+    "/api/v1/apps/data": "not a route to use",
+    "/api/v1/apps/clock/datax": "not a route to use",
+    "/api/v1/apps/clock/xdata": "not a route to use",
+    "/api/v1/apps/clock/data-x": "not a route to use",
+    "/api/v1/apps/clock/data/x": "not a route to use",
+    "/api/v1/apps/data/x": "not a route to use",
+    "/api/v1/data": "not a route to use",
+    "/api/v1/apps/awtrixng-hw-test": "not a route to use",
+}
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize(("path", "reason"), _NEAR_THE_DATA.items())
+def test_the_paths_near_the_data_keep_their_own_refusal(
+    path: str, reason: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=reason) as error:
+        _check("GET", path, writes=writes)
+
+    assert _DATA_REASON not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", _METHODS)
+@pytest.mark.parametrize("content", _BODIES)
+@pytest.mark.parametrize("path", _SHARED_PATHS)
+def test_every_request_under_the_scripts_path_is_refused(
+    path: str, content: bytes | None, method: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=_SHARED_REASON):
+        _check(method, path, writes=writes, content=content)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", ["GET", "PATCH", "PUT"])
+@pytest.mark.parametrize("path", _SHARED_SPELLINGS)
+def test_every_spelling_of_the_shared_values_is_refused(
+    path: str, method: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=_SHARED_REASON):
+        _check(method, path, writes=writes, content=b"x")
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", _METHODS)
+@pytest.mark.parametrize("path", [*_SHARED_PATHS, *_SHARED_SPELLINGS])
+def test_no_refusal_of_the_shared_values_shows_the_path_or_a_name(
+    path: str, method: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError) as error:
+        _check(method, path, writes=writes, content=b"x")
+
+    assert _SECRET not in str(error.value)
+    assert "/" not in str(error.value)
+    assert "cannot be undone" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("header", ["X-HTTP-Method-Override", "x-method-override"])
+def test_a_read_of_the_shared_values_with_an_override_header_is_refused_as_well(
+    header: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=_SHARED_REASON):
+        _check(
+            "GET",
+            "/api/v1/scripts/shared",
+            writes=writes,
+            headers={header: "PUT"},
+        )
+
+
+# What the guard says to a path that is near the scripts path: it keeps the reason
+# that it had.
+_NEAR_THE_SCRIPTS_PATH = {
+    "/api/v1/scriptsx/shared": "it cannot be undone",
+    "/api/v1/script/shared": "it cannot be undone",
+    "/api/v1/xscripts": "it cannot be undone",
+    "/api/v1/apps/scripts": "it cannot be undone",
+    "/api/v1/shared": "not a route to use",
+    "/api/v1/apps/shared": "not a route to use",
+}
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize(("path", "reason"), _NEAR_THE_SCRIPTS_PATH.items())
+def test_the_paths_near_the_scripts_path_keep_their_own_refusal(
+    path: str, reason: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=reason) as error:
+        _check("GET", path, writes=writes)
+
+    assert _SHARED_REASON not in str(error.value)
+
+
+def test_the_routes_of_the_data_and_the_shared_values_are_decided_on() -> None:
+    by_feature = {route.feature: route for route in ROUTES}
+
+    assert (by_feature["F58"].method, by_feature["F58"].path) == (
+        "GET",
+        "/api/v1/apps/{name}/data",
+    )
+    assert (by_feature["F59"].method, by_feature["F59"].path) == (
+        "PATCH",
+        "/api/v1/apps/{name}/data",
+    )
+    assert (by_feature["F64"].method, by_feature["F64"].path) == (
+        "GET",
+        "/api/v1/scripts/shared",
+    )
+    assert "F59" in REFUSED_FEATURES
+    assert "F59" not in REVERSIBLE_FEATURES
+    assert NEVER_READ_FEATURES == {"F56", "F58", "F64"}
+    assert not {"F58", "F64"} & (REFUSED_FEATURES | REVERSIBLE_FEATURES)
+
+
+def test_the_data_and_the_shared_values_are_not_among_the_routes_that_are_read() -> (
+    None
+):
+    from tests.hardware import transport
+
+    for path in (
+        "/api/v1/apps/awtrixng-hw-x/data",
+        "/api/v1/scripts/shared",
+    ):
+        assert not any(pattern.fullmatch(path) for pattern in transport._READ_ROUTES), (
+            path
+        )
+
+
+def test_a_data_route_that_is_made_reversible_is_still_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.hardware import transport
+
+    pattern = transport._template_pattern("/api/v1/apps/{name}/data")
+    monkeypatch.setattr(transport, "_WRITE_ROUTES", (("PATCH", pattern, "F59"),))
+    monkeypatch.setattr(transport, "_READ_ROUTES", (pattern,))
+
+    with pytest.raises(RefusedRequestError, match=_DATA_REASON):
+        _check("PATCH", "/api/v1/apps/awtrixng-hw-x/data", writes=True, content=b"{}")
+    with pytest.raises(RefusedRequestError, match=_DATA_REASON):
+        _check("GET", "/api/v1/apps/awtrixng-hw-x/data", writes=False)
+
+
+def test_the_shared_values_made_a_read_route_are_still_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.hardware import transport
+
+    pattern = transport._template_pattern("/api/v1/scripts/shared")
+    monkeypatch.setattr(transport, "_READ_ROUTES", (pattern,))
+
+    with pytest.raises(RefusedRequestError, match=_SHARED_REASON):
+        _check("GET", "/api/v1/scripts/shared", writes=False)
+    with pytest.raises(RefusedRequestError, match=_SHARED_REASON):
+        _check("GET", "/api/v1/scripts/shared", writes=True)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_call_for_the_data_or_the_shared_values_reaches_the_transport_below(
+    writes: bool,
+) -> None:
+    inner = _NeverCalled()
+    with AwtrixClient(
+        "clock.invalid", transport=SafeTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_DATA_REASON):
+            client.scripts.data("clock")
+        with pytest.raises(RefusedRequestError, match=_DATA_REASON):
+            client.scripts.data("awtrixng-hw-clock")
+        with pytest.raises(RefusedRequestError, match=_DATA_REASON):
+            client.scripts.update_data("clock", {"unl": _SECRET})
+        with pytest.raises(RefusedRequestError, match=_DATA_REASON):
+            client.scripts.update_data("awtrixng-hw-clock", {"unl": 7})
+        with pytest.raises(RefusedRequestError, match=_SHARED_REASON):
+            client.scripts.shared()
+
+    assert inner.calls == 0
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_call_for_the_data_or_the_shared_values_reaches_the_transport_with_async(
+    writes: bool,
+) -> None:
+    inner = _NeverCalled()
+    async with AsyncAwtrixClient(
+        "clock.invalid", transport=SafeAsyncTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_DATA_REASON):
+            await client.scripts.data("clock")
+        with pytest.raises(RefusedRequestError, match=_DATA_REASON):
+            await client.scripts.data("awtrixng-hw-clock")
+        with pytest.raises(RefusedRequestError, match=_DATA_REASON):
+            await client.scripts.update_data("clock", {"unl": _SECRET})
+        with pytest.raises(RefusedRequestError, match=_DATA_REASON):
+            await client.scripts.update_data("awtrixng-hw-clock", {"unl": 7})
+        with pytest.raises(RefusedRequestError, match=_SHARED_REASON):
+            await client.scripts.shared()
+
+    assert inner.calls == 0
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_the_refusal_of_a_data_call_shows_neither_the_name_nor_a_value(
+    writes: bool,
+) -> None:
+    with AwtrixClient(
+        "clock.invalid", transport=SafeTransport(_NeverCalled(), writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError) as read:
+            client.scripts.data(_SECRET)
+        with pytest.raises(RefusedRequestError) as write:
+            client.scripts.update_data(_SECRET, {"unl": _SECRET})
+        with pytest.raises(RefusedRequestError) as shared:
+            client.scripts.shared()
+
+    for error in (read.value, write.value, shared.value):
         assert _SECRET not in str(error)
         assert "/" not in str(error)
