@@ -88,6 +88,15 @@ The rules, in this order:
    ``/api/v1/icons``, a GET of ``/api/v1/icons/rename`` among them, and a HEAD,
    is refused. The message of such a refusal never holds the
    path, as it can hold the name of an icon.
+11. The scripts of the clock: their source, and their installation and update.
+   Any request, with any method, whose normalized path starts with
+   ``/api/v1/apps/script/`` or ``/api/v1/apps/script-update/``, or is one of
+   these two paths without the slash, is refused by a rule of its own, with every
+   option and before the table of routes is looked at. Reading a source (F53) is
+   refused as well as installing (F54) and updating a script, as the scripts and
+   their source are the property of the owner and no test reads them. The
+   message of such a refusal never holds the path, as it holds the name of a
+   script.
 """
 
 import json
@@ -140,7 +149,10 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # files and is refused with every option too. F49 renames an icon, which would
 # break the apps of the owner that name it, F51 saves a link of an icon to its hub
 # and F52 removes one, so the links of the owner could be replaced or lost; all
-# three are refused with every option.
+# three are refused with every option. F53 only reads the source of a script, but
+# the source is the property of the owner, so it is refused with every option; as
+# it changes nothing, it is in neither of the two sets, like F48, and is decided
+# on by its own rule.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F17",
@@ -231,6 +243,10 @@ _ASSET_FOLDERS: Final = frozenset({"/ICONS", "/MELODIES", "/PALETTES", "/MP3"})
 # Nothing under this path may be changed, and only the links may be read.
 _ICONS_PATH: Final = "/api/v1/icons"
 _ICONS_READ_PATH: Final = "/api/v1/icons/origins"
+# The paths of the scripts, as the first segments of a normalized path after the
+# apps. Nothing under them is ever sent, whatever the method.
+_APPS_PATH: Final = "/api/v1/apps"
+_SCRIPT_SEGMENTS: Final = frozenset({"script", "script-update"})
 _MAX_DECODINGS: Final = 5
 # The first segments of the paths that are served outside of the API and that
 # hold files of the owner, in the form of a normalized path (F48).
@@ -503,6 +519,14 @@ def _check_icons(request: httpx.Request, method: str, path: str) -> None:
         raise RefusedRequestError(f"{method}: refused, {why}")
 
 
+def _is_script_path(path: str) -> bool:
+    """Tell whether a normalized path is below the routes of the scripts."""
+    prefix = _APPS_PATH + "/"
+    return path.startswith(prefix) and path[len(prefix) :].split("/")[0] in (
+        _SCRIPT_SEGMENTS
+    )
+
+
 def check_request(request: httpx.Request, *, writes: bool) -> None:
     """Raise ``RefusedRequestError`` unless the request may be sent."""
     method = request.method.upper()
@@ -516,6 +540,12 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
     if path not in _KNOWN_PATHS and not path.startswith(_KNOWN_PREFIXES):
         # The message has no path: it can be one that is encoded to hide a name.
         raise RefusedRequestError(f"{method}: refused, not a path of the API")
+    # Before the table of routes and the words, so that no message of a refusal can
+    # hold the name of a script.
+    if _is_script_path(path):
+        raise RefusedRequestError(
+            f"{method}: refused, the scripts are never read or changed"
+        )
     # First, so that no message under the icons can hold a path with a name.
     if path == _ICONS_PATH or path.startswith(_ICONS_PATH + "/"):
         _check_icons(request, method, path)
