@@ -35,17 +35,37 @@ async def resolve(result: _T | Awaitable[_T]) -> _T:
     return result
 
 
+class FakeClock:
+    """A monotonic clock that only moves when a test or a sleep moves it."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+
 class SyncDriver:
     """An ``AwtrixClient``, used like the asynchronous one.
 
-    It does not wait between retries, but notes the times in ``sleeps``.
+    It does not wait between retries, but notes the times in ``sleeps`` and
+    moves ``clock``, which the client reads instead of the real one.
     """
 
     def __init__(self, handler: Handler, host: str, **options: Any) -> None:
         transport = httpx.MockTransport(handler)
         self.client = AwtrixClient(host, transport=transport, **options)
         self.sleeps: list[float] = []
-        self.client._sleep = self.sleeps.append
+        self.clock = FakeClock()
+        self.client._sleep = self._sleep
+        self.client._monotonic = self.clock
+
+    def _sleep(self, delay: float) -> None:
+        self.sleeps.append(delay)
+        self.clock.advance(delay)
 
     async def send(self, operation: Operation[_T]) -> _T:
         return self.client._send(operation)
@@ -57,17 +77,21 @@ class SyncDriver:
 class AsyncDriver:
     """An ``AsyncAwtrixClient``.
 
-    It does not wait between retries, but notes the times in ``sleeps``.
+    It does not wait between retries, but notes the times in ``sleeps`` and
+    moves ``clock``, which the client reads instead of the real one.
     """
 
     def __init__(self, handler: Handler, host: str, **options: Any) -> None:
         transport = httpx.MockTransport(handler)
         self.client = AsyncAwtrixClient(host, transport=transport, **options)
         self.sleeps: list[float] = []
+        self.clock = FakeClock()
         self.client._sleep = self._sleep
+        self.client._monotonic = self.clock
 
     async def _sleep(self, delay: float) -> None:
         self.sleeps.append(delay)
+        self.clock.advance(delay)
 
     async def send(self, operation: Operation[_T]) -> _T:
         return await self.client._send(operation)
