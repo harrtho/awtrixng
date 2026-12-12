@@ -33,6 +33,16 @@ All notable changes to this package are listed here. The format follows
   as the clock refuses them with 400. A script that does not exist raises
   `NotFoundError`. The hardware tests never read a script. It was seen on
   `awtrix-linux` only, not on a clock.
+- `scripts.install()` on both clients installs a script, or replaces the script
+  of that name, from a `str` that is sent as UTF-8 and is not changed in any way.
+  It returns a `ScriptResult` with `ok`, `name` and `error`, and
+  `raise_for_error()` raises `ScriptError` with the message, line and hook. A
+  script that fails to compile or to run its `setup` is installed all the same
+  and is answered with 200 and an `error`, so the result must be checked. There
+  is no local size limit, and nothing but a `str` that can be written as UTF-8
+  is refused. A request that timed out is not sent again, and sending it again
+  is safe. The hardware tests never install a script. It was seen on
+  `awtrix-linux` only, not on a clock.
 
 ## [0.3.0] - 2026-12-12
 
