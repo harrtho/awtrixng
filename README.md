@@ -1233,6 +1233,23 @@ test that reads the links, with types only, was not run on a clock yet. No
 hardware test renames an icon or saves or removes a link, and nothing about
 icons was seen on a clock.
 
+### Scripts
+
+`scripts.source(name)` reads the source of an installed script as text, exactly
+as the clock stores it: no newline is changed, a byte order mark stays, and an
+empty source is a valid answer. A source that is no valid UTF-8 raises
+`InvalidResponseError`, which never holds the content. The name follows the rule
+of an app name, and `active`, `next`, `previous` and `order` are refused before
+anything is sent. A script that does not exist raises `NotFoundError`. It was
+seen on `awtrix-linux` only, not on a clock.
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("192.0.2.10") as clock:
+    source = clock.scripts.source("clock")
+```
+
 ### Inputs that the library refuses
 
 The library refuses the inputs below before it sends anything. A refused call
