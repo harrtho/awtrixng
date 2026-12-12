@@ -57,6 +57,8 @@ from awtrixng import (
     RequestModel,
     ResponseModel,
     Screen,
+    ScriptErrorInfo,
+    ScriptResult,
     Scroll,
     ScrollDirection,
     ScrollEntry,
@@ -456,6 +458,26 @@ async def read_the_source_of_a_script_with_the_async_client(
 
 def read_the_source_of_a_script_with_a_number_as_its_name(clock: AwtrixClient) -> None:
     clock.scripts.source(5)  # type: ignore[arg-type]
+
+
+def install_a_script_and_check_its_result(clock: AwtrixClient) -> ScriptResult:
+    result = clock.scripts.install("clock", "return nil")
+    assert_type(result, ScriptResult)
+    assert_type(result.error, ScriptErrorInfo | None)
+    assert_type(result.raise_for_error(), None)
+    return result
+
+
+async def install_a_script_with_the_async_client(
+    clock: AsyncAwtrixClient,
+) -> ScriptResult:
+    result = await clock.scripts.install("clock", "return nil")
+    assert_type(result, ScriptResult)
+    return result
+
+
+def install_a_script_from_bytes(clock: AwtrixClient) -> None:
+    clock.scripts.install("clock", b"return nil")  # type: ignore[arg-type]
 
 
 def rename_an_icon_with_a_number_as_its_name(clock: AwtrixClient) -> None:
