@@ -1784,6 +1784,131 @@ sound: the scripts drew once. The route is `PUT
   anything on a clock, and an error that only appears after the update, which
   the documentation says is reported in the script log.
 
+#### Script settings
+
+Seen on `awtrix-linux` 1.3.0 with probes in a container of its own, and partly
+checked by `tests/integration/test_scripts.py`: the six types, a change of one
+setting with the others kept, the restart, the limits of numbers, the step, the
+colors, the all-or-nothing refusal, a script without settings, the names, a
+restart that fails in `setup`, the warnings, more than 12 settings, the length of a key and a text in UTF-8. The rest
+was seen by the probes only, and their output is not part of the repository.
+Nothing here was seen on a TC001 or a TC002, and no probe played a sound. The
+routes are `GET` and `PATCH /api/v1/apps/{name}/config`, with one segment as the
+name; the settings of a built-in app are at `/api/v1/apps/builtin/{name}/config`.
+
+- The read. 200 with `{"name":..., "fields":[...], "warnings":[...]}`. The keys
+  of a field came in this order, without the ones that the header did not give:
+  `key`, `type`, `label`, `help`, `unit`, `group`, `hint`, `min`, `max`, `step`,
+  `maxlen`, `options`, `default`, `value`. A script without `@config` lines was
+  answered with 200 and `"fields":[]`, and so was a script that did not compile,
+  with the settings of its header. The `GET` never restarted the script.
+- The values. A number was `15`, a number that was set to a large or fractional
+  value came back as a float (`2147483647.0`), a color was a number, and a
+  setting without a `default=` had `false`, `""` or `0` as its default. A slider
+  without limits listed `min` 0 and `max` 100. A script that stored a value of
+  its own was listed with that value, also if it was beyond the limits.
+- The warnings. A line that could not be read was skipped and listed as `line N:`
+  and the reason: `bad: unknown type ''`, `'1bad' is not a usable key`,
+  `weird: unknown type 'gizmo'`, `sel: select needs options`, `num: default is
+  not a number`, `'dup' is declared twice`, `'kkkk...' is not a usable key` for a
+  key of 25, 32, 33 and 34 characters, and `clr: default is not a colour`. A setting with a
+  default that could not be read was listed with `0`.
+- The length of a key. A key of 1 and of 24 characters was a setting, and could be
+  changed. A key of 25 characters or more was not read from the header, so a
+  script that had only such a key was answered with 200 and no fields, and a
+  `PATCH` of that key was answered with 422, message `no settings`, and for a
+  script that had another setting with 422, message `unknown setting`.
+- No limits of 12. 14 settings and a `select` with 14 options were listed, and a
+  change of the fourteenth setting worked.
+- The change. 200 with `{"ok":true,"name":"x","error":null}`, the answer of an
+  installation. Every successful change started the script again: a script that
+  counted its starts in its store went up by 1 for each of them, also for `{}` and
+  for a value that was the same. A refused change did not start it, and a
+  `GET` did not either. What the script stored stayed. A script that failed
+  after the restart was answered with 200 and an `error`: `{"message":"attribute_error:
+  'nil' value has no method 'foo'","line":11,"hook":"setup"}`, which `GET
+  /api/v1/apps` listed as well. A later change that made it work cleared the
+  `error`. A counter in an object of the script, which it raised in `draw`, was at
+  126 and at 252 before a change and at 1 right after it, so what the script held
+  in memory was gone.
+- The body. A key given twice counted with its last value. `{}` was answered
+  with 200 and a restart for a script with settings, and with 422, message `no
+  settings`, for one without. An empty body was answered with 422, code
+  `validationFailed`, message `body required`, also with scripting off. `[]`, a
+  string, a number, `null` and `true` were answered with 422, message `expected an
+  object`. Malformed JSON, `NaN`, `Infinity`, an unquoted key and bytes that were no
+  JSON were answered with 400, code `invalidJson`, message `invalid JSON`. `1e999`
+  was answered with 422, message `every: expected a number`.
+- The 422. All have code `validationFailed` and a `field` that is the key,
+  except where noted. A key that the script did not declare: message `unknown
+  setting`, which also held for `a.b`, `WHO`, `who ` and `hint`, and for `""` with
+  no field. A wrong type: `who: expected a string` (a number, `true`, `null`, an
+  array, an object), `on: expected true or false` (`"yes"`, `1`, `null`),
+  `every: expected a number` (`"5"`, `true`, `null`, an array) and `mode: expected
+  a string`. A `select` value that was not offered, also in another case or
+  empty: `mode: not an option`. A text beyond `maxlen`, counted in characters
+  (8 times `ä` was taken): `who: longer than 8 characters`; beyond 256 without a
+  `maxlen`: `t: longer than 256 characters`. A color that was no color:
+  `tint: expected a color` for `1.5`, `12.0`, `true`, `null`, `"red"`, `""`,
+  `"#GG0000"`, `"0xFF0000"`, a text of 8 digits and a list of two. With two keys
+  of which one was refused, the answer named the refused one and nothing was
+  changed.
+- The limits. A number below `min` or above `max` was answered with 200 and set
+  to the nearest limit, for `-5`, `0`, `61`, `1000000`, `10**15`, `10**30` and
+  `1e308`. `7` and `7.5` were kept for a `step` of 5, `3.0` was kept as `3`,
+  and `0.5` was set to `1`. A number setting without limits kept `-5`, `1.5`,
+  `2147483648`, `10**30` and `1e300`, and about ten significant digits
+  (`123456789.123` came back as `123456789.1`, `9007199254740992` as
+  `9007199255000000.0`).
+- The colors. A number from 0 to 16777215, `"#RRGGBB"` in either case, `"#RGB"`,
+  `"RRGGBB"`, `[r, g, b]` and `["HSV", h, s, v]` were taken and listed as the
+  number of the color (`"#00ff00"` as 65280, `["HSV",120,100,100]` as 65280).
+  `"255"` was read as `#225555`. A whole number beyond that range was answered
+  with 200 and changed without a sign: 16777216, 4294967296 and -1 became 0, and
+  4294967295 became 16777215.
+- The text. A text with a newline, a NUL (`\u0000`), a character outside the BMP,
+  a backslash and a quote was kept as it was.
+- The names. A name of 1 to 32 characters of `A-Za-z0-9_-` was taken, and a
+  script named `builtin` had its settings at `/api/v1/apps/builtin/config`. A name
+  of 33 characters, with a space or a `%2F`, with a dot inside, non-ASCII and
+  `active`, `next`, `previous` and `order` were answered with 400, code
+  `invalidName`, message `invalid name`, field `name`. A name that was no script,
+  such as `Time`, `Date`, a missing one and one in another case, was answered with
+  404, code `notFound`, message `no such script`, with the field `name` for the
+  `PATCH` only. `builtin%2Fx` was answered with 404, message `no such app`.
+- The type of the request. Without a `Content-Type`, `application/json`,
+  `application/json; charset=utf-8`, `APPLICATION/JSON` and `application/json;`
+  were taken. `text/plain`, `application/x-www-form-urlencoded` and
+  `application/jsonx` were answered with 415, code `unsupportedMediaType`,
+  message `expected application/json`.
+- The size. A text of 64 KiB and of 1 MiB was answered with 422 for being too
+  long, and a body of 8388608 bytes was read like any other. A body of 8388609
+  bytes and one of 8388619 bytes were answered with 413, code `payloadTooLarge`,
+  message `body exceeds 8388608 bytes`. 2000 keys were answered with 422 for the
+  first one.
+- Two requests at once. Two `PATCH` were both answered with 200, and the value
+  of one of them stayed.
+- Scripting switched off. After a restart of the container with
+  `scriptingEnabled: false`, the `GET` of a script worked, and a `PATCH` was
+  answered with 503, code `unavailable`, message `scripting is off`, also for a
+  key that was not declared, while an empty body was still answered with 422 and
+  a name that did not exist with 404 for the `GET`. Before the restart the
+  `PATCH` worked.
+- The login. With the login on, a request without credentials and one with a
+  wrong password were answered with 401, code `unauthorized`, and the header
+  `WWW-Authenticate: Basic realm="AWTRIX NG"`, for the `GET` and the `PATCH`; the
+  right credentials were taken.
+- The methods. `POST`, `PUT` and `DELETE` were answered with 405 and `allowed:
+  GET, PATCH`, `HEAD` with 405 and an empty body, and `OPTIONS` with 204.
+- Upstream documentation, not seen here: 403 for a clock in setup mode, 507 for
+  not enough memory, 409 `scriptsOnHost` for clocks whose scripts run on a script
+  host, 503 `unavailable` with the message `no scripting` for a build without a
+  scripting platform, and 503 `serviceBusy` with `Retry-After: 2` while a script
+  waits for a web request. The documentation says that settings are limited to 12;
+  this limit was not seen, as 14 were listed. The documentation also says that a
+  removed `@config` line deletes the stored value; this was not tried. Not seen:
+  anything on a clock.
+
 ### Observed by hand
 
 No test checks the following.
