@@ -141,11 +141,13 @@ All notable changes to this package are listed here. The format follows
   `awtrix-linux` only, not on a clock.
 - `scripts.sounds.list()`, `scripts.sounds.upload()`, `scripts.sounds.delete()`
   and `scripts.sounds.delete_all()` on both clients list, store and delete the
-  sounds in the folder of a script. The models `ScriptSound` and
+  sounds in the folder of a script, and `scripts.remove()` removes a script and,
+  unless `sounds=False` is given, its sounds. The models `ScriptSound` and
   `ScriptSoundList` hold what the list answers, and the resources
   `ScriptSoundsResource` and `AsyncScriptSoundsResource` are exported.
   `apps.delete()` keeps the sounds of a script. The hardware tests refuse every
-  request to the sounds of a script.
+  request to the sounds of a script, and a `remove()` with writes allowed sends
+  only the first request.
 - The models and resources `ScriptResult`, `ScriptsResource` and
   `AsyncScriptsResource`. `ScriptResult` and `ConfigWriteResult` share their
   behaviour; the latter is unchanged.

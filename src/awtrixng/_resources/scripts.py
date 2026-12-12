@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import JsonValue
 
+from awtrixng._requests.apps import delete_app
 from awtrixng._requests.scripts import (
     delete_script_sound,
     delete_script_sounds,
@@ -36,7 +37,7 @@ class ScriptSoundsResource:
 
     Nothing here plays a sound. A sound is only listed, stored or deleted. The
     sounds of a script are kept apart from the MP3 files of ``client.audio.mp3``,
-    and a script that is deleted leaves them behind.
+    and a script that is deleted leaves them behind: see ``scripts.remove``.
     """
 
     def __init__(self, client: "AwtrixClient") -> None:
@@ -582,13 +583,51 @@ class ScriptsResource:
         """
         return self._client._send(get_shared_values())
 
+    def remove(self, name: str, *, sounds: bool = True) -> None:
+        """Remove the script ``name``, and by default its sounds as well.
+
+        **The sounds are removed by default.** ``apps.delete(name)`` alone erases
+        the source and the stored data of a script and keeps its sounds, which a
+        script that is installed again under the name uses (upstream
+        documentation, seen on ``awtrix-linux``). This call sends two requests,
+        in this order: ``DELETE /api/v1/apps/{name}``, then, if ``sounds`` is
+        true, ``DELETE /api/v1/apps/script/{name}/sounds``. With ``sounds=False``
+        only the first is sent and the call is ``apps.delete``.
+
+        Both requests can be repeated: the clock answered 200 for a script that
+        was not there, for a built-in name such as ``Date`` (which stays) and for
+        a script without sounds. Nothing is looked at before, no 404 is caught
+        and nothing is rolled back. If the first request fails, the second is not
+        sent. If the second fails, its error is raised as it is, the script is
+        already gone and its sounds are left; repeating the whole call is safe.
+        A folder that could not be written was answered with 200 and the sounds
+        stayed (seen), so ``sounds.list`` shows whether they are gone.
+
+        ``sounds`` must be a ``bool``. ``ValueError`` is raised, and nothing is
+        sent, for a ``sounds`` that is not, and for a ``name`` that is no text or
+        that ``AppName`` refuses; the messages never hold the name, except one of
+        the four reserved words.
+
+        The call is two requests, so it can be half done: the app is gone and the
+        sounds are left if the second request fails for any reason.
+        """
+        if not isinstance(sounds, bool):
+            raise ValueError(  # noqa: TRY004
+                f"sounds must be a bool, not {type(sounds).__name__}"
+            )
+        delete = delete_app(name)
+        delete_sounds = delete_script_sounds(name) if sounds else None
+        self._client._send(delete)
+        if delete_sounds is not None:
+            self._client._send(delete_sounds)
+
 
 class AsyncScriptSoundsResource:
     """The sounds in the folder of a script. Use it as ``client.scripts.sounds``.
 
     Nothing here plays a sound. A sound is only listed, stored or deleted. The
     sounds of a script are kept apart from the MP3 files of ``client.audio.mp3``,
-    and a script that is deleted leaves them behind.
+    and a script that is deleted leaves them behind: see ``scripts.remove``.
     """
 
     def __init__(self, client: "AsyncAwtrixClient") -> None:
@@ -1143,3 +1182,41 @@ class AsyncScriptsResource:
         them in a message.
         """
         return await self._client._send(get_shared_values())
+
+    async def remove(self, name: str, *, sounds: bool = True) -> None:
+        """Remove the script ``name``, and by default its sounds as well.
+
+        **The sounds are removed by default.** ``apps.delete(name)`` alone erases
+        the source and the stored data of a script and keeps its sounds, which a
+        script that is installed again under the name uses (upstream
+        documentation, seen on ``awtrix-linux``). This call sends two requests,
+        in this order: ``DELETE /api/v1/apps/{name}``, then, if ``sounds`` is
+        true, ``DELETE /api/v1/apps/script/{name}/sounds``. With ``sounds=False``
+        only the first is sent and the call is ``apps.delete``.
+
+        Both requests can be repeated: the clock answered 200 for a script that
+        was not there, for a built-in name such as ``Date`` (which stays) and for
+        a script without sounds. Nothing is looked at before, no 404 is caught
+        and nothing is rolled back. If the first request fails, the second is not
+        sent. If the second fails, its error is raised as it is, the script is
+        already gone and its sounds are left; repeating the whole call is safe.
+        A folder that could not be written was answered with 200 and the sounds
+        stayed (seen), so ``sounds.list`` shows whether they are gone.
+
+        ``sounds`` must be a ``bool``. ``ValueError`` is raised, and nothing is
+        sent, for a ``sounds`` that is not, and for a ``name`` that is no text or
+        that ``AppName`` refuses; the messages never hold the name, except one of
+        the four reserved words.
+
+        The call is two requests, so it can be half done: the app is gone and the
+        sounds are left if the second request fails for any reason.
+        """
+        if not isinstance(sounds, bool):
+            raise ValueError(  # noqa: TRY004
+                f"sounds must be a bool, not {type(sounds).__name__}"
+            )
+        delete = delete_app(name)
+        delete_sounds = delete_script_sounds(name) if sounds else None
+        await self._client._send(delete)
+        if delete_sounds is not None:
+            await self._client._send(delete_sounds)
