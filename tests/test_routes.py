@@ -26,7 +26,11 @@ from awtrixng._requests.audio import upload_mp3
 from awtrixng._requests.base import BodyLimit, Operation
 from awtrixng._requests.files import upload_file
 from awtrixng._requests.icons import set_icon_origin
-from awtrixng._requests.scripts import install_script, update_script
+from awtrixng._requests.scripts import (
+    install_script,
+    update_script,
+    upload_script_sound,
+)
 from tests.routes import ROUTES, Route
 
 _PARAMETER = re.compile(r"\{[a-z_]+\}")
@@ -227,6 +231,7 @@ _BODY_LIMITS: dict[Callable[..., Operation[object]], BodyLimit | int] = {
     set_icon_origin: 1024,
     install_script: BodyLimit.NONE,
     update_script: BodyLimit.NONE,
+    upload_script_sound: BodyLimit.NONE,
 }
 
 

@@ -1306,7 +1306,10 @@ without having been run.
   `scripts.update_config`, described below.
 - **Stored data and shared values** are read with `scripts.data` and
   `scripts.shared`, and changed with `scripts.update_data`, described below.
-- **Removing** a script is `apps.delete(name)`.
+- **Removing** a script is `apps.delete(name)`, which keeps the sounds of the
+  script. The sounds are listed, uploaded and deleted with `scripts.sounds.list`,
+  `scripts.sounds.upload`, `scripts.sounds.delete` and
+  `scripts.sounds.delete_all`.
 - **Hardware tests.** The guard of the hardware tests refuses every script
   request, including reads, with every option, so no hardware test reads or
   installs a script.

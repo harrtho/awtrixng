@@ -151,10 +151,10 @@ def test_the_routes_of_the_apps_are_not_caught_by_the_rule(
 def test_the_routes_of_the_scripts_are_decided_on() -> None:
     by_feature = {route.feature: route for route in ROUTES if "/script/" in route.path}
 
-    assert sorted(by_feature) == ["F53", "F54"]
-    assert "F54" in REFUSED_FEATURES
-    assert "F54" not in REVERSIBLE_FEATURES
-    assert "F53" not in REFUSED_FEATURES | REVERSIBLE_FEATURES
+    assert sorted(by_feature) == ["F53", "F54", "F60", "F61", "F62", "F63"]
+    assert {"F54", "F61", "F62", "F63"} <= REFUSED_FEATURES
+    assert not {"F54", "F61", "F62", "F63"} & REVERSIBLE_FEATURES
+    assert not {"F53", "F60"} & (REFUSED_FEATURES | REVERSIBLE_FEATURES)
 
 
 def test_the_update_of_a_script_is_decided_on() -> None:
@@ -771,7 +771,7 @@ def test_the_routes_of_the_data_and_the_shared_values_are_decided_on() -> None:
     )
     assert "F59" in REFUSED_FEATURES
     assert "F59" not in REVERSIBLE_FEATURES
-    assert NEVER_READ_FEATURES == {"F56", "F58", "F64"}
+    assert NEVER_READ_FEATURES == {"F56", "F58", "F60", "F64"}
     assert not {"F58", "F64"} & (REFUSED_FEATURES | REVERSIBLE_FEATURES)
 
 

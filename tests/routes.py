@@ -57,14 +57,18 @@ from awtrixng._requests.icons import (
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.scripts import (
+    delete_script_sound,
+    delete_script_sounds,
     get_script_config,
     get_script_data,
     get_script_source,
     get_shared_values,
     install_script,
+    list_script_sounds,
     update_script,
     update_script_config,
     update_script_data,
+    upload_script_sound,
 )
 from awtrixng._requests.settings import get_settings, reset_settings, update_settings
 from awtrixng.models.audio import RadioStation
@@ -291,6 +295,34 @@ ROUTES: Final = (
         "/api/v1/apps/{name}/data",
         update_script_data,
         {"name": "a", "changes": {"k": 1}},
+    ),
+    Route(
+        "F60",
+        "GET",
+        "/api/v1/apps/script/{name}/sounds",
+        list_script_sounds,
+        {"name": "a"},
+    ),
+    Route(
+        "F61",
+        "POST",
+        "/api/v1/apps/script/{name}/sounds",
+        upload_script_sound,
+        {"name": "a", "data": b"ID3", "sound": "x"},
+    ),
+    Route(
+        "F62",
+        "DELETE",
+        "/api/v1/apps/script/{name}/sounds/{sound}",
+        delete_script_sound,
+        {"name": "a", "sound": "x"},
+    ),
+    Route(
+        "F63",
+        "DELETE",
+        "/api/v1/apps/script/{name}/sounds",
+        delete_script_sounds,
+        {"name": "a"},
     ),
     Route("F64", "GET", "/api/v1/scripts/shared", get_shared_values),
 )

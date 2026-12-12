@@ -81,6 +81,10 @@ a restart of its container:
 | F57 | `PATCH /api/v1/apps/{name}/config` | changes settings of a script, all or none, restarts the script and answers with its error, if it has one; the hardware tests never send it |
 | F58 | `GET /api/v1/apps/{name}/data` | answers with what a script stored, as one object, which is empty for a script that stored nothing and has no settings in it; the hardware tests never send it |
 | F59 | `PATCH /api/v1/apps/{name}/data` | sets the given keys of a script and removes those that are null, restarts the script and answers with its error, if it has one; the hardware tests never send it |
+| F60 | `GET /api/v1/apps/script/{name}/sounds` | lists the sounds in the folder of a script, with the size and the SHA-256 of each and the storage in use; the hardware tests never send it |
+| F61 | `POST /api/v1/apps/script/{name}/sounds` | stores one uploaded sound in the folder of a script, and replaces a sound of that name |
+| F62 | `DELETE /api/v1/apps/script/{name}/sounds/{sound}` | deletes one sound of a script, which need not be installed |
+| F63 | `DELETE /api/v1/apps/script/{name}/sounds` | deletes all sounds of a script and the folder of them, and answers with success if there are none |
 | F64 | `GET /api/v1/scripts/shared` | lists the values that scripts share, by owner and key, with their type and age; the hardware tests never send it |
 
 #### Capabilities

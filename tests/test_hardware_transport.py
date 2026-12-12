@@ -31,10 +31,11 @@ _HOST = "http://clock.invalid"
 
 
 def _concrete(path: str) -> str:
-    """Return a path of a route with a name of the tests and indicator 1."""
+    """Return a path of a route with names of the tests and indicator 1."""
     return (
         path.replace("{id}", "1")
         .replace("{name}", "awtrixng-hw-test")
+        .replace("{sound}", "awtrixng-hw-sound")
         .replace("/*", "/a.gif")
     )
 

@@ -139,6 +139,13 @@ All notable changes to this package are listed here. The format follows
 - The hardware tests refuse every request to the data of a script and to the
   values that scripts share, reads included. The routes were seen on
   `awtrix-linux` only, not on a clock.
+- `scripts.sounds.list()`, `scripts.sounds.upload()`, `scripts.sounds.delete()`
+  and `scripts.sounds.delete_all()` on both clients list, store and delete the
+  sounds in the folder of a script. The models `ScriptSound` and
+  `ScriptSoundList` hold what the list answers, and the resources
+  `ScriptSoundsResource` and `AsyncScriptSoundsResource` are exported.
+  `apps.delete()` keeps the sounds of a script. The hardware tests refuse every
+  request to the sounds of a script.
 - The models and resources `ScriptResult`, `ScriptsResource` and
   `AsyncScriptsResource`. `ScriptResult` and `ConfigWriteResult` share their
   behaviour; the latter is unchanged.

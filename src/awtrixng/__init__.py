@@ -22,7 +22,12 @@ from awtrixng._resources.notifications import (
     AsyncNotificationsResource,
     NotificationsResource,
 )
-from awtrixng._resources.scripts import AsyncScriptsResource, ScriptsResource
+from awtrixng._resources.scripts import (
+    AsyncScriptSoundsResource,
+    AsyncScriptsResource,
+    ScriptSoundsResource,
+    ScriptsResource,
+)
 from awtrixng._resources.settings import AsyncSettingsResource, SettingsResource
 from awtrixng.aio import AsyncAwtrixClient
 from awtrixng.client import AwtrixClient
@@ -171,6 +176,7 @@ __all__ = [
     "AsyncIconsResource",
     "AsyncIndicatorsResource",
     "AsyncNotificationsResource",
+    "AsyncScriptSoundsResource",
     "AsyncScriptsResource",
     "AsyncSettingsResource",
     "AudioCapabilities",
@@ -274,6 +280,7 @@ __all__ = [
     "ScriptResult",
     "ScriptSound",
     "ScriptSoundList",
+    "ScriptSoundsResource",
     "ScriptsResource",
     "Scroll",
     "ScrollDirection",

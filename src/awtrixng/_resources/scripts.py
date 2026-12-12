@@ -6,21 +6,156 @@ from typing import TYPE_CHECKING
 from pydantic import JsonValue
 
 from awtrixng._requests.scripts import (
+    delete_script_sound,
+    delete_script_sounds,
     get_script_config,
     get_script_data,
     get_script_source,
     get_shared_values,
     install_script,
+    list_script_sounds,
+    reword_sound_error,
     update_script,
     update_script_config,
     update_script_data,
+    upload_script_sound,
 )
+from awtrixng._resources.audio import Mp3Source, read_source, read_source_async
 from awtrixng.models.apps import ScriptConfig, ScriptResult, SharedValue
+from awtrixng.models.audio import ScriptSoundList
+from awtrixng.models.names import check_app_name
 
 if TYPE_CHECKING:
     # The clients import this module.
     from awtrixng.aio import AsyncAwtrixClient
     from awtrixng.client import AwtrixClient
+
+
+class ScriptSoundsResource:
+    """The sounds in the folder of a script. Use it as ``client.scripts.sounds``.
+
+    Nothing here plays a sound. A sound is only listed, stored or deleted. The
+    sounds of a script are kept apart from the MP3 files of ``client.audio.mp3``,
+    and a script that is deleted leaves them behind.
+    """
+
+    def __init__(self, client: "AwtrixClient") -> None:
+        self._client = client
+
+    def list(self, name: str) -> ScriptSoundList:
+        """Return the sounds of the script ``name``, with their sizes and hashes.
+
+        A script without sounds gives an empty ``files``. ``used_bytes`` and
+        ``total_bytes`` count the whole storage of the clock, and the sounds were
+        not sorted on ``awtrix-linux``: do not rely on an order. The ``sha256``
+        of a sound matched the SHA-256 of the bytes that were uploaded (seen on
+        ``awtrix-linux``), so a sound that is already there can be left out of an
+        upload.
+
+        ``name`` follows the rule of the name of an app: 1 to 32 letters, digits,
+        underscores or hyphens, and not one of ``active``, ``next``, ``previous``
+        and ``order``. ``ValueError`` is raised, before anything is sent, for a
+        name that does not; the message never holds the name, except one of the
+        four reserved words. The clock refused the same names with 400
+        (``BadRequestError``, code ``invalidName``, seen on ``awtrix-linux``) and
+        told ``Foo`` and ``foo`` apart.
+
+        The sounds are listed for an installed script and also for one that was
+        deleted and left its sounds behind (seen). ``NotFoundError`` (404, ``no
+        such script``, seen) is raised if the clock has neither the script nor a
+        sound of it, also for ``Time`` and ``Date``. The answer must hold a list
+        of files, otherwise ``InvalidResponseError`` is raised. After a restart with
+        scripting switched off and the script still installed, the list, an upload
+        and a delete were answered as usual (seen on ``awtrix-linux``). With a
+        login set, the clock answers 401 (``AuthenticationError``, seen). A busy
+        clock is retried. This only reads and plays nothing.
+        """
+        return self._client._send(list_script_sounds(name))
+
+    def upload(self, name: str, source: Mp3Source, sound: str | None = None) -> None:
+        """Upload a sound to the script ``name``, replacing one of the same name.
+
+        ``source`` is a path (``str`` or ``os.PathLike``) or the data itself as
+        ``bytes``, ``bytearray`` or ``memoryview``. A ``str`` is always a path,
+        never the content. Without ``sound``, a path gives its stem
+        (``boost.mp3`` becomes ``boost``); bytes need a ``sound``. The sound has
+        no ``.mp3`` ending and matches ``[A-Za-z0-9_-]{1,32}``.
+
+        ``ValueError`` is raised, before anything is sent, for a ``name`` that is
+        refused (see ``list``), for bytes without a ``sound``, a ``sound`` or a
+        stem that is not valid, a ``sound`` that ends with ``.mp3`` and a source
+        of another type. The name of the script is checked first, then the sound,
+        and a file is read last. The messages never hold the path, the names or
+        the data. A file that is missing raises ``FileNotFoundError``, a
+        directory ``IsADirectoryError``, and other problems of reading the file
+        ``OSError``. The file is read completely into memory, and the request
+        body is built from it in memory, so a file read from a path or ``bytes``
+        is held twice, and ``bytearray`` or ``memoryview`` data three times,
+        while it is sent. Nothing about the content is checked here and no size
+        limit applies: the clock decides.
+
+        The script must be installed: ``NotFoundError`` (404, ``no such script``,
+        seen) is raised for one that is not, also if it left sounds behind. The
+        clock stores nothing and answers 415 if the data is not an MP3, which is
+        raised as ``ApiError`` with the status 415; only the first bytes are
+        looked at (seen on ``awtrix-linux``: data that starts with ``ID3`` or with
+        an MP3 frame header was taken, empty data, a single byte, text and a WAV
+        header were refused). A sound of the same name is replaced and this
+        returns ``None`` either way. A body above 8 MiB (8388608 bytes, headers
+        of the multipart body included) raises ``PayloadTooLargeError`` (413),
+        and a sound that does not fit in the storage ``InsufficientStorageError``
+        (507, ``write failed``), which keeps the sound that was there before
+        (seen). A folder that could not be written was answered with 507 as well.
+        A script can hold more than 400 sounds there; no limit of their number
+        was met. A busy clock is retried with the same bytes.
+
+        A request that times out is never retried, and the sound may have been
+        stored all the same: ``RequestTimeout`` can be raised for an upload that
+        succeeded. The longer ``upload_timeout`` of the client applies. Nothing
+        is played.
+        """
+        check_app_name(name)
+        try:
+            data, checked = read_source(source, sound)
+        except ValueError as error:
+            raise reword_sound_error(error) from None
+        self._client._send(upload_script_sound(name, data, checked))
+
+    def delete(self, name: str, sound: str) -> None:
+        """Delete the sound ``sound`` of the script ``name``, given without ``.mp3``.
+
+        ``ValueError`` is raised, before anything is sent, for a ``name`` that is
+        refused (see ``list``) and for a ``sound`` that is no text, ends with
+        ``.mp3`` or does not match ``[A-Za-z0-9_-]{1,32}``; the messages never
+        hold the names.
+
+        The script need not be installed: the sounds that a deleted script left
+        behind are deleted the same way (seen on ``awtrix-linux``). A sound that
+        is not there raises ``NotFoundError`` (404, ``no such MP3``, seen), also
+        for the second delete of the same sound and for a script that is not
+        there, so **this is not idempotent**; use ``delete_all`` for a call that
+        can be repeated. The folder of the script goes with its last sound. With
+        a folder that could not be written, the clock answered 404 ``no such
+        MP3`` while the sound stayed listed (seen). A sound that is playing is
+        stopped (upstream documentation). Nothing is played.
+        """
+        self._client._send(delete_script_sound(name, sound))
+
+    def delete_all(self, name: str) -> None:
+        """Delete all the sounds of the script ``name``, and the folder of them.
+
+        The script stays installed. ``ValueError`` is raised, before anything is
+        sent, for a ``name`` that is refused (see ``list``).
+
+        **This is idempotent:** the clock answered 200 when there was nothing to
+        delete, for a script that is not installed and for a second call (seen on
+        ``awtrix-linux``), so a typo in the name is not noticed. A name in
+        another case is another script there. With a folder that could not be
+        written, the clock answered 200 and left the sounds in place, so a list
+        shows whether they are gone. A sound that is playing is stopped (upstream
+        documentation). Nothing is played.
+        """
+        self._client._send(delete_script_sounds(name))
 
 
 class ScriptsResource:
@@ -32,6 +167,7 @@ class ScriptsResource:
 
     def __init__(self, client: "AwtrixClient") -> None:
         self._client = client
+        self.sounds = ScriptSoundsResource(client)
 
     def source(self, name: str) -> str:
         """Read the source of the script ``name`` as text.
@@ -447,6 +583,135 @@ class ScriptsResource:
         return self._client._send(get_shared_values())
 
 
+class AsyncScriptSoundsResource:
+    """The sounds in the folder of a script. Use it as ``client.scripts.sounds``.
+
+    Nothing here plays a sound. A sound is only listed, stored or deleted. The
+    sounds of a script are kept apart from the MP3 files of ``client.audio.mp3``,
+    and a script that is deleted leaves them behind.
+    """
+
+    def __init__(self, client: "AsyncAwtrixClient") -> None:
+        self._client = client
+
+    async def list(self, name: str) -> ScriptSoundList:
+        """Return the sounds of the script ``name``, with their sizes and hashes.
+
+        A script without sounds gives an empty ``files``. ``used_bytes`` and
+        ``total_bytes`` count the whole storage of the clock, and the sounds were
+        not sorted on ``awtrix-linux``: do not rely on an order. The ``sha256``
+        of a sound matched the SHA-256 of the bytes that were uploaded (seen on
+        ``awtrix-linux``), so a sound that is already there can be left out of an
+        upload.
+
+        ``name`` follows the rule of the name of an app: 1 to 32 letters, digits,
+        underscores or hyphens, and not one of ``active``, ``next``, ``previous``
+        and ``order``. ``ValueError`` is raised, before anything is sent, for a
+        name that does not; the message never holds the name, except one of the
+        four reserved words. The clock refused the same names with 400
+        (``BadRequestError``, code ``invalidName``, seen on ``awtrix-linux``) and
+        told ``Foo`` and ``foo`` apart.
+
+        The sounds are listed for an installed script and also for one that was
+        deleted and left its sounds behind (seen). ``NotFoundError`` (404, ``no
+        such script``, seen) is raised if the clock has neither the script nor a
+        sound of it, also for ``Time`` and ``Date``. The answer must hold a list
+        of files, otherwise ``InvalidResponseError`` is raised. After a restart with
+        scripting switched off and the script still installed, the list, an upload
+        and a delete were answered as usual (seen on ``awtrix-linux``). With a
+        login set, the clock answers 401 (``AuthenticationError``, seen). A busy
+        clock is retried. This only reads and plays nothing.
+        """
+        return await self._client._send(list_script_sounds(name))
+
+    async def upload(
+        self, name: str, source: Mp3Source, sound: str | None = None
+    ) -> None:
+        """Upload a sound to the script ``name``, replacing one of the same name.
+
+        ``source`` is a path (``str`` or ``os.PathLike``) or the data itself as
+        ``bytes``, ``bytearray`` or ``memoryview``. A ``str`` is always a path,
+        never the content. Without ``sound``, a path gives its stem
+        (``boost.mp3`` becomes ``boost``); bytes need a ``sound``. The sound has
+        no ``.mp3`` ending and matches ``[A-Za-z0-9_-]{1,32}``.
+
+        ``ValueError`` is raised, before anything is sent, for a ``name`` that is
+        refused (see ``list``), for bytes without a ``sound``, a ``sound`` or a
+        stem that is not valid, a ``sound`` that ends with ``.mp3`` and a source
+        of another type. The name of the script is checked first, then the sound,
+        and a file is read last. The messages never hold the path, the names or
+        the data. A file that is missing raises ``FileNotFoundError``, a
+        directory ``IsADirectoryError``, and other problems of reading the file
+        ``OSError``. The file is read completely into memory, and the request
+        body is built from it in memory, so a file read from a path or ``bytes``
+        is held twice, and ``bytearray`` or ``memoryview`` data three times,
+        while it is sent. Nothing about the content is checked here and no size
+        limit applies: the clock decides.
+
+        The script must be installed: ``NotFoundError`` (404, ``no such script``,
+        seen) is raised for one that is not, also if it left sounds behind. The
+        clock stores nothing and answers 415 if the data is not an MP3, which is
+        raised as ``ApiError`` with the status 415; only the first bytes are
+        looked at (seen on ``awtrix-linux``: data that starts with ``ID3`` or with
+        an MP3 frame header was taken, empty data, a single byte, text and a WAV
+        header were refused). A sound of the same name is replaced and this
+        returns ``None`` either way. A body above 8 MiB (8388608 bytes, headers
+        of the multipart body included) raises ``PayloadTooLargeError`` (413),
+        and a sound that does not fit in the storage ``InsufficientStorageError``
+        (507, ``write failed``), which keeps the sound that was there before
+        (seen). A folder that could not be written was answered with 507 as well.
+        A script can hold more than 400 sounds there; no limit of their number
+        was met. A busy clock is retried with the same bytes.
+
+        A request that times out is never retried, and the sound may have been
+        stored all the same: ``RequestTimeout`` can be raised for an upload that
+        succeeded. The longer ``upload_timeout`` of the client applies. Nothing
+        is played.
+        """
+        check_app_name(name)
+        try:
+            data, checked = await read_source_async(source, sound)
+        except ValueError as error:
+            raise reword_sound_error(error) from None
+        await self._client._send(upload_script_sound(name, data, checked))
+
+    async def delete(self, name: str, sound: str) -> None:
+        """Delete the sound ``sound`` of the script ``name``, given without ``.mp3``.
+
+        ``ValueError`` is raised, before anything is sent, for a ``name`` that is
+        refused (see ``list``) and for a ``sound`` that is no text, ends with
+        ``.mp3`` or does not match ``[A-Za-z0-9_-]{1,32}``; the messages never
+        hold the names.
+
+        The script need not be installed: the sounds that a deleted script left
+        behind are deleted the same way (seen on ``awtrix-linux``). A sound that
+        is not there raises ``NotFoundError`` (404, ``no such MP3``, seen), also
+        for the second delete of the same sound and for a script that is not
+        there, so **this is not idempotent**; use ``delete_all`` for a call that
+        can be repeated. The folder of the script goes with its last sound. With
+        a folder that could not be written, the clock answered 404 ``no such
+        MP3`` while the sound stayed listed (seen). A sound that is playing is
+        stopped (upstream documentation). Nothing is played.
+        """
+        await self._client._send(delete_script_sound(name, sound))
+
+    async def delete_all(self, name: str) -> None:
+        """Delete all the sounds of the script ``name``, and the folder of them.
+
+        The script stays installed. ``ValueError`` is raised, before anything is
+        sent, for a ``name`` that is refused (see ``list``).
+
+        **This is idempotent:** the clock answered 200 when there was nothing to
+        delete, for a script that is not installed and for a second call (seen on
+        ``awtrix-linux``), so a typo in the name is not noticed. A name in
+        another case is another script there. With a folder that could not be
+        written, the clock answered 200 and left the sounds in place, so a list
+        shows whether they are gone. A sound that is playing is stopped (upstream
+        documentation). Nothing is played.
+        """
+        await self._client._send(delete_script_sounds(name))
+
+
 class AsyncScriptsResource:
     """The scripts of the clock: reading, installing, updating, configuring and sharing them.
 
@@ -456,6 +721,7 @@ class AsyncScriptsResource:
 
     def __init__(self, client: "AsyncAwtrixClient") -> None:
         self._client = client
+        self.sounds = AsyncScriptSoundsResource(client)
 
     async def source(self, name: str) -> str:
         """Read the source of the script ``name`` as text.

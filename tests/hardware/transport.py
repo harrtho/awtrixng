@@ -94,7 +94,9 @@ The rules, in this order:
    these two paths without the slash, is refused by a rule of its own, with every
    option and before the table of routes is looked at. Reading a source (F53) is
    refused as well as installing (F54) and updating a script, as the scripts and
-   their source are the property of the owner and no test reads them. The
+   their source are the property of the owner and no test reads them. The sounds
+   of a script lie below the same path: listing them (F60) is refused as well as
+   uploading (F61) and deleting one or all of them (F62, F63). The
    message of such a refusal never holds the path, as it holds the name of a
    script.
 12. The settings of a script. Any request, with any method, whose normalized path
@@ -183,7 +185,10 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # is refused in the same way, by the rule for the settings of a script. F59 changes
 # the data of a script and restarts it, and is refused with every option. F58 reads
 # the data of a script and F64 the values that scripts share: both are refused by
-# the rules for them, and are in neither of the two sets.
+# the rules for them, and are in neither of the two sets. F61, F62 and F63 store and
+# delete the sounds of a script, which belong to the owner, and are refused with
+# every option; F60 lists them and is refused by the rule for the scripts, so it is
+# in neither of the two sets.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F17",
@@ -208,12 +213,15 @@ REFUSED_FEATURES: Final = frozenset(
         "F55",
         "F57",
         "F59",
+        "F61",
+        "F62",
+        "F63",
     }
 )
 # The features that only read, and that no request may ever reach: each is
 # refused with every option by a rule of its own, and no route of them is let
 # through the table of the routes that are read.
-NEVER_READ_FEATURES: Final = frozenset({"F56", "F58", "F64"})
+NEVER_READ_FEATURES: Final = frozenset({"F56", "F58", "F60", "F64"})
 # Apps and notifications of the tests have this prefix, and no others may be
 # pushed, deleted or dismissed. The path is lower case when it is compared.
 NAME_PREFIX: Final = "awtrixng-hw-"

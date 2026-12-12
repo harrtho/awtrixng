@@ -7,8 +7,10 @@ from typing import Final
 
 from pydantic import JsonValue, TypeAdapter
 
+from awtrixng._requests.audio import check_mp3_name
 from awtrixng._requests.base import (
     BodyLimit,
+    FilePart,
     Operation,
     RawContent,
     Requirement,
@@ -20,6 +22,7 @@ from awtrixng._requests.base import (
 )
 from awtrixng._requests.files import _is_text_for_the_wire
 from awtrixng.models.apps import ScriptConfig, ScriptResult, SharedValue
+from awtrixng.models.audio import ScriptSoundList
 from awtrixng.models.colors import Color, Hsv, _color_to_wire
 from awtrixng.models.names import check_app_name
 
@@ -28,6 +31,8 @@ _UPDATE_PATH: Final = "/api/v1/apps/script-update"
 _APPS_PATH: Final = "/api/v1/apps"
 _SHARED_PATH: Final = "/api/v1/scripts/shared"
 _CONTENT_TYPE: Final = "text/plain; charset=utf-8"
+_SOUND_FIELD: Final = "file"
+_SOUND_CONTENT_TYPE: Final = "audio/mpeg"
 # The key of a setting, as the clock accepts it in the header of a script.
 _SETTING_KEY: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,23}")
 # How many lists and objects may be nested in one value of the data of a script. The
@@ -654,3 +659,146 @@ def get_shared_values() -> Operation[list[SharedValue]]:
     (``AuthenticationError``, seen). A busy clock is retried.
     """
     return Operation(method="GET", path=_SHARED_PATH, parse=list_parser(SharedValue))
+
+
+def check_sound(sound: str) -> str:
+    """Return the name of a sound without ``.mp3``, after it has been checked.
+
+    ``ValueError`` is raised as for the name of an MP3 file, but its message
+    speaks of a sound, and never holds the value.
+    """
+    try:
+        return check_mp3_name(sound)
+    except ValueError as error:
+        raise reword_sound_error(error) from None
+
+
+def reword_sound_error(error: ValueError) -> ValueError:
+    """Return the error with "a sound" for "a name" in its message.
+
+    The checks of the name of an MP3 file are shared with the sounds of a script,
+    whose argument is called ``sound``. The message holds no value, so the new
+    one holds none either.
+    """
+    text = str(error).replace("a name", "a sound").replace("name must", "sound must")
+    return ValueError(text)
+
+
+def _sounds_path(name: str) -> str:
+    """Return the path of the sounds of a script, after the name was checked."""
+    return f"{_script_path(name)}/sounds"
+
+
+def list_script_sounds(name: str) -> Operation[ScriptSoundList]:
+    """Read the sounds in the folder of the script ``name``, with their hashes.
+
+    The request is a ``GET`` without a body and a query. The answer must hold a
+    list of files, otherwise ``InvalidResponseError`` is raised. A script without
+    sounds is answered with an empty list. Nothing is played.
+
+    ``name`` must follow the rule of the name of an app: 1 to 32 letters, digits,
+    underscores or hyphens, and none of ``active``, ``next``, ``previous`` and
+    ``order``. ``ValueError`` is raised for any other name, before anything is
+    sent; the message never holds the name, except one of the four reserved
+    words. ``awtrix-linux`` refused the same names with 400 (``BadRequestError``,
+    code ``invalidName``, field ``name``) and told ``Foo`` and ``foo`` apart.
+
+    The sounds were listed for an installed script, and also for one that was
+    deleted and left its sounds behind (``DELETE /api/v1/apps/{name}`` keeps
+    them). 404 (``NotFoundError``, ``no such script``) was the answer when the
+    clock had neither the script nor a sound of it, also for ``Time`` and
+    ``Date``. With a login set, the clock answers 401 (``AuthenticationError``). ``HEAD`` was answered
+    with 405 and is not used. A busy clock is retried.
+    """
+    return Operation(
+        method="GET", path=_sounds_path(name), parse=model_parser(ScriptSoundList)
+    )
+
+
+def upload_script_sound(
+    name: str, data: bytes | bytearray | memoryview, sound: str
+) -> Operation[None]:
+    """Upload ``data`` as the sound ``sound`` of the script ``name``.
+
+    ``sound`` is without ``.mp3``. The body is multipart, with one file in the
+    field ``file`` that is called ``<sound>.mp3`` and has the type ``audio/mpeg``.
+    It is built in memory: while it is sent, ``bytes`` are held twice and
+    ``bytearray`` and ``memoryview`` data three times, as they are copied first.
+    The size is not limited here and nothing about the content is checked.
+
+    ``ValueError`` is raised, before anything is sent, for a ``name`` that
+    follows no rule of the name of an app (see ``list_script_sounds``), for a
+    ``sound`` that is no text, ends with ``.mp3`` or does not match
+    ``[A-Za-z0-9_-]{1,32}``, and for ``data`` that is no ``bytes``,
+    ``bytearray`` or ``memoryview``. The checks are made in this order, and the
+    messages never hold the values.
+
+    A sound of that name is replaced (seen on ``awtrix-linux``: the size and the
+    hash changed). The script must be installed: 404 (``NotFoundError``, ``no
+    such script``) was the answer for a script that was deleted and still had
+    sounds. The clock decides about the content: it took data that starts with
+    ``ID3`` and data that starts with ``FF`` and a second byte of ``E0``, ``F3``,
+    ``FA``, ``FB`` or ``FF``. It refused empty data, a single byte, ``FF 00``,
+    ``FE FB``, text, a WAV header and Ogg data with 415 (``ApiError``, ``expected
+    MP3``) and stored nothing then. Only the first bytes were checked. A body
+    above 8 MiB (8388608 bytes, the whole body) was refused with 413
+    (``PayloadTooLargeError``), and a sound that did not fit in the storage with
+    507 (``InsufficientStorageError``, ``write failed``), which kept the sound
+    that was there before. A busy clock is retried with the same bytes. The
+    longer upload timeout applies, and a request that times out is never
+    retried.
+    """
+    path = _sounds_path(name)
+    checked = check_sound(sound)
+    if not isinstance(data, bytes | bytearray | memoryview):
+        raise ValueError(  # noqa: TRY004
+            f"data must be bytes, not {type(data).__name__}"
+        )
+    return Operation(
+        method="POST",
+        path=path,
+        files=(
+            FilePart(_SOUND_FIELD, f"{checked}.mp3", bytes(data), _SOUND_CONTENT_TYPE),
+        ),
+        parse=parse_ok,
+        body_limit=BodyLimit.NONE,
+    )
+
+
+def delete_script_sound(name: str, sound: str) -> Operation[None]:
+    """Delete the sound ``sound`` of the script ``name``, given without ``.mp3``.
+
+    ``ValueError`` is raised, before anything is sent, for a ``name`` that
+    follows no rule of the name of an app (see ``list_script_sounds``) and for a
+    ``sound`` that is no text, ends with ``.mp3`` or does not match
+    ``[A-Za-z0-9_-]{1,32}``; the messages never hold the values.
+
+    The script need not be installed: the sounds that a deleted script left
+    behind are deleted the same way (seen on ``awtrix-linux``). A sound that is
+    not there is answered with 404 (``NotFoundError``, ``no such MP3``), also for
+    a script that is not there and for the second delete of the same sound, so
+    the call is not idempotent. The folder of the script goes with its last
+    sound.
+    """
+    path = _sounds_path(name)
+    return Operation(
+        method="DELETE",
+        path=f"{path}/{quote_segment(check_sound(sound))}",
+        parse=parse_ok,
+    )
+
+
+def delete_script_sounds(name: str) -> Operation[None]:
+    """Delete all the sounds of the script ``name``, and the folder of them.
+
+    ``ValueError`` is raised, before anything is sent, for a ``name`` that
+    follows no rule of the name of an app (see ``list_script_sounds``); the
+    message never holds the name.
+
+    The script itself stays. The answer was 200 when there was nothing to delete
+    and for a script that is not installed, also for ``Time`` and for the second
+    call, so the call is idempotent (seen on ``awtrix-linux``). A name in
+    another case is another script there. With a folder that could not be
+    written, the clock answered 200 and left the sounds in place.
+    """
+    return Operation(method="DELETE", path=_sounds_path(name), parse=parse_ok)
