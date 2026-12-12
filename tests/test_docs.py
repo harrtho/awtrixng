@@ -86,6 +86,15 @@ from awtrixng._requests.icons import (
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.limits import LARGE_LIMIT, check_size, payload_too_large
 from awtrixng._requests.notifications import dismiss_notification, send_notification
+from awtrixng._requests.scripts import (
+    get_script_config,
+    get_script_data,
+    get_script_source,
+    install_script,
+    update_script,
+    update_script_config,
+    update_script_data,
+)
 from awtrixng._requests.settings import reset_settings, update_settings
 from awtrixng._resources.audio import read_source
 from awtrixng._resources.files import _read_source as read_file_source
@@ -120,6 +129,43 @@ def _origin_too_large() -> None:
     size = len(encode_json(operation.json_body))
     assert check_size(operation.body_limit, size).name == "REFUSE"
     raise payload_too_large(operation.body_limit, size)
+
+
+def _nested(levels: int) -> object:
+    value: Any = 1
+    for _ in range(levels):
+        value = {"a": value}
+    return value
+
+
+def _itself() -> object:
+    value: list[Any] = []
+    value.append(value)
+    return value
+
+
+def _data_too_large() -> None:
+    operation = update_script_data("a", {"k": "x" * (LARGE_LIMIT + 1)})
+    size = len(encode_json(operation.json_body))
+    assert check_size(operation.body_limit, size).name == "REFUSE"
+    raise payload_too_large(operation.body_limit, size)
+
+
+def _config_too_large() -> None:
+    operation = update_script_config("a", {"k": "x" * (LARGE_LIMIT + 1)})
+    size = len(encode_json(operation.json_body))
+    assert check_size(operation.body_limit, size).name == "REFUSE"
+    raise payload_too_large(operation.body_limit, size)
+
+
+def _too_many_values() -> None:
+    # A list of ten copies of a list, thirteen times: 10**13 values to look at.
+    value: list[Any] = [1]
+    for _ in range(12):
+        value = [value] * 10
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("awtrixng._requests.scripts._MAX_DATA_NODES", 1000)
+        update_script_data("a", {"k": value})
 
 
 # A phrase of a row of the table in the readme, a call that the row says is
@@ -950,6 +996,134 @@ _CASES: list[_Case] = [
                 ValueError,
             ),
         )
+    ),
+    # Scripts.
+    *(
+        ("A script name that is empty, longer than 32", call, ValueError)
+        for call in (
+            lambda: get_script_source(""),
+            lambda: get_script_source("order"),
+            lambda: install_script("active", "x"),
+            lambda: install_script("a" * 33, "x"),
+            lambda: update_script("a b", "x", expected_source=None),
+            lambda: get_script_config("next"),
+            lambda: update_script_config("previous", {"a": 1}),
+            lambda: get_script_data("order"),
+            lambda: update_script_data("a.b", {"a": 1}),
+            lambda: get_script_data(5),  # type: ignore[arg-type]
+        )
+    ),
+    *(
+        ("A `source` of `scripts.install` or `scripts.update`", call, ValueError)
+        for call in (
+            lambda: install_script("a", 5),  # type: ignore[arg-type]
+            lambda: install_script("a", "\ud800"),
+            lambda: update_script("a", 5, expected_source=None),  # type: ignore[arg-type]
+            lambda: update_script("a", "x", expected_source=5),  # type: ignore[arg-type]
+            lambda: update_script("a", "x", expected_source="\ud800"),
+        )
+    ),
+    *(
+        ("The `changes` of `scripts.update_config` and", call, ValueError)
+        for call in (
+            lambda: update_script_config("a", {}),
+            lambda: update_script_config("a", [1]),  # type: ignore[arg-type]
+            lambda: update_script_data("a", {}),
+            lambda: update_script_data("a", ["k"]),  # type: ignore[arg-type]
+        )
+    ),
+    *(
+        ("A key in the `changes` of `scripts.update_config`", call, ValueError)
+        for call in (
+            lambda: update_script_config("a", {5: 1}),  # type: ignore[dict-item]
+            lambda: update_script_config("a", {"1a": 1}),
+            lambda: update_script_config("a", {"a" * 25: 1}),
+            lambda: update_script_config("a", {"a": None}),
+            lambda: update_script_config("a", {"a": [1]}),
+            lambda: update_script_config("a", {"a": {"b": 1}}),
+            lambda: update_script_config("a", {"a": b"x"}),
+            lambda: update_script_config("a", {"a": {1}}),
+            lambda: update_script_config("a", {"a": (1,)}),
+            lambda: update_script_config("a", {"a": math.nan}),
+            lambda: update_script_config("a", {"a": math.inf}),
+            lambda: update_script_config("a", {"a": "\ud800"}),
+            lambda: update_script_config("a", {"a": 10**4400}),
+        )
+    ),
+    *(
+        ("A key in the `changes` of `scripts.update_data`", call, ValueError)
+        for call in (
+            lambda: update_script_data("a", {"": 1}),
+            lambda: update_script_data("a", {5: 1}),  # type: ignore[dict-item]
+            lambda: update_script_data("a", {"\ud800": 1}),
+            lambda: update_script_data("a", {"k": {5: 1}}),
+            lambda: update_script_data("a", {"k": [{"\ud800": 1}]}),
+        )
+    ),
+    *(
+        ("A NUL in a text or in a key", call, ValueError)
+        for call in (
+            lambda: update_script_data("a", {"k": "a\x00b"}),
+            lambda: update_script_data("a", {"a\x00b": 1}),
+            lambda: update_script_data("a", {"k": {"a\x00b": 1}}),
+            lambda: update_script_data("a", {"k": ["a\x00b"]}),
+        )
+    ),
+    *(
+        ("A whole number in the `changes` of `scripts.update_data`", call, ValueError)
+        for call in (
+            lambda: update_script_data("a", {"k": 2**63}),
+            lambda: update_script_data("a", {"k": -(2**63) - 1}),
+            lambda: update_script_data("a", {"k": [2**64]}),
+        )
+    ),
+    *(
+        ("A `float` in the `changes` of `scripts.update_data`", call, ValueError)
+        for call in (
+            lambda: update_script_data("a", {"k": 3.4028234663852888e38}),
+            lambda: update_script_data("a", {"k": -3.45e38}),
+            lambda: update_script_data("a", {"k": 1e300}),
+            lambda: update_script_data("a", {"k": math.nan}),
+            lambda: update_script_data("a", {"k": -math.inf}),
+        )
+    ),
+    *(
+        (
+            "A value in the `changes` of `scripts.update_data` that is nested",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: update_script_data("a", {"k": _nested(15)}),
+            lambda: update_script_data("a", {"k": _itself()}),
+        )
+    ),
+    (
+        "`changes` of `scripts.update_data` that hold more than",
+        _too_many_values,
+        ValueError,
+    ),
+    *(
+        ("A `Color`, an `Hsv`, `bytes`", call, ValueError)
+        for call in (
+            lambda: update_script_data("a", {"k": Color(1, 2, 3)}),
+            lambda: update_script_data("a", {"k": Hsv(1, 2, 3)}),
+            lambda: update_script_data("a", {"k": b"x"}),
+            lambda: update_script_data("a", {"k": {1}}),
+            lambda: update_script_data("a", {"k": (1, 2)}),
+            lambda: update_script_data("a", {"k": [(1, 2)]}),
+            lambda: update_script_data("a", {"k": object()}),
+        )
+    ),
+    (
+        "A body of `scripts.update_data` or `scripts.update_config`",
+        _data_too_large,
+        PayloadTooLargeError,
+    ),
+    (
+        "A body of `scripts.update_data` or `scripts.update_config`",
+        _config_too_large,
+        PayloadTooLargeError,
     ),
     # Size.
     ("A request body of more than 2 MiB", _too_large, PayloadTooLargeError),
