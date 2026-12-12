@@ -1912,6 +1912,153 @@ name; the settings of a built-in app are at `/api/v1/apps/builtin/{name}/config`
   removed `@config` line deletes the stored value; this was not tried. Not seen:
   anything on a clock.
 
+#### Script data and shared values
+
+Seen on `awtrix-linux` 1.3.0 with probes in a container of its own, and partly
+checked by `tests/integration/test_scripts.py`: the stored types, the empty data,
+the change of keys with the others kept, the removal of a key, the restart, a
+nested mapping that is replaced, text outside of the first plane, a restart that
+fails in `setup`, the names, a key that is a setting, and the shared values with
+their types, age, order and what drops them. The rest was seen by the probes
+only, and their output is not part of the repository. Nothing here was seen on a
+TC001 or a TC002, and no probe played a sound. The routes are `GET` and `PATCH
+/api/v1/apps/{name}/data`, with one segment as the name, and `GET
+/api/v1/scripts/shared`.
+
+- The read. 200 with one JSON object. A script that stored nothing, and one that
+  did not compile, were answered with `{}`. The settings of the script were not in
+  it, and a key that the script cleared with `store.set(key, nil)` was gone, while
+  a nil inside a list or a mapping stayed `null`. The keys came in no order that
+  matches the order of writing. The types stayed: whole numbers, floats, `true`,
+  `false`, texts (also `""` and characters outside of the first plane), lists,
+  mappings, nested ones and empty ones. A script named `builtin` or `data` had its
+  own data under its name. The data was kept after a restart of the container.
+- The floats. A float came back with 6 significant digits (`123456789.125` as
+  `1.23457e+08`, `3.14159265...` as `3.14159`). `2.0` came back as `2`. `-0.0`
+  came back as `-0`, and as `0` once the script had been restarted. `1e-300` was
+  stored as `0`. A float of 3.5e38 and more (also `1e39`, `1e300` and `1e400`) was
+  not stored, and a key that was stored before was removed. `1e38` was kept.
+  The threshold was tried more closely: `3.4e38`, `3.40282346e38`,
+  `3.4028234663852886e38` and `3.4028235e38` were kept (as `3.4e+38` and
+  `3.40282e+38`), and `3.45e38` and `3.5e38` were not stored. The same held for
+  the negative numbers, and for the literals that a script gave to `shared.set`
+  (`3.4028235e38` was kept as `real`, `3.45e38` and `3.5e38` gave `real` with
+  `null`). `NaN`, `Infinity` and `-Infinity` as JSON were answered with 400.
+- The whole numbers. Numbers up to the range of 64 bits (-2**63 to 2**63 - 1) were
+  kept exactly. `123456789012345678901234567890` came back as
+  `-4362896299872285998`, `2**64` as `0` and `2**63` as `-2**63`, all with 200.
+- The change. 200 with `{"ok":true,"name":"x","error":null}`, the answer of an
+  installation. A key that was given was set, and added if it was not there. A
+  value of `null` removed the key, and a key that was not there was a restart and
+  nothing else. Keys that were not given were kept. A nested mapping replaced the
+  stored one (`{"b":3}` after `{"a":1,"b":2}` left `{"b":3}`), and a `null` inside
+  it stayed a `null`. A key given twice counted with its last value. Every
+  successful change started the script again: a script that counted its starts in
+  its store went up by 1 for each of them, also for `{}` and for a key that was
+  not there, and `init` read the value that had just been written. A refused
+  change did not start it. A script that failed after the restart was answered
+  with 200 and an `error` with `message`, `line` and the `hook` `setup`, the
+  values were saved, `GET /api/v1/apps` listed the error, and a later change that
+  made it work cleared it. What the script shared was dropped by the restart.
+- The keys. Every key that was tried was taken and kept flat: the empty one, 1,
+  24, 25, 32, 64, 256 and 1024 characters, spaces, dots (`a.b` was one key),
+  hyphens, non-ASCII, a leading digit, emoji, a tab, a slash, a quote, a
+  backslash, `__proto__` and a key that the script writes itself.
+- The text. A character outside of the first plane was stored as it was sent in
+  UTF-8. Sent as the escape of its two halves (`\ud83d\ude00`) or as one half, it
+  was stored as replacement characters. Bytes that were no UTF-8 were taken. A
+  text with a NUL (`\u0000`) was answered with 200 and **all the data of the
+  script was gone** afterwards.
+- The body. `{}` was answered with 200 and a restart. An empty body was answered
+  with 422, code `validationFailed`, message `body required`, also with scripting
+  off. `[]`, `null`, a number and a string were answered with 422, message
+  `expected an object`. Malformed JSON, trailing text, a byte order mark, single
+  quotes and a trailing comma were answered with 400, code `invalidJson`, message
+  `invalid JSON`. Without a `Content-Type`, `application/json`, with a charset and
+  in capitals were taken, and `text/plain`, `application/merge-patch+json` and
+  `application/x-www-form-urlencoded` were answered with 415, code
+  `unsupportedMediaType`, message `expected application/json`.
+- A key that is a setting. A body with a key that the script declared as a
+  setting was answered with 422, code `validationFailed`, message `'who' is a
+  setting; use /config`, field the key. With another key in the same body,
+  nothing was written and the script was not restarted.
+- The nesting. A list in 15 levels and a mapping in 14 were taken, and one level
+  more was answered with 400, code `invalidJson`. A list of 100 or 1000 levels was
+  answered with 400.
+- The size. Bodies of 1 KiB, 64 KiB, 70 KiB and 1 MiB were taken. The bodies of
+  8388607 and of 8388608 bytes were answered with 200, and a body of 8388609
+  bytes and more with 413, code `payloadTooLarge`, message `body exceeds 8388608
+  bytes`. The value in the three bodies at that edge was not stored in any of
+  them, also in the two that were answered with 200, which is above the 7 MiB
+  that the data kept. The library refuses a body above its own limit of the
+  platform first: 2 MiB, and 8192 bytes for `esp32` and `esp32s3`, before a
+  request is sent. The figures of 8 MiB and 7 MiB are what `awtrix-linux` did,
+  and they are no limits of a clock. 100, 1000 and 5000 keys were taken. With about 7
+  MiB of data (seven values of 1 MiB), a further value of 1 MiB was answered with
+  200 and **was not stored**, and the same for the five that followed; the data
+  kept the seven. No 507 was seen. A change that removed the values made room
+  again.
+- Two requests at once. Two `PATCH` with different keys were both answered with
+  200, and both keys were stored.
+- The names.
+  - A script that did not exist, `Time`, `Date` and one in another case were
+    answered with 404, code `notFound`, message `no such script`.
+  - The `PATCH` gave the field `name` with it, the `GET` did not.
+  - A name of 33 characters, one with a space, and the paths `/data/` and
+    `/datax` were answered with 400, code `invalidName`.
+- Scripting switched off. After a restart of the container with
+  `scriptingEnabled: false`, the `GET` of the data still answered 200 with the
+  stored data, and the `PATCH` was answered with 503, code `unavailable`, message
+  `scripting is off`, while an empty body was still answered with 422. The data was
+  there when scripting was switched on again.
+- The login.
+  - With the login on, a request without credentials and one with a wrong
+    password were answered with 401, code `unauthorized`.
+  - This held for the `GET` and the `PATCH` of the data and for the shared values.
+  - The right credentials were taken.
+- The methods. The data route answered `POST`, `PUT` and `DELETE` with 405 and
+  `allowed: GET, PATCH`, `HEAD` with 405 and an empty body, and `OPTIONS` with 204.
+  The route of the shared values answered `POST`, `PUT`, `PATCH`, `DELETE` and
+  `HEAD` with 405 and `allowed: GET`.
+- The shared values. 200 with a list, `[]` when nothing was shared. An entry has
+  `owner`, `key`, `type`, `value` and `ageMs`, which is a whole number and grew
+  with the time. The types `int`, `real`, `bool` and `string` were all seen. A
+  float with no fraction (`2.0`) was `real` with the value `2`, a float that does
+  not fit in 32 bits (`1e300`) and an infinity were `real` with `null`, and
+  `-0.0` was `-0`. A whole number up to 64 bits (`9007199254740993`) was an
+  `int`.
+  - The order. The list was sorted by owner and then by key, in the order of the
+    bytes of the text. An owner with a capital letter came before every owner in
+    small letters, and `_` and digits were placed by their bytes as well.
+  - The keys. Only a key of 1 to 24 characters of `A-Za-z0-9_-` and a single
+    value was taken. `shared.set` of the script answered `false` for a list, a
+    mapping, a dot, a space, an empty key and a key of 25 characters. 300 keys
+    and a text of 10000 characters were taken.
+  - Removing and restarting. A value that a script shared was gone when the
+    script was removed. It was gone after the script was installed again or
+    changed by a `PATCH` of its data, and shared again only if the script shares
+    it when it starts: a value that it shared in `setup` only when a key was
+    missing stayed gone. A change of the settings dropped the values and shared
+    them again, with the age of a new write.
+  - A restart of the container. Nothing was shared afterwards, while the data of
+    the scripts was kept.
+  - Scripting switched off. After a restart, the route answered 503, code
+    `unavailable`, message `no scripting`.
+  - Other routes. `/api/v1/scripts` and `/api/v1/scripts/shared/` were answered
+    with 404, message `unknown route`.
+- Upstream documentation, not seen here, and not seen on a clock:
+  - 403 `forbidden` for a clock in setup mode.
+  - 507 `insufficientStorage` when there is not enough free memory for the
+    change or for the restart of the script: nothing is changed. The read of the
+    data has a 507 as well, for not enough memory.
+  - 409 `scriptsOnHost` for clocks whose scripts run on a script host.
+  - 503 `unavailable` with the message `no scripting` for the read of the data
+    and for the shared values on a build without a scripting platform.
+  - 503 `serviceBusy` with `Retry-After: 2` for the change while a script waits
+    for a web request.
+- The sounds of scripts (F60 to F63) are other script features. They belong to
+  scripting as well, and nothing of them is part of this section.
+
 ### Observed by hand
 
 No test checks the following.
