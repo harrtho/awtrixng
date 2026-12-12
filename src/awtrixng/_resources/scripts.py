@@ -1,9 +1,16 @@
 """The ``scripts`` methods of the clients."""
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.scripts import get_script_source, install_script, update_script
-from awtrixng.models.apps import ScriptResult
+from awtrixng._requests.scripts import (
+    get_script_config,
+    get_script_source,
+    install_script,
+    update_script,
+    update_script_config,
+)
+from awtrixng.models.apps import ScriptConfig, ScriptResult
 
 if TYPE_CHECKING:
     # The clients import this module.
@@ -12,7 +19,7 @@ if TYPE_CHECKING:
 
 
 class ScriptsResource:
-    """The scripts of the clock: reading, installing and updating a script.
+    """The scripts of the clock: reading, installing, updating and configuring them.
 
     Use it as ``client.scripts``. A script is a program in the Berry language
     that the clock keeps as an app.
@@ -190,9 +197,128 @@ class ScriptsResource:
         """
         self._client._send(update_script(name, source, expected_source=expected_source))
 
+    def config(self, name: str) -> ScriptConfig:
+        """Read the settings that the script ``name`` offers, with their values.
+
+        A script declares settings as ``@config`` lines in its header, and the
+        result lists them in the order of the header: the key that the script
+        reads with ``store.get`` and that ``update_config`` sends, the ``type``
+        (``bool``, ``text``, ``number``, ``slider``, ``select`` or ``color``), the
+        label of the author, the optional ``help``, ``unit``, ``group``, ``hint``,
+        limits and ``options``, the ``default`` and the ``value`` now. A ``color``
+        is a number from 0 to 16777215, and ``value_as_color()`` of the field
+        makes a ``Color`` of it. ``hint`` is gray text for an empty box: it is
+        never a value and is never sent back. The ``value`` can differ from the
+        ``default`` without a change by a client, as the script can store values
+        of its own (seen on ``awtrix-linux``). A script without settings
+        gives an empty ``fields`` and no error, and ``warnings`` lists the lines
+        of the header that the clock could not read, which it skipped (seen).
+
+        ``name`` follows the rule of the name of an app: 1 to 32 letters, digits,
+        underscores or hyphens, and not one of ``active``, ``next``, ``previous``
+        and ``order``. ``ValueError`` is raised, before anything is sent, for a
+        name that does not, and for one that is no ``str``; the message never
+        holds the name, except one of the four reserved words. The clock refused
+        the same names with 400 (``BadRequestError``, code ``invalidName``, seen
+        on ``awtrix-linux``). A script that does not exist raises
+        ``NotFoundError`` (404, seen), and so does the name of a built-in app such
+        as ``Time``, whose settings ``apps.builtin_config`` reads. A clock without
+        scripting answers 503 (``UnavailableError``) and one whose scripts run on a
+        script host 409 (``ConflictError``, code ``scriptsOnHost``); both are
+        upstream documentation and were not seen. The route answered while
+        scripting was switched off, and with a login set the clock answers 401
+        (``AuthenticationError``, seen). A busy clock is retried. This only reads.
+
+        The name is part of the path, which the ``httpx`` logger writes at the
+        level INFO and the debug log of the ``awtrixng`` logger holds with the
+        method. The message of an error of the transport, such as a timeout, also
+        holds the request path with the name.
+        """
+        return self._client._send(get_script_config(name))
+
+    def update_config(self, name: str, changes: Mapping[str, object]) -> ScriptResult:
+        """Change settings of the script ``name`` and restart it.
+
+        ``changes`` maps the key of a setting to its new value, such as
+        ``{"who": "Ada", "tint": Color(0, 255, 0)}``. Only the keys that are
+        given change, and the other settings and what the script stored keep
+        their values. A value is a ``bool``, a ``str``, a whole number, a finite
+        ``float``, a ``Color`` or an ``Hsv``; a color setting also takes a
+        number from 0 to 16777215 or a text such as ``"#00FF00"``. Nothing is
+        checked against the settings of the script: the clock does that, and
+        ``config`` lists them.
+
+        **Saving restarts the script**, as ``install`` does with its source:
+        ``init`` and ``setup`` run again and see the new values, and what the
+        script held in memory is dropped. On ``awtrix-linux`` a counter in an
+        object of the script started again from 1, and the values that the
+        script stored stayed. That subscriptions are dropped and that the app
+        keeps its place in the rotation is upstream documentation; not seen.
+        **The call returning does not mean that the script works again.** The
+        restarted script can fail, and the clock answers 200 with its ``error``:
+        check the result with ``raise_for_error()``, which raises
+        ``ScriptError`` with the message, the line and the hook. On
+        ``awtrix-linux`` a script that failed in ``setup`` had a ``line`` and
+        the hook ``setup``, and a later change that made it work cleared the
+        error. An empty mapping is refused with ``ValueError`` as it would
+        restart the script and change nothing (seen).
+
+        **All of the changes are applied, or none.** A change that the clock
+        refuses raises ``InvalidValueError`` (422, code ``validationFailed``,
+        the ``field`` is the key and the message says why: ``expected a
+        string``, ``expected true or false``, ``expected a number``, ``expected
+        a color``, ``not an option``, ``longer than 8 characters``). Nothing was
+        written then and the script was not restarted (seen). The same error is
+        raised for a key that the script did not declare (``unknown setting``)
+        and for a script without settings (``no settings``). A ``number`` or a
+        ``slider`` beyond its ``min`` or ``max`` is not refused: it is set to
+        the nearest limit, as -5 and 100 became 1 and 60 for a range from 1 to
+        60. A ``slider`` without limits is limited to 0 to 100. ``step`` was not
+        applied, and a ``float`` was kept. A number setting without limits took
+        any number up to 1e300, and only about ten significant digits were kept.
+        For a color setting the clock changed a whole number beyond 0 to
+        16777215 without a sign (-1 and 16777216 became 0), so a color should be
+        sent as a ``Color``, an ``Hsv`` or text. A ``Color`` and an ``Hsv`` were
+        stored as the number of the color, and so was ``"#RRGGBB"``. The text of
+        a ``text`` setting is counted in characters, not bytes. ``hint`` is not
+        a setting: sending it raises ``InvalidValueError`` like any key that is
+        not declared.
+
+        ``name`` is checked as for ``config``. ``ValueError`` is raised, before
+        anything is sent, for a ``name`` that is refused and then for
+        ``changes`` that are no mapping or empty, for a key that is no ``str``
+        matching ``[A-Za-z_][A-Za-z0-9_]{0,23}`` and for a value of another
+        type, among them ``None``, lists, mappings, ``bytes``, ``nan``, an
+        infinity and text with a lone surrogate. The messages name the key, and
+        never the value or a key that is refused. The body is built before the
+        request, so a later change of ``changes`` is not seen.
+
+        A script that does not exist raises ``NotFoundError`` (404), also for
+        ``Time`` and ``Date``. A clock whose scripting is switched off answered
+        503 (``UnavailableError``, ``scripting is off``, seen). A clock in setup
+        mode answers 403 (``ForbiddenError``), a full memory 507
+        (``InsufficientStorageError``, nothing changed) and one whose scripts
+        run on a script host 409 (``ConflictError``, code ``scriptsOnHost``);
+        these three are upstream documentation and were not seen. With a login
+        set, the clock answers 401 (``AuthenticationError``, seen). A busy clock
+        is retried with the same bytes. No capability is needed.
+
+        The normal timeout of the client applies. A request that times out is
+        never sent again by the library, and it may have been applied all the
+        same. The same call can be repeated: it sets the same values and
+        restarts the script once more.
+
+        The values are not logged by this library. The name is part of the path,
+        which the ``httpx`` logger writes at the level INFO and the debug log of
+        the ``awtrixng`` logger holds with the method. The message of an error
+        of the transport, such as a timeout, also holds the request path with
+        the name.
+        """
+        return self._client._send(update_script_config(name, changes))
+
 
 class AsyncScriptsResource:
-    """The scripts of the clock: reading, installing and updating a script.
+    """The scripts of the clock: reading, installing, updating and configuring them.
 
     Use it as ``client.scripts``. A script is a program in the Berry language
     that the clock keeps as an app.
@@ -373,3 +499,124 @@ class AsyncScriptsResource:
         await self._client._send(
             update_script(name, source, expected_source=expected_source)
         )
+
+    async def config(self, name: str) -> ScriptConfig:
+        """Read the settings that the script ``name`` offers, with their values.
+
+        A script declares settings as ``@config`` lines in its header, and the
+        result lists them in the order of the header: the key that the script
+        reads with ``store.get`` and that ``update_config`` sends, the ``type``
+        (``bool``, ``text``, ``number``, ``slider``, ``select`` or ``color``), the
+        label of the author, the optional ``help``, ``unit``, ``group``, ``hint``,
+        limits and ``options``, the ``default`` and the ``value`` now. A ``color``
+        is a number from 0 to 16777215, and ``value_as_color()`` of the field
+        makes a ``Color`` of it. ``hint`` is gray text for an empty box: it is
+        never a value and is never sent back. The ``value`` can differ from the
+        ``default`` without a change by a client, as the script can store values
+        of its own (seen on ``awtrix-linux``). A script without settings
+        gives an empty ``fields`` and no error, and ``warnings`` lists the lines
+        of the header that the clock could not read, which it skipped (seen).
+
+        ``name`` follows the rule of the name of an app: 1 to 32 letters, digits,
+        underscores or hyphens, and not one of ``active``, ``next``, ``previous``
+        and ``order``. ``ValueError`` is raised, before anything is sent, for a
+        name that does not, and for one that is no ``str``; the message never
+        holds the name, except one of the four reserved words. The clock refused
+        the same names with 400 (``BadRequestError``, code ``invalidName``, seen
+        on ``awtrix-linux``). A script that does not exist raises
+        ``NotFoundError`` (404, seen), and so does the name of a built-in app such
+        as ``Time``, whose settings ``apps.builtin_config`` reads. A clock without
+        scripting answers 503 (``UnavailableError``) and one whose scripts run on a
+        script host 409 (``ConflictError``, code ``scriptsOnHost``); both are
+        upstream documentation and were not seen. The route answered while
+        scripting was switched off, and with a login set the clock answers 401
+        (``AuthenticationError``, seen). A busy clock is retried. This only reads.
+
+        The name is part of the path, which the ``httpx`` logger writes at the
+        level INFO and the debug log of the ``awtrixng`` logger holds with the
+        method. The message of an error of the transport, such as a timeout, also
+        holds the request path with the name.
+        """
+        return await self._client._send(get_script_config(name))
+
+    async def update_config(
+        self, name: str, changes: Mapping[str, object]
+    ) -> ScriptResult:
+        """Change settings of the script ``name`` and restart it.
+
+        ``changes`` maps the key of a setting to its new value, such as
+        ``{"who": "Ada", "tint": Color(0, 255, 0)}``. Only the keys that are
+        given change, and the other settings and what the script stored keep
+        their values. A value is a ``bool``, a ``str``, a whole number, a finite
+        ``float``, a ``Color`` or an ``Hsv``; a color setting also takes a
+        number from 0 to 16777215 or a text such as ``"#00FF00"``. Nothing is
+        checked against the settings of the script: the clock does that, and
+        ``config`` lists them.
+
+        **Saving restarts the script**, as ``install`` does with its source:
+        ``init`` and ``setup`` run again and see the new values, and what the
+        script held in memory is dropped. On ``awtrix-linux`` a counter in an
+        object of the script started again from 1, and the values that the
+        script stored stayed. That subscriptions are dropped and that the app
+        keeps its place in the rotation is upstream documentation; not seen.
+        **The call returning does not mean that the script works again.** The
+        restarted script can fail, and the clock answers 200 with its ``error``:
+        check the result with ``raise_for_error()``, which raises
+        ``ScriptError`` with the message, the line and the hook. On
+        ``awtrix-linux`` a script that failed in ``setup`` had a ``line`` and
+        the hook ``setup``, and a later change that made it work cleared the
+        error. An empty mapping is refused with ``ValueError`` as it would
+        restart the script and change nothing (seen).
+
+        **All of the changes are applied, or none.** A change that the clock
+        refuses raises ``InvalidValueError`` (422, code ``validationFailed``,
+        the ``field`` is the key and the message says why: ``expected a
+        string``, ``expected true or false``, ``expected a number``, ``expected
+        a color``, ``not an option``, ``longer than 8 characters``). Nothing was
+        written then and the script was not restarted (seen). The same error is
+        raised for a key that the script did not declare (``unknown setting``)
+        and for a script without settings (``no settings``). A ``number`` or a
+        ``slider`` beyond its ``min`` or ``max`` is not refused: it is set to
+        the nearest limit, as -5 and 100 became 1 and 60 for a range from 1 to
+        60. A ``slider`` without limits is limited to 0 to 100. ``step`` was not
+        applied, and a ``float`` was kept. A number setting without limits took
+        any number up to 1e300, and only about ten significant digits were kept.
+        For a color setting the clock changed a whole number beyond 0 to
+        16777215 without a sign (-1 and 16777216 became 0), so a color should be
+        sent as a ``Color``, an ``Hsv`` or text. A ``Color`` and an ``Hsv`` were
+        stored as the number of the color, and so was ``"#RRGGBB"``. The text of
+        a ``text`` setting is counted in characters, not bytes. ``hint`` is not
+        a setting: sending it raises ``InvalidValueError`` like any key that is
+        not declared.
+
+        ``name`` is checked as for ``config``. ``ValueError`` is raised, before
+        anything is sent, for a ``name`` that is refused and then for
+        ``changes`` that are no mapping or empty, for a key that is no ``str``
+        matching ``[A-Za-z_][A-Za-z0-9_]{0,23}`` and for a value of another
+        type, among them ``None``, lists, mappings, ``bytes``, ``nan``, an
+        infinity and text with a lone surrogate. The messages name the key, and
+        never the value or a key that is refused. The body is built before the
+        request, so a later change of ``changes`` is not seen.
+
+        A script that does not exist raises ``NotFoundError`` (404), also for
+        ``Time`` and ``Date``. A clock whose scripting is switched off answered
+        503 (``UnavailableError``, ``scripting is off``, seen). A clock in setup
+        mode answers 403 (``ForbiddenError``), a full memory 507
+        (``InsufficientStorageError``, nothing changed) and one whose scripts
+        run on a script host 409 (``ConflictError``, code ``scriptsOnHost``);
+        these three are upstream documentation and were not seen. With a login
+        set, the clock answers 401 (``AuthenticationError``, seen). A busy clock
+        is retried with the same bytes. No capability is needed.
+
+        The normal timeout of the client applies. A request that times out is
+        never sent again by the library, and it may have been applied all the
+        same. The same call can be repeated: it sets the same values and
+        restarts the script once more.
+
+        The values are not logged by this library. The name is part of the path,
+        which the ``httpx`` logger writes at the level INFO and the debug log of
+        the ``awtrixng`` logger holds with the method. The message of an error
+        of the transport, such as a timeout, also holds the request path with
+        the name.
+        """
+        return await self._client._send(update_script_config(name, changes))

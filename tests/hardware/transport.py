@@ -97,6 +97,14 @@ The rules, in this order:
    their source are the property of the owner and no test reads them. The
    message of such a refusal never holds the path, as it holds the name of a
    script.
+12. The settings of a script. Any request, with any method, whose normalized path
+   is ``/api/v1/apps/{one segment}/config`` is refused by a rule of its own, with
+   every option and before the table of routes is looked at. Reading them (F56)
+   is refused as well as changing them (F57), as the settings of a script are
+   the property of the owner and saving them restarts the script. The paths of the
+   settings of a built-in app have two segments below the apps and are not
+   matched. The message of such a refusal never holds the path, as it holds the
+   name of a script.
 """
 
 import json
@@ -151,10 +159,12 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # and F52 removes one, so the links of the owner could be replaced or lost; all
 # three are refused with every option. F54 installs or replaces a script, which
 # can overwrite one of the owner, and is refused with every option too, and so is
-# F55, which replaces one of the owner if its source is the one that is given. F53 only
-# reads the source of a script, but the source is the property of the owner, so it
-# is refused with every option; as it changes nothing, it is in neither of the two
-# sets, like F48, and is decided on by its own rule.
+# F55, which replaces one of the owner if its source is the one that is given, and
+# F57, which changes the settings of a script and restarts it. F53 only reads the
+# source of a script, but the source is the property of the owner, so it is refused
+# with every option; as it changes nothing, it is in neither of the two sets, like
+# F48, and is decided on by its own rule. F56 reads the settings of a script and
+# is refused in the same way, by the rule for the settings of a script.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F17",
@@ -177,6 +187,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F52",
         "F54",
         "F55",
+        "F57",
     }
 )
 # Apps and notifications of the tests have this prefix, and no others may be
@@ -251,6 +262,9 @@ _ICONS_READ_PATH: Final = "/api/v1/icons/origins"
 # apps. Nothing under them is ever sent, whatever the method.
 _APPS_PATH: Final = "/api/v1/apps"
 _SCRIPT_SEGMENTS: Final = frozenset({"script", "script-update"})
+# The settings of a script: one segment, the name, between the apps and "config".
+# The settings of a built-in app have a second segment and are not matched.
+_SCRIPT_CONFIG: Final = re.compile(re.escape(_APPS_PATH) + r"/[^/]+/config")
 _MAX_DECODINGS: Final = 5
 # The first segments of the paths that are served outside of the API and that
 # hold files of the owner, in the form of a normalized path (F48).
@@ -315,8 +329,9 @@ def _template_pattern(path: str, *, any_name: bool = False) -> re.Pattern[str]:
 _READ_ROUTES: Final = tuple(
     _template_pattern(route.path, any_name=route.feature in _ANY_NAME_READ_FEATURES)
     for route in ROUTES
-    # The stored files are guarded by _is_readable_file, not by their pattern.
-    if route.method == "GET" and route.feature != "F48"
+    # The stored files are guarded by _is_readable_file, not by their pattern, and
+    # the settings of a script are never read.
+    if route.method == "GET" and route.feature not in {"F48", "F56"}
 )
 _WRITE_ROUTES: Final = tuple(
     (route.method, _template_pattern(route.path), route.feature)
@@ -531,6 +546,11 @@ def _is_script_path(path: str) -> bool:
     )
 
 
+def _is_script_config_path(path: str) -> bool:
+    """Tell whether a normalized path is that of the settings of a script."""
+    return _SCRIPT_CONFIG.fullmatch(path) is not None
+
+
 def check_request(request: httpx.Request, *, writes: bool) -> None:
     """Raise ``RefusedRequestError`` unless the request may be sent."""
     method = request.method.upper()
@@ -549,6 +569,11 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
     if _is_script_path(path):
         raise RefusedRequestError(
             f"{method}: refused, the scripts are never read or changed"
+        )
+    # The same for the settings of a script: its name is in the path.
+    if _is_script_config_path(path):
+        raise RefusedRequestError(
+            f"{method}: refused, the settings of the scripts are never read or changed"
         )
     # First, so that no message under the icons can hold a path with a name.
     if path == _ICONS_PATH or path.startswith(_ICONS_PATH + "/"):

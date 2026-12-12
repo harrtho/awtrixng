@@ -77,6 +77,8 @@ a restart of its container:
 | F53 | `GET /api/v1/apps/script/{name}` | answers with the source of a script, as stored |
 | F54 | `PUT /api/v1/apps/script/{name}` | installs a script, or replaces the one of that name, and answers with its error, if it has one |
 | F55 | `PUT /api/v1/apps/script-update/{name}` | replaces a script only if its source is the expected one, or creates one if none of that name exists, and answers with `{"ok":true}` |
+| F56 | `GET /api/v1/apps/{name}/config` | lists the settings that a script declares, with their values now, and the lines of its header that could not be read; the hardware tests never send it |
+| F57 | `PATCH /api/v1/apps/{name}/config` | changes settings of a script, all or none, restarts the script and answers with its error, if it has one; the hardware tests never send it |
 
 #### Capabilities
 

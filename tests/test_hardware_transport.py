@@ -577,8 +577,8 @@ def test_the_routes_of_the_library_are_not_all_refused_as_dangerous() -> None:
         if route.feature == "F48":
             # Only a flat file of three folders may be read, see the guard.
             allowed = path.startswith(("/ICONS/", "/MELODIES/", "/PALETTES/"))
-        if route.feature == "F53":
-            # The source of a script is never read, see the guard.
+        if route.feature in {"F53", "F56"}:
+            # The source and the settings of a script are never read, see the guard.
             allowed = False
         assert _passes(route.method, path, writes=True) is allowed, route
 

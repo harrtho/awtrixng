@@ -1,5 +1,8 @@
 """Requests about the scripts of the clock: reading, installing and updating them."""
 
+import math
+import re
+from collections.abc import Mapping
 from typing import Final
 
 from awtrixng._requests.base import (
@@ -13,12 +16,16 @@ from awtrixng._requests.base import (
     quote_segment,
 )
 from awtrixng._requests.files import _is_text_for_the_wire
-from awtrixng.models.apps import ScriptResult
+from awtrixng.models.apps import ScriptConfig, ScriptResult
+from awtrixng.models.colors import Color, Hsv, _color_to_wire
 from awtrixng.models.names import check_app_name
 
 _PATH: Final = "/api/v1/apps/script"
 _UPDATE_PATH: Final = "/api/v1/apps/script-update"
+_APPS_PATH: Final = "/api/v1/apps"
 _CONTENT_TYPE: Final = "text/plain; charset=utf-8"
+# The key of a setting, as the clock accepts it in the header of a script.
+_SETTING_KEY: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,23}")
 # The clock offers the conditional update with this flag. A route that is behind
 # a flag has no fallback: the update is never replaced by an install.
 _UPDATES: Final = Requirement(
@@ -197,4 +204,172 @@ def update_script(
         parse=parse_ok,
         requires=_UPDATES,
         body_limit=BodyLimit.NONE,
+    )
+
+
+def _config_path(name: str) -> str:
+    """Return the path of the settings of a script, after the name was checked."""
+    return f"{_APPS_PATH}/{quote_segment(check_app_name(name))}/config"
+
+
+def get_script_config(name: str) -> Operation[ScriptConfig]:
+    """Read the settings that the script ``name`` offers, with their values.
+
+    The request is a ``GET`` without a body and a query. A script that declares
+    no settings is answered with 200 and no fields, and so is one that did not
+    compile (seen on ``awtrix-linux``), as the clock reads the header and not the
+    program. A script that changed its own settings is listed with the value that
+    it stored.
+
+    ``name`` must follow the rule of the name of an app: 1 to 32 letters, digits,
+    underscores or hyphens, and none of ``active``, ``next``, ``previous`` and
+    ``order``. ``ValueError`` is raised for any other name, before anything is
+    sent; the message never holds the name, except one of the four reserved
+    words. The clock refused the same names with 400 (``BadRequestError``, code
+    ``invalidName``, field ``name``; seen on ``awtrix-linux``). A script that does
+    not exist is answered with 404 (``NotFoundError``, ``no such script``), also
+    for ``Time`` and ``Date``, which are no scripts. The settings of a built-in
+    app are read with ``get_builtin_config``. A script named ``builtin`` has its
+    settings under this route (seen on ``awtrix-linux``).
+
+    A clock without scripting answers 503 (``UnavailableError``, ``no scripting``,
+    upstream documentation; not seen), 507 (``InsufficientStorageError``) means
+    that there is not enough memory (upstream documentation; not seen) and one
+    whose scripts run on a script host answers 409 (``ConflictError``, code
+    ``scriptsOnHost``, upstream documentation; not seen). The route answered while
+    scripting was switched off (seen on ``awtrix-linux`` after a restart). With
+    a login set, the clock answers 401 (``AuthenticationError``, seen). ``HEAD``
+    was answered with 405 and is not used. A busy clock is retried.
+    """
+    return Operation(
+        method="GET", path=_config_path(name), parse=model_parser(ScriptConfig)
+    )
+
+
+def _check_setting_key(key: object) -> str:
+    """Return the key of a setting, or raise ``ValueError`` without echoing it."""
+    if not isinstance(key, str):
+        raise ValueError(  # noqa: TRY004
+            f"the key of a setting must be a str, not {type(key).__name__}"
+        )
+    if _SETTING_KEY.fullmatch(key) is None:
+        raise ValueError("the key of a setting must match [A-Za-z_][A-Za-z0-9_]{0,23}")
+    return key
+
+
+def _check_setting_value(key: str, value: object) -> object:
+    """Return the value of one setting as it is sent, or raise ``ValueError``.
+
+    The message names the key and never shows the value.
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        try:
+            return _is_text_for_the_wire(value, "a text")
+        except ValueError:
+            raise ValueError(f"{key}: the text is not valid text") from None
+    if isinstance(value, int):
+        try:
+            # Python refuses to write a number of more than 4300 digits.
+            str(value)
+        except ValueError:
+            raise ValueError(f"{key}: a whole number is too large") from None
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError(f"{key}: a float must be finite")
+        return value
+    if isinstance(value, Color | Hsv):
+        return _color_to_wire(value)
+    raise ValueError(
+        f"{key}: a {type(value).__name__} cannot be sent, only a bool, a str, a "
+        "number, a Color or an Hsv"
+    )
+
+
+def update_script_config(
+    name: str, changes: Mapping[str, object]
+) -> Operation[ScriptResult]:
+    """Change settings of the script ``name`` and restart it.
+
+    The request is a ``PATCH`` whose body is the JSON object of the changes, in
+    the order of the mapping, as UTF-8 that is not escaped, with the type
+    ``application/json``. The body is built here, so a later change of
+    ``changes`` is not seen. A ``Color`` is sent as ``"#RRGGBB"`` and an ``Hsv``
+    as ``["HSV", h, s, v]``; the clock stored both as the number of the color
+    (seen on ``awtrix-linux``, which also took ``"#rrggbb"``, ``"#RGB"`` and
+    ``[r, g, b]``). Numbers, texts and ``bool`` are sent as they are, so a
+    ``str`` such as ``"#00FF00"`` is read by the clock as a color for a color
+    setting.
+
+    **Saving restarts the script**, as sending its source again does: ``init``
+    and ``setup`` run again with the new values, and what the script held in
+    memory is dropped. On ``awtrix-linux`` a counter in an object of the script
+    started again from 1, and the values that the script stored stayed. A
+    request that the clock refused with 422
+    did not restart it.
+
+    The answer is a ``ScriptResult``. The restarted script can fail, and the
+    answer is 200 with its ``error`` set, so ``raise_for_error`` of the result is
+    the check to make; on ``awtrix-linux`` an error in ``setup`` came with a
+    ``line`` and the ``hook`` ``setup``. All of the changes are applied or none:
+    one that the clock refuses is answered with 422 (``InvalidValueError``, code
+    ``validationFailed``, field the key, message such as ``who: expected a
+    string``, ``mode: not an option`` or ``who: longer than 8 characters``) and
+    nothing is written and the script is not restarted (seen). The same 422 comes
+    for a key that the script did not declare (``unknown setting``) and for a
+    script without settings (``no settings``). A number below the ``min`` of its
+    setting or above its ``max`` is not refused: it is set to the nearest limit,
+    and a ``slider`` is limited to 0 to 100 if the header gives no limits (seen).
+    ``step`` was not applied: 7 and 7.5 were kept for a step of 5. A number
+    setting without limits took every number that was tried, up to 1e300, and
+    kept about ten significant digits (123456789.123 came back as 123456789.1).
+    The clock changed a number for a color setting that is outside 0 to 16777215
+    without a sign (-1 and 16777216 became 0, and 4294967295 became 16777215),
+    and the type of a setting is not known here, so a number that is meant as a
+    color should be sent as a ``Color`` or as ``"#RRGGBB"``. The value that a script stores itself, such
+    as one that is not valid for its type, is not checked by the clock.
+
+    ``name`` is checked as for ``get_script_config``. ``ValueError`` is raised,
+    before anything is sent, for a ``name`` that is refused and then for
+    ``changes`` that are no ``Mapping``, are empty, or hold a key that is no
+    ``str`` matching ``[A-Za-z_][A-Za-z0-9_]{0,23}`` or a value that is not a
+    ``bool``, a ``str`` that can be written as UTF-8, a whole number of at most
+    4300 digits, a finite ``float``, a ``Color`` or an ``Hsv``. ``None``, lists,
+    mappings and ``bytes`` are refused. Nothing is checked against the
+    settings of the script: which keys and types it has is for the clock to say.
+    The messages name the key, and never the value or a refused key. An empty
+    mapping is refused because the clock restarted the script for it and changed
+    nothing (seen).
+
+    A script that does not exist is answered with 404 (``NotFoundError``), also
+    for ``Time`` and ``Date``. A body that is no JSON is answered with 400
+    (``invalidJson``), and one that is no object with 422; both cannot be sent
+    from here. A clock whose scripting is switched off answered 503
+    (``UnavailableError``, ``scripting is off``, seen), and one in setup mode 403
+    (``ForbiddenError``, upstream documentation; not seen). 507
+    (``InsufficientStorageError``, upstream documentation; not seen) means that
+    there is not enough memory, and 409 with the code ``scriptsOnHost`` (upstream
+    documentation; not seen) that the scripts run on a script host. A busy clock
+    is retried with the same bytes. A request that times out is not sent again,
+    and it may have been applied all the same; sending it again restarts the
+    script once more and changes nothing else.
+    """
+    path = _config_path(name)
+    if not isinstance(changes, Mapping):
+        raise ValueError(  # noqa: TRY004
+            f"changes must be a mapping, not {type(changes).__name__}"
+        )
+    if not changes:
+        raise ValueError(
+            "changes must hold at least one setting: the clock restarts the "
+            "script even if nothing is changed"
+        )
+    body = {
+        _check_setting_key(key): _check_setting_value(key, value)
+        for key, value in changes.items()
+    }
+    return Operation(
+        method="PATCH", path=path, json_body=body, parse=model_parser(ScriptResult)
     )

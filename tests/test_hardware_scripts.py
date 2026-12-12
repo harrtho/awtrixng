@@ -129,7 +129,6 @@ _NEAR_THE_SCRIPTS = {
     "/api/v1/apps": None,
     "/api/v1/apps/awtrixng-hw-test": "not a route to use",
     "/api/v1/apps/active": "not a route to use",
-    "/api/v1/apps/Time/config": "not a route to use",
     "/api/v1/apps/scripts": "it cannot be undone",
 }
 
