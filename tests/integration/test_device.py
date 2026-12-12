@@ -58,7 +58,7 @@ async def test_version_is_the_one_that_is_built(
 async def test_plain_version_is_the_same(
     clock: AwtrixClient | AsyncAwtrixClient,
 ) -> None:
-    # No method of the clients reads this route yet.
+    # The route that wait_until_online polls, read here as a single request.
     assert await resolve(clock._send(get_plain_version())) == _VERSION
 
 
