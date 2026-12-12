@@ -57,6 +57,8 @@ from awtrixng import (
     RequestModel,
     ResponseModel,
     Screen,
+    ScriptConfig,
+    ScriptConfigField,
     ScriptErrorInfo,
     ScriptResult,
     Scroll,
@@ -499,6 +501,61 @@ def update_a_script_without_the_expected_source(clock: AwtrixClient) -> None:
 def update_a_script_from_bytes(clock: AwtrixClient) -> None:
     clock.scripts.update("clock", b"return nil", expected_source=None)  # type: ignore[arg-type]
     clock.scripts.update("clock", "return nil", expected_source=b"a")  # type: ignore[arg-type]
+
+
+def read_the_settings_of_a_script(clock: AwtrixClient) -> ScriptConfig:
+    config = clock.scripts.config("clock")
+    assert_type(config, ScriptConfig)
+    assert_type(config.fields, list[ScriptConfigField])
+    assert_type(config.warnings, list[str])
+    assert_type(config.field("who"), ScriptConfigField)
+    assert_type(config.field("who").value, JsonValue)
+    assert_type(config.field("who").hint, str | None)
+    assert_type(config.field("every").min, int | float | None)
+    assert_type(config.field("mode").options, list[str] | None)
+    assert_type(config.field("tint").value_as_color(), Color)
+    return config
+
+
+async def read_the_settings_with_the_async_client(
+    clock: AsyncAwtrixClient,
+) -> ScriptConfig:
+    config = await clock.scripts.config("clock")
+    assert_type(config, ScriptConfig)
+    return config
+
+
+def read_the_settings_of_a_script_with_a_number_as_its_name(
+    clock: AwtrixClient,
+) -> None:
+    clock.scripts.config(5)  # type: ignore[arg-type]
+
+
+def change_the_settings_of_a_script_and_check_its_result(
+    clock: AwtrixClient,
+) -> ScriptResult:
+    result = clock.scripts.update_config(
+        "clock", {"who": "Ada", "on": True, "every": 5, "tint": Color(0, 255, 0)}
+    )
+    assert_type(result, ScriptResult)
+    assert_type(result.error, ScriptErrorInfo | None)
+    assert_type(result.raise_for_error(), None)
+    clock.scripts.update_config(name="clock", changes={"glow": Hsv(0, 0, 100)})
+    return result
+
+
+async def change_the_settings_with_the_async_client(
+    clock: AsyncAwtrixClient,
+) -> ScriptResult:
+    result = await clock.scripts.update_config("clock", {"who": "Ada"})
+    assert_type(result, ScriptResult)
+    return result
+
+
+def change_the_settings_of_a_script_with_wrong_arguments(clock: AwtrixClient) -> None:
+    clock.scripts.update_config("clock")  # type: ignore[call-arg]
+    clock.scripts.update_config("clock", ["who"])  # type: ignore[arg-type]
+    clock.scripts.update_config(5, {"who": "Ada"})  # type: ignore[arg-type]
 
 
 def rename_an_icon_with_a_number_as_its_name(clock: AwtrixClient) -> None:
