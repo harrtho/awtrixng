@@ -1,6 +1,6 @@
 """The apps that a clock lists."""
 
-from pydantic import Field, JsonValue
+from pydantic import Field, JsonValue, StrictBool, StrictFloat, StrictInt, StrictStr
 
 from awtrixng.exceptions import ScriptError
 from awtrixng.models.base import ResponseModel
@@ -287,6 +287,28 @@ class ScriptConfig(ResponseModel):
             if candidate.key == key:
                 return candidate
         raise KeyError(key)
+
+
+class SharedValue(ResponseModel):
+    """A value that a script shares with the other scripts.
+
+    ``owner`` is the name of the script that wrote it and ``key`` the key, which
+    other scripts read as ``owner.key``. ``type`` is the type that the clock
+    gives it: ``int``, ``real``, ``bool`` or ``string`` (upstream documentation;
+    all four were seen on ``awtrix-linux``). It stays a plain ``str``, so a type
+    that a newer firmware adds is kept. ``value`` has its own JSON type and is
+    ``None`` for a ``real`` that is not finite, and also if the clock sent none.
+    A ``real`` whose value is a whole number, such as 2.0, was written as ``2``
+    by ``awtrix-linux``, so ``type`` and not the Python type of ``value`` tells
+    whether the script shared a ``real``. ``age_ms`` is the number of
+    milliseconds since the value was last written.
+    """
+
+    owner: str
+    key: str
+    type: str
+    value: StrictBool | StrictInt | StrictFloat | StrictStr | None = None
+    age_ms: int
 
 
 class _ScriptWriteResult(ResponseModel):

@@ -61,6 +61,7 @@ from awtrixng.models.apps import (
     ScriptNeed,
     ScriptRequirement,
     ScriptResult,
+    SharedValue,
 )
 from awtrixng.models.audio import (
     AudioGroupState,
@@ -281,6 +282,7 @@ __all__ = [
     "Settings",
     "SettingsResource",
     "SettingsUpdate",
+    "SharedValue",
     "Sound",
     "SoundInput",
     "SoundKind",
