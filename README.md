@@ -1576,6 +1576,116 @@ with AwtrixClient("192.0.2.10") as clock:
   the data of a script and to the shared values, reads included, with every
   option, so no hardware test reads or changes them.
 
+#### Sounds of a script
+
+A script plays sounds that are kept in a folder of its own, next to its source.
+`scripts.sounds.list`, `scripts.sounds.upload`, `scripts.sounds.delete` and
+`scripts.sounds.delete_all` list, store and delete them, and `scripts.remove`
+removes a script and its sounds. All exist on the synchronous and the
+asynchronous client, and none needs a capability. **Nothing here plays a
+sound.** What follows was seen on `awtrix-linux` only, not on a clock.
+
+```python
+from pathlib import Path
+
+from awtrixng import AwtrixClient, NotFoundError
+
+with AwtrixClient("192.0.2.10") as clock:
+    # A path is named by its stem: boost.mp3 is stored as the sound "boost".
+    clock.scripts.sounds.upload("hello", Path("boost.mp3"))
+    # Bytes need the name of the sound, which has no .mp3 ending.
+    clock.scripts.sounds.upload("hello", Path("ding.mp3").read_bytes(), sound="ding")
+
+    listed = clock.scripts.sounds.list("hello")
+    for sound in listed.files:
+        print(sound.name, sound.size, sound.sha256)  # boost.mp3 20411 3f2a...
+    print(listed.used_bytes, listed.total_bytes)  # the whole storage of the clock
+
+    clock.scripts.sounds.delete("hello", "ding")
+    try:
+        clock.scripts.sounds.delete("hello", "ding")
+    except NotFoundError:
+        pass  # a delete of one sound is not idempotent
+
+    clock.scripts.sounds.delete_all("hello")  # idempotent: also if none is left
+
+    # Deletes the script and, by default, its sounds. Both can be repeated.
+    clock.scripts.remove("hello")
+```
+
+- **Listing.** `scripts.sounds.list(name)` returns a `ScriptSoundList`: the
+  `files`, each with the `name` (with `.mp3`), the `size` and the `sha256` as 64
+  lower-case hexadecimal digits, which matched the SHA-256 of the bytes that had
+  been sent, and `used_bytes` and `total_bytes`, which count the whole storage of
+  the clock, not only the sounds. A script without sounds gives an empty `files`.
+  The order is that of the clock, not sorted. The list works for a script that was
+  deleted and left sounds behind. It raises `NotFoundError` only if the clock has
+  neither the script nor a sound of it.
+- **Uploading.** `upload(name, source, sound=None)` takes a path (a `str` is
+  always a path, never the content) or `bytes`, a `bytearray` or a `memoryview`.
+  The script must be installed, or `NotFoundError` is raised. A sound of the same
+  name is replaced, and the call returns `None` either way. The names are checked
+  first, the script and then the sound, and a file is read last. The file is read
+  completely and the body is built in memory, so it takes twice the size of the
+  file, and three times for a `bytearray` or a `memoryview`. A request that times
+  out is not sent again, and the sound may have been stored all the same.
+- **Names.** The script follows the rule of the name of an app. The sound
+  matches `[A-Za-z0-9_-]{1,32}` and has no `.mp3` ending: the clock added it, took
+  `.mp3` in lower case only, and told `A.mp3` and `a.mp3` apart. A name that
+  is refused raises `ValueError` before anything is sent, with a message that does
+  not hold the name.
+- **No check of the content or the size here.** The clock looks at the first bytes
+  only: `awtrix-linux` took data that started with `ID3` and data that started
+  with an MP3 frame header (FF and a second byte of E0, F3, FA, FB or FF), and
+  refused empty data, a single byte, text, a WAV header and Ogg data with 415,
+  which is raised as an `ApiError` with the status 415, and stored nothing. A
+  body of more than 8388608 bytes, the multipart framing included, raised
+  `PayloadTooLargeError` (413), and a sound that did not fit in the storage
+  `InsufficientStorageError` (507), which kept the sound that was there before.
+  400 sounds were stored for one script.
+- **Two files in one request.** The upstream documentation says to send one file.
+  `awtrix-linux` stored both when a request held two. This library sends one.
+- **Deleting one sound.** `delete(name, sound)` works for a script that is not
+  installed, so the sounds that a deleted script left can be deleted. It raises
+  `NotFoundError` (404, `no such MP3`) for a sound that is not there, for the
+  second delete and also for a script that is not there, so a missing sound and a
+  missing script cannot be told apart. The folder goes with the last sound.
+- **Deleting all sounds.** `delete_all(name)` answered 200 when there was nothing
+  to delete, also for a script that was never installed and for a name such as
+  `Time`, so a typo is not noticed. The script stays installed.
+- **A 200 does not prove that the sounds are gone.** With the folder of the
+  sounds made read-only, `awtrix-linux` answered `delete_all` with 200 and left
+  the sounds, and answered a delete of one sound with 404 while it stayed listed.
+  A new sound and a replacement were answered with 507. Call `list` to see what is
+  left.
+- **Removing.** **`scripts.remove(name)` deletes the sounds as well, by
+  default.** `apps.delete(name)` alone erases the source and the stored data of a
+  script and keeps its sounds, which a script that is installed again under the
+  name uses. `scripts.remove(name, sounds=False)` is `apps.delete(name)`. The
+  call sends two requests in this order: the delete of the app, then the delete of
+  all sounds. Nothing is looked at before, no 404 is caught and nothing is rolled
+  back. If the second request fails, its error is raised as it is, the script
+  is already gone and its sounds are left; the call can be repeated, as both
+  requests answer 200 when there is nothing left to delete. `sounds` must be a
+  `bool`, or `ValueError` is raised and nothing is sent.
+- **The sounds stay when the app goes.** After `apps.delete`, the sounds are
+  listed by `scripts.sounds.list` and by `audio.mp3.list` with `orphan` set to
+  `True`, and a script that is installed again finds them. They stayed after a
+  restart of the container as well.
+- **Scripting switched off.** It made no difference: the list, an upload and a
+  delete were answered as usual after a restart. A script with neither an app
+  nor sounds is 404 in every state.
+- **Other answers.** 400 (`BadRequestError`, `invalidName`) for a name that the
+  clock refuses, which the library refuses first, and 400 `badRequest` for a body
+  without a file. 401 with a login set. 403 in setup mode and 409 for a clock
+  whose scripts run on a script host are upstream documentation and were not
+  seen. A busy clock (503) is asked again with the same bytes.
+- **Hardware tests.** The guard of the hardware tests refuses every request under
+  the scripts, the sounds included, with every option, so no hardware test lists,
+  stores or deletes a sound. A `remove` there can send the delete of the app, if
+  its name has the prefix of the tests and writes are allowed, and is refused at
+  the second request, so it is not used.
+
 ### Inputs that the library refuses
 
 The library refuses the inputs below before it sends anything. A refused call
@@ -1674,7 +1784,7 @@ last column says where to read more.
 | **Waiting for the clock** | | | |
 | A `timeout`, `interval` or `wait_for_offline` of `device.wait_until_online` that is a `bool` or no number (`TypeError`), a `timeout` or `interval` that is 0, negative, `nan`, `inf` or more than the limit of the socket module, and a `wait_for_offline` that is negative, `nan`, `inf` or not less than `timeout` | `TypeError`, `ValueError` | A choice of this library: such a value cannot be waited for, and a `wait_for_offline` that is not less than `timeout` would leave no time for the second phase. | Waiting until the clock is online |
 | **Scripts** | | | |
-| A script name that is empty, longer than 32 characters, `active`, `next`, `previous` or `order`, or that has a character other than letters, digits, `_` and `-`. This holds for `source`, `install`, `update`, `config`, `update_config`, `data` and `update_data`, and a name that is no `str` is refused too | `ValueError` | The name becomes a part of the request path, and the four words are routes of their own below the apps (upstream). | Scripts |
+| A script name that is empty, longer than 32 characters, `active`, `next`, `previous` or `order`, or that has a character other than letters, digits, `_` and `-`. This holds for `source`, `install`, `update`, `config`, `update_config`, `data`, `update_data`, `sounds.list`, `sounds.upload`, `sounds.delete`, `sounds.delete_all` and `remove`, and a name that is no `str` is refused too | `ValueError` | The name becomes a part of the request path, and the four words are routes of their own below the apps (upstream). | Scripts |
 | A `source` of `scripts.install` or `scripts.update`, and an `expected_source` of `scripts.update`, that is no `str` (`None` is taken for `expected_source`) or holds a lone surrogate | `ValueError` | A choice of this library: nothing is converted, and a lone surrogate cannot be written as UTF-8. | Scripts |
 | The `changes` of `scripts.update_config` and `scripts.update_data` that are no mapping or are empty | `ValueError` | awtrix-linux restarted the script for an empty object and changed nothing. That a mapping is needed is a choice of this library. | Settings of a script, Data of a script and shared values |
 | A key in the `changes` of `scripts.update_config` that is no `str` or does not match `[A-Za-z_][A-Za-z0-9_]{0,23}`, and a value there that is `None`, a list, a mapping, `bytes`, a `set`, a `tuple`, a `nan`, an infinity, a text with a lone surrogate or a whole number of more than 4300 digits | `ValueError` | A choice of this library: the settings of a script are plain values, a key has the form of a setting, and nothing is converted. Which keys and types a script has is left to the clock. | Settings of a script |
@@ -1685,6 +1795,9 @@ last column says where to read more.
 | A value in the `changes` of `scripts.update_data` that is nested more than 14 levels, or holds itself | `ValueError` | awtrix-linux refused 15 levels of mappings and 16 of lists as invalid JSON. It was not checked on an ESP32. | Data of a script and shared values |
 | `changes` of `scripts.update_data` that hold more than 5000000 values, counted with every copy of a value that is used twice | `ValueError` | A choice of this library: it keeps the check short. | Data of a script and shared values |
 | A `Color`, an `Hsv`, `bytes`, a `set`, a `tuple` or another type that is no JSON value in the `changes` of `scripts.update_data` | `ValueError` | A choice of this library: nothing is converted, and a `tuple` is not read as a list. | Data of a script and shared values |
+| A `sound` of `scripts.sounds.upload` and `scripts.sounds.delete` that is empty, longer than 32 characters, ends with `.mp3` or has a character other than `A-Z`, `a-z`, `0-9`, `_` and `-`, and a `sound` that is no `str` (`None` is taken for an upload from a path) | `ValueError` | The name becomes a part of the file name or of the path. awtrix-linux answered 400 `invalidName` for a name of 33 characters, with a space, a dot, a non-ASCII letter, or `.MP3` or a second `.mp3`. | Sounds of a script |
+| A `scripts.sounds.upload` of bytes without a `sound`, of a path whose stem is no valid name, and of a `source` that is neither a path nor `bytes`, `bytearray` or `memoryview` | `ValueError` | A choice of this library: the name of the file is the name that the script plays it by, and a `str` is never read as content. | Sounds of a script |
+| A `sounds` of `scripts.remove` that is no `bool` | `ValueError` | A choice of this library: the call deletes the sounds by default, so a value such as `0` or `"no"` must not be read as a decision. | Sounds of a script |
 | A body of `scripts.update_data` or `scripts.update_config` of more than 2 MiB, or of more than 8192 bytes for the platforms `esp32` and `esp32s3` | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took a body of 8 MiB (8388608 bytes) and answered 413 for 8388609. | Connections, Data of a script and shared values |
 | **Size** | | | |
 | A request body of more than 2 MiB, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3`, but not an MP3 upload or a file upload, which have no limit here | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took more. | Connections |

@@ -41,6 +41,7 @@ from awtrixng import (
     PayloadTooLargeError,
     PushedApp,
     RadioStation,
+    ScriptSoundsResource,
     Scroll,
     Settings,
     SettingsResource,
@@ -87,13 +88,17 @@ from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.limits import LARGE_LIMIT, check_size, payload_too_large
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.scripts import (
+    delete_script_sound,
+    delete_script_sounds,
     get_script_config,
     get_script_data,
     get_script_source,
     install_script,
+    list_script_sounds,
     update_script,
     update_script_config,
     update_script_data,
+    upload_script_sound,
 )
 from awtrixng._requests.settings import reset_settings, update_settings
 from awtrixng._resources.audio import read_source
@@ -103,6 +108,12 @@ from awtrixng._waiting import check_arguments
 _ROOT = Path(__file__).parent.parent
 _README = (_ROOT / "README.md").read_text(encoding="utf-8")
 _SECTION = "### Inputs that the library refuses"
+
+
+def _remove(name: str, sounds: object) -> None:
+    """Call ``scripts.remove`` on a client that sends nothing, as it refuses first."""
+    with AwtrixClient("clock.invalid") as clock:
+        clock.scripts.remove(name, sounds=_bad(sounds))
 
 
 def _bad(value: object) -> Any:
@@ -1011,6 +1022,49 @@ _CASES: list[_Case] = [
             lambda: get_script_data("order"),
             lambda: update_script_data("a.b", {"a": 1}),
             lambda: get_script_data(5),  # type: ignore[arg-type]
+            lambda: list_script_sounds("order"),
+            lambda: upload_script_sound("a b", b"ID3", "x"),
+            lambda: delete_script_sound("a" * 33, "x"),
+            lambda: delete_script_sounds("next"),
+            lambda: _remove("previous", True),
+        )
+    ),
+    *(
+        (
+            "A `sound` of `scripts.sounds.upload` and `scripts.sounds.delete`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: upload_script_sound("a", b"ID3", ""),
+            lambda: upload_script_sound("a", b"ID3", "a" * 33),
+            lambda: upload_script_sound("a", b"ID3", "a b"),
+            lambda: upload_script_sound("a", b"ID3", "a.b"),
+            lambda: upload_script_sound("a", b"ID3", "boost.mp3"),
+            lambda: upload_script_sound("a", b"ID3", "BOOST.MP3"),
+            lambda: upload_script_sound("a", b"ID3", "ä"),
+            lambda: upload_script_sound("a", b"ID3", _bad(None)),
+            lambda: delete_script_sound("a", ""),
+            lambda: delete_script_sound("a", "a" * 33),
+            lambda: delete_script_sound("a", "boost.mp3"),
+            lambda: delete_script_sound("a", _bad(5)),
+        )
+    ),
+    *(
+        ("A `scripts.sounds.upload` of bytes without a `sound`", call, ValueError)
+        for call in (
+            lambda: read_source(b"x", None),
+            lambda: read_source(Path("a b.mp3"), None),
+            lambda: read_source(_bad(5), "a"),
+            lambda: read_source(_bad(None), "a"),
+        )
+    ),
+    *(
+        ("A `sounds` of `scripts.remove` that is no `bool`", call, ValueError)
+        for call in (
+            lambda: _remove("a", _bad(0)),
+            lambda: _remove("a", _bad("no")),
+            lambda: _remove("a", _bad(None)),
         )
     ),
     *(
@@ -1235,6 +1289,7 @@ _RESOURCES = {
     "audio.stations": AudioStationsResource,
     "audio.melodies": AudioMelodiesResource,
     "audio.mp3": AudioMp3Resource,
+    "scripts.sounds": ScriptSoundsResource,
     "device": DeviceResource,
     "display": DisplayResource,
     "files": FilesResource,
@@ -1397,4 +1452,9 @@ def test_the_scripts_calls_of_the_readme_are_among_those_checked() -> None:
         "scripts.data",
         "scripts.update_data",
         "scripts.shared",
+        "scripts.sounds.list",
+        "scripts.sounds.upload",
+        "scripts.sounds.delete",
+        "scripts.sounds.delete_all",
+        "scripts.remove",
     } <= paths
