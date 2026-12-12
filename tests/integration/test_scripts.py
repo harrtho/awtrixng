@@ -1,7 +1,7 @@
 """Tests of ``scripts`` against awtrix-linux.
 
-They install, read and replace scripts of the prefix ``itscript`` and never play
-anything: a fixture script draws once and has no loop. Only what was seen on
+They install, read, replace and conditionally update scripts of the prefix
+``itscript`` and never play anything: a fixture script draws once and has no loop. Only what was seen on
 awtrix-linux is asserted, not what a clock does.
 
 A test installs scripts whose names begin with ``itscript`` and removes every
@@ -24,6 +24,7 @@ import pytest
 from awtrixng import (
     AsyncAwtrixClient,
     AwtrixClient,
+    ConflictError,
     InvalidValueError,
     NotFoundError,
     ScriptError,
@@ -362,3 +363,195 @@ def test_the_clock_refuses_the_same_names_itself(linux_url: str, name: str) -> N
         assert answer.status_code == 400, name
         error = answer.json()["error"]
         assert (error["code"], error["field"]) == ("invalidName", "name")
+
+
+# The conditional update.
+
+_THIRD = "# third\n" + _OTHER
+
+
+async def _update(
+    clock: _Clock, name: str, source: str, expected_source: str | None
+) -> None:
+    await resolve(clock.scripts.update(name, source, expected_source=expected_source))
+
+
+async def _app(clock: _Clock, name: str) -> Any:
+    (listed,) = [a for a in await resolve(clock.apps.list()) if a.name == name]
+    return listed
+
+
+async def test_the_clock_has_the_capability_of_the_update(scripts: _Clock) -> None:
+    capabilities = await resolve(scripts.device.capabilities())
+
+    assert capabilities.script_updates is True
+
+
+async def test_a_script_is_created_with_no_expected_source(scripts: _Clock) -> None:
+    # WRITE: creates a script of the tests.
+    name = f"{_PREFIX}-uc"
+
+    await _update(scripts, name, _GOOD, None)
+
+    assert await _source(scripts, name) == _GOOD
+    assert await _apps(scripts) == [name]
+    assert await _files(scripts) == [f"{name}.ax"]
+    assert (await _app(scripts, name)).error is None
+
+
+async def test_a_source_that_was_read_is_updated_with_it(scripts: _Clock) -> None:
+    # WRITE: creates a script of the tests and replaces it twice.
+    name = f"{_PREFIX}-ur"
+    await _install(scripts, name, _GOOD)
+
+    read = await _source(scripts, name)
+    await _update(scripts, name, _OTHER, read)
+    assert await _source(scripts, name) == _OTHER
+
+    await _update(scripts, name, _THIRD, await _source(scripts, name))
+
+    assert await _source(scripts, name) == _THIRD
+    assert await _apps(scripts) == [name]
+    assert (await _app(scripts, name)).error is None
+
+
+async def test_a_stale_expected_source_is_a_conflict_and_changes_nothing(
+    scripts: _Clock,
+) -> None:
+    # WRITE: creates a script of the tests and tries to replace it twice.
+    name = f"{_PREFIX}-us"
+    await _install(scripts, name, _GOOD)
+    await _update(scripts, name, _OTHER, _GOOD)
+
+    with pytest.raises(ConflictError) as raised:
+        await _update(scripts, name, _THIRD, _GOOD)
+
+    assert type(raised.value) is ConflictError
+    assert (raised.value.status, raised.value.code) == (409, "scriptChanged")
+    assert await _source(scripts, name) == _OTHER
+
+    with pytest.raises(ConflictError) as other:
+        await _update(scripts, name, _THIRD, "# not what is stored\n")
+
+    assert other.value.code == "scriptChanged"
+
+    assert await _source(scripts, name) == _OTHER
+
+
+async def test_no_expected_source_for_an_existing_script_is_a_conflict(
+    scripts: _Clock,
+) -> None:
+    # WRITE: creates a script of the tests and tries to create it again.
+    name = f"{_PREFIX}-un"
+    await _install(scripts, name, _GOOD)
+
+    with pytest.raises(ConflictError) as raised:
+        await _update(scripts, name, _OTHER, None)
+
+    assert raised.value.code == "scriptChanged"
+    assert await _source(scripts, name) == _GOOD
+    assert await _apps(scripts) == [name]
+
+
+async def test_a_new_source_that_does_not_compile_leaves_the_old_script(
+    scripts: _Clock,
+) -> None:
+    # WRITE: creates a script of the tests and tries to replace it with a bad one.
+    name = f"{_PREFIX}-ub"
+    await _install(scripts, name, _GOOD)
+
+    with pytest.raises(InvalidValueError) as raised:
+        await _update(scripts, name, _BAD, _GOOD)
+
+    assert raised.value.status == 422
+    assert raised.value.code == "validationFailed"
+    assert raised.value.field is None
+    assert raised.value.message == (
+        "syntax_error: expected ')' before 'end'; old version restored"
+    )
+    assert await _source(scripts, name) == _GOOD
+    assert await _apps(scripts) == [name]
+    assert (await _app(scripts, name)).error is None
+
+
+async def test_a_script_that_does_not_compile_is_not_created(scripts: _Clock) -> None:
+    # WRITE: tries to create a bad script of the tests.
+    name = f"{_PREFIX}-ux"
+
+    with pytest.raises(InvalidValueError):
+        await _update(scripts, name, _BAD, None)
+
+    assert await _apps(scripts) == []
+    assert await _files(scripts) == []
+    with pytest.raises(NotFoundError):
+        await _source(scripts, name)
+
+
+async def test_a_script_to_replace_that_does_not_exist_is_not_found(
+    scripts: _Clock,
+) -> None:
+    # WRITE: tries to replace a script of the tests that does not exist.
+    name = f"{_PREFIX}-um"
+
+    with pytest.raises(NotFoundError):
+        await _update(scripts, name, _GOOD, _OTHER)
+
+    assert await _apps(scripts) == []
+    assert await _files(scripts) == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        _GOOD.rstrip("\n"),
+        _GOOD.replace("\n", "\r\n"),
+        _GOOD.replace("\n", "\r"),
+        _GOOD.replace("  def", "\tdef"),
+        _GOOD + "# a \U0001f600 \u00e9\n",
+        _GOOD + "# a\x00b\n",
+        "\ufeff" + _GOOD,
+    ],
+    ids=["no-newline", "crlf", "lone-cr", "tab", "non-bmp", "nul", "bom"],
+)
+async def test_the_text_that_was_read_is_the_one_that_is_compared(
+    scripts: _Clock, source: str
+) -> None:
+    # WRITE: creates a script of the tests and replaces it.
+    name = f"{_PREFIX}-uk"
+    await _install(scripts, name, source)
+    read = await _source(scripts, name)
+    assert read == source
+
+    await _update(scripts, name, _OTHER, read)
+
+    assert await _source(scripts, name) == _OTHER
+
+
+async def test_a_text_that_differs_only_in_its_line_breaks_is_a_conflict(
+    scripts: _Clock,
+) -> None:
+    # WRITE: creates a script of the tests with CRLF and tries to replace it.
+    name = f"{_PREFIX}-ul"
+    crlf = _GOOD.replace("\n", "\r\n")
+    await _install(scripts, name, crlf)
+
+    with pytest.raises(ConflictError) as raised:
+        await _update(scripts, name, _OTHER, _GOOD)
+
+    assert raised.value.code == "scriptChanged"
+    assert await _source(scripts, name) == crlf
+
+
+async def test_a_disabled_script_stays_disabled_after_the_update(
+    scripts: _Clock,
+) -> None:
+    # WRITE: creates a script of the tests, disables it and replaces it.
+    name = f"{_PREFIX}-ud"
+    await _install(scripts, name, _GOOD)
+    await resolve(scripts.apps.set_enabled(name, False))
+    assert (await _app(scripts, name)).enabled is False
+
+    await _update(scripts, name, _OTHER, _GOOD)
+
+    assert await _source(scripts, name) == _OTHER
+    assert (await _app(scripts, name)).enabled is False
