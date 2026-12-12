@@ -11,8 +11,11 @@ class ScriptErrorInfo(ResponseModel):
     """The error that stopped a script or a module.
 
     ``line`` and ``hook`` are ``None`` when the clock did not send them. A module
-    never has a ``hook``. Not seen on ``awtrix-linux``, so this follows the
-    documentation of the firmware.
+    never has a ``hook`` (documentation of the firmware). On ``awtrix-linux`` an
+    error of a script had a ``message`` only, such as a script without a final
+    ``return``, a ``message`` and a ``line``, such as a compile error, or a
+    ``message``, a ``line`` and the ``hook`` ``setup``, for an error in the
+    ``setup`` of a script. No error of a module was seen.
     """
 
     message: str
@@ -194,11 +197,9 @@ class BuiltinAppConfig(ResponseModel):
         raise KeyError(key)
 
 
-class ConfigWriteResult(ResponseModel):
-    """The answer to a change of the settings of an app.
-
-    ``error`` is filled only for a script that failed to start with the new
-    settings. ``awtrix-linux`` sent ``null`` for a built-in app.
+class _ScriptWriteResult(ResponseModel):
+    """What the clock answers to a write that starts a script: ``ok``, the name
+    and the error of the script, if there is one.
     """
 
     ok: bool
@@ -212,3 +213,32 @@ class ConfigWriteResult(ResponseModel):
         """
         if self.error is not None:
             raise ScriptError(self.error.message, self.error.line, self.error.hook)
+
+
+class ConfigWriteResult(_ScriptWriteResult):
+    """The answer to a change of the settings of an app.
+
+    ``error`` is filled only for a script that failed to start with the new
+    settings. ``awtrix-linux`` sent ``null`` for a built-in app.
+    """
+
+
+class ScriptResult(_ScriptWriteResult):
+    """The answer to the installation of a script.
+
+    A script with an ``error`` is installed all the same: the clock stores the
+    source and keeps it after a restart (upstream documentation; on
+    ``awtrix-linux`` a script that failed to compile was stored and was returned
+    byte for byte by ``scripts.source``). Only ``error`` being ``None`` says that
+    the script started, so ``raise_for_error`` is the check to make.
+
+    ``name`` is the name that was installed. ``error`` holds ``message``, and
+    ``line`` and ``hook`` only where the clock sent them: a compile error had a
+    ``line`` and no ``hook``, an error of ``setup`` had both (seen on
+    ``awtrix-linux``). Its ``message`` can hold the token of the source that the
+    clock failed on, so it can be as large as the source (the answer to a source
+    of 8 MiB with one long token echoed it) and is not meant for a log that must
+    stay free of the script. With scripting
+    switched off the clock saves the source and answers ``error: null`` without
+    having run it (seen on ``awtrix-linux`` after a restart).
+    """

@@ -57,6 +57,7 @@ from awtrixng.models.apps import (
     ScriptMeta,
     ScriptNeed,
     ScriptRequirement,
+    ScriptResult,
 )
 from awtrixng.models.audio import (
     AudioGroupState,
@@ -261,6 +262,7 @@ __all__ = [
     "ScriptMeta",
     "ScriptNeed",
     "ScriptRequirement",
+    "ScriptResult",
     "Scroll",
     "ScrollDirection",
     "ScrollEntry",
