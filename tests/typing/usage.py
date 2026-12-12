@@ -440,6 +440,24 @@ async def rename_icons_of_async_clock(clock: AsyncAwtrixClient) -> str | None:
     return origins[0].sha256 if origins else None
 
 
+def read_the_source_of_a_script(clock: AwtrixClient) -> str:
+    source = clock.scripts.source("clock")
+    assert_type(source, str)
+    return source
+
+
+async def read_the_source_of_a_script_with_the_async_client(
+    clock: AsyncAwtrixClient,
+) -> str:
+    source = await clock.scripts.source("clock")
+    assert_type(source, str)
+    return source
+
+
+def read_the_source_of_a_script_with_a_number_as_its_name(clock: AwtrixClient) -> None:
+    clock.scripts.source(5)  # type: ignore[arg-type]
+
+
 def rename_an_icon_with_a_number_as_its_name(clock: AwtrixClient) -> None:
     clock.icons.rename(5, "b.gif")  # type: ignore[arg-type]
     clock.icons.set_origin("a.gif", "h", "a", None)  # type: ignore[arg-type]
