@@ -2,13 +2,14 @@
 
 They install, read, replace and conditionally update scripts of the prefix
 ``itscript``, read and change the settings of scripts of the prefix
-``itsetting``, and read and change the data of scripts and read what scripts
-share with the prefix ``itdata``. The built-in apps ``Time`` and ``Date`` are
-only asked for their settings and data as scripts, which the clock refuses. They
-never play anything: a fixture script draws once and has no loop. Only what was
-seen on awtrix-linux is asserted, not what a clock does.
+``itsetting``, read and change the data of scripts and read what scripts share
+with the prefix ``itdata``, and list, store, delete and remove the sounds of
+scripts of the prefix ``itsound``. The built-in apps ``Time`` and ``Date`` are
+only asked for their settings and data as scripts, which the clock refuses.
+They never play anything: a fixture script draws once and has no loop. Only
+what was seen on awtrix-linux is asserted, not what a clock does.
 
-A test installs scripts whose names begin with one of the three prefixes and
+A test installs scripts whose names begin with one of the four prefixes and
 removes every app of that prefix in a ``finally`` block, which also removes its
 source, so that none is left. The apps and the files of ``/SCRIPTS`` are looked
 at for that prefix only, as the program may hold scripts of others. No test installs a name
@@ -20,13 +21,16 @@ this folder: they change the clock in ``AWTRIX_LINUX_URL`` and put it back.
 """
 
 import asyncio
+import hashlib
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 
 from awtrixng import (
+    ApiError,
     AsyncAwtrixClient,
     AwtrixClient,
     Color,
@@ -37,6 +41,7 @@ from awtrixng import (
     ScriptConfig,
     ScriptError,
     ScriptResult,
+    ScriptSoundList,
     SharedValue,
 )
 from tests.clients import resolve
@@ -1405,3 +1410,311 @@ async def test_a_change_of_the_settings_shares_what_the_script_shares_again(
     after = {v.key: v.age_ms for v in await _shared(stored)}
     assert after.keys() == before.keys()
     assert all(after[key] < before[key] for key in after)
+
+
+# The sounds of a script. Nothing is played: a fixture script has no sound call, and
+# the audio state is compared before and after.
+
+_SOUND = "itsound"
+_TINY = b"ID3\x03\x00\x00\x00\x00\x00\x00" + b"\xff\xfb\x90\x00" + b"\x00" * 413
+
+
+async def _sound_owners(clock: _Clock, prefix: str = _SOUND) -> list[str]:
+    """Return the scripts of the prefix that have sounds, installed or not."""
+    listed = await resolve(clock.audio.mp3.list())
+    return [
+        script.name
+        for script in listed.scripts or []
+        if script.name and script.name.startswith(prefix)
+    ]
+
+
+async def _remove_sound_leftovers(clock: _Clock, prefix: str = _SOUND) -> None:
+    """Delete the sounds of every script of the prefix, then the scripts."""
+    for name in {*await _sound_owners(clock, prefix), *await _apps(clock, prefix)}:
+        await resolve(clock.scripts.sounds.delete_all(name))
+    await _remove_leftovers(clock, prefix)
+    assert await _sound_owners(clock, prefix) == []
+
+
+@pytest.fixture
+async def sounded(clock: _Clock) -> AsyncIterator[_Clock]:
+    """Return the client, and remove every script of the tests of the sounds."""
+    await _remove_sound_leftovers(clock)
+    try:
+        yield clock
+    finally:
+        await _remove_sound_leftovers(clock)
+
+
+async def _assert_nothing_plays(clock: _Clock) -> None:
+    """Check the ``playing`` state of the alerts, the apps and the radio."""
+    state = await resolve(clock.audio.state())
+    for group in (state.alert, state.app, state.radio):
+        assert group is None or not group.playing
+
+
+async def _sounds(clock: _Clock, name: str) -> ScriptSoundList:
+    result: ScriptSoundList = await resolve(clock.scripts.sounds.list(name))
+    return result
+
+
+async def _upload_sound(
+    clock: _Clock, name: str, source: Any, sound: str | None = None
+) -> None:
+    await resolve(clock.scripts.sounds.upload(name, source, sound))
+
+
+def _listed(sounds: ScriptSoundList) -> dict[str, tuple[int | None, str | None]]:
+    return {f.name: (f.size, f.sha256) for f in sounds.files if f.name is not None}
+
+
+def _assert_grew_by(used: int | None, before: int, size: int) -> None:
+    """Check the storage in use, which counts the whole data folder.
+
+    The settings file of the clock can change by a byte or two between two reads,
+    so the growth may differ a little from the size of the sound.
+    """
+    assert used is not None
+    assert size - 8 <= used - before <= size + 8
+
+
+async def test_a_sound_is_stored_listed_replaced_and_deleted(sounded: _Clock) -> None:
+    # WRITE: installs a script of the tests and stores sounds in its folder.
+    name = f"{_SOUND}-a"
+    await _install(sounded, name, _GOOD)
+    await _assert_nothing_plays(sounded)
+    empty = await _sounds(sounded, name)
+    assert empty.files == []
+    used_before = empty.used_bytes
+    assert used_before is not None
+    assert empty.total_bytes is not None
+
+    upload: Any = sounded.scripts.sounds.upload
+    assert await resolve(upload(name, _TINY, "one")) is None
+    listed = await _sounds(sounded, name)
+    assert _listed(listed) == {
+        "one.mp3": (len(_TINY), hashlib.sha256(_TINY).hexdigest())
+    }
+    _assert_grew_by(listed.used_bytes, used_before, len(_TINY))
+    assert listed.total_bytes == empty.total_bytes
+
+    replacement = _TINY + b"\x00" * 100
+    await _upload_sound(sounded, name, replacement, "one")
+    replaced = await _sounds(sounded, name)
+    assert _listed(replaced) == {
+        "one.mp3": (len(replacement), hashlib.sha256(replacement).hexdigest())
+    }
+    _assert_grew_by(replaced.used_bytes, used_before, len(replacement))
+
+    await _upload_sound(sounded, name, _TINY, "two")
+    assert sorted(_listed(await _sounds(sounded, name))) == ["one.mp3", "two.mp3"]
+
+    await resolve(sounded.scripts.sounds.delete(name, "one"))
+    assert list(_listed(await _sounds(sounded, name))) == ["two.mp3"]
+    with pytest.raises(NotFoundError):
+        await resolve(sounded.scripts.sounds.delete(name, "one"))
+
+    delete_all: Any = sounded.scripts.sounds.delete_all
+    assert await resolve(delete_all(name)) is None
+    assert (await _sounds(sounded, name)).files == []
+    assert await _apps(sounded, _SOUND) == [name]
+    # Idempotent: nothing is left to delete, and the call still succeeds.
+    await resolve(sounded.scripts.sounds.delete_all(name))
+    assert await _sound_owners(sounded) == []
+    # Nothing was played.
+    await _assert_nothing_plays(sounded)
+
+
+async def test_a_path_is_stored_under_its_stem_and_bytes_need_a_sound(
+    sounded: _Clock, tmp_path: Path
+) -> None:
+    # WRITE: stores a sound of a script of the tests.
+    name = f"{_SOUND}-p"
+    await _install(sounded, name, _GOOD)
+    path = tmp_path / "stem-name.mp3"
+    path.write_bytes(_TINY)
+
+    await _upload_sound(sounded, name, path)
+    await _upload_sound(sounded, name, str(path), "other")
+
+    assert sorted(_listed(await _sounds(sounded, name))) == [
+        "other.mp3",
+        "stem-name.mp3",
+    ]
+
+
+async def test_data_that_is_no_mp3_is_refused_and_nothing_is_stored(
+    sounded: _Clock,
+) -> None:
+    # WRITE: tries to store sounds in a script of the tests.
+    name = f"{_SOUND}-bad"
+    await _install(sounded, name, _GOOD)
+
+    for data in (b"", b"plain text, no sound", b"RIFF\x00\x00\x00\x00WAVE", b"\xff"):
+        with pytest.raises(ApiError) as caught:
+            await _upload_sound(sounded, name, data, "bad")
+        assert type(caught.value) is ApiError
+        assert caught.value.status == 415
+
+    assert (await _sounds(sounded, name)).files == []
+    assert await _sound_owners(sounded) == []
+
+
+async def test_a_script_that_is_not_there_has_no_sounds_to_list_or_to_store(
+    sounded: _Clock,
+) -> None:
+    name = f"{_SOUND}-missing"
+
+    with pytest.raises(NotFoundError):
+        await _sounds(sounded, name)
+    with pytest.raises(NotFoundError):
+        await _upload_sound(sounded, name, _TINY, "one")
+    with pytest.raises(NotFoundError):
+        await resolve(sounded.scripts.sounds.delete(name, "one"))
+    # Idempotent, also for a script that was never there.
+    await resolve(sounded.scripts.sounds.delete_all(name))
+    assert await _sound_owners(sounded) == []
+
+
+async def test_deleting_the_app_keeps_the_sounds_which_stay_listed(
+    sounded: _Clock,
+) -> None:
+    # WRITE: installs and deletes a script of the tests with a sound.
+    name = f"{_SOUND}-kept"
+    await _install(sounded, name, _GOOD)
+    await _upload_sound(sounded, name, _TINY, "one")
+
+    await resolve(sounded.apps.delete(name))
+
+    assert await _apps(sounded, _SOUND) == []
+    assert list(_listed(await _sounds(sounded, name))) == ["one.mp3"]
+    listed = await resolve(sounded.audio.mp3.list())
+    (script,) = [s for s in listed.scripts or [] if s.name == name]
+    assert script.orphan is True
+    with pytest.raises(NotFoundError):
+        await _upload_sound(sounded, name, _TINY, "two")
+
+    # A script that is installed again uses them, and one sound can go while the
+    # script is not installed.
+    await _install(sounded, name, _GOOD)
+    assert list(_listed(await _sounds(sounded, name))) == ["one.mp3"]
+    await resolve(sounded.apps.delete(name))
+    await resolve(sounded.scripts.sounds.delete(name, "one"))
+    with pytest.raises(NotFoundError):
+        await _sounds(sounded, name)
+
+
+async def test_remove_deletes_the_app_and_the_sounds_and_can_be_repeated(
+    sounded: _Clock,
+) -> None:
+    # WRITE: installs and removes scripts of the tests with sounds.
+    name = f"{_SOUND}-gone"
+    await _install(sounded, name, _GOOD)
+    await _upload_sound(sounded, name, _TINY, "one")
+    await _upload_sound(sounded, name, _TINY, "two")
+
+    remove: Any = sounded.scripts.remove
+    assert await resolve(remove(name)) is None
+
+    assert await _apps(sounded, _SOUND) == []
+    assert await _sound_owners(sounded) == []
+    with pytest.raises(NotFoundError):
+        await _sounds(sounded, name)
+    # Both steps can be repeated, also when there is nothing left.
+    await resolve(sounded.scripts.remove(name))
+    await resolve(sounded.scripts.remove(name, sounds=False))
+    assert await _apps(sounded, _SOUND) == []
+
+
+async def test_remove_without_the_sounds_leaves_them(sounded: _Clock) -> None:
+    # WRITE: installs and removes a script of the tests with a sound.
+    name = f"{_SOUND}-left"
+    await _install(sounded, name, _GOOD)
+    await _upload_sound(sounded, name, _TINY, "one")
+
+    await resolve(sounded.scripts.remove(name, sounds=False))
+
+    assert await _apps(sounded, _SOUND) == []
+    assert list(_listed(await _sounds(sounded, name))) == ["one.mp3"]
+    assert await _sound_owners(sounded) == [name]
+    # A second remove with the sounds finishes the job.
+    await resolve(sounded.scripts.remove(name))
+    assert await _sound_owners(sounded) == []
+
+
+async def test_sounds_are_not_played_by_storing_listing_or_deleting_them(
+    sounded: _Clock,
+) -> None:
+    # WRITE: stores and deletes a sound of a script of the tests.
+    name = f"{_SOUND}-quiet"
+    await _install(sounded, name, _GOOD)
+    await _assert_nothing_plays(sounded)
+
+    await _upload_sound(sounded, name, _TINY, "one")
+    await _assert_nothing_plays(sounded)
+    await _sounds(sounded, name)
+    await resolve(sounded.scripts.sounds.delete(name, "one"))
+    await resolve(sounded.scripts.remove(name))
+
+    await _assert_nothing_plays(sounded)
+
+
+@pytest.mark.parametrize(
+    ("name", "sound"),
+    [
+        (f"{_SOUND} b", "one"),
+        (f"{_SOUND}/b", "one"),
+        (f"{_SOUND}\u00e4", "one"),
+        ("active", "one"),
+        ("a" * 33, "one"),
+        (f"{_SOUND}-a", "one.mp3"),
+        (f"{_SOUND}-a", "a b"),
+        (f"{_SOUND}-a", "a" * 33),
+        (f"{_SOUND}-a", ""),
+    ],
+)
+async def test_a_name_that_is_refused_here_sends_nothing_for_the_sounds(
+    linux_url: str, name: str, sound: str
+) -> None:
+    counting = _Counting()
+    async with AsyncAwtrixClient(linux_url, transport=counting) as asynchronous:
+        with pytest.raises(ValueError, match=r"."):
+            await asynchronous.scripts.sounds.upload(name, _TINY, sound)
+        with pytest.raises(ValueError, match=r"."):
+            await asynchronous.scripts.sounds.delete(name, sound)
+        if sound == "one":
+            with pytest.raises(ValueError, match=r"."):
+                await asynchronous.scripts.sounds.list(name)
+            with pytest.raises(ValueError, match=r"."):
+                await asynchronous.scripts.sounds.delete_all(name)
+            with pytest.raises(ValueError, match=r"."):
+                await asynchronous.scripts.remove(name)
+    with AwtrixClient(linux_url, transport=counting) as synchronous:
+        with pytest.raises(ValueError, match=r"."):
+            synchronous.scripts.sounds.upload(name, _TINY, sound)
+        with pytest.raises(ValueError, match=r"."):
+            synchronous.scripts.sounds.delete(name, sound)
+        if sound == "one":
+            with pytest.raises(ValueError, match=r"."):
+                synchronous.scripts.sounds.list(name)
+            with pytest.raises(ValueError, match=r"."):
+                synchronous.scripts.sounds.delete_all(name)
+            with pytest.raises(ValueError, match=r"."):
+                synchronous.scripts.remove(name)
+
+    assert counting.requests == 0
+
+
+async def test_bytes_without_a_sound_send_nothing(linux_url: str) -> None:
+    counting = _Counting()
+    async with AsyncAwtrixClient(linux_url, transport=counting) as asynchronous:
+        with pytest.raises(ValueError, match="a sound is needed"):
+            await asynchronous.scripts.sounds.upload(f"{_SOUND}-a", _TINY)
+    with AwtrixClient(linux_url, transport=counting) as synchronous:
+        with pytest.raises(ValueError, match="a sound is needed"):
+            synchronous.scripts.sounds.upload(f"{_SOUND}-a", _TINY)
+        with pytest.raises(ValueError, match="sounds must be a bool"):
+            synchronous.scripts.remove(f"{_SOUND}-a", sounds="yes")  # type: ignore[arg-type]
+
+    assert counting.requests == 0
