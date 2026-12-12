@@ -480,6 +480,27 @@ def install_a_script_from_bytes(clock: AwtrixClient) -> None:
     clock.scripts.install("clock", b"return nil")  # type: ignore[arg-type]
 
 
+def update_a_script_only_if_it_has_not_changed(clock: AwtrixClient) -> None:
+    assert_type(clock.scripts.update("clock", "return nil", expected_source="a"), None)
+    assert_type(clock.scripts.update("clock", "return nil", expected_source=None), None)
+
+
+async def update_a_script_with_the_async_client(clock: AsyncAwtrixClient) -> None:
+    assert_type(
+        await clock.scripts.update("clock", "return nil", expected_source=None), None
+    )
+
+
+def update_a_script_without_the_expected_source(clock: AwtrixClient) -> None:
+    clock.scripts.update("clock", "return nil")  # type: ignore[call-arg]
+    clock.scripts.update("clock", "return nil", "a")  # type: ignore[call-arg]
+
+
+def update_a_script_from_bytes(clock: AwtrixClient) -> None:
+    clock.scripts.update("clock", b"return nil", expected_source=None)  # type: ignore[arg-type]
+    clock.scripts.update("clock", "return nil", expected_source=b"a")  # type: ignore[arg-type]
+
+
 def rename_an_icon_with_a_number_as_its_name(clock: AwtrixClient) -> None:
     clock.icons.rename(5, "b.gif")  # type: ignore[arg-type]
     clock.icons.set_origin("a.gif", "h", "a", None)  # type: ignore[arg-type]
