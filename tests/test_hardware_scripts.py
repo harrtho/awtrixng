@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from awtrixng import AsyncAwtrixClient, AwtrixClient
+from tests.answers import LINUX_CAPABILITIES
 from tests.hardware.transport import (
     REFUSED_FEATURES,
     REVERSIBLE_FEATURES,
@@ -156,6 +157,14 @@ def test_the_routes_of_the_scripts_are_decided_on() -> None:
     assert "F53" not in REFUSED_FEATURES | REVERSIBLE_FEATURES
 
 
+def test_the_update_of_a_script_is_decided_on() -> None:
+    (route,) = (route for route in ROUTES if "/script-update/" in route.path)
+
+    assert route.feature == "F55"
+    assert "F55" in REFUSED_FEATURES
+    assert "F55" not in REVERSIBLE_FEATURES
+
+
 def test_a_script_route_that_is_made_reversible_is_still_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -235,3 +244,103 @@ def test_the_refusal_of_a_script_call_shows_neither_the_name_nor_the_source(
     for error in (read.value, write.value):
         assert _SECRET not in str(error)
         assert "/" not in str(error)
+
+
+def test_the_update_of_a_script_that_is_made_reversible_is_still_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.hardware import transport
+
+    monkeypatch.setattr(
+        transport,
+        "_WRITE_ROUTES",
+        (
+            (
+                "PUT",
+                transport._template_pattern("/api/v1/apps/script-update/{name}"),
+                "F55",
+            ),
+        ),
+    )
+
+    with pytest.raises(RefusedRequestError, match=_REASON):
+        _check(
+            "PUT",
+            "/api/v1/apps/script-update/awtrixng-hw-x",
+            writes=True,
+            content=b"{}",
+        )
+
+
+class _CapabilitiesOnly(httpx.BaseTransport, httpx.AsyncBaseTransport):
+    """Answers the capabilities, which a clock reads first, and fails on the rest."""
+
+    def __init__(self) -> None:
+        self.capabilities = 0
+        self.others = 0
+
+    def _answer(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/capabilities":
+            self.capabilities += 1
+            return httpx.Response(200, json=LINUX_CAPABILITIES)
+        self.others += 1
+        raise AssertionError("a refused request reached the transport")
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        return self._answer(request)
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        return self._answer(request)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_update_of_a_script_reaches_the_transport_below(writes: bool) -> None:
+    inner = _CapabilitiesOnly()
+    with AwtrixClient(
+        "clock.invalid", transport=SafeTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_REASON):
+            client.scripts.update("clock", "return nil", expected_source=None)
+        with pytest.raises(RefusedRequestError, match=_REASON):
+            client.scripts.update(
+                "awtrixng-hw-clock", f"-- {_SECRET}\n", expected_source=_SECRET
+            )
+
+    # Only the read of the capabilities, which comes first and is no script route.
+    assert inner.others == 0
+    assert inner.capabilities == 1
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_update_of_a_script_reaches_the_transport_below_with_the_async_client(
+    writes: bool,
+) -> None:
+    inner = _CapabilitiesOnly()
+    async with AsyncAwtrixClient(
+        "clock.invalid", transport=SafeAsyncTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_REASON):
+            await client.scripts.update("clock", "return nil", expected_source=None)
+        with pytest.raises(RefusedRequestError, match=_REASON):
+            await client.scripts.update(
+                "awtrixng-hw-clock", f"-- {_SECRET}\n", expected_source=_SECRET
+            )
+
+    assert inner.others == 0
+    assert inner.capabilities == 1
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_the_refusal_of_an_update_shows_neither_the_name_nor_a_source(
+    writes: bool,
+) -> None:
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(_CapabilitiesOnly(), writes=writes)
+        ) as client,
+        pytest.raises(RefusedRequestError) as raised,
+    ):
+        client.scripts.update(_SECRET, f"-- {_SECRET}", expected_source=f"-- {_SECRET}")
+
+    assert _SECRET not in str(raised.value)
+    assert "/" not in str(raised.value)
