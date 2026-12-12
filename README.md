@@ -1250,6 +1250,24 @@ with AwtrixClient("192.0.2.10") as clock:
     source = clock.scripts.source("clock")
 ```
 
+`scripts.install(name, source)` installs the script `name` with `source`, or
+replaces the script of that name, and returns a `ScriptResult` with `ok`, `name`
+and `error`. The text is sent as UTF-8 and is not changed: no newline is
+normalised, a byte order mark is neither added nor removed, and nothing is
+stripped. **A call that returns does not mean that the script works.** A script
+that does not compile or fails in its `setup` is installed all the same, and the
+answer is 200 with an `error`, so `result.raise_for_error()` is the check to
+make: it raises `ScriptError` with the message, the line and the hook. No local
+size limit applies. A request that timed out may have installed the script, and
+sending it again is safe. The hardware tests never install a script. It was seen
+on `awtrix-linux` only, not on a clock.
+
+```python
+with AwtrixClient("192.0.2.10") as clock:
+    result = clock.scripts.install("clock", source)
+    result.raise_for_error()
+```
+
 ### Inputs that the library refuses
 
 The library refuses the inputs below before it sends anything. A refused call
