@@ -147,7 +147,28 @@ All notable changes to this package are listed here. The format follows
   `ScriptSoundsResource` and `AsyncScriptSoundsResource` are exported.
   `apps.delete()` keeps the sounds of a script. The hardware tests refuse every
   request to the sounds of a script, and a `remove()` with writes allowed sends
-  only the first request.
+  only the first request. Nothing is played.
+- `scripts.sounds.list()` returns the sounds with their size and SHA-256 and the
+  storage of the whole clock. `upload(name, source, sound=None)` takes a path,
+  which is named by its stem, or bytes, which need `sound`, and replaces a sound
+  of that name. The script name, then the sound name, are checked before a file is
+  read, and a refused name raises `ValueError` that speaks of a sound and never
+  holds the value. The content and the size are not checked here: the clock
+  answered 415 for data that is no MP3, 413 above 8388608 bytes of body and 507
+  for a full storage.
+- `scripts.sounds.delete()` raises `NotFoundError` for a sound that is not there,
+  also the second time and for a script that is not there, and is not idempotent.
+  `scripts.sounds.delete_all()` answers with success when there is nothing to
+  delete and can be repeated. With a folder that could not be written,
+  `delete_all` answered 200 and left the sounds, so a list shows whether they are
+  gone.
+- `scripts.remove(name, sounds=True)` deletes the app and then all its sounds in
+  two requests, **so the sounds go by default**; `sounds=False` deletes only the
+  app, as `apps.delete()` does. Nothing is looked at before, no 404 is caught and
+  nothing is rolled back: an error of the first request sends no second one, an
+  error of the second is raised as it is, and the whole call can be repeated.
+  `sounds` must be a `bool`. These were seen on `awtrix-linux` only, not on a
+  clock.
 - The models and resources `ScriptResult`, `ScriptsResource` and
   `AsyncScriptsResource`. `ScriptResult` and `ConfigWriteResult` share their
   behaviour; the latter is unchanged.
