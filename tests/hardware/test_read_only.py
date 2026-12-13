@@ -171,7 +171,8 @@ async def test_the_settings_are_read(clock: Clock, device_spec: DeviceSpec) -> N
 async def test_the_audio_state_is_read(clock: Clock) -> None:
     """Read the audio state, and change nothing.
 
-    This test was NOT run on a clock yet. The expectation follows the upstream
+    This test was run by the owner on a TC001 and a TC002, and the owner reported
+    that it passed. The expectation follows the upstream
     description and what awtrix-linux answered: every key of the answer is one
     that the models know, so that a new key shows up as a failure. It asserts
     nothing about what plays, as that is whatever the clock does right now.
@@ -185,7 +186,8 @@ async def test_the_audio_state_is_read(clock: Clock) -> None:
 async def test_the_stations_are_read(clock: Clock, device_spec: DeviceSpec) -> None:
     """Read the list of radio stations of a TC002, and change nothing.
 
-    This test was NOT run on a clock yet. It runs for the TC002 only, as the
+    This test was run by the owner on a TC002 (it is skipped on the TC001), and the
+    owner reported that it passed. It runs for the TC002 only, as the
     stations are read from platforms with the routes for them, and that the TC002
     has them follows from an owner decision and from awtrix-linux, not from a
     clock. The list is whatever the owner has set, so only its shape is checked.
@@ -203,7 +205,8 @@ async def test_the_stations_are_read(clock: Clock, device_spec: DeviceSpec) -> N
 async def test_the_melodies_are_read(clock: Clock) -> None:
     """Read the list of stored melodies, and change nothing.
 
-    This test was NOT run on a clock yet. The melodies are whatever the owner has
+    This test was run by the owner on a TC001 and a TC002, and the owner reported
+    that it passed. The melodies are whatever the owner has
     stored, so only counts and storage numbers are checked: no name and no text
     of a melody is asserted or shown. Every key of the answer must be one that
     the models know. No hardware test saves or deletes a melody, and nothing is
@@ -221,7 +224,8 @@ async def test_the_melodies_are_read(clock: Clock) -> None:
 async def test_the_mp3s_are_read(clock: Clock) -> None:
     """Read the list of stored MP3 files, and change nothing.
 
-    This test was NOT run on a clock yet. The files are whatever the owner has
+    This test was run by the owner on a TC001 and a TC002, and the owner reported
+    that it passed. The files are whatever the owner has
     stored, so only types, counts and storage numbers are checked: no name of a
     file or of a script is asserted or shown. Every key of the answer must be one
     that the models know. No hardware test uploads, renames or deletes an MP3
@@ -248,7 +252,8 @@ async def test_the_mp3s_are_read(clock: Clock) -> None:
 async def test_the_files_are_read(clock: Clock) -> None:
     """Read the files of the four asset folders, and change nothing.
 
-    This test was NOT run on a clock yet. The files are whatever the owner has
+    This test was run by the owner on a TC001 and a TC002, and the owner reported
+    that it passed. The files are whatever the owner has
     stored, so only types and storage numbers are checked: no name of a file is
     asserted or shown, and the order is not relied on. Every key of the answer
     must be one that the models know. Only the folders ``/ICONS``,
@@ -274,7 +279,8 @@ async def test_the_files_are_read(clock: Clock) -> None:
 async def test_the_icon_origins_are_read(clock: Clock) -> None:
     """Read the links of the icons to their hubs, and change nothing.
 
-    This test was NOT run on a clock yet. The links are whatever the owner has
+    This test was run by the owner on a TC001 and a TC002, and the owner reported
+    that it passed. The links are whatever the owner has
     stored, so only types are checked: no name, hub or slug is asserted or shown,
     and the order is not relied on. Every key of the answer must be one that the
     model knows. At most 64 links are expected, as the upstream documentation
