@@ -243,3 +243,27 @@ def test_the_tests_that_were_not_run_exist() -> None:
     assert len(named) == 6
     for name in named:
         assert f"async def {name}(" in source
+
+
+_SCRIPTS_SENTENCE = (
+    "No hardware test reads or writes a script: the hardware transport refuses every "
+    "script request (F53 to F64) with every option, and everything about the scripts "
+    "was seen on `awtrix-linux` only."
+)
+
+
+@pytest.mark.parametrize("page", _PAGES)
+def test_the_sentence_about_the_scripts_follows_the_block_on_every_page(
+    page: str,
+) -> None:
+    """Check that no hardware test of scripts is claimed, beside the block."""
+    text = (_ROOT / page).read_text(encoding="utf-8")
+    end = text.index(_LAST, text.index(_FIRST)) + len(_LAST)
+
+    assert " ".join(text[end:].split()).startswith(_SCRIPTS_SENTENCE)
+
+
+def test_the_guide_of_the_scripts_has_no_table_of_refusals() -> None:
+    guide = (_ROOT / "docs" / "scripts.md").read_text(encoding="utf-8")
+
+    assert "| Input | Error |" not in guide
