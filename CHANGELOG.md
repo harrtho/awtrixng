@@ -6,7 +6,17 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
+This release adds the scripts: reading and installing a script, replacing it only
+if its source is unchanged, reading and changing its settings and its data,
+listing the values that scripts share, storing its sounds and removing it. The
+clients can also wait until a clock answers again after a restart. It is alpha
+software.
+
+What is listed here was seen on `awtrix-linux` only, not on a clock.
+
 ### Added
+
+#### Waiting for a clock
 
 - `device.wait_until_online()` on both clients polls `GET /version` until the
   clock answers and returns the version text as it was sent. The arguments are
@@ -20,9 +30,12 @@ All notable changes to this package are listed here. The format follows
   `wait_for_offline`, a clock that is about to restart is first given up to that
   many seconds to go away, which only works if an attempt falls into the time in
   which it is gone; a short `interval` was needed for that on `awtrix-linux`.
-  The cached capabilities are dropped once the clock has answered. The
-  arguments are checked before anything is sent, with `TypeError` or
-  `ValueError`. It was seen on `awtrix-linux` only, not on a clock.
+  The cached capabilities are dropped once the clock has answered. The arguments
+  are checked before anything is sent, with `TypeError` or `ValueError`. It was
+  seen on `awtrix-linux` only, not on a clock.
+
+#### Scripts
+
 - `scripts.source()` on both clients reads the source of an installed script as
   text, exactly as the clock stores it. No newline is changed, a byte order mark
   stays, and an empty source is a valid answer. The request asks for the content
@@ -31,26 +44,23 @@ All notable changes to this package are listed here. The format follows
   the rule of an app name: 1 to 32 letters, digits, underscores or hyphens, and
   `active`, `next`, `previous` and `order` are refused before anything is sent,
   as the clock refuses them with 400. A script that does not exist raises
-  `NotFoundError`. The hardware tests never read a script. It was seen on
-  `awtrix-linux` only, not on a clock.
+  `NotFoundError`. It was seen on `awtrix-linux` only, not on a clock.
 - `scripts.install()` on both clients installs a script, or replaces the script
-  of that name, from a `str` that is sent as UTF-8 and is not changed in any way.
-  It returns a `ScriptResult` with `ok`, `name` and `error`, and
-  `raise_for_error()` raises `ScriptError` with the message, line and hook.
-  **A call that returns does not mean that the script works**: a script that
-  fails to compile or to run its `setup` is installed all the same and is
-  answered with 200 and an `error`, so the result must be checked. `line` and
-  `hook` are `None` where the clock did not send them. There is no local size
-  limit, and nothing but a `str` that can be written as UTF-8 is refused; the
-  name rule is that of `scripts.source()`. A request that timed out is not sent
-  again, the script may have been installed all the same, and sending it again is
-  safe. A source that starts with a byte order mark is stored unchanged, but the
-  clock reports a syntax error for it. The hardware tests refuse every script
-  request, reads included, and never install a script. It was seen on
-  `awtrix-linux` only, not on a clock: 8 MiB was taken and 16 MiB was refused with
-  413, an empty source with 422, and scripts that were installed with the storage
-  in use were answered with 200 and no `error` while they were missing from
-  `/SCRIPTS`.
+  of that name, from a `str` that is sent as UTF-8 and is not changed in any
+  way. It returns a `ScriptResult` with `ok`, `name` and `error`, and
+  `raise_for_error()` raises `ScriptError` with the message, line and hook. **A
+  call that returns does not mean that the script works**: a script that fails
+  to compile or to run its `setup` is installed all the same and is answered
+  with 200 and an `error`, so the result must be checked. `line` and `hook` are
+  `None` where the clock did not send them. There is no local size limit, and
+  nothing but a `str` that can be written as UTF-8 is refused; the name rule is
+  that of `scripts.source()`. A request that timed out is not sent again, the
+  script may have been installed all the same, and sending it again is safe. A
+  source that starts with a byte order mark is stored unchanged, but the clock
+  reports a syntax error for it. It was seen on `awtrix-linux` only, not on a
+  clock: 8 MiB was taken and 16 MiB was refused with 413, an empty source with
+  422, and scripts that were installed with the storage in use were answered
+  with 200 and no `error` while they were missing from `/SCRIPTS`.
 - `scripts.update()` on both clients replaces a script only if its stored source
   is still exactly `expected_source`, and creates one only if `expected_source`
   is `None` and no script of that name exists. `expected_source` is a required
@@ -61,15 +71,15 @@ All notable changes to this package are listed here. The format follows
   to be created; the two cannot be told apart. A new source that does not
   compile raises `InvalidValueError` with the message of the compiler, and the
   old script stays in place, where `scripts.install()` would store it with an
-  `error`. A source that is identical to the stored one is answered with 200 even
-  if it does not compile. An error that happens when the script runs later is not
-  reported. The request needs the capability `scriptUpdates`: without it,
-  `UnsupportedFeatureError` is raised before anything is sent, and the call never
-  falls back to `scripts.install()`. A request that timed out is not sent again;
-  sending it again is not safe, as it is answered with 409 if the first one was
-  applied. No local size limit applies, and the arguments are checked before
-  anything is sent, with `ValueError` or `TypeError`. The route was seen on
-  `awtrix-linux` only, not on a clock: a body of more than 8388608 bytes was
+  `error`. A source that is identical to the stored one is answered with 200
+  even if it does not compile. An error that happens when the script runs later
+  is not reported. The request needs the capability `scriptUpdates`: without it,
+  `UnsupportedFeatureError` is raised before anything is sent, and the call
+  never falls back to `scripts.install()`. A request that timed out is not sent
+  again; sending it again is not safe, as it is answered with 409 if the first
+  one was applied. No local size limit applies, and the arguments are checked
+  before anything is sent, with `ValueError` or `TypeError`. The route was seen
+  on `awtrix-linux` only, not on a clock: a body of more than 8388608 bytes was
   refused with 413, and the clock answered 503 when its scripting was switched
   off after a restart.
 - `scripts.config()` on both clients reads the settings that a script declares
@@ -77,58 +87,58 @@ All notable changes to this package are listed here. The format follows
   entries in the order of the header: the key, the type (`bool`, `text`,
   `number`, `slider`, `select` or `color`), the label, the default and the value
   now, and help, unit, group, hint, limits, `maxlen` and options only where the
-  header gave them. `value_as_color()` and `default_as_color()` make a `Color` of
-  a color setting. A script without settings gives an empty list, and `warnings`
-  lists the lines of the header that the clock could not read. The clock listed
-  more than 12 settings and 12 options when a script declared them.
+  header gave them. `value_as_color()` and `default_as_color()` make a `Color`
+  of a color setting. A script without settings gives an empty list, and
+  `warnings` lists the lines of the header that the clock could not read. The
+  clock listed more than 12 settings and 12 options when a script declared them.
 - `scripts.update_config()` on both clients changes some settings of a script
   and returns a `ScriptResult`. All changes are applied or none: a key that is
   not declared, a value of the wrong type, a `select` value that is not offered,
-  a text that is too long and a script without settings raise `InvalidValueError`
-  with the field, and nothing is changed and the script is not restarted. A
-  number beyond its limits is set to the nearest limit, `step` is not applied
-  and large numbers keep about ten significant digits. **Saving restarts the
-  script**, also for a value that is the same, and the restarted script can fail
-  with a 200 answer, so `raise_for_error()` of the result is the check to make.
-  A `Color`, an `Hsv` and `"#RRGGBB"` are stored as the number of the color; a
-  whole number beyond 0 to 16777215 was changed by the clock for a color setting
-  without a sign, and it is not refused here because the type of a setting is
-  not known. Before anything is sent, `ValueError` is raised for a name that is
-  refused, for an empty mapping (the clock restarted the script and changed
-  nothing), for a key that does not match `[A-Za-z_][A-Za-z0-9_]{0,23}` and for a
-  value that is no `bool`, `str`, whole number, finite `float`, `Color` or `Hsv`;
-  the messages name the key and never the value. A request that timed out is not
-  sent again. With scripting switched off after a restart, `config` worked and
-  `update_config` answered 503. The routes were seen on `awtrix-linux` only, not
-  on a clock, and the hardware tests refuse every request to the settings of a
-  script, reads included.
+  a text that is too long and a script without settings raise
+  `InvalidValueError` with the field, and nothing is changed and the script is
+  not restarted. A number beyond its limits is set to the nearest limit, `step`
+  is not applied and large numbers keep about ten significant digits. **Saving
+  restarts the script**, also for a value that is the same, and the restarted
+  script can fail with a 200 answer, so `raise_for_error()` of the result is the
+  check to make. A `Color`, an `Hsv` and `"#RRGGBB"` are stored as the number of
+  the color; a whole number beyond 0 to 16777215 was changed by the clock for a
+  color setting without a sign, and it is not refused here because the type of a
+  setting is not known. Before anything is sent, `ValueError` is raised for a
+  name that is refused, for an empty mapping (the clock restarted the script and
+  changed nothing), for a key that does not match `[A-Za-z_][A-Za-z0-9_]{0,23}`
+  and for a value that is no `bool`, `str`, whole number, finite `float`,
+  `Color` or `Hsv`; the messages name the key and never the value. A request
+  that timed out is not sent again. With scripting switched off after a restart,
+  `config` worked and `update_config` answered 503. The routes were seen on
+  `awtrix-linux` only, not on a clock.
 - `scripts.data()` on both clients reads what a script stored with `store.set`
   as a plain `dict` with the types of JSON, which is empty for a script that
   stored nothing. The settings of the script are not in it, and the data is kept
   when the clock restarts. With scripting switched off, after a restart, the
   data could still be read.
-- `scripts.update_data()` on both clients sets keys and removes those whose value
-  is `None`, and keeps the others. A nested mapping replaces the stored one.
-  **Saving restarts the script**, also for a change that changes nothing, and the
-  restarted script can fail with a 200 answer, so `raise_for_error()` of the
-  `ScriptResult` is the check to make; the values were saved all the same. A key
-  that is a setting of the script raises `InvalidValueError` with the field and
-  nothing is changed. Before anything is sent, `ValueError` is raised for a name
-  that is refused, for an empty mapping (the clock restarted the script and
+- `scripts.update_data()` on both clients sets keys and removes those whose
+  value is `None`, and keeps the others. A nested mapping replaces the stored
+  one. **Saving restarts the script**, also for a change that changes nothing,
+  and the restarted script can fail with a 200 answer, so `raise_for_error()` of
+  the `ScriptResult` is the check to make; the values were saved all the same. A
+  key that is a setting of the script raises `InvalidValueError` with the field
+  and nothing is changed. Before anything is sent, `ValueError` is raised for a
+  name that is refused, for an empty mapping (the clock restarted the script and
   changed nothing), for a key that is empty, no `str` or holds a NUL, and for a
   value that is no `None`, `bool`, `str` without a NUL, whole number of 64 bits,
-  finite `float` that fits in 32 bits, or list or mapping of these, nested at most
-  14 levels, or that holds the same value so often that the changes hold more
-  than 5 million values; the messages name the key and never the value. The
+  finite `float` that fits in 32 bits, or list or mapping of these, nested at
+  most 14 levels, or that holds the same value so often that the changes hold
+  more than 5 million values; the messages name the key and never the value. The
   refusals are of what destroyed data on the clock: a NUL made it drop all the
   data of the script, a number beyond 64 bits was wrapped around, and a float
   beyond 32 bits was not stored and removed the key. The clock keeps about 6
-  significant digits of a float, which is not checked. With scripting switched off
-  after a restart, the change answered 503. 403 in setup mode, 409
+  significant digits of a float, which is not checked. With scripting switched
+  off after a restart, the change answered 503. 403 in setup mode, 409
   `scriptsOnHost` and 507 for a full memory are upstream documentation and were
-  not seen. A request that timed out is not sent again. A body above the limit of the platform (2 MiB, and 8192 bytes
-  for `esp32` and `esp32s3`) raises `PayloadTooLargeError` before it is sent, as
-  for `update_config`; the 8 MiB that `awtrix-linux` took are no limit of a clock.
+  not seen. A request that timed out is not sent again. A body above the limit
+  of the platform (2 MiB, and 8192 bytes for `esp32` and `esp32s3`) raises
+  `PayloadTooLargeError` before it is sent, as for `update_config`; the 8 MiB
+  that `awtrix-linux` took are no limit of a clock.
 - `scripts.shared()` on both clients lists the values that scripts share as
   `SharedValue` entries: the owner, the key, the type (`int`, `real`, `bool` or
   `string`), the value and the age in milliseconds, sorted by owner and key. A
@@ -136,42 +146,61 @@ All notable changes to this package are listed here. The format follows
   finite has `None`. It only reads. What a script shared is dropped by a restart
   of the clock, and when the script is removed, saved again or restarted, and
   with scripting switched off, after a restart, the route answered 503.
-- The hardware tests refuse every request to the data of a script and to the
-  values that scripts share, reads included. The routes were seen on
-  `awtrix-linux` only, not on a clock.
 - `scripts.sounds.list()`, `scripts.sounds.upload()`, `scripts.sounds.delete()`
   and `scripts.sounds.delete_all()` on both clients list, store and delete the
-  sounds in the folder of a script, and `scripts.remove()` removes a script and,
-  unless `sounds=False` is given, its sounds. The models `ScriptSound` and
+  sounds in the folder of a script. The models `ScriptSound` and
   `ScriptSoundList` hold what the list answers, and the resources
   `ScriptSoundsResource` and `AsyncScriptSoundsResource` are exported.
-  `apps.delete()` keeps the sounds of a script. The hardware tests refuse every
-  request to the sounds of a script, and a `remove()` with writes allowed sends
-  only the first request. Nothing is played.
-- `scripts.sounds.list()` returns the sounds with their size and SHA-256 and the
-  storage of the whole clock. `upload(name, source, sound=None)` takes a path,
-  which is named by its stem, or bytes, which need `sound`, and replaces a sound
-  of that name. The script name, then the sound name, are checked before a file is
-  read, and a refused name raises `ValueError` that speaks of a sound and never
-  holds the value. The content and the size are not checked here: the clock
-  answered 415 for data that is no MP3, 413 above 8388608 bytes of body and 507
-  for a full storage.
-- `scripts.sounds.delete()` raises `NotFoundError` for a sound that is not there,
-  also the second time and for a script that is not there, and is not idempotent.
-  `scripts.sounds.delete_all()` answers with success when there is nothing to
-  delete and can be repeated. With a folder that could not be written,
-  `delete_all` answered 200 and left the sounds, so a list shows whether they are
-  gone.
+  `apps.delete()` keeps the sounds of a script. `scripts.sounds.list()` returns
+  the sounds with their size and SHA-256 and the storage of the whole clock.
+  `upload(name, source, sound=None)` takes a path, which is named by its stem,
+  or bytes, which need `sound`, and replaces a sound of that name. The script
+  name, then the sound name, are checked before a file is read, and a refused
+  name raises `ValueError` that speaks of a sound and never holds the value. The
+  content and the size are not checked here: the clock answered 415 for data
+  that is no MP3, 413 above 8388608 bytes of body and 507 for a full storage.
+  `scripts.sounds.delete()` raises `NotFoundError` for a sound that is not
+  there, also the second time and for a script that is not there, and is not
+  idempotent. `scripts.sounds.delete_all()` answers with success when there is
+  nothing to delete and can be repeated. With a folder that could not be
+  written, `delete_all` answered 200 and left the sounds, so a list shows
+  whether they are gone.
 - `scripts.remove(name, sounds=True)` deletes the app and then all its sounds in
   two requests, **so the sounds go by default**; `sounds=False` deletes only the
-  app, as `apps.delete()` does. Nothing is looked at before, no 404 is caught and
-  nothing is rolled back: an error of the first request sends no second one, an
-  error of the second is raised as it is, and the whole call can be repeated.
+  app, as `apps.delete()` does. Nothing is looked at before, no 404 is caught
+  and nothing is rolled back: an error of the first request sends no second one,
+  an error of the second is raised as it is, and the whole call can be repeated.
   `sounds` must be a `bool`. These were seen on `awtrix-linux` only, not on a
   clock.
+- The hardware tests refuse every request to a script, reads included, with
+  every option: the source, the install, the update, the settings, the data, the
+  values that scripts share and the sounds. A `scripts.remove()` with writes
+  allowed sends only the first request, and the second is refused. Nothing is
+  played.
 - The models and resources `ScriptResult`, `ScriptsResource` and
   `AsyncScriptsResource`. `ScriptResult` and `ConfigWriteResult` share their
   behaviour; the latter is unchanged.
+
+### Hardware tests not yet run
+
+Six hardware tests are written and were not run on a TC001 or a TC002. They only
+read. `uv run pytest tests/hardware --hardware -s` runs them with the other read
+tests:
+
+- `test_the_audio_state_is_read` (TC001 and TC002)
+- `test_the_stations_are_read` (TC002 only)
+- `test_the_melodies_are_read` (TC001 and TC002)
+- `test_the_mp3s_are_read` (TC001 and TC002)
+- `test_the_files_are_read` (TC001 and TC002)
+- `test_the_icon_origins_are_read` (TC001 and TC002)
+
+No write route of the audio, the melodies, the MP3 files, the files and the icons
+was ever seen on a clock: the hardware transport refuses all of them, and no
+hardware test plays, uploads, deletes, renames or saves anything.
+
+No hardware test reads or writes a script: the hardware transport refuses every
+script request (F53 to F64) with every option, and everything about the scripts
+was seen on `awtrix-linux` only.
 
 ## [0.3.0] - 2026-12-12
 
