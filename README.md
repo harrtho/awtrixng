@@ -1253,9 +1253,17 @@ icons was seen on a clock.
 
 A script is a program in the Berry language that the clock keeps as an app.
 `scripts.source` reads the source of an installed script and `scripts.install`
-installs or replaces one. Both exist on the synchronous and the asynchronous
-client. What follows was seen on `awtrix-linux` only, not on a clock; the
-details are in [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
+installs or replaces one. Further calls replace a script only if it is unchanged
+(`scripts.update`), read and change its settings (`scripts.config`,
+`scripts.update_config`) and its data (`scripts.data`, `scripts.update_data`),
+list what scripts share (`scripts.shared`), list, store and delete its sounds
+(`scripts.sounds.list`, `scripts.sounds.upload`, `scripts.sounds.delete`,
+`scripts.sounds.delete_all`) and remove it (`scripts.remove`). All exist on the
+synchronous and the asynchronous client. What follows was seen on `awtrix-linux`
+only, not on a clock; the details are in
+[`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md),
+and a short guide is
+[`docs/scripts.md`](https://github.com/harrtho/awtrixng/blob/main/docs/scripts.md).
 
 ```python
 from awtrixng import AwtrixClient
