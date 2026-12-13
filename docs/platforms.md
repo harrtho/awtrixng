@@ -1010,8 +1010,9 @@ Seen on `awtrix-linux` 1.3.0 with probes in containers of their own, and checked
   by `tests/integration/test_audio.py`. The output of the probes is not part of
   the repository. Nothing here was seen on a TC001 or a TC002. The hardware
   transport refuses `PUT /api/v1/audio/stations` and every other change under
-  `/api/v1/audio` with every option; the two hardware tests that read the audio
-  state and the stations were not run on a clock yet.
+  `/api/v1/audio` with every option. The two hardware tests that read the audio
+  state and the stations passed on the clocks according to the owner (the stations
+  on the TC002 only).
 
 - Platform rule. The library sends the routes for the stations to the platforms
   `esp32s3`, `tc002` and `linux`, and refuses them locally on `esp32` (a TC001).
@@ -2808,22 +2809,24 @@ frame of `mark` on a clock, as only the program was watched; and
 the 50 apps and the 8192 bytes on a clock. Nothing of this was seen on a TC001 or
 a TC002, which were only read.
 
-## Hardware tests not yet run
+## Hardware read tests of the audio, the files and the icons
 
-Six hardware tests are written and were not run on a TC001 or a TC002. They only
-read. `uv run pytest tests/hardware --hardware -s` runs them with the other read
-tests:
+The owner reported that all tests of `tests/hardware` passed on a TC001 and a
+TC002, run with `--hardware` and `--hardware-writes`. That run was made with
+version 0.4.0, and it includes six tests that only read:
 
 - `test_the_audio_state_is_read` (TC001 and TC002)
-- `test_the_stations_are_read` (TC002 only)
+- `test_the_stations_are_read` (TC002 only, skipped on the TC001)
 - `test_the_melodies_are_read` (TC001 and TC002)
 - `test_the_mp3s_are_read` (TC001 and TC002)
 - `test_the_files_are_read` (TC001 and TC002)
 - `test_the_icon_origins_are_read` (TC001 and TC002)
 
-No write route of the audio, the melodies, the MP3 files, the files and the icons
-was ever seen on a clock: the hardware transport refuses all of them, and no
-hardware test plays, uploads, deletes, renames or saves anything.
+The output, the date, the firmware versions and the skipped tests of that run were
+not seen, so nothing is known about what the clocks answered beyond that the tests
+passed. No write route of the audio, the melodies, the MP3 files, the files and
+the icons was ever seen on a clock: the hardware transport refuses all of them,
+and no hardware test plays, uploads, deletes, renames or saves anything.
 
 No hardware test reads or writes a script: the hardware transport refuses every
 script request (F53 to F64) with every option, and everything about the scripts
@@ -2904,9 +2907,10 @@ Still to check by hand on this clock, which no test has done yet:
 - a body of more than 8192 bytes, which the client refuses for this platform
   without sending it;
 - the reads of phase 4 and the calls of the audio, the melodies, the MP3 files,
-  the files and the icons, see "Hardware tests not yet run"; the stations are
-  refused locally on this platform with `UnsupportedFeatureError`, which was seen
-  with mock data only;
+  the files and the icons, apart from the six read tests, see "Hardware read
+  tests of the audio, the files and the icons"; the stations are refused locally
+  on this platform with `UnsupportedFeatureError`, which was seen with mock data
+  only;
 - the sound, as far as the capabilities say that the clock has audio (take care,
   it can be loud).
 
@@ -2973,8 +2977,8 @@ Still to check by hand on this clock, which no test has done yet:
 - the grid of 26 by 8 for drawing with `enlargeApps` on;
 - a body between 8192 bytes and 2 MiB, which the client sends to this platform;
 - the reads of phase 4 and the calls of the audio, the melodies, the MP3 files,
-  the files and the icons, see "Hardware tests not yet run";
-  `test_the_stations_are_read` needs this clock;
+  the files and the icons, apart from the six read tests, see "Hardware read
+  tests of the audio, the files and the icons";
 - the sound, as far as the capabilities say that the clock has audio (take care,
   it can be loud).
 

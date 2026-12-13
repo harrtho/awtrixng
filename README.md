@@ -61,13 +61,13 @@ hardware tests passed: the whole set on 2026-12-07, writes included, and again
 on 2026-12-09 with the tests of the app list, of showing an app, of switching an
 app off and on, and of reading the settings of `Time` and of the clock. No test
 changes or resets the settings of a clock, or changes the settings of a built-in
-app, so none of that was seen on a clock. Everything about the audio and the
-files was seen on `awtrix-linux` only. It has no audio output, so no sound was
-played or heard, and no hardware test plays or stops a sound. Everything about
-the scripts was seen on `awtrix-linux` only, and no hardware test reads or
+app, so none of that was seen on a clock. Apart from those reads, everything
+about the audio and the files was seen on `awtrix-linux` only. It has no audio
+output, so no sound was played or heard, and no hardware test plays or stops a
+sound. Everything about the scripts was seen on `awtrix-linux` only, and no hardware test reads or
 writes a script. Six hardware tests that only read the audio, the melodies, the
-MP3 files, the files and the icons were not run on a clock, see Hardware tests
-below. See
+MP3 files, the files and the icons were run with version 0.4.0, and the owner
+reported that they passed on a TC001 and a TC002, see Hardware tests below. See
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md)
 for what was seen on each. What the library refuses to send is listed under
 Inputs that the library refuses.
@@ -878,8 +878,9 @@ cannot be written as UTF-8. The messages never hold the value.
 
 On the hardware tests, `save` and `delete` are always refused, with every option,
 as they would change or erase a melody of the owner. `list` is passed, and a
-test that reads the list, with counts and storage numbers only, was not run on a
-clock yet. Nothing about melodies was seen on a clock.
+test that reads the list, with counts and storage numbers only, passed on a TC001
+and a TC002 according to the owner. No other call about melodies was seen on a
+clock.
 
 ### MP3 files
 
@@ -974,8 +975,9 @@ hold the path, the name or the data.
 
 On the hardware tests, `upload`, `rename` and `delete` are always refused, with
 every option, as they would change or erase a file of the owner. `list` is passed,
-and a test that reads the list, with counts and storage numbers only, was not run
-on a clock yet. Nothing about MP3 files was seen on a clock.
+and a test that reads the list, with counts and storage numbers only, passed on a
+TC001 and a TC002 according to the owner. No other call about MP3 files was seen
+on a clock.
 
 ### Files
 
@@ -1138,7 +1140,8 @@ default is `/ICONS`): `awtrix-linux` and the upstream documentation list any
 folder, and the names of the scripts of the owner are never read, so a folder in
 another case, with a slash at its end, empty, encoded twice or given with
 another parameter is refused. A test that reads the four folders, with types and
-storage numbers only, was not run on a clock yet. A download is passed only for
+storage numbers only, passed on a TC001 and a TC002 according to the owner. A
+download is passed only for
 one flat file of `/ICONS`, `/MELODIES` or `/PALETTES`, written exactly as
 `/FOLDER/name`, with a name of letters, digits, dots, underscores and hyphens,
 and with no query: nothing under `/MP3` or `/SCRIPTS`, and neither `/radio.json`
@@ -1245,9 +1248,9 @@ refused, with every option, as they would break the apps of the owner that name
 an icon or replace or erase a link of the owner, and so is any request under
 `/api/v1/icons` that is not a `GET`. `origins` is passed only as a `GET` of
 exactly `/api/v1/icons/origins`, written as it is, with no query and no body. A
-test that reads the links, with types only, was not run on a clock yet. No
-hardware test renames an icon or saves or removes a link, and nothing about
-icons was seen on a clock.
+test that reads the links, with types only, passed on a TC001 and a TC002
+according to the owner. No hardware test renames an icon or saves or removes a
+link, and no other call about icons was seen on a clock.
 
 ### Scripts
 
@@ -2354,20 +2357,22 @@ Renaming an icon (`icons.rename`), saving a link (`icons.set_origin`) and removi
 one (`icons.delete_origin`) are always refused, with every option, as they would
 break the apps of the owner or replace or erase a link of the owner.
 
-Six hardware tests are written and were not run on a TC001 or a TC002. They only
-read. `uv run pytest tests/hardware --hardware -s` runs them with the other read
-tests:
+The owner reported that all tests of `tests/hardware` passed on a TC001 and a
+TC002, run with `--hardware` and `--hardware-writes`. That run was made with
+version 0.4.0, and it includes six tests that only read:
 
 - `test_the_audio_state_is_read` (TC001 and TC002)
-- `test_the_stations_are_read` (TC002 only)
+- `test_the_stations_are_read` (TC002 only, skipped on the TC001)
 - `test_the_melodies_are_read` (TC001 and TC002)
 - `test_the_mp3s_are_read` (TC001 and TC002)
 - `test_the_files_are_read` (TC001 and TC002)
 - `test_the_icon_origins_are_read` (TC001 and TC002)
 
-No write route of the audio, the melodies, the MP3 files, the files and the icons
-was ever seen on a clock: the hardware transport refuses all of them, and no
-hardware test plays, uploads, deletes, renames or saves anything.
+The output, the date, the firmware versions and the skipped tests of that run were
+not seen, so nothing is known about what the clocks answered beyond that the tests
+passed. No write route of the audio, the melodies, the MP3 files, the files and
+the icons was ever seen on a clock: the hardware transport refuses all of them,
+and no hardware test plays, uploads, deletes, renames or saves anything.
 
 No hardware test reads or writes a script: the hardware transport refuses every
 script request (F53 to F64) with every option, and everything about the scripts

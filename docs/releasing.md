@@ -156,22 +156,22 @@ Run these on the commit that you will tag, in this order.
    so a first failure may be a wrong expectation or a change since. Put what you
    find in `docs/platforms.md` and fix the test or the library before you go on.
 
-   The reads of phase 4 have never run on a clock:
-
-   Six hardware tests are written and were not run on a TC001 or a TC002. They only
-   read. `uv run pytest tests/hardware --hardware -s` runs them with the other read
-   tests:
+   The owner reported that all tests of `tests/hardware` passed on a TC001 and a
+   TC002, run with `--hardware` and `--hardware-writes`. That run was made with
+   version 0.4.0, and it includes six tests that only read:
 
    - `test_the_audio_state_is_read` (TC001 and TC002)
-   - `test_the_stations_are_read` (TC002 only)
+   - `test_the_stations_are_read` (TC002 only, skipped on the TC001)
    - `test_the_melodies_are_read` (TC001 and TC002)
    - `test_the_mp3s_are_read` (TC001 and TC002)
    - `test_the_files_are_read` (TC001 and TC002)
    - `test_the_icon_origins_are_read` (TC001 and TC002)
 
-   No write route of the audio, the melodies, the MP3 files, the files and the icons
-   was ever seen on a clock: the hardware transport refuses all of them, and no
-   hardware test plays, uploads, deletes, renames or saves anything.
+   The output, the date, the firmware versions and the skipped tests of that run were
+   not seen, so nothing is known about what the clocks answered beyond that the tests
+   passed. No write route of the audio, the melodies, the MP3 files, the files and
+   the icons was ever seen on a clock: the hardware transport refuses all of them,
+   and no hardware test plays, uploads, deletes, renames or saves anything.
 
    No hardware test reads or writes a script: the hardware transport refuses every
    script request (F53 to F64) with every option, and everything about the scripts

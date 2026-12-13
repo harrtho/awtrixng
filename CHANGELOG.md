@@ -6,6 +6,17 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Docs and tests only: the owner reported that all tests of `tests/hardware`
+  passed on a TC001 and a TC002, run with `--hardware` and `--hardware-writes` with
+  version 0.4.0. This includes the six read tests of the audio state, the stations
+  (TC002 only), the melodies, the MP3 files, the files and the icon links, which
+  were listed as not run on a clock. The docstrings of these tests and the pages
+  no longer list them as not run. The output, the date and the firmware versions of
+  that run were not seen. The hardware transport still refuses every script
+  request, and nothing about the scripts was seen on a clock.
+
 ## [0.4.0] - 2026-12-13
 
 This release adds the scripts: reading and installing a script, replacing it only

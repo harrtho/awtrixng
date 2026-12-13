@@ -212,15 +212,24 @@ def test_the_table_of_routes_has_rows_of_routed_features_only() -> None:
     assert sorted(_table()) == _FEATURES
 
 
-# The hardware tests that were not run on a clock, which four pages list alike.
+# The hardware read tests that were run on the clocks, which three pages list alike.
 
-_FIRST = "Six hardware tests are written and were not run"
+_UNRUN_FIRST = "Six hardware tests are written and were not run"
+_FIRST = "The owner reported that all tests of `tests/hardware` passed"
 _LAST = "hardware test plays, uploads, deletes, renames or saves anything."
-_PAGES = ("README.md", "CHANGELOG.md", "docs/releasing.md", "docs/platforms.md")
+_PAGES = ("README.md", "docs/releasing.md", "docs/platforms.md")
+_READ_TESTS = (
+    "test_the_audio_state_is_read",
+    "test_the_stations_are_read",
+    "test_the_melodies_are_read",
+    "test_the_mp3s_are_read",
+    "test_the_files_are_read",
+    "test_the_icon_origins_are_read",
+)
 
 
-def _unrun_block(page: str) -> str:
-    """Return the block about the tests that were not run, on one line."""
+def _run_block(page: str) -> str:
+    """Return the block about the tests that were run, on one line."""
     text = (_ROOT / page).read_text(encoding="utf-8")
     start = text.find(_FIRST)
     assert start >= 0, f"{page} does not hold the block, which starts '{_FIRST}'"
@@ -231,18 +240,39 @@ def _unrun_block(page: str) -> str:
 
 
 @pytest.mark.parametrize("page", _PAGES[1:])
-def test_the_tests_that_were_not_run_are_listed_alike_on_every_page(page: str) -> None:
-    assert _unrun_block(page) == _unrun_block("README.md")
+def test_the_tests_that_were_run_are_listed_alike_on_every_page(page: str) -> None:
+    assert _run_block(page) == _run_block("README.md")
 
 
-def test_the_tests_that_were_not_run_exist() -> None:
+def test_the_tests_that_were_run_exist_and_are_listed() -> None:
     """Check that each named test is an ``async def name(`` of the read tests."""
     source = (_ROOT / "tests" / "hardware" / "test_read_only.py").read_text("utf-8")
-    named = re.findall(r"`(test_[a-z0-9_]+)`", _unrun_block("README.md"))
+    named = re.findall(r"`(test_[a-z0-9_]+)`", _run_block("README.md"))
 
-    assert len(named) == 6
+    assert tuple(named) == _READ_TESTS
     for name in named:
         assert f"async def {name}(" in source
+
+
+@pytest.mark.parametrize("page", _PAGES)
+def test_no_page_claims_that_the_read_tests_were_not_run(page: str) -> None:
+    text = " ".join((_ROOT / page).read_text(encoding="utf-8").split())
+
+    assert _UNRUN_FIRST not in text
+
+
+def test_the_released_sections_of_the_changelog_keep_the_old_block() -> None:
+    """Check that only the released sections hold the old block."""
+    text = (_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    unreleased = text[text.index("## [Unreleased]") : text.index("## [0.4.0]")]
+
+    assert _UNRUN_FIRST not in " ".join(unreleased.split())
+
+
+def test_the_docstrings_of_the_read_tests_do_not_claim_they_were_not_run() -> None:
+    source = (_ROOT / "tests" / "hardware" / "test_read_only.py").read_text("utf-8")
+
+    assert "NOT run on a clock" not in source
 
 
 _SCRIPTS_SENTENCE = (
