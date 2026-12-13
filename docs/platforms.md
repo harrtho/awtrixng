@@ -87,6 +87,21 @@ a restart of its container:
 | F63 | `DELETE /api/v1/apps/script/{name}/sounds` | deletes all sounds of a script and the folder of them, and answers with success if there are none |
 | F64 | `GET /api/v1/scripts/shared` | lists the values that scripts share, by owner and key, with their type and age; the hardware tests never send it |
 
+- Round trip of a script, checked by
+  `tests/integration/test_scripts_round_trip.py`. A script with two settings
+  that stores a value was installed, and its source, its settings and its data
+  were read. A setting and a value were changed and read back, the source was
+  replaced with the expected source that had been read, and a stale expected
+  source was answered with 409 and the code `scriptChanged` and changed nothing.
+  Sounds were stored from bytes and from a path, listed with their size and
+  SHA-256, and deleted one and all together. `scripts.remove` then left no app,
+  no file in `/SCRIPTS` and no sound of the test, and the storage in use was
+  that of the start, within the tolerance of 8 bytes that the test allows (a
+  tolerance, not a measurement), as the settings file of the clock can change by
+  a byte or two. Nothing was played: the groups of the audio state that were
+  present were not playing before or after. The rows F53 to F64 above are the
+  routes that this test uses, and F20 deletes the app.
+
 #### Capabilities
 
 - The platform id is `linux`.
@@ -2809,6 +2824,10 @@ tests:
 No write route of the audio, the melodies, the MP3 files, the files and the icons
 was ever seen on a clock: the hardware transport refuses all of them, and no
 hardware test plays, uploads, deletes, renames or saves anything.
+
+No hardware test reads or writes a script: the hardware transport refuses every
+script request (F53 to F64) with every option, and everything about the scripts
+was seen on `awtrix-linux` only.
 
 What no hardware test does on a clock, as the hardware transport refuses it with
 every option:
