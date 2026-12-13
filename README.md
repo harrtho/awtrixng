@@ -2369,6 +2369,10 @@ No write route of the audio, the melodies, the MP3 files, the files and the icon
 was ever seen on a clock: the hardware transport refuses all of them, and no
 hardware test plays, uploads, deletes, renames or saves anything.
 
+No hardware test reads or writes a script: the hardware transport refuses every
+script request (F53 to F64) with every option, and everything about the scripts
+was seen on `awtrix-linux` only.
+
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.
 
