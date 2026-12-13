@@ -68,7 +68,9 @@ async def _apps(clock: _Clock) -> list[str]:
 
 async def _files(clock: _Clock) -> list[str]:
     files = await resolve(clock.files.list("/SCRIPTS"))
-    return [f.name for f in files.files if f.name and f.name.startswith(_PREFIX)]
+    # The clock lists the files in the order of its folder, which is not the same
+    # on every computer, so the names are sorted here.
+    return sorted(f.name for f in files.files if f.name and f.name.startswith(_PREFIX))
 
 
 async def _sound_owners(clock: _Clock) -> list[str]:
