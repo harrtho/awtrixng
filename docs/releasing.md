@@ -135,9 +135,11 @@ Run these on the commit that you will tag, in this order.
    uv run python -m scripts.check_dist dist
    ```
 
-2. The integration tests against `awtrix-linux`: `tests/integration/run.sh`. It runs
-   them on up to 4 containers at once; `AWTRIX_INTEGRATION_WORKERS=1` runs them in
-   one container, one after the other.
+2. The integration tests against `awtrix-linux`: `tests/integration/run.sh`. It
+   runs them on up to 4 containers at once; `AWTRIX_INTEGRATION_WORKERS=1` runs
+   them in one container, one after the other. The round trip of a script is
+   `tests/integration/test_scripts_round_trip.py`. This release adds no hardware
+   test that reads a script.
 3. Set the variables of the clocks as the README describes under Hardware tests,
    and run the hardware tests on both clocks, first reading only, then with
    changes:
@@ -170,6 +172,10 @@ Run these on the commit that you will tag, in this order.
    No write route of the audio, the melodies, the MP3 files, the files and the icons
    was ever seen on a clock: the hardware transport refuses all of them, and no
    hardware test plays, uploads, deletes, renames or saves anything.
+
+   No hardware test reads or writes a script: the hardware transport refuses every
+   script request (F53 to F64) with every option, and everything about the scripts
+   was seen on `awtrix-linux` only.
 
 4. The example of section 3.3 of the specification, on the TC001 and on the
    TC002. It is one of the hardware tests, and it is sent without its sound. It
@@ -209,6 +215,10 @@ Each needs the clock named in brackets, and a person who looks at it.
 - The grid of 26 by 8 for drawing with `enlargeApps` on (TC002).
 - A body between 8192 bytes and 2 MiB: the TC002 should take it (TC002), and the
   client refuses it for the TC001 without sending it (TC001).
+- Everything about the scripts: installing, reading and updating one, its
+  settings and its data, the values that scripts share, its sounds and removing
+  it (both). The hardware transport refuses every script request, so no hardware
+  test does any of it, and nothing was played.
 
 Write the results into the sections of the TC001 and the TC002 in
 `docs/platforms.md`.
@@ -289,5 +299,5 @@ yet. Do not re-tag once the publish job has run.
 Bump `project.version` to the next version, add an empty `## [Unreleased]` section
 above the released one in `CHANGELOG.md` if it is not there, and update the
 compare links at its end. Between releases the version is a development version
-`X.Y.Z.devN`, for example `0.4.0.dev0`. Set the final version before tagging,
+`X.Y.Z.devN`, for example `0.5.0.dev0`. Set the final version before tagging,
 because the release check requires the tag to match `project.version`.
