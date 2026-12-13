@@ -66,7 +66,7 @@ about the audio and the files was seen on `awtrix-linux` only. It has no audio
 output, so no sound was played or heard, and no hardware test plays or stops a
 sound. Everything about the scripts was seen on `awtrix-linux` only, and no hardware test reads or
 writes a script. Six hardware tests that only read the audio, the melodies, the
-MP3 files, the files and the icons were run with version 0.4.0, and the owner
+MP3 files, the files and the icons were run on 2026-12-13 with version 0.4.0, and the owner
 reported that they passed on a TC001 and a TC002, see Hardware tests below. See
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md)
 for what was seen on each. What the library refuses to send is listed under
@@ -2358,7 +2358,7 @@ one (`icons.delete_origin`) are always refused, with every option, as they would
 break the apps of the owner or replace or erase a link of the owner.
 
 The owner reported that all tests of `tests/hardware` passed on a TC001 and a
-TC002, run with `--hardware` and `--hardware-writes`. That run was made with
+TC002, run with `--hardware` and `--hardware-writes`. That run was made on 2026-12-13 with
 version 0.4.0, and it includes six tests that only read:
 
 - `test_the_audio_state_is_read` (TC001 and TC002)
@@ -2368,7 +2368,7 @@ version 0.4.0, and it includes six tests that only read:
 - `test_the_files_are_read` (TC001 and TC002)
 - `test_the_icon_origins_are_read` (TC001 and TC002)
 
-The output, the date, the firmware versions and the skipped tests of that run were
+The output, the firmware versions and the skipped tests of that run were
 not seen, so nothing is known about what the clocks answered beyond that the tests
 passed. No write route of the audio, the melodies, the MP3 files, the files and
 the icons was ever seen on a clock: the hardware transport refuses all of them,

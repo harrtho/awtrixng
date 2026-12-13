@@ -2812,7 +2812,7 @@ a TC002, which were only read.
 ## Hardware read tests of the audio, the files and the icons
 
 The owner reported that all tests of `tests/hardware` passed on a TC001 and a
-TC002, run with `--hardware` and `--hardware-writes`. That run was made with
+TC002, run with `--hardware` and `--hardware-writes`. That run was made on 2026-12-13 with
 version 0.4.0, and it includes six tests that only read:
 
 - `test_the_audio_state_is_read` (TC001 and TC002)
@@ -2822,7 +2822,7 @@ version 0.4.0, and it includes six tests that only read:
 - `test_the_files_are_read` (TC001 and TC002)
 - `test_the_icon_origins_are_read` (TC001 and TC002)
 
-The output, the date, the firmware versions and the skipped tests of that run were
+The output, the firmware versions and the skipped tests of that run were
 not seen, so nothing is known about what the clocks answered beyond that the tests
 passed. No write route of the audio, the melodies, the MP3 files, the files and
 the icons was ever seen on a clock: the hardware transport refuses all of them,
