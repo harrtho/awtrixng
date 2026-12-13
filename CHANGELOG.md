@@ -6,6 +6,8 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-13
+
 This release adds the scripts: reading and installing a script, replacing it only
 if its source is unchanged, reading and changing its settings and its data,
 listing the values that scripts share, storing its sounds and removing it. The
@@ -889,7 +891,8 @@ were written without a remote and checked by tests that read the files only. The
 owner reported a successful dry run of the release workflow on 2026-12-07. A real
 release, with a tag, has not been made yet.
 
-[Unreleased]: https://github.com/harrtho/awtrixng/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/harrtho/awtrixng/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/harrtho/awtrixng/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/harrtho/awtrixng/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/harrtho/awtrixng/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/harrtho/awtrixng/releases/tag/v0.1.0
