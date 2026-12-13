@@ -15,10 +15,10 @@ apps.
 
 ## Status
 
-This is version 0.3.0, and it is alpha software. It reads the state
-(`device.state`), the firmware version (`device.version`) and the capabilities of
-a clock, sets and clears its indicators (`indicators.set`, `indicators.clear`),
-sends and dismisses notifications (`notifications.send`,
+This is version 0.4.0, and it is alpha software. It reads the state
+(`device.state`), the firmware version (`device.version`) and the capabilities
+of a clock, sets and clears its indicators (`indicators.set`,
+`indicators.clear`), sends and dismisses notifications (`notifications.send`,
 `notifications.dismiss`), and reads and switches its display (`display.state`,
 `display.on`, `display.off`), including the weather overlay that all apps share
 (`display.set_overlay`), the mood light (`display.set_moodlight`,
@@ -38,29 +38,45 @@ files. It lists, uploads, deletes and downloads files in the four asset folders
 lists of the clock, and it renames icons and saves, reads and removes their links
 to the icon hub.
 
+Version 0.4.0 adds the scripts. It installs a script (`scripts.install`) and
+reads its source (`scripts.source`), replaces a script only if its source is
+still the one that was read (`scripts.update`), reads and changes the settings
+of a script (`scripts.config`, `scripts.update_config`), reads and changes the
+data that a script stored (`scripts.data`, `scripts.update_data`), lists the
+values that scripts share (`scripts.shared`), lists, stores and deletes the
+sounds of a script (`scripts.sounds.list`, `scripts.sounds.upload`,
+`scripts.sounds.delete`, `scripts.sounds.delete_all`) and removes a script with
+its sounds (`scripts.remove`). It can wait until a clock answers again
+(`device.wait_until_online`).
+
 The rest of the API of the firmware is not covered yet, for example playing an
-audio clip, the scripts, the system configuration, the logs, the discovery of
-clocks, the factory reset and the features that are specific to a platform. By the rules of semantic versioning, the interface can change
-between versions as long as the major version is 0.
+audio clip, the system configuration, the logs, the discovery of clocks, the
+factory reset and the features that are specific to a platform. By the rules of
+semantic versioning, the interface can change between versions as long as the
+major version is 0.
 
 Most of the features were seen on `awtrix-linux`, the firmware as a Linux
 program, and not on a clock. On a TC001 and a TC002, the owner reported that the
-hardware tests passed: the whole set on 2026-12-07, writes included, and again on
-2026-12-09 with the tests of the app list, of showing an app, of switching an app
-off and on, and of reading the settings of `Time` and of the clock. No test
+hardware tests passed: the whole set on 2026-12-07, writes included, and again
+on 2026-12-09 with the tests of the app list, of showing an app, of switching an
+app off and on, and of reading the settings of `Time` and of the clock. No test
 changes or resets the settings of a clock, or changes the settings of a built-in
 app, so none of that was seen on a clock. Everything about the audio and the
 files was seen on `awtrix-linux` only. It has no audio output, so no sound was
-played or heard, and no hardware test plays or stops a sound. Six hardware tests
-that only read the audio, the melodies, the MP3 files, the files and the icons
-were not run on a clock, see Hardware tests below. See
+played or heard, and no hardware test plays or stops a sound. Everything about
+the scripts was seen on `awtrix-linux` only, and no hardware test reads or
+writes a script. Six hardware tests that only read the audio, the melodies, the
+MP3 files, the files and the icons were not run on a clock, see Hardware tests
+below. See
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md)
 for what was seen on each. What the library refuses to send is listed under
 Inputs that the library refuses.
 
-Guides for the apps and for the settings are in
-[`docs/apps.md`](https://github.com/harrtho/awtrixng/blob/main/docs/apps.md) and
-[`docs/settings.md`](https://github.com/harrtho/awtrixng/blob/main/docs/settings.md).
+Guides for the apps, the settings and the scripts are in
+[`docs/apps.md`](https://github.com/harrtho/awtrixng/blob/main/docs/apps.md),
+[`docs/settings.md`](https://github.com/harrtho/awtrixng/blob/main/docs/settings.md)
+and
+[`docs/scripts.md`](https://github.com/harrtho/awtrixng/blob/main/docs/scripts.md).
 
 ## Requirements
 
