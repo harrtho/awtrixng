@@ -282,6 +282,14 @@ _SCRIPTS_SENTENCE = (
 )
 
 
+_SYSTEM_SENTENCE = (
+    "No hardware test reads or changes the configuration of the system: the hardware "
+    "transport refuses every request to `/api/v1/system` (F65) with every option, with "
+    "or without the query for the passwords, and everything about it was seen on "
+    "`awtrix-linux` only."
+)
+
+
 @pytest.mark.parametrize("page", _PAGES)
 def test_the_sentence_about_the_scripts_follows_the_block_on_every_page(
     page: str,
@@ -291,6 +299,17 @@ def test_the_sentence_about_the_scripts_follows_the_block_on_every_page(
     end = text.index(_LAST, text.index(_FIRST)) + len(_LAST)
 
     assert " ".join(text[end:].split()).startswith(_SCRIPTS_SENTENCE)
+
+
+@pytest.mark.parametrize("page", _PAGES)
+def test_the_sentence_about_the_system_follows_the_one_about_the_scripts(
+    page: str,
+) -> None:
+    """Check that no hardware test of the system is claimed, beside the block."""
+    text = " ".join((_ROOT / page).read_text(encoding="utf-8").split())
+    start = text.index(_SCRIPTS_SENTENCE) + len(_SCRIPTS_SENTENCE)
+
+    assert text[start:].lstrip().startswith(_SYSTEM_SENTENCE)
 
 
 def test_the_guide_of_the_scripts_has_no_table_of_refusals() -> None:
