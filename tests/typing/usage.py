@@ -76,6 +76,7 @@ from awtrixng import (
     Sound,
     SoundInput,
     StoredFile,
+    SystemConfig,
     TextAlign,
     TextCase,
     TextFragment,
@@ -1709,3 +1710,55 @@ def notification_sound_without_a_value() -> Notification:
 
 def sound_of_a_station_with_loop() -> Sound:
     return Sound.station("jazz", loop=True)  # type: ignore[call-arg]
+
+
+def read_the_system(clock: AwtrixClient) -> SystemConfig:
+    return clock.system.get()
+
+
+def read_the_hostname(clock: AwtrixClient) -> str | None:
+    config = clock.system.get()
+    assert_type(config.hostname, str | None)
+    assert_type(config.mqtt_port, int | None)
+    assert_type(config.mqtt_enabled, bool | None)
+    assert_type(config.temp_offset, float | None)
+    return config.hostname
+
+
+def read_the_secrets(clock: AwtrixClient) -> str | None:
+    config = clock.system.get(include_secrets=True)
+    assert_type(config.wifi_pass, SecretStr | None)
+    assert_type(config.script_host_key, SecretStr | None)
+    return None if config.wifi_pass is None else config.wifi_pass.get_secret_value()
+
+
+def read_the_system_without_the_secrets(clock: AwtrixClient) -> SystemConfig:
+    return clock.system.get(include_secrets=False)
+
+
+def a_secret_is_no_str(clock: AwtrixClient) -> str | None:
+    return clock.system.get(include_secrets=True).wifi_pass  # type: ignore[return-value]
+
+
+def a_secret_is_no_str_to_assign(clock: AwtrixClient) -> None:
+    host: str | None = clock.system.get(include_secrets=True).mqtt_pass  # type: ignore[assignment]
+    print(host)
+
+
+def read_the_secrets_by_position(clock: AwtrixClient) -> SystemConfig:
+    return clock.system.get(True)  # type: ignore[call-arg]
+
+
+async def read_the_system_with_the_async_client(
+    clock: AsyncAwtrixClient,
+) -> SecretStr | None:
+    plain = await clock.system.get()
+    assert_type(plain, SystemConfig)
+    config = await clock.system.get(include_secrets=True)
+    return config.auth_pass
+
+
+async def read_the_secrets_by_position_with_the_async_client(
+    clock: AsyncAwtrixClient,
+) -> SystemConfig:
+    return await clock.system.get(True)  # type: ignore[call-arg]
