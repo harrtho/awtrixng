@@ -292,10 +292,11 @@ _SYSTEM_SENTENCE = (
 
 
 _DEVICE_SENTENCE = (
-    "No hardware test reboots the clock or puts it to sleep: the hardware transport "
-    "refuses every request below `/api/v1/device/` (F05, F06) with every option, "
-    "whatever its method, body or query. What is known about the reboot and the sleep "
-    "was seen on `awtrix-linux` only."
+    "No hardware test reboots the clock, puts it to sleep or resets it to its "
+    "factory state: the hardware transport refuses every request below "
+    "`/api/v1/device/` (F05 to F07) with every option, whatever its method, body or "
+    "query. What is known about the reboot, the sleep and the factory reset was seen "
+    "on `awtrix-linux` only."
 )
 
 

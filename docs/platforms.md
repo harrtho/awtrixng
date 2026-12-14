@@ -33,7 +33,7 @@ a restart of its container:
 | F04 | `GET /api/v1/capabilities` | answers |
 | F05 | `POST /api/v1/device/reboot` | answers 200 with `{"ok":true}` and restarts the program; the hardware tests never send it |
 | F06 | `POST /api/v1/device/sleep` | answers 200 with `{"ok":true}` and restarts the program instead of sleeping; answers 422 for a duration that is not an integer above 0; the hardware tests never send it |
-| F07 | `POST /api/v1/device/factory-reset` | answers 200 with `{"ok":true}`, empties the data folder and restarts the program; the hardware tests never send it |
+| F07 | `POST /api/v1/device/factory-reset` | answers 200 with `{"ok":true}`, removes the files of the data folder, resets the settings and the system configuration and restarts the program; the hardware tests never send it |
 | F09 | `GET /api/v1/display` | answers |
 | F10 | `PATCH /api/v1/display` | switches the display and changes the overlay |
 | F11 | `PUT /api/v1/display/moodlight` | switches the mood light on and changes it |
@@ -2397,6 +2397,71 @@ transport refuses every request below `/api/v1/device/`, with every option.
 - Not seen: anything on a clock, a deep sleep, how long a real restart takes, the
   wake by a button, the setup mode, and the limit of the duration.
 
+#### Factory reset
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own with the
+restart policy `unless-stopped`, and checked by
+`tests/integration/test_maintenance_factory_reset.py`. The output of the probes is
+not part of the repository. Nothing here was seen on a TC001 or a TC002: the
+hardware transport refuses every request below `/api/v1/device/`, with every
+option. By the upstream description, which was not seen on a clock, the reset
+erases the settings, the system configuration with the Wi-Fi details, all files
+(on an ESP32-S3 and a TC002 also the MP3 files) and the wiring of the panel, and
+the clock then starts in its setup mode with a hotspot of its own, off the network
+and not at its old address.
+
+- `POST /api/v1/device/factory-reset` answered 200 with `{"ok":true}` and the
+  content type `application/json`. The program restarted and `RestartCount` went
+  up by one. The first request after the answer failed with the connection closed,
+  at about 0.01 to 0.11 seconds, then the connection was refused, and the first
+  answer came 0.19 to 0.25 seconds after the request, at the same address and with
+  the same version.
+- State before and after. A brightness of 33, a scroll speed of 77, a time zone
+  name, an NTP server, an MQTT host, a temperature offset, radio stations, an
+  uploaded icon, melody, palette and MP3 file, an installed script, a changed
+  order of the apps, a pushed app and a login were all set. Afterwards the settings
+  and the system configuration read as those of a new clock, the login was off
+  (a request without it was answered with 200), the stations were empty, the order
+  of the apps was the default, the script was gone (404 for its source), the pushed
+  app was gone, and the lists of the files were empty. `scriptingEnabled` read true
+  before and after.
+- The data folder held, before, the lock file, the folders `ICONS`, `MELODIES`,
+  `MP3`, `PALETTES` and `SCRIPTS` with the uploaded files, the files of the
+  configuration and `identity`, and, after, the lock file, the empty folders
+  `ICONS`, `MELODIES`, `PALETTES` and `SCRIPTS`, and `identity` with new content.
+  The folder `MP3` was gone.
+- `GET`, `PUT`, `PATCH`, `DELETE` and `HEAD` were answered with 405 and `OPTIONS`
+  with 204, and restarted nothing. The 405 had the code `methodNotAllowed` and the
+  message `allowed: POST`. A path with a slash at the end, a segment more, an
+  underscore instead of the hyphen and another case were answered with 404.
+- A request with an `Origin` of another site, one with that `Origin` and a
+  `Referer`, and one with `Sec-Fetch-Site: cross-site` were answered with 403, code
+  `forbiddenOrigin`, message `only from this device's web page`, and restarted
+  nothing.
+- With the login on, a request without a login, with a wrong password and with a
+  wrong user were answered with 401 and restarted nothing.
+- A query (`?confirm=true`), a path with a percent-encoded letter
+  (`/api/v1/device/%66actory-reset`), a JSON body, a text body, a broken JSON body,
+  an empty JSON object and an `Authorization` header with the login off were each
+  answered with 200 and carried out. The library sends none of these, and none of
+  them stops the reset.
+- A second request at once. With the synchronous client, the first call after the
+  answer failed with `InvalidResponseError`, and the following ones with
+  `ConnectionFailed` (the connection closed, then refused). With the asynchronous
+  client, five calls failed with `ConnectionFailed` and the sixth was answered.
+  There was one restart.
+- With the data folder at mode 555 (`dr-xr-xr-x`, while `ICONS` stayed `drwx------`),
+  the answer was 200 and the program restarted. `device.json` and `identity` in
+  that folder were kept, and a time zone name read as it was set, while an uploaded
+  icon in `ICONS` was removed and the brightness read as the default. So a 200 is
+  no proof that everything was erased.
+- After a reset, the container started normally when Docker restarted it again, and
+  answered the capabilities.
+- There was no hotspot and no setup mode: the program answered at the same address.
+- Not seen: anything on a clock, the hotspot and the setup mode, the erasing of the
+  Wi-Fi details, the wiring of the panel and the MP3 files of an ESP32-S3 or a
+  TC002, and how long a real reset takes.
+
 ### Observed by hand
 
 No test checks the following.
@@ -3051,10 +3116,10 @@ and below it (F65 to F67) with every option, whatever its method, body or query.
 What is known about the system was seen on `awtrix-linux` only, and the scan could
 only be seen there with an empty list.
 
-No hardware test reboots the clock or puts it to sleep: the hardware transport
-refuses every request below `/api/v1/device/` (F05, F06) with every option, whatever
-its method, body or query. What is known about the reboot and the sleep was seen on
-`awtrix-linux` only.
+No hardware test reboots the clock, puts it to sleep or resets it to its factory
+state: the hardware transport refuses every request below `/api/v1/device/` (F05 to
+F07) with every option, whatever its method, body or query. What is known about the
+reboot, the sleep and the factory reset was seen on `awtrix-linux` only.
 
 What no hardware test does on a clock, as the hardware transport refuses it with
 every option:

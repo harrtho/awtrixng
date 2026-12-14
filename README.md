@@ -51,8 +51,8 @@ its sounds (`scripts.remove`). It can wait until a clock answers again
 (`device.wait_until_online`).
 
 The rest of the API of the firmware is not covered yet, for example playing an
-audio clip, changing the system configuration, the logs, the discovery of clocks, the
-factory reset and the features that are specific to a platform. By the rules of
+audio clip, changing the system configuration, the logs, the discovery of clocks and
+the features that are specific to a platform. By the rules of
 semantic versioning, the interface can change between versions as long as the
 major version is 0.
 
@@ -2187,10 +2187,34 @@ clock.device.sleep(timedelta(minutes=5))
 ### Factory reset
 
 `maintenance.factory_reset(confirm=True)` resets the clock to its factory state and
-returns `None`. Nothing is sent unless `confirm` is `True` itself, and
-`ConfirmationRequiredError` is raised otherwise. By the upstream description, the
-reset erases the settings, the system configuration and all files, and cannot be
-undone. Nothing was seen on a clock.
+returns `None`. It takes no other argument and sends a `POST` without a body or a
+query. Nothing is sent unless `confirm` is `True` itself, and
+`ConfirmationRequiredError` is raised for `False`, `1`, `"yes"`, `None` and a call
+without it. There is no second question and no way back. By the upstream
+description, the reset erases the settings, the system configuration with the Wi-Fi
+details, all files (icons, melodies, palettes, scripts and, on an ESP32-S3 and a
+TC002, MP3 files) and the wiring of the panel, and the clock then starts in its
+setup mode with a hotspot of its own, off the network and not at its old address.
+None of this was seen on a clock.
+
+The clock answers `{"ok":true}` before it erases, so the call returns at once.
+`device.wait_until_online()` is not the follow-up for a clock that has left the
+network. The cached capabilities are dropped once the request has been sent, also
+if it failed. If the connection is lost after the request, the usual error is
+raised (`ConnectionFailed` or `RequestTimeout`), and the clock may have been reset
+all the same. A call that follows at once can fail with `ConnectionFailed` or, with
+the synchronous client, `InvalidResponseError`.
+
+On `awtrix-linux` the files of the data folder were removed, with the empty
+folders for icons, melodies, palettes and scripts and a new identity file left. The
+settings, the system configuration, the login, the radio stations, the order of the
+apps and the installed scripts were back at those of a new clock, and a pushed app
+was gone. The program restarted at the same address after about 0.2 seconds, with
+no hotspot and no setup mode. A request with a body, a query or a percent-encoded
+path was carried out as well, which the library does not send. With a data folder
+that could not be written to, the answer was 200 and the program restarted, but
+the system configuration in that folder was kept, so a 200 is no proof that
+everything was erased. Nothing was seen on a clock.
 
 ```python
 clock.maintenance.factory_reset(confirm=True)
@@ -2551,10 +2575,10 @@ and below it (F65 to F67) with every option, whatever its method, body or query.
 What is known about the system was seen on `awtrix-linux` only, and the scan could
 only be seen there with an empty list.
 
-No hardware test reboots the clock or puts it to sleep: the hardware transport
-refuses every request below `/api/v1/device/` (F05, F06) with every option, whatever
-its method, body or query. What is known about the reboot and the sleep was seen on
-`awtrix-linux` only.
+No hardware test reboots the clock, puts it to sleep or resets it to its factory
+state: the hardware transport refuses every request below `/api/v1/device/` (F05 to
+F07) with every option, whatever its method, body or query. What is known about the
+reboot, the sleep and the factory reset was seen on `awtrix-linux` only.
 
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.

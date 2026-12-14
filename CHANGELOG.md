@@ -62,9 +62,6 @@ All notable changes to this package are listed here. The format follows
   the library does not send, and answered 401 without a restart for a missing or
   wrong login. Nothing was seen on a clock. The hardware transport refuses every
   request below `/api/v1/device/`, and no hardware test sends it.
-- `maintenance.factory_reset(confirm=True)` resets the clock to its factory state
-  on both clients, only with `confirm=True` itself. The hardware transport
-  refuses every request below `/api/v1/device/`, and no hardware test sends it.
 - `device.sleep(duration)` puts the clock into deep sleep on both clients.
   `duration` is `int` milliseconds or a `timedelta` of whole milliseconds, from
   1 ms to 2147483647 ms; the upper bound is a choice of this library, as the
@@ -81,6 +78,29 @@ All notable changes to this package are listed here. The format follows
   answered 422 with the field `durationMs` for 0, -1, text, a float, `true`,
   `null` and a missing key. Nothing was seen on a clock. The hardware transport
   refuses every request below `/api/v1/device/`, and no hardware test sends it.
+- `maintenance.factory_reset(confirm=True)` resets the clock to its factory state
+  on both clients, in the new resource `maintenance`. It sends a `POST` without a
+  body or a query, and only with `confirm=True` itself: `False`, `1`, `"yes"`,
+  `None` and a call without it raise `ConfirmationRequiredError` before anything
+  is sent. There is no second question and no way back. The clock answers
+  `{"ok":true}` before it erases, so the call returns at once, the cached
+  capabilities are dropped once the request has been sent, and a connection that
+  is lost afterwards raises the usual error while the clock may have been reset.
+  `device.wait_until_online()` is no follow-up for a clock that leaves the
+  network. By the upstream description, the reset erases the settings, the system
+  configuration with the Wi-Fi details, all files and the wiring of the panel, and
+  the clock then starts in its setup mode with a hotspot of its own. On
+  `awtrix-linux` the files of the data folder were removed, the settings, the
+  system configuration, the login, the stations, the order of the apps and the
+  scripts were back at those of a new clock, a pushed app was gone, and the
+  program answered again after about 0.2 seconds at the same address, with no
+  hotspot. It answered 405 to GET, PUT, PATCH, DELETE and HEAD and 204 to
+  OPTIONS without a reset, 401 for a missing or wrong login and 403 for a foreign
+  `Origin`, and carried out the reset for a query, a percent-encoded path and a
+  body of any kind, which the library does not send. With a data folder that could
+  not be written to it answered 200 and restarted, but kept the system
+  configuration there. Nothing was seen on a clock. The hardware transport refuses
+  every request below `/api/v1/device/`, and no hardware test sends it.
 
 ### Changed
 
