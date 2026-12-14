@@ -2237,6 +2237,77 @@ was seen on a TC001 or a TC002: the hardware transport refuses every request to
   panel and the pins exist for hardware clocks, and nothing about them was seen
   on a clock.
 
+#### System configuration, changes
+
+Observed on `awtrix-linux` with probes (raw answers were kept) and by the
+integration tests of `system.update()`, each of which used a container of its
+own. The secrets were made-up texts, compared by their digest. Nothing here was
+seen on a TC001 or a TC002: the hardware transport refuses every request to
+`/api/v1/system`, with every option. The rules of the pins were not seen, as
+awtrix-linux has none of the keys of the pins and the panel, and the answer 403
+of the setup mode was not seen.
+
+- `PUT /api/v1/system` with one field answered 200 with the configuration in the
+  form of a `GET` without the secrets, and only that field had changed.
+- A secret that was sent empty was ignored with a 200, and the stored one stayed,
+  for `wifiPass`, `mqttPass` and `authPass`. A secret that was sent with a text
+  replaced the stored one, and the answer had no secret keys. For this reason
+  the library refuses an empty secret.
+- `scriptHostKey` was stored when it was sent with a `scriptHost`, and when it was
+  sent alone while a host was stored. Sent alone while no host was stored, it was
+  ignored with a 200 and stayed empty. A `scriptHost` set to an empty text
+  cleared the key, and an empty key was ignored. A key that was not 64 lower case
+  hex digits (non-hex, short, or upper case) was answered with 422 and the field
+  `scriptHostKey` while a host was set. Many writes took about 4.8 seconds in the
+  probe, which the integration tests did not reproduce.
+- A field of a wrong type was answered with 422 for a whole number (a decimal, a
+  text, a bool, `null`) and for a decimal (a text, a bool, `null`; a whole number
+  was taken). A text field that was sent a number, a bool, `null` or a list was
+  ignored with a 200 and kept its value. A switch sent as `"true"` or `0` was
+  taken, `"false"` set it to true, and `null` was ignored. A `1` could not be told
+  from no change, as the value was true already. The library sends none
+  of these, as its types are strict.
+- Values that were stored as they were sent, with a 200: `webPort` 0, `ldrFactor`
+  0, texts with spaces around them or in another case, a `hostname` of 200
+  characters, an `mqttHost` of 1000 characters, an `mqttPrefix` with slashes, an
+  empty `haPrefix`, `ntpServer`, `tz` and `tzName`, a `tz` and a `tzName` that
+  were not zones, a `subnet` that was no mask, and a `netStatic` of true without
+  an `ip`. A duplicate key in the body took the last value.
+- An `ip` with a prefix such as `/24` and no `subnet` was split into `ip` and
+  `subnet`. The same with a `subnet` was answered with 422 and the field `subnet`.
+  An `ip` with spaces around it, or one that was no address, was answered with 422
+  and the field `ip`; an empty `ip` was taken.
+- Answers of 422 with the field, and nothing changed: a number out of range, such
+  as `mqttPort` 0, -1 or 70000, `tempOffset` 25, `wifiRoamRssi` 5 and a number
+  that does not fit such as 2^40 and 2^70; `minBrightness` above `maxBrightness`;
+  `mqttEnabled` with no `mqttHost` (field `mqttHost`); `authEnabled` without
+  `authUser` and `authPass` (field `authUser`); an empty `wifiSsid`; a
+  `netStatic` with an `ip` and no mask (field `subnet`); an `mqttTlsPin` that was
+  not 64 lower case hex digits; a bad `gateway` or `dns1`. A body that was no
+  object was answered with 422, and invalid JSON with 400 and `invalidJson`.
+- The keys of the pins and the panel, `mirror` and `rotate` were answered with a
+  200 and ignored, with unusual values too (`pinBuzzer` 99, `panelWiring` of
+  `diag`), and an unknown key such as a typo of `wifiPass` was ignored with a 200.
+- No answer of an error showed a body or a marker text, and the one line that
+  the log of the container held showed no marker text.
+- A request without a `Content-Type` and one with `application/json; charset=utf-8`
+  were taken. `application/x-www-form-urlencoded` and `text/plain` were answered
+  with 415. `PATCH`, `POST` and `DELETE` were answered with 405 and the text
+  "allowed: GET, PUT". A `PUT` with an `Origin` header of another site was
+  answered with 403 and `forbiddenOrigin`, also with a secret in the body, and
+  nothing was changed.
+- With the login switched on in one request, the next request without a login and
+  one with a wrong login were answered with 401, for `GET` and `PUT`. A change of
+  `authPass` or `authUser` with the right login worked at once, and the old login
+  was answered with 401. An empty `authPass` left the login working. `PUT` with
+  `authEnabled` false and the right login switched the login off. A client made
+  with the new credentials worked, and the one without them was answered with 401.
+- `webPort` of 8090 was recorded and was in the answer. The program still
+  answered on port 8080, also after the container was restarted. Whether it
+  listened on 8090 was not checked.
+- A `hostname`, an `ip` and a `netStatic` were only recorded: a change that would
+  break the network of the container was not applied.
+
 ### Observed by hand
 
 No test checks the following.

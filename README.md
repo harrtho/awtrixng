@@ -732,6 +732,21 @@ upstream description, a clock in setup mode accepts only `wifi_ssid`,
 seen. An error of the clock carries its message as it was sent, which would
 repeat a value that the clock echoes. `awtrix-linux` did not echo one.
 
+```python
+config = clock.system.update(SystemUpdate(mqtt_host="broker.local", mqtt_port=1883))
+# A secret is sent as text and is shown as a mask in repr and in dumps.
+clock.system.update(SystemUpdate(wifi_pass="new password"))
+```
+
+With a login switched on, a change of `auth_user` or `auth_pass` applies at
+once, and a client with the new credentials is needed. On `awtrix-linux`, an
+`ip` with a prefix such as `/24` was split into the address and the mask, a
+`web_port` of 0 was stored as 0, the keys of the panel and the pins were ignored
+with a success, and a `web_port` of 8090 was recorded while the program still
+answered on its port (whether it listened on 8090 was not checked). The
+integration tests of `system.update()` use a container of their own for every
+test.
+
 No hardware test reads or changes the configuration of the system, and the
 hardware transport refuses every request to `/api/v1/system`, with every option.
 What was seen on `awtrix-linux` is in

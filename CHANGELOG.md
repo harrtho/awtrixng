@@ -25,8 +25,16 @@ All notable changes to this package are listed here. The format follows
   secret raises `ValueError`, as the clock ignores it and keeps the stored one.
   The strict types and the unknown fields are refused before a request is sent,
   while ranges and rules are left to the clock, which answers 422 or 400 and
-  changes nothing. Seen on `awtrix-linux` only. The hardware transport refuses
-  every request to `/api/v1/system`, and no hardware test changes it.
+  changes nothing. A decimal that is NaN or infinite is refused as well. On
+  `awtrix-linux`, a `script_host_key` that was sent while no `script_host` was
+  stored was dropped with a success, a `script_host` set to an empty text cleared
+  the key, and `net_static` without an `ip` was stored. By the upstream
+  description, a clock in setup mode answers 403 for any key but `wifi_ssid`,
+  `wifi_pass` and `hostname`, which was not seen. An error of the clock carries
+  its message as it was sent. A change of the network or the login can make the
+  clock unreachable, and most changes need a restart, which the library does
+  not do. Seen on `awtrix-linux` only. The hardware transport refuses every
+  request to `/api/v1/system`, and no hardware test changes it.
 
 ### Changed
 
