@@ -1,11 +1,15 @@
 """The configuration of the system of the clock."""
 
+from collections.abc import Iterator
 from typing import Annotated, Any, Final, Literal, TypeAlias
 
 from pydantic import (
     Field,
     Secret,
     SecretStr,
+    StrictBool,
+    StrictInt,
+    StrictStr,
     ValidationInfo,
     field_validator,
     model_validator,
@@ -380,3 +384,39 @@ class SystemUpdate(RequestModel):
             assert info.field_name is not None
             raise ValueError(_empty_secret_message(info.field_name))
         return value
+
+
+class WifiNetwork(ResponseModel):
+    """A Wi-Fi network that the clock found in a scan, as ``system.wifi_scan`` reads it.
+
+    ``ssid`` is the name of the network and is required. ``rssi`` is the signal
+    strength in dBm, and ``enc`` is ``True`` for a network with a password and
+    ``False`` for an open one. Both are ``None`` when the clock did not send
+    them, so that one entry without them does not lose a list that the clock
+    delivers only once. An entry of the wrong type, such as a ``rssi`` that is
+    text or an ``enc`` of ``1``, is not converted: the types are strict, and
+    the entry fails the whole answer with ``InvalidResponseError`` in the
+    client. The clock delivers a list once, and a new request starts a new scan.
+
+    The names of the networks around the clock can tell where it is. ``ssid``
+    is left out of ``repr`` and ``str``, and so are unknown keys, as a key of a
+    newer firmware can be as private as the name. The messages of errors show
+    no value. ``model_dump``, ``model_dump_json``, ``==``, ``model_extra`` and
+    the attributes do use them. The list of the clock is kept as it was sent,
+    in its order and with its duplicates.
+
+    The entries of ``awtrix-linux`` were not seen, as it answered with an empty
+    list.
+    """
+
+    ssid: StrictStr = Field(repr=False)
+    rssi: StrictInt | None = None
+    enc: StrictBool | None = None
+
+    def __repr_args__(self) -> Iterator[tuple[str | None, Any]]:
+        # The unknown keys are in model_extra, which the default repr shows.
+        return (
+            (name, value)
+            for name, value in super().__repr_args__()
+            if name in type(self).model_fields
+        )

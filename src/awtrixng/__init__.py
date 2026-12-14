@@ -147,7 +147,7 @@ from awtrixng.models.state import (
     MirrorStatus,
     UpdateStatus,
 )
-from awtrixng.models.system import SystemConfig, SystemUpdate
+from awtrixng.models.system import SystemConfig, SystemUpdate, WifiNetwork
 from awtrixng.models.text import (
     Scroll,
     ScrollDirection,
@@ -317,6 +317,7 @@ __all__ = [
     "WeekdayBar",
     "WeekdayBarUpdate",
     "WeekendDay",
+    "WifiNetwork",
     "__version__",
     "icon_data_url",
 ]
