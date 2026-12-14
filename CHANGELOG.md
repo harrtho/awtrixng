@@ -9,9 +9,15 @@ All notable changes to this package are listed here. The format follows
 ### Added
 
 - `system.get(include_secrets=False)` reads the configuration of the system of
-  the clock, such as Wi-Fi, MQTT and the login, and returns a `SystemConfig`.
-  The passwords and the key of the script host are read only with
-  `include_secrets=True`, and are `SecretStr`.
+  the clock, such as Wi-Fi, MQTT, the login and the scripts, and returns a
+  `SystemConfig` of optional fields. The passwords and the key of the script
+  host are read only with `include_secrets=True`, which sends the query
+  `secrets=1`, and are secret values that show a mask. `include_secrets` can
+  only be given by keyword and must be a `bool`. With `False` no query is sent,
+  as the clock gives the secrets for any parameter `secrets`. Unknown keys that
+  look like secrets are hidden in `model_extra` as well. Seen on `awtrix-linux`
+  only. The hardware transport refuses every request to `/api/v1/system`, and
+  no hardware test reads it.
 
 ### Changed
 

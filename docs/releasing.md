@@ -177,6 +177,11 @@ Run these on the commit that you will tag, in this order.
    script request (F53 to F64) with every option, and everything about the scripts
    was seen on `awtrix-linux` only.
 
+   No hardware test reads or changes the configuration of the system: the hardware
+   transport refuses every request to `/api/v1/system` (F65) with every option, with
+   or without the query for the passwords, and everything about it was seen on
+   `awtrix-linux` only.
+
 4. The example of section 3.3 of the specification, on the TC001 and on the
    TC002. It is one of the hardware tests, and it is sent without its sound. It
    was seen on the TC001 and the TC002 on 2026-12-07.

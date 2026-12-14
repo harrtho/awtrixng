@@ -28,7 +28,8 @@ notification, a sound.
 
 It also works with the apps: it pushes, deletes (`apps.delete`), lists, shows,
 switches and orders them, and reads and changes the settings of the built-in apps.
-It reads, changes and resets the settings of the clock.
+It reads, changes and resets the settings of the clock, and reads the
+configuration of its system (`system.get`).
 
 Version 0.3.0 adds the audio and the files. It reads the audio state and the
 radio stations, replaces the stations, and plays and stops sounds. It lists,
@@ -50,7 +51,7 @@ its sounds (`scripts.remove`). It can wait until a clock answers again
 (`device.wait_until_online`).
 
 The rest of the API of the firmware is not covered yet, for example playing an
-audio clip, the system configuration, the logs, the discovery of clocks, the
+audio clip, changing the system configuration, the logs, the discovery of clocks, the
 factory reset and the features that are specific to a platform. By the rules of
 semantic versioning, the interface can change between versions as long as the
 major version is 0.
@@ -664,12 +665,61 @@ resets a clock. What was seen on `awtrix-linux` is in
 
 ### System configuration
 
-`system.get()` reads the configuration of the system of the clock, such as Wi-Fi,
-MQTT and the login, and returns a `SystemConfig`. The passwords and the key of
-the script host are left out unless `include_secrets=True` is given. Then they
-are secret values of pydantic, which show a mask in `repr` and in dumps, and
-`get_secret_value()` gives the text. No hardware test reads the configuration of
-the system, and the hardware transport refuses every request to it.
+`system.get()` reads the configuration of the system of the clock, such as
+Wi-Fi, the network, MQTT, Home Assistant, the time zone, the login, the sensors,
+the mirroring and the scripts, and returns a `SystemConfig`. A clock sends only
+the keys that it has, so a field is `None` when its key was not sent, and
+`model_fields_set` tells that apart from a `null` that was sent. Test a switch
+with `is True` or `is False`.
+
+```python
+config = clock.system.get()
+config.hostname  # str | None
+config.mqtt_port  # int | None
+config.wifi_pass  # None: the passwords are not sent unless they are asked for
+```
+
+The passwords and the key of the script host (`wifi_pass`, `mqtt_pass`,
+`auth_pass`, `script_host_key`) are read only with `include_secrets=True`, which
+can only be given by keyword and must be a `bool`. Anything else raises
+`ValueError` before a request is sent, with a message that names the argument
+and the type, never the value. With `False`, which is the default, the request
+has no query. With `True` the query is `secrets=1`. The clock gives the secrets
+for any parameter `secrets`, also `secrets=0`, so no other form is sent.
+
+```python
+config = clock.system.get(include_secrets=True)
+config.wifi_pass  # a mask, never the text
+config.wifi_pass.get_secret_value()  # the text, on purpose
+```
+
+The secrets are secret values of pydantic: `repr`, `str`, `model_dump` and
+`model_dump_json` show a mask. A secret that is empty shows `''` in `repr`. An
+unknown key whose name holds `pass`, `key`, `secret`, `token`, `pwd`, `psk`,
+`cred`, `auth` or `bearer` is kept in `model_extra` and is hidden the same way,
+for any value but `null`. The answer of a change of the configuration never has
+the secrets. The pickle, the copies and the dumps of a model follow the same
+rules, and an error of reading shows no value of the answer.
+
+On `awtrix-linux`, a read answered with 50 keys, and 54 with the secrets, which
+were empty on a new clock. The keys of the panel (`panel_width`, `panels` and
+the like), of the pins (`pin_matrix` and the like), `mirror` and `rotate` were
+not sent. By the upstream description these belong to hardware clocks, and which
+keys a TC001 or a TC002 sends was not seen. A float that is whole is written
+without a decimal point, and a float field reads it.
+
+`AuthenticationError` is raised for a 401, which `awtrix-linux` answered with a
+login set and a wrong or missing login. `ForbiddenError` is raised for a 403.
+`awtrix-linux` answered 403 with the code `forbiddenOrigin` for a request for
+the secrets that came with an `origin` header of another site, which the library
+does not send. By the upstream description, a clock in setup mode answers 403
+too, which was not seen. Only the one request is sent, and the capabilities are
+not asked for.
+
+No hardware test reads the configuration of the system, and the hardware
+transport refuses every request to `/api/v1/system`, with every option. What was
+seen on `awtrix-linux` is in
+[`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
 ### Audio state and radio stations
 
@@ -2386,6 +2436,11 @@ and no hardware test plays, uploads, deletes, renames or saves anything.
 No hardware test reads or writes a script: the hardware transport refuses every
 script request (F53 to F64) with every option, and everything about the scripts
 was seen on `awtrix-linux` only.
+
+No hardware test reads or changes the configuration of the system: the hardware
+transport refuses every request to `/api/v1/system` (F65) with every option, with
+or without the query for the passwords, and everything about it was seen on
+`awtrix-linux` only.
 
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.

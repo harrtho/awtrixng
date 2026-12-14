@@ -86,7 +86,7 @@ a restart of its container:
 | F62 | `DELETE /api/v1/apps/script/{name}/sounds/{sound}` | deletes one sound of a script, which need not be installed |
 | F63 | `DELETE /api/v1/apps/script/{name}/sounds` | deletes all sounds of a script and the folder of them, and answers with success if there are none |
 | F64 | `GET /api/v1/scripts/shared` | lists the values that scripts share, by owner and key, with their type and age; the hardware tests never send it |
-| F65 | `GET /api/v1/system` | reads the configuration of the system, and the passwords only with the query `secrets=1`; the hardware tests never send it |
+| F65 | `GET /api/v1/system` | reads the configuration of the system, with the passwords only for the query `secrets=1`; the hardware tests never send it |
 
 - Round trip of a script, checked by
   `tests/integration/test_scripts_round_trip.py`. A script with two settings
@@ -2185,6 +2185,57 @@ for the app. The sounds are files in `/data/SCRIPTS/<name>/` next to the source.
     was played).
   - 409 `scriptsOnHost` for clocks whose scripts run on a script host.
 
+#### System configuration
+
+Observed on `awtrix-linux` with probes (raw answers were kept) and by the
+integration tests of `system.get()`, which only read. The passwords in the probes
+were made-up marker texts that were set on a container of its own. Nothing here
+was seen on a TC001 or a TC002: the hardware transport refuses every request to
+`/api/v1/system`, with every option.
+
+- `GET /api/v1/system` answered 200 with `application/json` and 961 bytes of a
+  JSON object with 50 keys. With the query `secrets=1` the answer had 54 keys:
+  the four of the secrets `wifiPass`, `mqttPass`, `authPass` and `scriptHostKey`
+  were added, and they were empty texts on a new clock.
+- Types: the switches were JSON booleans, the ports, times, thresholds and
+  brightness limits whole numbers, and the texts were texts. A float that was
+  whole was written without a decimal point: `tempOffset` -9, `humOffset` 0 and
+  `ldrFactor` 1 in the first read, and `ldrGamma` 2 after it had been set to 2,
+  while it was `2.200000048` before. `batteryDividerRatio` was `1.789999962`.
+  No value was `null`.
+- Keys that were present: `scriptHost`, `mqttTls`, `mqttTlsPin` and `webPort`.
+  Keys that were not sent: the four secrets `wifiPass`, `mqttPass`, `authPass` and
+  `scriptHostKey` without the secrets query, and the
+  keys of the panel (`panelWidth`, `panels`, `panelStart` and the like), of the
+  pins (`pinMatrix` and the like), and `mirror` and `rotate`.
+- The secrets were sent for every query that had a parameter `secrets`: `1`, `0`,
+  `true`, `yes`, `2`, an empty value, no value, and repeated values in either
+  order. They were not sent for `SECRETS=1` or for another parameter such as
+  `x=1`. For this reason the library sends no query for `include_secrets=False`,
+  and never `secrets=0`.
+- Marker texts that were set with a `PUT` came back with `?secrets=1` and not
+  without it, and the answer of the `PUT` had no secrets. `scriptHostKey` stayed
+  empty after a `PUT` that set it.
+- `HEAD` was answered with 405 and an empty body. `POST` and `DELETE` were
+  answered with 405 and the text "allowed: GET, PUT". `OPTIONS` was answered with
+  204. A trailing slash, another case (`/api/v1/SYSTEM`) and a double slash were
+  answered with 404 and `unknown route`.
+- With a login set, a read without a login and one with a wrong login, with and
+  without the secrets query, were answered with 401, a `WWW-Authenticate` header
+  `Basic realm="AWTRIX NG"` and the code `unauthorized`. With the right login
+  both worked.
+- A request with an `Origin` header of another site and the query `secrets=1`
+  was answered with 403 and the code `forbiddenOrigin`, with a login set and
+  without a login set. With a login set, the same header without the query was
+  answered with 200; without a login set, that request was not recorded. The
+  value of the header is not in the saved output. The library sends no `Origin`
+  header.
+- The synchronous and the asynchronous client read equal models, and neither
+  `repr` nor `model_dump_json()` of a model showed a marker text.
+- Not seen: the answer 403 of the setup mode. Upstream says the keys of the
+  panel and the pins exist for hardware clocks, and nothing about them was seen
+  on a clock.
+
 ### Observed by hand
 
 No test checks the following.
@@ -2832,6 +2883,11 @@ and no hardware test plays, uploads, deletes, renames or saves anything.
 No hardware test reads or writes a script: the hardware transport refuses every
 script request (F53 to F64) with every option, and everything about the scripts
 was seen on `awtrix-linux` only.
+
+No hardware test reads or changes the configuration of the system: the hardware
+transport refuses every request to `/api/v1/system` (F65) with every option, with
+or without the query for the passwords, and everything about it was seen on
+`awtrix-linux` only.
 
 What no hardware test does on a clock, as the hardware transport refuses it with
 every option:
