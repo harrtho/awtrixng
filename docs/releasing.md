@@ -178,8 +178,8 @@ Run these on the commit that you will tag, in this order.
    was seen on `awtrix-linux` only.
 
    No hardware test reads or changes the configuration of the system: the hardware
-   transport refuses every request to `/api/v1/system` (F65) with every option, with
-   or without the query for the passwords, and everything about it was seen on
+   transport refuses every request to `/api/v1/system` (F65, F66) with every option,
+   whatever its method, body or query, and everything about it was seen on
    `awtrix-linux` only.
 
 4. The example of section 3.3 of the specification, on the TC001 and on the

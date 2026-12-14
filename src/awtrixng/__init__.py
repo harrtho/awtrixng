@@ -147,7 +147,7 @@ from awtrixng.models.state import (
     MirrorStatus,
     UpdateStatus,
 )
-from awtrixng.models.system import SystemConfig
+from awtrixng.models.system import SystemConfig, SystemUpdate
 from awtrixng.models.text import (
     Scroll,
     ScrollDirection,
@@ -303,6 +303,7 @@ __all__ = [
     "StoredFile",
     "SystemConfig",
     "SystemResource",
+    "SystemUpdate",
     "TextAlign",
     "TextCase",
     "TextFragment",

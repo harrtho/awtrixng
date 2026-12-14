@@ -284,8 +284,8 @@ _SCRIPTS_SENTENCE = (
 
 _SYSTEM_SENTENCE = (
     "No hardware test reads or changes the configuration of the system: the hardware "
-    "transport refuses every request to `/api/v1/system` (F65) with every option, with "
-    "or without the query for the passwords, and everything about it was seen on "
+    "transport refuses every request to `/api/v1/system` (F65, F66) with every option, "
+    "whatever its method, body or query, and everything about it was seen on "
     "`awtrix-linux` only."
 )
 

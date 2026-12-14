@@ -716,9 +716,25 @@ does not send. By the upstream description, a clock in setup mode answers 403
 too, which was not seen. Only the one request is sent, and the capabilities are
 not asked for.
 
-No hardware test reads the configuration of the system, and the hardware
-transport refuses every request to `/api/v1/system`, with every option. What was
-seen on `awtrix-linux` is in
+`system.update(update)` changes the configuration with a `SystemUpdate`, which
+has the fields of `SystemConfig`, and returns the new `SystemConfig`. Only the
+fields that are set are sent. Unknown fields, a wrong type and an empty secret
+are refused before a request is sent. The clock ignores an empty `wifi_pass`,
+`mqtt_pass`, `auth_pass` and `script_host_key` and keeps the stored one, so a
+secret cannot be cleared. Ranges and rules are left to the clock, which answers
+422 or 400 and changes nothing. A change of the network or the login can make
+the clock unreachable, and most changes need a restart, which the library does
+not do. A `script_host_key` sent while no `script_host` is stored was dropped
+with a success on `awtrix-linux`, and a `script_host` set to an empty text
+cleared the key. `net_static` without an `ip` was stored and not refused. By the
+upstream description, a clock in setup mode accepts only `wifi_ssid`,
+`wifi_pass` and `hostname` and answers 403 for anything else, which was not
+seen. An error of the clock carries its message as it was sent, which would
+repeat a value that the clock echoes. `awtrix-linux` did not echo one.
+
+No hardware test reads or changes the configuration of the system, and the
+hardware transport refuses every request to `/api/v1/system`, with every option.
+What was seen on `awtrix-linux` is in
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
 ### Audio state and radio stations
@@ -2438,8 +2454,8 @@ script request (F53 to F64) with every option, and everything about the scripts
 was seen on `awtrix-linux` only.
 
 No hardware test reads or changes the configuration of the system: the hardware
-transport refuses every request to `/api/v1/system` (F65) with every option, with
-or without the query for the passwords, and everything about it was seen on
+transport refuses every request to `/api/v1/system` (F65, F66) with every option,
+whatever its method, body or query, and everything about it was seen on
 `awtrix-linux` only.
 
 A name that contains a refused word, such as `update`, is refused too. The tests

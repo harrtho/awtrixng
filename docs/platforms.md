@@ -87,6 +87,7 @@ a restart of its container:
 | F63 | `DELETE /api/v1/apps/script/{name}/sounds` | deletes all sounds of a script and the folder of them, and answers with success if there are none |
 | F64 | `GET /api/v1/scripts/shared` | lists the values that scripts share, by owner and key, with their type and age; the hardware tests never send it |
 | F65 | `GET /api/v1/system` | reads the configuration of the system, with the passwords only for the query `secrets=1`; the hardware tests never send it |
+| F66 | `PUT /api/v1/system` | changes the configuration of the system, only the keys that are sent, and answers with the new configuration without the passwords; the hardware tests never send it |
 
 - Round trip of a script, checked by
   `tests/integration/test_scripts_round_trip.py`. A script with two settings
@@ -2885,8 +2886,8 @@ script request (F53 to F64) with every option, and everything about the scripts
 was seen on `awtrix-linux` only.
 
 No hardware test reads or changes the configuration of the system: the hardware
-transport refuses every request to `/api/v1/system` (F65) with every option, with
-or without the query for the passwords, and everything about it was seen on
+transport refuses every request to `/api/v1/system` (F65, F66) with every option,
+whatever its method, body or query, and everything about it was seen on
 `awtrix-linux` only.
 
 What no hardware test does on a clock, as the hardware transport refuses it with

@@ -71,11 +71,12 @@ from awtrixng._requests.scripts import (
     upload_script_sound,
 )
 from awtrixng._requests.settings import get_settings, reset_settings, update_settings
-from awtrixng._requests.system import get_system
+from awtrixng._requests.system import get_system, update_system
 from awtrixng.models.audio import RadioStation
 from awtrixng.models.notification import Notification
 from awtrixng.models.pushed_app import PushedApp
 from awtrixng.models.settings_update import SettingsUpdate
+from awtrixng.models.system import SystemUpdate
 
 
 @dataclass(frozen=True)
@@ -327,4 +328,11 @@ ROUTES: Final = (
     ),
     Route("F64", "GET", "/api/v1/scripts/shared", get_shared_values),
     Route("F65", "GET", "/api/v1/system", get_system, {"include_secrets": False}),
+    Route(
+        "F66",
+        "PUT",
+        "/api/v1/system",
+        update_system,
+        {"update": SystemUpdate(tz_name="Europe/Berlin")},
+    ),
 )

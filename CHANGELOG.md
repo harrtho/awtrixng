@@ -18,6 +18,15 @@ All notable changes to this package are listed here. The format follows
   look like secrets are hidden in `model_extra` as well. Seen on `awtrix-linux`
   only. The hardware transport refuses every request to `/api/v1/system`, and
   no hardware test reads it.
+- `system.update(update)` changes the configuration of the system with a
+  `SystemUpdate` and returns the new `SystemConfig`, which has no secrets. Only
+  the fields that are set are sent. The four secrets are secret values that show
+  a mask, and are written as text only in the body of the request. An empty
+  secret raises `ValueError`, as the clock ignores it and keeps the stored one.
+  The strict types and the unknown fields are refused before a request is sent,
+  while ranges and rules are left to the clock, which answers 422 or 400 and
+  changes nothing. Seen on `awtrix-linux` only. The hardware transport refuses
+  every request to `/api/v1/system`, and no hardware test changes it.
 
 ### Changed
 

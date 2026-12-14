@@ -128,8 +128,11 @@ The rules, in this order:
    refused by a rule of its own, with every option, before the table of routes
    and the list of forbidden words are looked at. Reading it (F65) is refused as
    well as changing it, as it holds the Wi-Fi, MQTT and login data of the owner,
-   and a query can ask for the passwords. No test reads it, with or without the
-   passwords. The message of such a refusal never holds the path or a query.
+   and a query can ask for the passwords. Changing it (F66) is refused too, as
+   a body can hold the passwords and a change of the network or the login can
+   make the clock unreachable. No test reads or changes it, with or without the
+   passwords. The message of such a refusal never holds the path or a query, or
+   the body.
 """
 
 import json
@@ -197,7 +200,8 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # every option; F60 lists them and is refused by the rule for the scripts, so it is
 # in neither of the two sets. F65 reads the configuration of the system, which
 # holds the Wi-Fi, MQTT and login data of the owner: it is refused by the rule
-# for the system and is in neither of the two sets.
+# for the system and is in neither of the two sets. F66 changes it, with passwords
+# in the body, and is refused with every option as well, and by the same rule.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F17",
@@ -225,6 +229,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F61",
         "F62",
         "F63",
+        "F66",
     }
 )
 # The features that only read, and that no request may ever reach: each is
