@@ -1196,6 +1196,35 @@ def reset_the_settings_with_a_number(clock: AwtrixClient) -> None:
     clock.settings.reset(confirm=1)  # type: ignore[arg-type]
 
 
+def restart_the_clock(clock: AwtrixClient) -> None:
+    assert_type(clock.device.reboot(), None)
+
+
+async def restart_the_async_clock(clock: AsyncAwtrixClient) -> None:
+    assert_type(await clock.device.reboot(), None)
+
+
+def restart_the_clock_with_an_argument(clock: AwtrixClient) -> None:
+    clock.device.reboot(True)  # type: ignore[call-arg]
+
+
+def put_the_clock_to_sleep(clock: AwtrixClient) -> None:
+    assert_type(clock.device.sleep(1000), None)
+    assert_type(clock.device.sleep(timedelta(minutes=5)), None)
+    assert_type(clock.device.sleep(duration=timedelta(seconds=30)), None)
+
+
+async def put_the_async_clock_to_sleep(clock: AsyncAwtrixClient) -> None:
+    assert_type(await clock.device.sleep(1000), None)
+    assert_type(await clock.device.sleep(timedelta(minutes=5)), None)
+
+
+def put_the_clock_to_sleep_with_the_wrong_types(clock: AwtrixClient) -> None:
+    clock.device.sleep(1.5)  # type: ignore[arg-type]
+    clock.device.sleep("1000")  # type: ignore[arg-type]
+    clock.device.sleep()  # type: ignore[call-arg]
+
+
 def change_the_settings_that_were_read(clock: AwtrixClient) -> Settings:
     settings = clock.settings.get()
     update = settings.to_update()
