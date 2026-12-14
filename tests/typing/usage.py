@@ -77,6 +77,7 @@ from awtrixng import (
     SoundInput,
     StoredFile,
     SystemConfig,
+    SystemUpdate,
     TextAlign,
     TextCase,
     TextFragment,
@@ -1762,3 +1763,50 @@ async def read_the_secrets_by_position_with_the_async_client(
     clock: AsyncAwtrixClient,
 ) -> SystemConfig:
     return await clock.system.get(True)  # type: ignore[call-arg]
+
+
+def update_the_system(clock: AwtrixClient) -> SystemConfig:
+    config = clock.system.update(SystemUpdate(hostname="clock", mqtt_port=1883))
+    assert_type(config, SystemConfig)
+    assert_type(config.hostname, str | None)
+    return config
+
+
+def update_the_secrets_of_the_system(clock: AwtrixClient) -> SystemConfig:
+    return clock.system.update(SystemUpdate(wifi_pass="text", auth_pass=SecretStr("x")))
+
+
+async def update_the_system_with_the_async_client(
+    clock: AsyncAwtrixClient,
+) -> SystemConfig:
+    config = await clock.system.update(SystemUpdate(web_port=80))
+    assert_type(config, SystemConfig)
+    return config
+
+
+def update_the_system_with_a_dict(clock: AwtrixClient) -> SystemConfig:
+    return clock.system.update({"hostname": "clock"})  # type: ignore[arg-type]
+
+
+def update_the_system_with_a_config(clock: AwtrixClient) -> SystemConfig:
+    return clock.system.update(SystemConfig())  # type: ignore[arg-type]
+
+
+def update_the_system_by_keyword(clock: AwtrixClient) -> SystemConfig:
+    return clock.system.update(hostname="clock")  # type: ignore[call-arg]
+
+
+def a_system_update_with_a_str_for_a_number() -> SystemUpdate:
+    return SystemUpdate(mqtt_port="1883")  # type: ignore[arg-type]
+
+
+def a_system_update_with_a_number_for_a_text() -> SystemUpdate:
+    return SystemUpdate(hostname=5)  # type: ignore[arg-type]
+
+
+def a_system_update_with_a_wrong_panel_word() -> SystemUpdate:
+    return SystemUpdate(panel_start="middle")  # type: ignore[arg-type]
+
+
+def a_system_update_with_an_unknown_field() -> SystemUpdate:
+    return SystemUpdate(wifiPas="x")  # type: ignore[call-arg]
