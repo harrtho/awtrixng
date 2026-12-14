@@ -2309,6 +2309,38 @@ of the setup mode was not seen.
 - A `hostname`, an `ip` and a `netStatic` were only recorded: a change that would
   break the network of the container was not applied.
 
+#### Wi-Fi scan
+
+Observed on `awtrix-linux` with probes (the output of status codes, key sets and
+counts was kept, and no name of a network was printed) and by the integration
+tests of `system.wifi_scan()`, each of which used a container of its own.
+The container listed `eth0`, `lo` and several virtual or tunnel interfaces, and
+no wireless one among them. Nothing here was seen on a TC001 or a TC002: the
+hardware transport refuses every request to `/api/v1/system` and below it, with
+every option.
+
+- `GET /api/v1/system/wifi-scan` answered 200 with `application/json` and an
+  empty list at once, for the first request, for ten more at 0.2 seconds, for six
+  at one second, 10 seconds after the last one, for four requests at the same
+  time, with a query (`x=1`, `scan=1&secrets=1`, or a bare `?`) and after the
+  container was restarted. One answer took 2.88 seconds, the cause was not
+  determined, and the others took 0.01 to 0.04 seconds.
+- Not seen: the answer 202 with `{"scanning":true}`, an entry of the list (so
+  `ssid`, `rssi` and `enc`, an empty or missing name, duplicates and the order),
+  the delivery of a list once with a new scan on the next request, and the answer
+  403 of the setup mode. They are as the upstream description says, and what a scan
+  does to the Wi-Fi link of a real clock is unknown.
+- `POST`, `PUT`, `DELETE`, `PATCH` and `HEAD` were answered with 405 (a JSON body,
+  empty for `HEAD`) and no `Allow` header. `OPTIONS` was answered with 204. A path
+  with a slash at the end was answered with 404.
+- With the login switched on, a request without a login and one with a wrong login
+  were answered with 401, and the right login with 200. A `POST` was answered with
+  405 with the right login and with 401 without. A request with an `Origin` header
+  of another site was answered with 200, with the login on and off. One with the
+  address of the program itself as its `Origin` was answered with 200 with the
+  login on, and was not tried with the login off.
+- The log of the container held two lines, and none about a scan or a network.
+
 ### Observed by hand
 
 No test checks the following.

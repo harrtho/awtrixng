@@ -759,7 +759,9 @@ them, while an entry of the wrong type fails the whole answer with
 unknown keys of an entry are left out of `repr`, and the `ssid` out of the
 errors of the library. `awtrix-linux` has no Wi-Fi interface and answered with
 an empty list at once, so the answer that a scan is going on and the entries
-were not seen on it.
+were not seen on it. It answered 405 for every other method and 401 for a wrong
+or missing login, and ignored a query. The integration tests of
+`system.wifi_scan()` use a container of their own for every test.
 
 ```python
 networks = clock.system.wifi_scan()

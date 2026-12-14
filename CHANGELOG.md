@@ -46,8 +46,9 @@ All notable changes to this package are listed here. The format follows
   out of the errors. By the upstream description only, a scan answers that it is
   going on until the list is there. `awtrix-linux` has no Wi-Fi interface and
   answered with an empty list at once, so that answer and the entries of the
-  list were not seen. The hardware transport refuses every request to the scan, and no
-  hardware test sends it.
+  list were not seen. It answered 405 for every other method and 401 for a wrong
+  or missing login, and ignored a query. The hardware transport refuses every
+  request to the scan, and no hardware test sends it.
 
 ### Changed
 
