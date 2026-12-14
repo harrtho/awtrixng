@@ -6,12 +6,15 @@ Nothing here opens a socket.
 import httpx
 import pytest
 
+from awtrixng import AsyncAwtrixClient, AwtrixClient
 from tests.hardware import transport
 from tests.hardware.transport import (
     NEVER_READ_FEATURES,
     REFUSED_FEATURES,
     REVERSIBLE_FEATURES,
     RefusedRequestError,
+    SafeAsyncTransport,
+    SafeTransport,
     check_request,
 )
 
@@ -183,3 +186,67 @@ def test_the_system_is_refused_if_it_were_a_route_that_changes(
 
     with pytest.raises(RefusedRequestError, match=_REASON):
         _check("PUT", "/api/v1/system", writes=True, content=b"{}")
+
+
+class _NeverCalled(httpx.BaseTransport, httpx.AsyncBaseTransport):
+    """Fails the test if it is used."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        self.calls += 1
+        raise AssertionError("a refused request reached the transport")
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        self.calls += 1
+        raise AssertionError("a refused request reached the transport")
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("include_secrets", [False, True])
+def test_no_system_call_reaches_the_transport_below(
+    include_secrets: bool, writes: bool
+) -> None:
+    inner = _NeverCalled()
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(inner, writes=writes)
+        ) as client,
+        pytest.raises(RefusedRequestError, match=_REASON),
+    ):
+        client.system.get(include_secrets=include_secrets)
+
+    assert inner.calls == 0
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("include_secrets", [False, True])
+async def test_no_system_call_reaches_the_transport_below_with_the_async_client(
+    include_secrets: bool, writes: bool
+) -> None:
+    inner = _NeverCalled()
+    async with AsyncAwtrixClient(
+        "clock.invalid", transport=SafeAsyncTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_REASON):
+            await client.system.get(include_secrets=include_secrets)
+
+    assert inner.calls == 0
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_the_refusal_of_a_system_call_shows_neither_path_nor_query(
+    writes: bool,
+) -> None:
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(_NeverCalled(), writes=writes)
+        ) as client,
+        pytest.raises(RefusedRequestError) as error,
+    ):
+        client.system.get(include_secrets=True)
+
+    assert "/" not in str(error.value)
+    assert "secrets" not in str(error.value)
+    assert "?" not in str(error.value)
