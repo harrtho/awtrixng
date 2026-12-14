@@ -377,3 +377,36 @@ def test_the_wifi_scan_is_never_a_route_that_is_read() -> None:
         pattern.fullmatch("/api/v1/system/wifi-scan")
         for pattern in transport._READ_ROUTES
     )
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_wifi_scan_reaches_the_transport_below(writes: bool) -> None:
+    inner = _NeverCalled()
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(inner, writes=writes)
+        ) as client,
+        pytest.raises(RefusedRequestError, match=_REASON) as error,
+    ):
+        client.system.wifi_scan(timeout=1.0)
+
+    assert inner.calls == 0
+    for shown in (str(error.value), repr(error.value)):
+        assert "wifi" not in shown.casefold()
+        assert "/" not in shown
+        assert "v1" not in shown
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_wifi_scan_reaches_the_transport_below_with_the_async_client(
+    writes: bool,
+) -> None:
+    inner = _NeverCalled()
+    async with AsyncAwtrixClient(
+        "clock.invalid", transport=SafeAsyncTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_REASON) as error:
+            await client.system.wifi_scan(timeout=1.0)
+
+    assert inner.calls == 0
+    assert "wifi" not in str(error.value).casefold()
