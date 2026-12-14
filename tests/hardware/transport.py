@@ -123,6 +123,13 @@ The rules, in this order:
    and the list of forbidden words are looked at. Reading them (F64) is refused,
    as they come from the scripts of the owner and can hold secrets. The message
    of such a refusal never holds the path.
+15. The configuration of the system. Any request, with any method, whose
+   normalized path is ``/api/v1/system`` or starts with ``/api/v1/system/`` is
+   refused by a rule of its own, with every option, before the table of routes
+   and the list of forbidden words are looked at. Reading it (F65) is refused as
+   well as changing it, as it holds the Wi-Fi, MQTT and login data of the owner,
+   and a query can ask for the passwords. No test reads it, with or without the
+   passwords. The message of such a refusal never holds the path or a query.
 """
 
 import json
@@ -188,7 +195,9 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # the rules for them, and are in neither of the two sets. F61, F62 and F63 store and
 # delete the sounds of a script, which belong to the owner, and are refused with
 # every option; F60 lists them and is refused by the rule for the scripts, so it is
-# in neither of the two sets.
+# in neither of the two sets. F65 reads the configuration of the system, which
+# holds the Wi-Fi, MQTT and login data of the owner: it is refused by the rule
+# for the system and is in neither of the two sets.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F17",
@@ -221,7 +230,7 @@ REFUSED_FEATURES: Final = frozenset(
 # The features that only read, and that no request may ever reach: each is
 # refused with every option by a rule of its own, and no route of them is let
 # through the table of the routes that are read.
-NEVER_READ_FEATURES: Final = frozenset({"F56", "F58", "F60", "F64"})
+NEVER_READ_FEATURES: Final = frozenset({"F56", "F58", "F60", "F64", "F65"})
 # Apps and notifications of the tests have this prefix, and no others may be
 # pushed, deleted or dismissed. The path is lower case when it is compared.
 NAME_PREFIX: Final = "awtrixng-hw-"
@@ -301,6 +310,8 @@ _SCRIPT_CONFIG: Final = re.compile(re.escape(_APPS_PATH) + r"/[^/]+/config")
 _SCRIPT_DATA: Final = re.compile(re.escape(_APPS_PATH) + r"/.+/data")
 # The values that scripts share, and everything else under the scripts.
 _SCRIPTS_PATH: Final = "/api/v1/scripts"
+# The configuration of the system, and everything else under it.
+_SYSTEM_PATH: Final = "/api/v1/system"
 _MAX_DECODINGS: Final = 5
 # The first segments of the paths that are served outside of the API and that
 # hold files of the owner, in the form of a normalized path (F48).
@@ -599,6 +610,11 @@ def _is_scripts_path(path: str) -> bool:
     return path == _SCRIPTS_PATH or path.startswith(_SCRIPTS_PATH + "/")
 
 
+def _is_system_path(path: str) -> bool:
+    """Tell whether a normalized path is that of the system or below it."""
+    return path == _SYSTEM_PATH or path.startswith(_SYSTEM_PATH + "/")
+
+
 def check_request(request: httpx.Request, *, writes: bool) -> None:
     """Raise ``RefusedRequestError`` unless the request may be sent."""
     method = request.method.upper()
@@ -632,6 +648,13 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
     if _is_scripts_path(path):
         raise RefusedRequestError(
             f"{method}: refused, the values that the scripts share are never read "
+            "or changed"
+        )
+    # Before the forbidden words, whose message would be the wrong one here. The
+    # query, which can ask for the passwords, is not part of the message.
+    if _is_system_path(path):
+        raise RefusedRequestError(
+            f"{method}: refused, the configuration of the system is never read "
             "or changed"
         )
     # First, so that no message under the icons can hold a path with a name.

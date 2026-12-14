@@ -771,7 +771,7 @@ def test_the_routes_of_the_data_and_the_shared_values_are_decided_on() -> None:
     )
     assert "F59" in REFUSED_FEATURES
     assert "F59" not in REVERSIBLE_FEATURES
-    assert NEVER_READ_FEATURES == {"F56", "F58", "F60", "F64"}
+    assert NEVER_READ_FEATURES == {"F56", "F58", "F60", "F64", "F65"}
     assert not {"F58", "F64"} & (REFUSED_FEATURES | REVERSIBLE_FEATURES)
 
 
