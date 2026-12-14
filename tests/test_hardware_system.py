@@ -1,0 +1,185 @@
+"""Tests for what the safe transport does with the configuration of the system.
+
+Nothing here opens a socket.
+"""
+
+import httpx
+import pytest
+
+from tests.hardware import transport
+from tests.hardware.transport import (
+    NEVER_READ_FEATURES,
+    REFUSED_FEATURES,
+    REVERSIBLE_FEATURES,
+    RefusedRequestError,
+    check_request,
+)
+
+_HOST = "http://clock.invalid"
+_MARK = "MARKER-7731-xq"
+_METHODS = ["GET", "HEAD", "PUT", "POST", "PATCH", "DELETE", "OPTIONS"]
+_BODIES = [None, b"", b"{}", b'{"wifiPass":"x"}']
+_PATHS = [
+    "/api/v1/system",
+    "/api/v1/system/",
+    "/api/v1/system/anything",
+    "/api/v1/system/anything/deeper",
+    "/api/v1/system?secrets=1",
+    "/api/v1/system?secrets=0",
+    "/api/v1/system?secrets",
+    "/api/v1/system?secrets=",
+    "/api/v1/system?SECRETS=1",
+    "/api/v1/system?secrets=1&secrets=0",
+    "/api/v1/system?secrets=0&secrets=1",
+    "/api/v1/system?x=1",
+    "/api/v1/system/?secrets=1",
+]
+_SPELLINGS = [
+    "/API/V1/System",
+    "/api/v1/SYSTEM?secrets=1",
+    "/api/v1/%73ystem",
+    "/api/v1/%73ystem?secrets=1",
+    "/api/v1/syst%65m",
+    "/api/v1/%2573ystem",
+    "/api/v1/%25%37%33ystem",
+    # U+017F, the long s, which case folding turns into an s.
+    "/api/v1/%C5%BFystem",
+    "/api/v1//system",
+    "//api/v1/system",
+    "/api/v1/./system",
+    "/api/v1/x/../system",
+    "/api/v1/system/.",
+    "/api/v1/system/../system",
+    "/api/v1/system//",
+    "/api/v1%2fsystem",
+    "/api/v1/system%2fsub",
+    "/api/v1/System/?Secrets=1",
+    "/api/v1/%73ecrets/../system?%73ecrets=1",
+    "/api/v1/system?%73ecrets=1",
+    "/api/v1/system?secrets=%31",
+    "/api/v1/system?secrets=1#fragment",
+]
+_REASON = "the configuration of the system is never read or changed"
+
+
+def _check(
+    method: str,
+    path: str,
+    *,
+    writes: bool,
+    content: bytes | None = None,
+    headers: dict[str, str] | None = None,
+) -> None:
+    check_request(
+        httpx.Request(method, f"{_HOST}{path}", content=content, headers=headers),
+        writes=writes,
+    )
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", _METHODS)
+@pytest.mark.parametrize("content", _BODIES)
+@pytest.mark.parametrize("path", _PATHS)
+def test_every_request_to_the_system_is_refused(
+    path: str, content: bytes | None, method: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=_REASON):
+        _check(method, path, writes=writes, content=content)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", ["GET", "HEAD", "PUT"])
+@pytest.mark.parametrize("path", _SPELLINGS)
+def test_every_spelling_of_the_path_of_the_system_is_refused(
+    path: str, method: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=_REASON):
+        _check(method, path, writes=writes, content=b"x")
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("header", ["X-HTTP-Method-Override", "x-method-override"])
+def test_a_read_with_an_override_header_is_refused_as_well(
+    header: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=_REASON):
+        _check("GET", "/api/v1/system", writes=writes, headers={header: "PUT"})
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", _METHODS)
+@pytest.mark.parametrize("path", [*_PATHS, *_SPELLINGS])
+def test_no_refusal_of_the_system_shows_the_path_or_the_query(
+    path: str, method: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError) as error:
+        _check(method, f"{path}&{_MARK}=1" if "?" in path else path, writes=writes)
+
+    message = str(error.value)
+    assert _MARK not in message
+    assert "/" not in message
+    assert "secrets" not in message.casefold()
+    assert "?" not in message
+    assert "v1" not in message
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_a_request_with_a_body_does_not_show_it_either(writes: bool) -> None:
+    with pytest.raises(RefusedRequestError) as error:
+        _check("PUT", "/api/v1/system", writes=writes, content=_MARK.encode())
+
+    assert _MARK not in str(error.value)
+
+
+# What the guard says to a path that is near the system but not on it or below
+# it: the rule of the system does not catch these, and the other rules decide.
+_NEAR_THE_SYSTEM = {
+    "/api/v1/systemx": "it cannot be undone",
+    "/api/v1/x/system": "it cannot be undone",
+    "/api/v1/settings": None,
+    "/api/v1/device": None,
+}
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize(("path", "reason"), _NEAR_THE_SYSTEM.items())
+def test_the_paths_near_the_system_are_not_caught_by_the_rule(
+    path: str, reason: str | None, writes: bool
+) -> None:
+    if reason is None:
+        _check("GET", path, writes=writes)
+        return
+    with pytest.raises(RefusedRequestError, match=reason) as error:
+        _check("GET", path, writes=writes)
+
+    assert _REASON not in str(error.value)
+
+
+def test_the_system_is_decided_on_by_its_own_rule() -> None:
+    assert NEVER_READ_FEATURES == {"F56", "F58", "F60", "F64", "F65"}
+    assert "F65" not in REFUSED_FEATURES | REVERSIBLE_FEATURES
+
+
+def test_the_system_is_refused_if_it_were_a_route_that_is_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pattern = transport._template_pattern("/api/v1/system")
+    monkeypatch.setattr(transport, "_READ_ROUTES", (pattern,))
+    monkeypatch.setattr(transport, "_SETTINGS_READ_PATH", "/api/v1/system")
+
+    for writes in (False, True):
+        with pytest.raises(RefusedRequestError, match=_REASON):
+            _check("GET", "/api/v1/system", writes=writes)
+        with pytest.raises(RefusedRequestError, match=_REASON):
+            _check("GET", "/api/v1/system?secrets=1", writes=writes)
+
+
+def test_the_system_is_refused_if_it_were_a_route_that_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pattern = transport._template_pattern("/api/v1/system")
+    monkeypatch.setattr(transport, "_WRITE_ROUTES", (("PUT", pattern, "F66"),))
+    monkeypatch.setattr(transport, "_SETTINGS_READ_PATH", "/api/v1/system")
+
+    with pytest.raises(RefusedRequestError, match=_REASON):
+        _check("PUT", "/api/v1/system", writes=True, content=b"{}")
