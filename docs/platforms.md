@@ -2343,6 +2343,59 @@ every option.
   login on, and was not tried with the login off.
 - The log of the container held two lines, and none about a scan or a network.
 
+#### Reboot and sleep
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own with the
+restart policy `unless-stopped`, and checked by
+`tests/integration/test_device_power.py`. The output of the probes is not part of
+the repository. Nothing here was seen on a TC001 or a TC002: the hardware
+transport refuses every request below `/api/v1/device/`, with every option.
+
+- `POST /api/v1/device/reboot` answered 200 with `{"ok":true}` and the content
+  type `application/json`. The program restarted every time and `RestartCount`
+  went up by one. The first request after the answer failed with the connection
+  closed, at about 0.01 to 0.11 seconds, then the connection was refused for a few
+  tenths of a second, and the first answer came 0.21, 0.34 and 0.57 seconds after
+  the request in three restarts of one container, so each took longer than the
+  one before. A `wait_until_online` that was running when the seventh restart of
+  a container began returned after 7.1 seconds.
+- Settings. A brightness of 120 was changed to 33 with a `PATCH` to
+  `/api/v1/settings`, and read back as 33 after the restart. A pushed app was not
+  checked.
+- `GET`, `PUT`, `DELETE`, `PATCH` and `HEAD` were answered with 405 and restarted
+  nothing, and `OPTIONS` with 204. A query, a JSON body, a broken JSON body and a
+  text body were ignored: each request still restarted the program and was
+  answered with 200. A path with a slash at the end, with a segment more and in
+  another case was answered with 404.
+- With the login on, a request without a login and one with a wrong login were
+  answered with 401 and restarted nothing. The right login restarted the program,
+  and the login was still on afterwards.
+- Two requests in a row. The second one, sent at once, failed with the connection
+  closed, and there was one restart. A client with a timeout of 0.05 seconds got
+  the answer 200 in six of six runs.
+- `wait_until_online` with an `interval` of 0.05 and a `wait_for_offline` of 5,
+  in a thread of its own while another thread sent the request, returned the
+  version `1.3.0`.
+- `GET /api/v1/capabilities` during a restart failed like the other routes: the
+  connection closed, then refused, then 200 at about 0.25 seconds.
+- `capabilities.platform.id` was `linux`. The capabilities held no key for sleep,
+  an RTC or power.
+- `POST /api/v1/device/sleep` with `{"durationMs":1000}` answered 200 with
+  `{"ok":true}`, and the program restarted instead of sleeping, as a TC002 is said
+  to do. The same holds for 2**31, 2**32 + 1000, 2**63 and 2**64, which were all
+  taken, so the limit of the firmware could not be seen. The library refuses
+  `device.sleep` for `linux` before it sends anything.
+- Validation of the sleep. A body of 0, -1, `"1000"`, `1000.0`, `1e3`, `true`,
+  `null`, `{}`, `{"duration":1000}` and `[]` was answered with 422, code
+  `validationFailed`, message `must be an integer > 0` and field `durationMs`, and
+  restarted nothing. An empty body, invalid JSON and a form body were answered
+  with 400, code `invalidJson`. The body `{"durationMs":0}` sent with the content
+  type `text/plain` was answered with 422 for the field `durationMs`, as with the
+  JSON content type, so the body was read whatever the content type. Methods and
+  their answers were those of the reboot.
+- Not seen: anything on a clock, a deep sleep, how long a real restart takes, the
+  wake by a button, the setup mode, and the limit of the duration.
+
 ### Observed by hand
 
 No test checks the following.

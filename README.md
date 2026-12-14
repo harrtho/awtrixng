@@ -1862,6 +1862,9 @@ last column says where to read more.
 | `effect_speed` and the `speed` of `set_overlay` outside 0.1 to 10 | `ValueError` | The clock took 0 and below as 0.1, and above 10 as 10 (upstream). | Display, `docs/payload.md` |
 | `palette_speed` outside 0 to 10 and `palette_span` below 0 | `ValueError` | awtrix-linux took a negative speed and a negative span as 0, and 10 is the top of the documented range (upstream). | `docs/payload.md` |
 | An indicator other than 1, 2 and 3, and a `blink_ms` or `fade_ms` of an indicator outside 0 to 65535 | `ValueError` | awtrix-linux stored a time outside the range as 0. | Indicators |
+| A `duration` of `device.sleep` that is 0, negative or a `timedelta` below one millisecond | `ValueError` | The clock answers 422 for a duration that is not an integer above 0 (upstream), which awtrix-linux did for 0 and -1. | Restarting the clock |
+| A `duration` of `device.sleep` above 2147483647 ms | `ValueError` | A choice of this library: the limit of the firmware is not known, and awtrix-linux took 2**31, 2**32 + 1000, 2**63 and 2**64 and restarted. | Restarting the clock |
+| A `duration` of `device.sleep` that is a `bool`, a `float`, text, `None` or a `timedelta` that is not whole milliseconds | `ValueError` | A choice of this library: no types are converted. awtrix-linux answered 422 for `true`, 1000.0, text and null sent as JSON. | Restarting the clock |
 | A `kelvin` outside 1000 to 40000 and a `brightness` outside 0 to 255 of the mood light | `ValueError` | awtrix-linux used other numbers: 256 acted as 0. | Mood light |
 | A color with a channel outside 0 to 255, a packed number above 16777215, a hex string that is not `#RRGGBB` or `#RGB`, a saturation or value of `Hsv` outside 0 to 100, and a hue beyond 32 bits | `ValueError` | awtrix-linux refused some of these and changed others to another color. | Colors |
 | A list of sounds with no entry or with more than four | `ValueError` | awtrix-linux answered 422. | Notifications |
@@ -2162,8 +2165,17 @@ is `int` milliseconds or a `timedelta` of whole milliseconds, from 1 ms to
 The platform is read first, and `UnsupportedFeatureError` is raised, with no
 sleep sent, for a `tc002` and for `linux`: a TC002 only restarts its program
 instead of sleeping, by the upstream description, and `awtrix-linux` restarted
-its program as well. A clock that sleeps cannot be reached over the network and
-cannot be woken from here. Nothing was seen on a clock.
+its program as well. By the upstream description, a clock that sleeps cannot be
+reached over the network, the sleep cannot be cancelled, and a button wakes it
+earlier only if it is on a pin of the real-time clock; none of this was seen. The
+clock answers before it sleeps, so the call returns at once. To wait for the clock
+afterwards, use `device.wait_until_online()` with a `timeout` that is longer than
+the sleep plus the time to start. The answer 422 for a duration that is not an
+integer above 0 was seen on `awtrix-linux`, and the checks of the library keep a
+value like that from being sent, see "Inputs that the library refuses". A
+platform id that the library does not know is let through, and a capabilities
+request that fails sends no sleep. A call that fails with a lost connection can
+still have reached the clock. Nothing was seen on a clock.
 
 ```python
 from datetime import timedelta

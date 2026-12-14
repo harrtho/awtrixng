@@ -72,6 +72,7 @@ from awtrixng._requests.audio import (
     upload_mp3,
 )
 from awtrixng._requests.base import BodyLimit, encode_json
+from awtrixng._requests.device import sleep_device
 from awtrixng._requests.display import update_moodlight, update_overlay
 from awtrixng._requests.files import (
     delete_file,
@@ -385,6 +386,32 @@ _CASES: list[_Case] = [
             lambda: Payload(palette_speed=-1),
             lambda: Payload(palette_speed=10.1),
             lambda: Payload(palette_span=-1),
+        )
+    ),
+    *(
+        ("A `duration` of `device.sleep` that is 0, negative", call, ValueError)
+        for call in (
+            lambda: sleep_device(0),
+            lambda: sleep_device(-1),
+            lambda: sleep_device(timedelta(0)),
+            lambda: sleep_device(timedelta(microseconds=999)),
+        )
+    ),
+    *(
+        ("A `duration` of `device.sleep` above 2147483647 ms", call, ValueError)
+        for call in (
+            lambda: sleep_device(2**31),
+            lambda: sleep_device(timedelta(milliseconds=2**31)),
+        )
+    ),
+    *(
+        ("A `duration` of `device.sleep` that is a `bool`", call, ValueError)
+        for call in (
+            lambda: sleep_device(True),
+            lambda: sleep_device(1.0),  # type: ignore[arg-type]
+            lambda: sleep_device("1000"),  # type: ignore[arg-type]
+            lambda: sleep_device(None),  # type: ignore[arg-type]
+            lambda: sleep_device(timedelta(microseconds=1500)),
         )
     ),
     *(

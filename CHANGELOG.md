@@ -50,23 +50,34 @@ All notable changes to this package are listed here. The format follows
   or missing login, and ignored a query. The hardware transport refuses every
   request to the scan, and no hardware test sends it.
 - `device.reboot()` restarts the clock on both clients. It takes no argument and
-  sends a `POST` without a body or a query. The clock answers `{"ok":true}`
-  before it restarts, so the call returns at once; `device.wait_until_online()`
-  waits for the clock. The cached capabilities are dropped once the request has
-  been sent, and a connection that is lost afterwards raises the usual error
-  while the clock may have restarted. Seen on `awtrix-linux` only. The hardware
-  transport refuses the request, and no hardware test sends it.
+  sends a `POST` without a body or a query, and asks for no confirmation. The
+  clock answers `{"ok":true}` before it restarts, so the call returns at once and
+  `device.wait_until_online()` waits for the clock. The cached capabilities are
+  dropped once the request has been sent, also if it failed, and a connection
+  that is lost afterwards raises the usual error while the clock may have
+  restarted. On `awtrix-linux` the program answered 200, ended and was started
+  again by Docker, was back within 0.2 to 0.6 seconds in three restarts of one
+  container, and took longer for later ones. It answered 405 to GET, PUT, DELETE,
+  PATCH and HEAD and 204 to OPTIONS without restarting, restarted for a query or a body of any kind, which
+  the library does not send, and answered 401 without a restart for a missing or
+  wrong login. Nothing was seen on a clock. The hardware transport refuses every
+  request below `/api/v1/device/`, and no hardware test sends it.
 - `device.sleep(duration)` puts the clock into deep sleep on both clients.
   `duration` is `int` milliseconds or a `timedelta` of whole milliseconds, from
   1 ms to 2147483647 ms; the upper bound is a choice of this library, as the
-  limit of the firmware is not known. Anything else raises `ValueError` before
-  anything is sent. Only an `esp32` and an `esp32s3` sleep: the platform is read
-  first, and `UnsupportedFeatureError` is raised without a sleep for a `tc002`
-  and for `linux`, where the route only restarts the program. A platform id that
-  is not known passes. A sleeping clock cannot be reached over the network, and
-  the sleep cannot be cancelled. Seen on `awtrix-linux` only, which answered 200
-  and restarted its program. The hardware transport refuses every request below
-  `/api/v1/device/`, and no hardware test sends it.
+  limit of the firmware is not known. A `bool`, a `float`, text, `None`, a value
+  outside the range and a `timedelta` that is not whole milliseconds raise
+  `ValueError` before anything is sent, not even a request for the capabilities.
+  Only an `esp32` and an `esp32s3` sleep: the platform is read first, and
+  `UnsupportedFeatureError` is raised without a sleep for a `tc002` and for
+  `linux`, as the route only restarts the program there. A platform id that is not
+  known passes, and a capabilities request that fails sends no sleep. By the
+  upstream description a sleeping clock cannot be reached over the network and the
+  sleep cannot be cancelled. On `awtrix-linux` the route answered 200 and
+  restarted the program, also for 2**31, 2**32 + 1000, 2**63 and 2**64 ms, and
+  answered 422 with the field `durationMs` for 0, -1, text, a float, `true`,
+  `null` and a missing key. Nothing was seen on a clock. The hardware transport
+  refuses every request below `/api/v1/device/`, and no hardware test sends it.
 
 ### Changed
 
