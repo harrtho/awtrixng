@@ -103,6 +103,11 @@ def test_the_call_of_a_feature_is_a_coroutine_of_the_async_client(
     for part in name.split("."):
         target = getattr(target, part)
 
+    if name == "device.follow_logs":
+        # It returns an asynchronous generator, which is used with ``async for``.
+        assert not inspect.iscoroutinefunction(target), feature
+        assert callable(target), feature
+        return
     assert inspect.iscoroutinefunction(target), feature
 
 

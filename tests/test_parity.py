@@ -3,7 +3,7 @@
 import importlib
 import inspect
 import pkgutil
-from collections.abc import Callable
+from collections.abc import AsyncGenerator, Callable, Generator
 from typing import Any
 
 import pytest
@@ -13,6 +13,9 @@ from awtrixng import AsyncAwtrixClient, AwtrixClient, _resources
 _PREFIX = "Async"
 # Methods that the asynchronous client calls differently.
 _OTHER_NAMES = {"aclose": "close"}
+# The one method that is no coroutine on either client: it returns a generator, and
+# the asynchronous one an asynchronous generator, which is used with ``async for``.
+_GENERATORS = {"follow_logs"}
 
 
 def _resource_classes() -> dict[str, type]:
@@ -43,6 +46,22 @@ def _public_members(cls: type) -> dict[str, Any]:
 def _signature(method: Callable[..., Any]) -> inspect.Signature:
     # With the annotations evaluated, so that their spelling does not matter.
     return inspect.signature(method, eval_str=True)
+
+
+def _assert_generators(
+    method: Callable[..., Any], counterpart: Callable[..., Any]
+) -> None:
+    """Check a pair that returns a generator and an asynchronous generator."""
+    name = method.__name__
+    assert not inspect.iscoroutinefunction(counterpart), name
+    assert not inspect.isasyncgenfunction(counterpart), name
+    synchronous = _signature(method)
+    asynchronous = _signature(counterpart)
+    assert synchronous.return_annotation == Generator[str, None, None], name
+    assert asynchronous.return_annotation == AsyncGenerator[str, None], name
+    assert synchronous.replace(return_annotation=None) == asynchronous.replace(
+        return_annotation=None
+    ), name
 
 
 def _resource_tree(owner: object) -> dict[str, str]:
@@ -76,6 +95,9 @@ def test_methods_of_a_pair_are_alike(name: str) -> None:
         assert inspect.isfunction(method), method_name
         assert inspect.isfunction(counterpart), method_name
         assert not inspect.iscoroutinefunction(method), method_name
+        if method_name in _GENERATORS:
+            _assert_generators(method, counterpart)
+            continue
         assert inspect.iscoroutinefunction(counterpart), method_name
         assert _signature(method) == _signature(counterpart), method_name
 

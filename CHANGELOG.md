@@ -62,6 +62,15 @@ All notable changes to this package are listed here. The format follows
   the library does not send, and answered 401 without a restart for a missing or
   wrong login. Nothing was seen on a clock. The hardware transport refuses every
   request below `/api/v1/device/`, and no hardware test sends it.
+- `device.logs(after=0)` reads the log of the clock once and returns a `LogPage`
+  with `next`, the number of the newest line, and `lines`, the lines after
+  `after`, on both clients. `device.follow_logs()` returns an iterator over the
+  new lines, a generator on the synchronous client and an asynchronous generator
+  on the other, with `interval`, `reconnect_timeout` and `history` as keywords.
+  It notices a restart of the clock when the numbers went back or the last
+  lines that were given out are not there, and puts up with a lost connection for
+  `reconnect_timeout` seconds. Every line is private, and the hardware transport
+  refuses every request to `/api/v1/logs`. Nothing was seen on a clock.
 - `device.sleep(duration)` puts the clock into deep sleep on both clients.
   `duration` is `int` milliseconds or a `timedelta` of whole milliseconds, from
   1 ms to 2147483647 ms; the upper bound is a choice of this library, as the

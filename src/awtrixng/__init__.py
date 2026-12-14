@@ -124,6 +124,7 @@ from awtrixng.models.draw import (
 from awtrixng.models.files import FileList, StoredFile
 from awtrixng.models.icon_origins import IconOrigin
 from awtrixng.models.icons import IconMode, PlacedIcon, icon_data_url
+from awtrixng.models.logs import LogPage
 from awtrixng.models.names import AppName, MelodyName, Mp3Name
 from awtrixng.models.notification import Notification
 from awtrixng.models.palette import PaletteStop, PaletteValue
@@ -248,6 +249,7 @@ __all__ = [
     "LayoutCapabilities",
     "LayoutLimits",
     "LifetimeExpiry",
+    "LogPage",
     "MaintenanceResource",
     "Melody",
     "MelodyList",

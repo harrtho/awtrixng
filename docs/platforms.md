@@ -34,6 +34,7 @@ a restart of its container:
 | F05 | `POST /api/v1/device/reboot` | answers 200 with `{"ok":true}` and restarts the program; the hardware tests never send it |
 | F06 | `POST /api/v1/device/sleep` | answers 200 with `{"ok":true}` and restarts the program instead of sleeping; answers 422 for a duration that is not an integer above 0; the hardware tests never send it |
 | F07 | `POST /api/v1/device/factory-reset` | answers 200 with `{"ok":true}`, removes the files of the data folder, resets the settings and the system configuration and restarts the program; the hardware tests never send it |
+| F08 | `GET /api/v1/logs` | answers 200 with `next` and `lines`; the hardware tests never send it |
 | F09 | `GET /api/v1/display` | answers |
 | F10 | `PATCH /api/v1/display` | switches the display and changes the overlay |
 | F11 | `PUT /api/v1/display/moodlight` | switches the mood light on and changes it |
@@ -3120,6 +3121,10 @@ No hardware test reboots the clock, puts it to sleep or resets it to its factory
 state: the hardware transport refuses every request below `/api/v1/device/` (F05 to
 F07) with every option, whatever its method, body or query. What is known about the
 reboot, the sleep and the factory reset was seen on `awtrix-linux` only.
+
+No hardware test reads the log: the hardware transport refuses every request to a
+path that starts with `/api/v1/logs` (F08) with every option, whatever its method,
+body or query. What is known about the log was seen on `awtrix-linux` only.
 
 What no hardware test does on a clock, as the hardware transport refuses it with
 every option:

@@ -159,7 +159,7 @@ def test_the_paths_near_the_system_are_not_caught_by_the_rule(
 
 
 def test_the_system_is_decided_on_by_its_own_rule() -> None:
-    assert NEVER_READ_FEATURES == {"F56", "F58", "F60", "F64", "F65", "F67"}
+    assert NEVER_READ_FEATURES == {"F08", "F56", "F58", "F60", "F64", "F65", "F67"}
     assert "F65" not in REFUSED_FEATURES | REVERSIBLE_FEATURES
     assert "F67" not in REFUSED_FEATURES | REVERSIBLE_FEATURES
 

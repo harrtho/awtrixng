@@ -147,6 +147,13 @@ The rules, in this order:
    below that path, such as any that a later firmware adds, is refused on purpose,
    whatever it does. The message of such a refusal never holds the path, a query
    or a body.
+17. The log. Any request, with any method, whose normalized path starts with
+   ``/api/v1/logs``, whatever follows, such as a slash, a dot, a space or a
+   semicolon, is refused by a rule of its own, with every option, before the
+   table of routes and the list of forbidden words are looked at. Reading it
+   (F08) is refused, as a line of the log can hold the names of networks,
+   addresses, the host of the MQTT broker and the output of scripts, and no test
+   needs it. The message of such a refusal never holds the path or a query.
 """
 
 import json
@@ -217,8 +224,11 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # for the system and is in neither of the two sets. F66 changes it, with passwords
 # in the body, and is refused with every option as well, and by the same rule. F67
 # scans for Wi-Fi networks: it lies below the same path, so the same rule refuses it,
-# and it is in neither of the two sets. F05 restarts the clock, which interrupts what
-# it shows and what the owner is doing with it, and is refused with every option.
+# and it is in neither of the two sets. F08 reads the log, whose lines can hold the
+# names of networks, addresses and the output of scripts: it is refused by the rule
+# for the log, and is in neither of the two sets. F05 restarts the clock, which
+# interrupts what it shows and what the owner is doing with it, and is refused with
+# every option.
 # F06 puts the clock into deep sleep, from which it cannot be woken over the network,
 # and is refused with every option as well. F07 is described upstream as erasing the
 # settings, the Wi-Fi details and all files of the clock; it cannot be undone, and is
@@ -259,7 +269,9 @@ REFUSED_FEATURES: Final = frozenset(
 # The features that only read, and that no request may ever reach: each is
 # refused with every option by a rule of its own, and no route of them is let
 # through the table of the routes that are read.
-NEVER_READ_FEATURES: Final = frozenset({"F56", "F58", "F60", "F64", "F65", "F67"})
+NEVER_READ_FEATURES: Final = frozenset(
+    {"F08", "F56", "F58", "F60", "F64", "F65", "F67"}
+)
 # Apps and notifications of the tests have this prefix, and no others may be
 # pushed, deleted or dismissed. The path is lower case when it is compared.
 NAME_PREFIX: Final = "awtrixng-hw-"
@@ -344,6 +356,8 @@ _SYSTEM_PATH: Final = "/api/v1/system"
 # The restart and the sleep, and everything else below the state of the clock. The
 # state itself, at _DEVICE_PATH without the slash, is read.
 _DEVICE_PATH: Final = "/api/v1/device"
+# The log of the clock, and everything else below it.
+_LOGS_PATH: Final = "/api/v1/logs"
 _MAX_DECODINGS: Final = 5
 # The first segments of the paths that are served outside of the API and that
 # hold files of the owner, in the form of a normalized path (F48).
@@ -652,6 +666,11 @@ def _is_below_the_device_path(path: str) -> bool:
     return path.startswith(_DEVICE_PATH + "/")
 
 
+def _is_logs_path(path: str) -> bool:
+    """Tell whether a normalized path is that of the log, or starts like it."""
+    return path.startswith(_LOGS_PATH)
+
+
 def check_request(request: httpx.Request, *, writes: bool) -> None:
     """Raise ``RefusedRequestError`` unless the request may be sent."""
     method = request.method.upper()
@@ -699,6 +718,10 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
         raise RefusedRequestError(
             f"{method}: refused, the clock is never rebooted, put to sleep or reset"
         )
+    # Before the forbidden words, whose message would be the wrong one here. The
+    # query is not part of the message.
+    if _is_logs_path(path):
+        raise RefusedRequestError(f"{method}: refused, the log is never read")
     # First, so that no message under the icons can hold a path with a name.
     if path == _ICONS_PATH or path.startswith(_ICONS_PATH + "/"):
         _check_icons(request, method, path)

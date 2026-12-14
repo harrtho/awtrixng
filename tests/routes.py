@@ -61,6 +61,7 @@ from awtrixng._requests.icons import (
     set_icon_origin,
 )
 from awtrixng._requests.indicators import clear_indicator, set_indicator
+from awtrixng._requests.logs import get_logs
 from awtrixng._requests.maintenance import factory_reset_device
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.scripts import (
@@ -121,6 +122,8 @@ ROUTES: Final = (
         factory_reset_device,
         {"confirm": True},
     ),
+    # The lines can hold private data. The hardware transport never reads the log.
+    Route("F08", "GET", "/api/v1/logs", get_logs),
     Route("F09", "GET", "/api/v1/display", get_display),
     Route("F10", "PATCH", "/api/v1/display", update_power, {"power": True}),
     Route("F10", "PATCH", "/api/v1/display", update_overlay, {"overlay": None}),

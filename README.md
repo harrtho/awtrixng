@@ -2220,6 +2220,41 @@ everything was erased. Nothing was seen on a clock.
 clock.maintenance.factory_reset(confirm=True)
 ```
 
+### Log
+
+`device.logs(after=0)` reads the log of the clock once and returns a `LogPage`.
+The clock numbers its log lines from the start of its program and keeps only the
+newest ones in a ring buffer, which is 34 times 81 bytes by the upstream
+description, so the number of lines depends on their length; `awtrix-linux` held 42
+lines in one run. `next` is the number of the newest line,
+and `lines` are the lines numbered above `after`, up to `next`. `first` is the
+number of the first of them, or `None` for a page without lines. A page without
+lines means that nothing is newer, or that the log is empty. The numbers start at 0
+again when the clock restarts. `after` must be an `int` from 0 to 4294967295, and
+anything else raises `ValueError` before a request is sent.
+
+`device.follow_logs(interval=1.0, reconnect_timeout=120.0, history=True)` returns an
+iterator that gives out each new line once, in order, and never ends by itself: with
+the asynchronous client it is used with `async for`. With `history=True` the lines
+that the clock holds are given out first. A restart of the clock is noticed when the
+numbers went back or the last lines that were given out are not there, and the lines
+of the new run are given out; a restart that leaves the same numbers and the same
+last lines cannot be seen. A failed connection, a timeout and a busy clock
+are put up with for `reconnect_timeout` seconds. The iterator is stopped with
+`break` and `close()` (`aclose()` for the asynchronous one), or with `closing` and
+`aclosing`.
+
+Every line is private: it can hold the names of networks, addresses, the host of the
+MQTT broker and the output of scripts. The lines are left out of `repr` of a
+`LogPage`. The hardware transport never reads the log. Nothing was seen on a
+hardware clock.
+
+```python
+page = clock.device.logs()
+for line in clock.device.follow_logs(interval=1.0):
+    print(line)
+```
+
 ### Waiting until the clock is online
 
 `device.wait_until_online()` polls `GET /version` until the clock answers, and
@@ -2579,6 +2614,10 @@ No hardware test reboots the clock, puts it to sleep or resets it to its factory
 state: the hardware transport refuses every request below `/api/v1/device/` (F05 to
 F07) with every option, whatever its method, body or query. What is known about the
 reboot, the sleep and the factory reset was seen on `awtrix-linux` only.
+
+No hardware test reads the log: the hardware transport refuses every request to a
+path that starts with `/api/v1/logs` (F08) with every option, whatever its method,
+body or query. What is known about the log was seen on `awtrix-linux` only.
 
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.
