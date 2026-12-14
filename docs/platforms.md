@@ -34,7 +34,7 @@ a restart of its container:
 | F05 | `POST /api/v1/device/reboot` | answers 200 with `{"ok":true}` and restarts the program; the hardware tests never send it |
 | F06 | `POST /api/v1/device/sleep` | answers 200 with `{"ok":true}` and restarts the program instead of sleeping; answers 422 for a duration that is not an integer above 0; the hardware tests never send it |
 | F07 | `POST /api/v1/device/factory-reset` | answers 200 with `{"ok":true}`, removes the files of the data folder, resets the settings and the system configuration and restarts the program; the hardware tests never send it |
-| F08 | `GET /api/v1/logs` | answers 200 with `next` and `lines`; the hardware tests never send it |
+| F08 | `GET /api/v1/logs` | answers 200 with `next`, the number of the newest line, and `lines`, those above `after`; empty for a new program; the hardware tests never send it |
 | F09 | `GET /api/v1/display` | answers |
 | F10 | `PATCH /api/v1/display` | switches the display and changes the overlay |
 | F11 | `PUT /api/v1/display/moodlight` | switches the mood light on and changes it |
@@ -2462,6 +2462,55 @@ and not at its old address.
 - Not seen: anything on a clock, the hotspot and the setup mode, the erasing of the
   Wi-Fi details, the wiring of the panel and the MP3 files of an ESP32-S3 or a
   TC002, and how long a real reset takes.
+
+#### Log
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own, and checked by
+`tests/integration/test_logs.py`. The output of the probes is not part of the
+repository, and the lines of the log were not printed. Nothing here was seen on a
+TC001 or a TC002: the hardware transport refuses every request to a path that
+starts with `/api/v1/logs`, with every option.
+
+- `GET /api/v1/logs` answered 200 with `application/json` and exactly the keys
+  `next` and `lines`. A new program had an empty log: `next` was 0 and `lines` was
+  empty. Requests, among them 60 changes of the settings, 60 notifications and
+  debug mode, wrote no line, and neither did a request of the log.
+- Lines came from an MQTT client that was switched on with a host that does not
+  exist, which wrote two lines when the program started and none more within 65
+  seconds, and from the `log()` of a script. After a script was installed, `next`
+  was 1 for the first 12 seconds and 20 after 15 seconds, and in another run it
+  was 199 after 17 seconds. A line started with the time of day, written
+  `HH:MM:SS`, and a line of a script carried the name of the script in square
+  brackets.
+- In a run in which a script wrote many lines, `next` was 202 and the page held 42
+  lines, numbered 161 to 202, of 32 to 119 characters. The ring is by the upstream
+  description 34 times 81 bytes, so the count depends on the length. A line of 200
+  characters was cut at 119, and text with `é` and `€` was returned as it was.
+- `after`: 0 and the numbers 159 and 160, which are below the first line, gave all
+  lines. For 161, 166, 199 and 201 the page held exactly the lines above the number,
+  with `next` unchanged, and for 202 and 203 it held no line, with `next` still 202.
+  With two lines in the log, 4294967295 gave no line. Not sent by the library: `-1`
+  gave no line, `4294967296`, `abc`, an empty value and `0x1` gave all lines, and
+  `1.5` and `%2B1` gave the lines above 1.
+- After a restart of the container the numbering began at 0 and the lines of the
+  earlier run were gone. After `POST /api/v1/device/reboot` the new run wrote the
+  same two lines again with the same numbers, with a new time of day, and the first
+  request after the answer failed with the connection closed. `follow_logs` went on
+  across such a restart without repeating a line.
+- `POST`, `PUT`, `DELETE` and `PATCH` were answered with 405, `HEAD` with 405 and an
+  empty body, and `OPTIONS` with 204. A path with a slash at the end and one with a
+  segment more were answered with 404. A query that the route does not know
+  gave the same answer, which was probed against an empty log only.
+- With the login switched on, a request without a login and one with a wrong login
+  were answered with 401 and a `WWW-Authenticate` header, and the right login with
+  200. A `POST` was answered with 405 with the right login and with 401 without.
+- Not seen: the answer 403 of the setup mode, a line with the seconds since the
+  start before the clock knows the time, the replacement of bytes that are not
+  UTF-8 by `?`, the lines that a TC002 can replay from before the start of the
+  program, a line that holds an address or the name of a network, a restart that
+  leaves the same numbers, and a repeated `after` in one query. They are as the
+  upstream description says. The counter, the size of the ring and the cut of a line
+  were not seen on a clock.
 
 ### Observed by hand
 

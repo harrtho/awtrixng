@@ -64,13 +64,24 @@ All notable changes to this package are listed here. The format follows
   request below `/api/v1/device/`, and no hardware test sends it.
 - `device.logs(after=0)` reads the log of the clock once and returns a `LogPage`
   with `next`, the number of the newest line, and `lines`, the lines after
-  `after`, on both clients. `device.follow_logs()` returns an iterator over the
-  new lines, a generator on the synchronous client and an asynchronous generator
-  on the other, with `interval`, `reconnect_timeout` and `history` as keywords.
-  It notices a restart of the clock when the numbers went back or the last
-  lines that were given out are not there, and puts up with a lost connection for
-  `reconnect_timeout` seconds. Every line is private, and the hardware transport
-  refuses every request to `/api/v1/logs`. Nothing was seen on a clock.
+  `after`, on both clients. `after` must be an `int` from 0 to 4294967295, or
+  `ValueError` is raised before anything is sent, as the clock takes any text for
+  a number. `device.follow_logs()` returns an iterator over the new lines, a
+  generator on the synchronous client and an asynchronous generator on the other,
+  with `interval`, `reconnect_timeout` and `history` as keywords. It asks again for
+  the last eight lines that it gave out, so that it notices a restart of the clock
+  when the numbers went back or those lines are not there, and gives out the lines
+  of the new run; a restart that leaves the same numbers and the same lines cannot
+  be seen, which is rare once the clock knows the time. It puts up with a failed connection, a timeout and a busy clock for
+  `reconnect_timeout` seconds, and then raises `RequestTimeout`. Every line is
+  private: it is left out of `repr`, of the logs and of the messages of errors,
+  the hardware transport refuses every request to a path that starts with
+  `/api/v1/logs`, and no hardware test reads the log. On `awtrix-linux` a new program had an empty log, the page
+  and `after` behaved as described, the ring held 42 lines of 32 to 119 characters
+  in one run, a longer line was cut at 119 characters, the numbering began at 0
+  again after a restart, and `follow_logs` went on across a restart without
+  repeating a line. Nothing was seen on a clock, and the answer 403 of the setup
+  mode was not seen.
 - `device.sleep(duration)` puts the clock into deep sleep on both clients.
   `duration` is `int` milliseconds or a `timedelta` of whole milliseconds, from
   1 ms to 2147483647 ms; the upper bound is a choice of this library, as the

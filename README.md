@@ -29,7 +29,8 @@ notification, a sound.
 It also works with the apps: it pushes, deletes (`apps.delete`), lists, shows,
 switches and orders them, and reads and changes the settings of the built-in apps.
 It reads, changes and resets the settings of the clock, and reads the
-configuration of its system (`system.get`).
+configuration of its system (`system.get`). It reads the log of the clock
+(`device.logs`) and follows it as it grows (`device.follow_logs`).
 
 Version 0.3.0 adds the audio and the files. It reads the audio state and the
 radio stations, replaces the stations, and plays and stops sounds. It lists,
@@ -51,7 +52,7 @@ its sounds (`scripts.remove`). It can wait until a clock answers again
 (`device.wait_until_online`).
 
 The rest of the API of the firmware is not covered yet, for example playing an
-audio clip, changing the system configuration, the logs, the discovery of clocks and
+audio clip, changing the system configuration, the discovery of clocks and
 the features that are specific to a platform. By the rules of
 semantic versioning, the interface can change between versions as long as the
 major version is 0.
@@ -2229,35 +2230,100 @@ clock.maintenance.factory_reset(confirm=True)
 `device.logs(after=0)` reads the log of the clock once and returns a `LogPage`.
 The clock numbers its log lines from the start of its program and keeps only the
 newest ones in a ring buffer, which is 34 times 81 bytes by the upstream
-description, so the number of lines depends on their length; `awtrix-linux` held 42
-lines in one run. `next` is the number of the newest line,
-and `lines` are the lines numbered above `after`, up to `next`. `first` is the
+description, so the number of lines depends on their length. `next` is the number
+of the newest line, or 0 for an empty log. `lines` are the lines numbered above
+`after`, up to and including `next`, as the clock wrote them, and `first` is the
 number of the first of them, or `None` for a page without lines. A page without
-lines means that nothing is newer, or that the log is empty. The numbers start at 0
-again when the clock restarts. `after` must be an `int` from 0 to 4294967295, and
-anything else raises `ValueError` before a request is sent.
-
-`device.follow_logs(interval=1.0, reconnect_timeout=120.0, history=True)` returns an
-iterator that gives out each new line once, in order, and never ends by itself: with
-the asynchronous client it is used with `async for`. With `history=True` the lines
-that the clock holds are given out first. A restart of the clock is noticed when the
-numbers went back or the last lines that were given out are not there, and the lines
-of the new run are given out; a restart that leaves the same numbers and the same
-last lines cannot be seen. A failed connection, a timeout and a busy clock
-are put up with for `reconnect_timeout` seconds. The iterator is stopped with
-`break` and `close()` (`aclose()` for the asynchronous one), or with `closing` and
-`aclosing`.
-
-Every line is private: it can hold the names of networks, addresses, the host of the
-MQTT broker and the output of scripts. The lines are left out of `repr` of a
-`LogPage`. The hardware transport never reads the log. Nothing was seen on a
-hardware clock.
+lines means that nothing is newer, or that the log is empty, and its `next` is
+still the number of the newest line. An `after` that is not below `next` gives no
+lines and does not raise `next`. A line starts with the time of day, or, by the
+upstream description, with the seconds since the start before the clock knows the
+time, and is cut at 119 characters. The library does not read a line any further.
+`after` must be an `int` from 0 to 4294967295, and anything else raises
+`ValueError` before a request is sent, as the clock takes any text for a number.
+An answer with more lines than `next` says raises `InvalidResponseError`. By the
+upstream description a clock in the setup mode answers 403, which is
+`ForbiddenError`, and a login that is wrong or missing is `AuthenticationError`.
 
 ```python
 page = clock.device.logs()
-for line in clock.device.follow_logs(interval=1.0):
-    print(line)
+print(page.next, page.first, len(page.lines))
+newer = clock.device.logs(after=page.next)
 ```
+
+`device.follow_logs(interval=1.0, *, reconnect_timeout=120.0, history=True)`
+returns an iterator that gives out each new line once, in order, and never ends by
+itself. It is a generator for the synchronous client, and an asynchronous generator
+for the asynchronous one, which is used with `async for`. The call checks its
+arguments and sends nothing, and the first request is sent when the first line is
+asked for, with no pause before it. After each round the iterator pauses for
+`interval` seconds. With `history=True` the lines that the clock holds at the first
+request come first, and with `history=False` only the lines that come after the
+first answer.
+
+Every request asks again for the last eight lines that were given out. If the clock
+restarted, those are not there or are other lines, or the numbers went back, and the
+log is read again from its start: every line of it is given out as a line of the new
+run, with no pause, also with `history=False`. A restart that leaves the same numbers
+and the same last eight lines cannot be seen. That is rare once the clock knows the
+time, as the lines start with it, but by the upstream description they start with
+the seconds since the start before, which repeat. If the clock dropped lines between two requests, because the iterator waited
+too long, the lines that are still there are given out and the others are lost: none
+is invented. The next request is only sent when the consumer asks for a line after
+those of a page were taken, so a slow consumer can lose lines the same way. Two
+lines with the same text are two lines.
+
+A failed connection (`ConnectionFailed`), a request that timed out
+(`RequestTimeout`) and an answer that the clock is busy or not available (503,
+`UnavailableError`, `DeviceBusyError`) are put up with, and the request is repeated
+after `interval`, without the retries of the client. This goes on for
+`reconnect_timeout` seconds from the first failure of a series, which an answer
+ends. Then `RequestTimeout` is raised, with the last error as its cause and no line
+in its message. A `reconnect_timeout` that is not more than `interval` raises it at
+once at the first failure, and `None` waits for ever. Every other error, such as
+`AuthenticationError`, `ForbiddenError`, `NotFoundError` or `InvalidResponseError`,
+is raised at once.
+
+The iterator is stopped with `break` and `close()` (`aclose()` for the asynchronous
+one), or with `contextlib.closing` and `contextlib.aclosing`, or by cancelling the
+task that consumes it, and nothing is left behind. An exchange that was on its way
+when a task was cancelled can still end at the clock and keep the lock of the
+asynchronous client until it ends, which is at most the timeout of a request.
+`aclose()` from another task while the iterator waits for the clock raises
+`RuntimeError`, as for every asynchronous generator.
+
+```python
+from contextlib import closing
+
+with closing(clock.device.follow_logs(interval=0.5, history=False)) as lines:
+    for line in lines:
+        print(line)
+```
+
+```python
+from contextlib import aclosing
+
+
+async def show_the_log() -> None:
+    async with aclosing(clock.device.follow_logs(reconnect_timeout=None)) as lines:
+        async for line in lines:
+            print(line)
+```
+
+Every line is private: by the upstream description it can hold the names of
+networks, addresses, the host of the MQTT broker and the output of scripts, and the
+lines on `awtrix-linux` held the host and port of the MQTT broker and the output of
+scripts. The lines are left out of `repr` and
+`str` of a `LogPage`, and so are its unknown keys, the logs of the library hold
+none, and the messages of its errors show none. The hardware transport refuses
+every request to a path that starts with `/api/v1/logs`, and no hardware test reads
+the log.
+On `awtrix-linux` a new program had an empty log, and lines came from an MQTT
+client that was switched on with a host that did not exist, and from the output of
+scripts. Seen there: the page and its numbers, `after` as described above, the
+numbering that began at 0 again after a restart, and the iterator that went on
+across a restart without repeating a line. Nothing was seen on a clock, and the
+setup mode and the seconds since the start were not seen either.
 
 ### Waiting until the clock is online
 
