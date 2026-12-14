@@ -40,6 +40,7 @@ from awtrixng import (
     Hsv,
     IconMode,
     IconOrigin,
+    LogPage,
     Melody,
     MelodyList,
     MelodyName,
@@ -1249,6 +1250,28 @@ def put_the_clock_to_sleep_with_the_wrong_types(clock: AwtrixClient) -> None:
     clock.device.sleep(1.5)  # type: ignore[arg-type]
     clock.device.sleep("1000")  # type: ignore[arg-type]
     clock.device.sleep()  # type: ignore[call-arg]
+
+
+def read_the_log(clock: AwtrixClient) -> list[str]:
+    page = clock.device.logs()
+    assert_type(page, LogPage)
+    assert_type(page.next, int)
+    assert_type(page.lines, list[str])
+    assert_type(page.first, int | None)
+    assert_type(clock.device.logs(after=page.next), LogPage)
+    return page.lines
+
+
+async def read_the_log_of_the_async_clock(clock: AsyncAwtrixClient) -> list[str]:
+    page = await clock.device.logs(40)
+    assert_type(page, LogPage)
+    return page.lines
+
+
+def read_the_log_with_the_wrong_types(clock: AwtrixClient) -> None:
+    clock.device.logs("1")  # type: ignore[arg-type]
+    clock.device.logs(after=1.5)  # type: ignore[arg-type]
+    clock.device.logs(1, 2)  # type: ignore[call-arg]
 
 
 def change_the_settings_that_were_read(clock: AwtrixClient) -> Settings:

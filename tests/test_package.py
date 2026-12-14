@@ -16,3 +16,8 @@ def test_version_is_the_project_version() -> None:
 
 def test_version_is_exported() -> None:
     assert "__version__" in awtrixng.__all__
+
+
+def test_the_log_page_is_exported() -> None:
+    assert "LogPage" in awtrixng.__all__
+    assert awtrixng.LogPage.__module__ == "awtrixng.models.logs"

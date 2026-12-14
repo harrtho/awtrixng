@@ -88,6 +88,7 @@ from awtrixng._requests.icons import (
 )
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.limits import LARGE_LIMIT, check_size, payload_too_large
+from awtrixng._requests.logs import get_logs
 from awtrixng._requests.maintenance import factory_reset_device
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.scripts import (
@@ -1049,6 +1050,19 @@ _CASES: list[_Case] = [
                 {"timeout": 10.0, "interval": 1.0, "wait_for_offline": math.nan},
                 ValueError,
             ),
+        )
+    ),
+    # The log.
+    *(
+        ("An `after` of `device.logs`", lambda value=value: get_logs(value), ValueError)
+        for value in (
+            _bad(True),
+            _bad(1.0),
+            _bad("1"),
+            _bad(None),
+            _bad(b"1"),
+            -1,
+            2**32,
         )
     ),
     # Scripts.
