@@ -2468,10 +2468,11 @@ No hardware test reads or writes a script: the hardware transport refuses every
 script request (F53 to F64) with every option, and everything about the scripts
 was seen on `awtrix-linux` only.
 
-No hardware test reads or changes the configuration of the system: the hardware
-transport refuses every request to `/api/v1/system` (F65, F66) with every option,
-whatever its method, body or query, and everything about it was seen on
-`awtrix-linux` only.
+No hardware test reads or changes the configuration of the system or scans for
+Wi-Fi networks: the hardware transport refuses every request to `/api/v1/system`
+and below it (F65 to F67) with every option, whatever its method, body or query.
+What is known about the system was seen on `awtrix-linux` only, and the scan could
+only be seen there with an empty list.
 
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.
