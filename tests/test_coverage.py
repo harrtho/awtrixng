@@ -291,6 +291,14 @@ _SYSTEM_SENTENCE = (
 )
 
 
+_DEVICE_SENTENCE = (
+    "No hardware test reboots the clock or puts it to sleep: the hardware transport "
+    "refuses every request below `/api/v1/device/` (F05, F06) with every option, "
+    "whatever its method, body or query. What is known about the reboot and the sleep "
+    "was seen on `awtrix-linux` only."
+)
+
+
 @pytest.mark.parametrize("page", _PAGES)
 def test_the_sentence_about_the_scripts_follows_the_block_on_every_page(
     page: str,
@@ -311,6 +319,17 @@ def test_the_sentence_about_the_system_follows_the_one_about_the_scripts(
     start = text.index(_SCRIPTS_SENTENCE) + len(_SCRIPTS_SENTENCE)
 
     assert text[start:].lstrip().startswith(_SYSTEM_SENTENCE)
+
+
+@pytest.mark.parametrize("page", _PAGES)
+def test_the_sentence_about_the_device_follows_the_one_about_the_system(
+    page: str,
+) -> None:
+    """Check that no hardware test reboots or sleeps, beside the system sentence."""
+    text = " ".join((_ROOT / page).read_text(encoding="utf-8").split())
+    start = text.index(_SYSTEM_SENTENCE) + len(_SYSTEM_SENTENCE)
+
+    assert text[start:].lstrip().startswith(_DEVICE_SENTENCE)
 
 
 def test_the_guide_of_the_scripts_has_no_table_of_refusals() -> None:

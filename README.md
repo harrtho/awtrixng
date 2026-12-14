@@ -2526,6 +2526,11 @@ and below it (F65 to F67) with every option, whatever its method, body or query.
 What is known about the system was seen on `awtrix-linux` only, and the scan could
 only be seen there with an empty list.
 
+No hardware test reboots the clock or puts it to sleep: the hardware transport
+refuses every request below `/api/v1/device/` (F05, F06) with every option, whatever
+its method, body or query. What is known about the reboot and the sleep was seen on
+`awtrix-linux` only.
+
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.
 

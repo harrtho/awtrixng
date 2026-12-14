@@ -135,6 +135,16 @@ The rules, in this order:
    unknown whether a scan disturbs the Wi-Fi link of a real clock. No test reads
    or changes the configuration, or scans, with or without the passwords. The
    message of such a refusal never holds the path or a query, or the body.
+16. Restarting and sleeping. Any request, with any method, whose normalized path
+   starts with ``/api/v1/device/`` is refused by a rule of its own, with every
+   option, before the table of routes and the list of forbidden words are looked
+   at. The restart (F05) would interrupt what the clock shows, and the deep sleep
+   (F06) leaves the clock out of reach of the network, from where it cannot be
+   woken. On a TC002, the sleep only restarts the program. The state of the clock
+   (F01) is at ``/api/v1/device`` without a slash and is still read. Every other
+   route below that path, such as the factory reset and any that a later firmware
+   adds, is refused on purpose, whatever it does. The message of such a refusal
+   never holds the path, a query or a body.
 """
 
 import json
@@ -326,6 +336,9 @@ _SCRIPT_DATA: Final = re.compile(re.escape(_APPS_PATH) + r"/.+/data")
 _SCRIPTS_PATH: Final = "/api/v1/scripts"
 # The configuration of the system, and everything else under it.
 _SYSTEM_PATH: Final = "/api/v1/system"
+# The restart and the sleep, and everything else below the state of the clock. The
+# state itself, at _DEVICE_PATH without the slash, is read.
+_DEVICE_PATH: Final = "/api/v1/device"
 _MAX_DECODINGS: Final = 5
 # The first segments of the paths that are served outside of the API and that
 # hold files of the owner, in the form of a normalized path (F48).
@@ -629,6 +642,11 @@ def _is_system_path(path: str) -> bool:
     return path == _SYSTEM_PATH or path.startswith(_SYSTEM_PATH + "/")
 
 
+def _is_below_the_device_path(path: str) -> bool:
+    """Tell whether a normalized path lies below the state of the clock."""
+    return path.startswith(_DEVICE_PATH + "/")
+
+
 def check_request(request: httpx.Request, *, writes: bool) -> None:
     """Raise ``RefusedRequestError`` unless the request may be sent."""
     method = request.method.upper()
@@ -670,6 +688,11 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
         raise RefusedRequestError(
             f"{method}: refused, the configuration of the system is never read "
             "or changed"
+        )
+    # Before the forbidden words, whose message would be the wrong one here.
+    if _is_below_the_device_path(path):
+        raise RefusedRequestError(
+            f"{method}: refused, the clock is never rebooted or put to sleep"
         )
     # First, so that no message under the icons can hold a path with a name.
     if path == _ICONS_PATH or path.startswith(_ICONS_PATH + "/"):

@@ -183,6 +183,11 @@ Run these on the commit that you will tag, in this order.
    What is known about the system was seen on `awtrix-linux` only, and the scan could
    only be seen there with an empty list.
 
+   No hardware test reboots the clock or puts it to sleep: the hardware transport
+   refuses every request below `/api/v1/device/` (F05, F06) with every option,
+   whatever its method, body or query. What is known about the reboot and the
+   sleep was seen on `awtrix-linux` only.
+
 4. The example of section 3.3 of the specification, on the TC001 and on the
    TC002. It is one of the hardware tests, and it is sent without its sound. It
    was seen on the TC001 and the TC002 on 2026-12-07.
