@@ -662,6 +662,15 @@ stayed as they were. Nothing here was seen on a TC001 or a TC002, and no test
 resets a clock. What was seen on `awtrix-linux` is in
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
+### System configuration
+
+`system.get()` reads the configuration of the system of the clock, such as Wi-Fi,
+MQTT and the login, and returns a `SystemConfig`. The passwords and the key of
+the script host are left out unless `include_secrets=True` is given. Then they
+are secret values of pydantic, which show a mask in `repr` and in dumps, and
+`get_secret_value()` gives the text. No hardware test reads the configuration of
+the system, and the hardware transport refuses every request to it.
+
 ### Audio state and radio stations
 
 `audio.state()` reads the audio state of the clock and returns an `AudioState`.

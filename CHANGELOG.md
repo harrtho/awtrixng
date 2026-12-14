@@ -6,6 +6,13 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `system.get(include_secrets=False)` reads the configuration of the system of
+  the clock, such as Wi-Fi, MQTT and the login, and returns a `SystemConfig`.
+  The passwords and the key of the script host are read only with
+  `include_secrets=True`, and are `SecretStr`.
+
 ### Changed
 
 - Docs and tests only: the owner reported that all tests of `tests/hardware`

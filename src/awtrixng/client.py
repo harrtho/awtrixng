@@ -28,6 +28,7 @@ from awtrixng._resources.indicators import IndicatorsResource
 from awtrixng._resources.notifications import NotificationsResource
 from awtrixng._resources.scripts import ScriptsResource
 from awtrixng._resources.settings import SettingsResource
+from awtrixng._resources.system import SystemResource
 from awtrixng._transport import (
     RequestArguments,
     client_config,
@@ -117,6 +118,7 @@ class AwtrixClient:
         self.notifications = NotificationsResource(self)
         self.scripts = ScriptsResource(self)
         self.settings = SettingsResource(self)
+        self.system = SystemResource(self)
 
     def __enter__(self) -> Self:
         return self

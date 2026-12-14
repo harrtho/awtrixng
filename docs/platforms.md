@@ -86,6 +86,7 @@ a restart of its container:
 | F62 | `DELETE /api/v1/apps/script/{name}/sounds/{sound}` | deletes one sound of a script, which need not be installed |
 | F63 | `DELETE /api/v1/apps/script/{name}/sounds` | deletes all sounds of a script and the folder of them, and answers with success if there are none |
 | F64 | `GET /api/v1/scripts/shared` | lists the values that scripts share, by owner and key, with their type and age; the hardware tests never send it |
+| F65 | `GET /api/v1/system` | reads the configuration of the system, and the passwords only with the query `secrets=1`; the hardware tests never send it |
 
 - Round trip of a script, checked by
   `tests/integration/test_scripts_round_trip.py`. A script with two settings

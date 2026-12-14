@@ -71,6 +71,7 @@ from awtrixng._requests.scripts import (
     upload_script_sound,
 )
 from awtrixng._requests.settings import get_settings, reset_settings, update_settings
+from awtrixng._requests.system import get_system
 from awtrixng.models.audio import RadioStation
 from awtrixng.models.notification import Notification
 from awtrixng.models.pushed_app import PushedApp
@@ -325,4 +326,5 @@ ROUTES: Final = (
         {"name": "a"},
     ),
     Route("F64", "GET", "/api/v1/scripts/shared", get_shared_values),
+    Route("F65", "GET", "/api/v1/system", get_system, {"include_secrets": False}),
 )

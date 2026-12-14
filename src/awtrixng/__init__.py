@@ -29,6 +29,7 @@ from awtrixng._resources.scripts import (
     ScriptsResource,
 )
 from awtrixng._resources.settings import AsyncSettingsResource, SettingsResource
+from awtrixng._resources.system import AsyncSystemResource, SystemResource
 from awtrixng.aio import AsyncAwtrixClient
 from awtrixng.client import AwtrixClient
 from awtrixng.exceptions import (
@@ -180,6 +181,7 @@ __all__ = [
     "AsyncScriptSoundsResource",
     "AsyncScriptsResource",
     "AsyncSettingsResource",
+    "AsyncSystemResource",
     "AudioCapabilities",
     "AudioGroupState",
     "AudioMelodiesResource",
@@ -300,6 +302,7 @@ __all__ = [
     "SoundKind",
     "StoredFile",
     "SystemConfig",
+    "SystemResource",
     "TextAlign",
     "TextCase",
     "TextFragment",
