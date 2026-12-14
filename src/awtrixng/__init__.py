@@ -146,6 +146,7 @@ from awtrixng.models.state import (
     MirrorStatus,
     UpdateStatus,
 )
+from awtrixng.models.system import SystemConfig
 from awtrixng.models.text import (
     Scroll,
     ScrollDirection,
@@ -298,6 +299,7 @@ __all__ = [
     "SoundInput",
     "SoundKind",
     "StoredFile",
+    "SystemConfig",
     "TextAlign",
     "TextCase",
     "TextFragment",
