@@ -35,6 +35,19 @@ All notable changes to this package are listed here. The format follows
   clock unreachable, and most changes need a restart, which the library does
   not do. Seen on `awtrix-linux` only. The hardware transport refuses every
   request to `/api/v1/system`, and no hardware test changes it.
+- `system.wifi_scan(timeout=30.0, interval=1.0)` scans for Wi-Fi networks and
+  returns a list of `WifiNetwork` with `ssid`, `rssi` and `enc`. The request is
+  repeated every `interval` seconds while the clock answers that it is scanning;
+  a request that times out and an answer that the clock is busy are put up with,
+  every other error is raised at once, and a scan that is not done within
+  `timeout` raises `RequestTimeout`. `rssi` and `enc` are `None` when the clock
+  did not send them, and an entry of the wrong type fails the whole answer. The
+  `ssid` and the unknown keys of an entry are left out of `repr`, and the `ssid`
+  out of the errors. By the upstream description only, a scan answers that it is
+  going on until the list is there. `awtrix-linux` has no Wi-Fi interface and
+  answered with an empty list at once, so that answer and the entries of the
+  list were not seen. The hardware transport refuses every request to the scan, and no
+  hardware test sends it.
 
 ### Changed
 

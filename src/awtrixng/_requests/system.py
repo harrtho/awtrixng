@@ -1,19 +1,24 @@
 """Requests about the configuration of the system of the clock."""
 
+import json
+from collections.abc import Mapping
 from typing import Final
 
 from pydantic import SecretStr
 
-from awtrixng._requests.base import Operation, model_parser
+from awtrixng._requests.base import Operation, list_parser, model_parser
 from awtrixng.models.base import _wire_dump
 from awtrixng.models.system import (
     _SECRET_FIELDS,
     SystemConfig,
     SystemUpdate,
+    WifiNetwork,
     _empty_secret_message,
 )
 
 _PATH: Final = "/api/v1/system"
+_SCAN_PATH: Final = "/api/v1/system/wifi-scan"
+_parse_networks = list_parser(WifiNetwork)
 
 
 def get_system(*, include_secrets: bool = False) -> Operation[SystemConfig]:
@@ -74,4 +79,36 @@ def update_system(update: SystemUpdate) -> Operation[SystemConfig]:
         json_body=body,
         parse=model_parser(SystemConfig),
         drops_capabilities=True,
+    )
+
+
+def _parse_scan(
+    status: int, headers: Mapping[str, str], content: bytes
+) -> list[WifiNetwork] | None:
+    if status == 202:
+        # The clock is still scanning. Anything else than this is no answer to it.
+        answer = json.loads(content)
+        if not isinstance(answer, dict) or answer.get("scanning") is not True:
+            raise ValueError("expected an object in which scanning is true")
+        return None
+    return _parse_networks(status, headers, content)
+
+
+def get_wifi_scan(timeout: float | None = None) -> Operation[list[WifiNetwork] | None]:
+    """Ask the clock for the Wi-Fi networks that it found, once.
+
+    The request is a ``GET`` without a body or a query. The first one starts a
+    scan, and the clock answers ``202`` with ``{"scanning": true}`` while it
+    starts and runs, which is read as ``None``. The answer ``200`` holds the list
+    of the networks, which can be empty, and is read as a list of ``WifiNetwork``
+    in the order of the clock. A ``202`` with another body is no valid answer.
+    ``timeout`` is used instead of the timeout of the client, in seconds. The
+    request needs no capability of the clock and drops none.
+    """
+    return Operation(
+        method="GET",
+        path=_SCAN_PATH,
+        success=frozenset({200, 202}),
+        parse=_parse_scan,
+        timeout=timeout,
     )

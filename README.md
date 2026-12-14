@@ -747,6 +747,24 @@ answered on its port (whether it listened on 8090 was not checked). The
 integration tests of `system.update()` use a container of their own for every
 test.
 
+`system.wifi_scan(timeout=30.0, interval=1.0)` scans for Wi-Fi networks and
+returns a list of `WifiNetwork` (`ssid`, `rssi` and `enc`), in the order of the
+clock. Per the upstream description, the clock answers that it is scanning
+until it has the list, so the request is repeated every `interval` seconds, and
+a request that times out and an answer that the clock is busy do not end the
+scan. Every other error does, and a scan that is not done within `timeout`
+raises `RequestTimeout`. `rssi` and `enc` are `None` when the clock did not send
+them, while an entry of the wrong type fails the whole answer with
+`InvalidResponseError`, as the clock delivers a list once. The `ssid` and the
+unknown keys of an entry are left out of `repr`, and the `ssid` out of the
+errors of the library. `awtrix-linux` has no Wi-Fi interface and answered with
+an empty list at once, so the answer that a scan is going on and the entries
+were not seen on it.
+
+```python
+networks = clock.system.wifi_scan()
+```
+
 No hardware test reads or changes the configuration of the system, and the
 hardware transport refuses every request to `/api/v1/system`, with every option.
 What was seen on `awtrix-linux` is in

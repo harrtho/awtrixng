@@ -1,14 +1,32 @@
 """The ``system`` methods of the clients."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
-from awtrixng._requests.system import get_system, update_system
-from awtrixng.models.system import SystemConfig, SystemUpdate
+from awtrixng._polling import Polling, check_arguments
+from awtrixng._requests.system import get_system, get_wifi_scan, update_system
+from awtrixng.exceptions import RequestTimeout, UnavailableError
+from awtrixng.models.system import SystemConfig, SystemUpdate, WifiNetwork
 
 if TYPE_CHECKING:
     # The clients import this module.
     from awtrixng.aio import AsyncAwtrixClient
     from awtrixng.client import AwtrixClient
+
+
+# What an attempt of the scan may fail with while the clock is busy. Everything
+# else, such as a wrong password or a lost connection, ends the scan with that
+# error.
+_TOLERATED: Final = (RequestTimeout, UnavailableError)
+
+
+def _new_polling(timeout: float, interval: float, now: float) -> Polling:
+    return Polling(
+        timeout=timeout,
+        interval=interval,
+        now=now,
+        what="the Wi-Fi scan",
+        pending="scanning",
+    )
 
 
 class SystemResource:
@@ -106,6 +124,77 @@ class SystemResource:
         """
         return self._client._send(update_system(update))
 
+    def wifi_scan(
+        self, *, timeout: float = 30.0, interval: float = 1.0
+    ) -> list[WifiNetwork]:
+        """Scan for Wi-Fi networks, and return the networks that the clock found.
+
+        The first request starts a scan, and the clock answers that it is
+        scanning until it has the list. The request is repeated every
+        ``interval`` seconds until the list comes, which is returned at once,
+        also when it is empty. The networks are in the order of the clock, with
+        their duplicates. The clock delivers a list once, so the next call
+        starts a new scan. A list that another client has started and not read
+        can come back at the first request. Two calls at the same time share
+        one result.
+        ``timeout`` and ``interval`` are in seconds, can only be given by
+        keyword, and must be numbers more than 0, or ``TypeError`` or
+        ``ValueError`` is raised before anything is sent, with a message that
+        shows no value.
+
+        A request that times out, and an answer that the clock is busy or not
+        available (503), are put up with and the scan goes on. Every other
+        error ends the scan with that error at once: a wrong login
+        (``AuthenticationError``), ``ForbiddenError``, an answer that is not
+        valid (``InvalidResponseError``), a failed connection and the rest of
+        the errors of the clock. A clock that is still scanning when ``timeout``
+        is over raises ``RequestTimeout``, with the last error that was put up
+        with as its cause, and a message that says that the clock kept
+        answering that it was scanning. No request is sent after the time is
+        up. ``timeout`` is a target, not a hard limit: each network phase of a
+        request (connect, write, read, pool) waits for at most 5 seconds, less
+        if ``timeout`` of the client or the time left is shorter, but httpx
+        applies these limits to each phase, so one request can take longer.
+        The sync client also does not count the time spent waiting for its
+        lock. A busy clock is not asked again within one request, and the
+        capabilities are neither asked for nor changed.
+
+        The names of the networks can tell where the clock is, so ``repr`` of
+        ``WifiNetwork`` leaves ``ssid`` and the unknown keys out, and its errors
+        show no value. The logs of the library do not hold a name either. An
+        entry without ``rssi`` or ``enc`` is kept with ``None``. An entry of the
+        wrong type fails the whole answer with ``InvalidResponseError``, and no
+        request follows, as the clock delivers a list once and a new request
+        would start a new scan.
+
+        awtrix-linux has no Wi-Fi interface and answered every request with an
+        empty list at once, never with a scan that is going on, so ``202`` and
+        the entries of the list were not seen on it. They follow the upstream
+        description. What a scan does to the Wi-Fi link of a real clock is
+        unknown. Nothing here was seen on a hardware clock.
+        """
+        check_arguments(timeout=timeout, interval=interval)
+        client = self._client
+        polling = _new_polling(timeout, interval, client._monotonic())
+        while True:
+            attempt_timeout = polling.attempt_timeout(
+                client._config.timeout, client._monotonic()
+            )
+            if attempt_timeout is None:
+                raise polling.expired()
+            try:
+                networks = client._attempt(get_wifi_scan(attempt_timeout))
+            except _TOLERATED as error:
+                polling.failed(error)
+            else:
+                if networks is not None:
+                    return networks
+                polling.still_working()
+            pause = polling.pause(client._monotonic())
+            if pause is None:
+                raise polling.expired()
+            client._sleep(pause)
+
 
 class AsyncSystemResource:
     """The configuration of the system of the clock. Use it as ``client.system``."""
@@ -201,3 +290,37 @@ class AsyncSystemResource:
         seen on a hardware clock.
         """
         return await self._client._send(update_system(update))
+
+    async def wifi_scan(
+        self, *, timeout: float = 30.0, interval: float = 1.0
+    ) -> list[WifiNetwork]:
+        """Scan for Wi-Fi networks, and return the networks that the clock found.
+
+        Works like ``SystemResource.wifi_scan``, which describes the arguments,
+        the errors and the limits of ``timeout``. A cancelled task stops the
+        scan at once, and no error is swallowed. A request that is on its way
+        can still reach the clock and take the list that it holds, which the
+        clock delivers once. That does no harm: the next call starts a new scan.
+        Nothing is cleaned up by a request after a cancellation.
+        """
+        check_arguments(timeout=timeout, interval=interval)
+        client = self._client
+        polling = _new_polling(timeout, interval, client._monotonic())
+        while True:
+            attempt_timeout = polling.attempt_timeout(
+                client._config.timeout, client._monotonic()
+            )
+            if attempt_timeout is None:
+                raise polling.expired()
+            try:
+                networks = await client._attempt(get_wifi_scan(attempt_timeout))
+            except _TOLERATED as error:
+                polling.failed(error)
+            else:
+                if networks is not None:
+                    return networks
+                polling.still_working()
+            pause = polling.pause(client._monotonic())
+            if pause is None:
+                raise polling.expired()
+            await client._sleep(pause)

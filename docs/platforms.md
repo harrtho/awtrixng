@@ -88,6 +88,7 @@ a restart of its container:
 | F64 | `GET /api/v1/scripts/shared` | lists the values that scripts share, by owner and key, with their type and age; the hardware tests never send it |
 | F65 | `GET /api/v1/system` | reads the configuration of the system, with the passwords only for the query `secrets=1`; the hardware tests never send it |
 | F66 | `PUT /api/v1/system` | changes the configuration of the system, only the keys that are sent, and answers with the new configuration without the passwords; the hardware tests never send it |
+| F67 | `GET /api/v1/system/wifi-scan` | scans for Wi-Fi networks; per upstream, not seen on awtrix-linux, it answers that it is scanning until it has the list, which it delivers once; the hardware tests never send it |
 
 - Round trip of a script, checked by
   `tests/integration/test_scripts_round_trip.py`. A script with two settings

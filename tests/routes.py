@@ -71,7 +71,7 @@ from awtrixng._requests.scripts import (
     upload_script_sound,
 )
 from awtrixng._requests.settings import get_settings, reset_settings, update_settings
-from awtrixng._requests.system import get_system, update_system
+from awtrixng._requests.system import get_system, get_wifi_scan, update_system
 from awtrixng.models.audio import RadioStation
 from awtrixng.models.notification import Notification
 from awtrixng.models.pushed_app import PushedApp
@@ -335,4 +335,5 @@ ROUTES: Final = (
         update_system,
         {"update": SystemUpdate(tz_name="Europe/Berlin")},
     ),
+    Route("F67", "GET", "/api/v1/system/wifi-scan", get_wifi_scan),
 )
