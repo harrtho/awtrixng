@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.device import get_state, get_version
+from awtrixng._requests.device import get_state, get_version, reboot_device
 from awtrixng._waiting import TOLERATED, Waiting, check_arguments
 from awtrixng.models.capabilities import Capabilities
 from awtrixng.models.state import DeviceState
@@ -111,6 +111,38 @@ class DeviceResource:
                 raise waiting.expired()
             client._sleep(pause)
 
+    def reboot(self) -> None:
+        """Restart the clock.
+
+        The clock answers before it restarts, so the call returns ``None`` once
+        it has answered, and nothing is waited for: a request that follows at
+        once can fail with ``ConnectionFailed`` until the clock is back. Use
+        ``wait_until_online`` for that, with ``wait_for_offline`` so that the
+        wait does not take the last answers of the old program for a clock that
+        is back. The request has no body, no query and no argument, and the
+        library asks for no confirmation. The cached capabilities are dropped
+        once the request has been sent, also if it failed, and are read again by
+        the next call that needs them.
+
+        The answer must say ``{"ok":true}``, otherwise ``InvalidResponseError``
+        is raised. ``AuthenticationError`` is raised for a 401, and an answer of
+        503 is retried and then raises ``DeviceBusyError``. If the connection is
+        lost after the request was sent, the usual error is raised
+        (``ConnectionFailed`` or ``RequestTimeout``), and the clock may have
+        restarted all the same, as the library cannot tell.
+
+        On ``awtrix-linux`` in a local container, the program answered 200 with
+        ``{"ok":true}``, ended shortly after and was started again by Docker.
+        The connection was dropped first, within about 0.01 to 0.11 seconds,
+        then refused for a few tenths of a second, and the program answered again
+        within 0.2 to 0.6 seconds in three restarts of one container, later ones
+        taking longer.
+        Nothing here was seen on a hardware clock, where a restart is expected to
+        take seconds. By the upstream description, the route exists on every
+        platform, also in the setup mode.
+        """
+        self._client._send(reboot_device())
+
 
 class AsyncDeviceResource:
     """The clock itself. Use it as ``client.device``."""
@@ -177,3 +209,38 @@ class AsyncDeviceResource:
             if pause is None:
                 raise waiting.expired()
             await client._sleep(pause)
+
+    async def reboot(self) -> None:
+        """Restart the clock.
+
+        The clock answers before it restarts, so the call returns ``None`` once
+        it has answered, and nothing is waited for: a request that follows at
+        once can fail with ``ConnectionFailed`` until the clock is back. Use
+        ``wait_until_online`` for that, with ``wait_for_offline`` so that the
+        wait does not take the last answers of the old program for a clock that
+        is back. The request has no body, no query and no argument, and the
+        library asks for no confirmation. The cached capabilities are dropped
+        once the request has been sent, also if it failed, and are read again by
+        the next call that needs them.
+
+        The answer must say ``{"ok":true}``, otherwise ``InvalidResponseError``
+        is raised. ``AuthenticationError`` is raised for a 401, and an answer of
+        503 is retried and then raises ``DeviceBusyError``. If the connection is
+        lost after the request was sent, the usual error is raised
+        (``ConnectionFailed`` or ``RequestTimeout``), and the clock may have
+        restarted all the same, as the library cannot tell.
+
+        On ``awtrix-linux`` in a local container, the program answered 200 with
+        ``{"ok":true}``, ended shortly after and was started again by Docker.
+        The connection was dropped first, within about 0.01 to 0.11 seconds,
+        then refused for a few tenths of a second, and the program answered again
+        within 0.2 to 0.6 seconds in three restarts of one container, later ones
+        taking longer.
+        Nothing here was seen on a hardware clock, where a restart is expected to
+        take seconds. By the upstream description, the route exists on every
+        platform, also in the setup mode.
+
+        A task that is cancelled while the request is under way can still have
+        reached the clock, which then restarts.
+        """
+        await self._client._send(reboot_device())

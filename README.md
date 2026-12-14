@@ -2138,6 +2138,24 @@ of 4 MiB and one of 7 MiB, and refused files of 8 MiB and 16 MiB). The check
 trusts the platform id in the cached capabilities, so a clock whose firmware was
 swapped is noticed only after the cache is dropped.
 
+### Restarting the clock
+
+`device.reboot()` restarts the clock and returns `None`. It takes no argument and
+sends a `POST` without a body or a query. The clock answers `{"ok":true}` before
+it restarts, so nothing is waited for: pair the call with
+`device.wait_until_online()`, as shown below. The cached capabilities are
+dropped once the request has been sent. If the connection is lost after the
+request, the usual error is raised (`ConnectionFailed` or `RequestTimeout`), and
+the clock may have restarted all the same. On `awtrix-linux` the program answered,
+ended and was started again by Docker. The connection was dropped first, then
+refused for a few tenths of a second, and the program answered again within 0.2 to
+0.6 seconds in three restarts of one container, later ones taking longer. Nothing
+was seen on a clock.
+
+```python
+clock.device.reboot()
+```
+
 ### Waiting until the clock is online
 
 `device.wait_until_online()` polls `GET /version` until the clock answers, and
@@ -2145,15 +2163,14 @@ returns the version as text. It is meant for the time after a restart, when the
 clock is away for a while. All three arguments are keyword-only and in seconds:
 `timeout` (default 120) is the target for the whole wait, `interval` (default 1)
 is the pause between two attempts, and `wait_for_offline` (default 0) is
-explained below. A method that restarts the clock will come with a later release;
-until then, a restart can be started by hand or with `settings.reset(confirm=True)`,
-which restarts `awtrix-linux`.
+explained below. `device.reboot()` restarts the clock, see "Restarting the clock"
+above, and is the usual way to start the restart that is waited for.
 
 ```python
 from awtrixng import AwtrixClient
 
 with AwtrixClient("awtrix.local") as clock:
-    clock.settings.reset(confirm=True)
+    clock.device.reboot()
     version = clock.device.wait_until_online(
         timeout=60, interval=0.1, wait_for_offline=2
     )
@@ -2161,8 +2178,8 @@ with AwtrixClient("awtrix.local") as clock:
 ```
 
 The short `interval` is for `awtrix-linux`, which is back within a fraction of a
-second, see below. `settings.reset` is used here only as a way to restart: on a
-real clock it also wipes the settings, so do not use it for that.
+second, see below. A real clock is expected to need seconds, so a longer
+`interval` and `wait_for_offline` suit it; that was not seen on a clock.
 
 The asynchronous client has the same method, which is awaited:
 
@@ -2174,7 +2191,7 @@ from awtrixng import AsyncAwtrixClient
 
 async def main() -> None:
     async with AsyncAwtrixClient("awtrix.local") as clock:
-        await clock.settings.reset(confirm=True)
+        await clock.device.reboot()
         version = await clock.device.wait_until_online(
             timeout=60, interval=0.1, wait_for_offline=2
         )

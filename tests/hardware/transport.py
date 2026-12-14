@@ -205,9 +205,11 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # for the system and is in neither of the two sets. F66 changes it, with passwords
 # in the body, and is refused with every option as well, and by the same rule. F67
 # scans for Wi-Fi networks: it lies below the same path, so the same rule refuses it,
-# and it is in neither of the two sets.
+# and it is in neither of the two sets. F05 restarts the clock, which interrupts what
+# it shows and what the owner is doing with it, and is refused with every option.
 REFUSED_FEATURES: Final = frozenset(
     {
+        "F05",
         "F17",
         "F25",
         "F28",

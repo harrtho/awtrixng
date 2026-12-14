@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 
-from awtrixng._requests.base import Operation, model_parser, parse_text
+from awtrixng._requests.base import Operation, model_parser, parse_ok, parse_text
 from awtrixng.models.base import ResponseModel
 from awtrixng.models.state import DeviceState
 
@@ -33,3 +33,19 @@ def get_plain_version(timeout: float | None = None) -> Operation[str]:
     ``timeout`` is used instead of the timeout of the client, in seconds.
     """
     return Operation(method="GET", path="/version", parse=parse_text, timeout=timeout)
+
+
+def reboot_device() -> Operation[None]:
+    """Restart the clock.
+
+    The request has no body and no query. The clock answers before it restarts,
+    so the cached capabilities are dropped once the request has been sent,
+    whether it succeeds or not. Nothing is required of the clock, as upstream
+    describes the route for every platform.
+    """
+    return Operation(
+        method="POST",
+        path="/api/v1/device/reboot",
+        parse=parse_ok,
+        drops_capabilities=True,
+    )

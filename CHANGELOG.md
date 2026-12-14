@@ -49,6 +49,13 @@ All notable changes to this package are listed here. The format follows
   list were not seen. It answered 405 for every other method and 401 for a wrong
   or missing login, and ignored a query. The hardware transport refuses every
   request to the scan, and no hardware test sends it.
+- `device.reboot()` restarts the clock on both clients. It takes no argument and
+  sends a `POST` without a body or a query. The clock answers `{"ok":true}`
+  before it restarts, so the call returns at once; `device.wait_until_online()`
+  waits for the clock. The cached capabilities are dropped once the request has
+  been sent, and a connection that is lost afterwards raises the usual error
+  while the clock may have restarted. Seen on `awtrix-linux` only. The hardware
+  transport refuses the request, and no hardware test sends it.
 
 ### Changed
 
