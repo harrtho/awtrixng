@@ -207,9 +207,12 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # scans for Wi-Fi networks: it lies below the same path, so the same rule refuses it,
 # and it is in neither of the two sets. F05 restarts the clock, which interrupts what
 # it shows and what the owner is doing with it, and is refused with every option.
+# F06 puts the clock into deep sleep, from which it cannot be woken over the network,
+# and is refused with every option as well.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
+        "F06",
         "F17",
         "F25",
         "F28",

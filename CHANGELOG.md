@@ -56,6 +56,17 @@ All notable changes to this package are listed here. The format follows
   been sent, and a connection that is lost afterwards raises the usual error
   while the clock may have restarted. Seen on `awtrix-linux` only. The hardware
   transport refuses the request, and no hardware test sends it.
+- `device.sleep(duration)` puts the clock into deep sleep on both clients.
+  `duration` is `int` milliseconds or a `timedelta` of whole milliseconds, from
+  1 ms to 2147483647 ms; the upper bound is a choice of this library, as the
+  limit of the firmware is not known. Anything else raises `ValueError` before
+  anything is sent. Only an `esp32` and an `esp32s3` sleep: the platform is read
+  first, and `UnsupportedFeatureError` is raised without a sleep for a `tc002`
+  and for `linux`, where the route only restarts the program. A platform id that
+  is not known passes. A sleeping clock cannot be reached over the network, and
+  the sleep cannot be cancelled. Seen on `awtrix-linux` only, which answered 200
+  and restarted its program. The hardware transport refuses every request below
+  `/api/v1/device/`, and no hardware test sends it.
 
 ### Changed
 

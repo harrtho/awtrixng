@@ -2,10 +2,16 @@
 
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.device import get_state, get_version, reboot_device
+from awtrixng._requests.device import (
+    get_state,
+    get_version,
+    reboot_device,
+    sleep_device,
+)
 from awtrixng._waiting import TOLERATED, Waiting, check_arguments
 from awtrixng.models.capabilities import Capabilities
 from awtrixng.models.state import DeviceState
+from awtrixng.models.types import DurationValue
 
 if TYPE_CHECKING:
     # The clients import this module.
@@ -143,6 +149,49 @@ class DeviceResource:
         """
         self._client._send(reboot_device())
 
+    def sleep(self, duration: DurationValue) -> None:
+        """Put the clock into deep sleep for ``duration``.
+
+        ``duration`` is ``int`` milliseconds or a ``timedelta`` of whole
+        milliseconds, from 1 ms to 2147483647 ms (2**31 - 1). The upper bound is
+        a choice of this library, as the limit of the firmware is not known.
+        ``ValueError`` is raised for a ``bool``, a ``float``, text, ``None``, a
+        value outside the range and a ``timedelta`` that is not whole
+        milliseconds, and nothing is sent, not even a request for the
+        capabilities.
+
+        Only an ESP32 and an ESP32-S3 sleep. The platform is read from the
+        capabilities first, and ``UnsupportedFeatureError`` is raised without
+        sending the sleep for a ``tc002`` and for ``linux``: by the upstream
+        description a TC002 does not sleep but only restarts its program, and
+        ``awtrix-linux`` answered 200 and restarted its program as well, so a
+        sleep that was meant would be a silent restart. A platform id that the
+        library does not know passes. If the capabilities cannot be read, the
+        error is raised and nothing is sent.
+
+        The clock answers before it sleeps, so the call returns ``None`` once it
+        has answered. The answer must say ``{"ok":true}``, otherwise
+        ``InvalidResponseError`` is raised. The clock cannot be reached over the
+        network while it sleeps, and a sleep cannot be cancelled or ended from
+        here. By the upstream description, a button can wake it earlier only if
+        it is on a pin of the real-time clock; this was not seen. To wait for the
+        clock afterwards, call ``wait_until_online`` with a ``timeout`` that is
+        longer than the sleep plus the time to start. The cached capabilities are
+        dropped once the request has been sent. If the connection is lost after
+        the request was sent, the usual error is raised (``ConnectionFailed`` or
+        ``RequestTimeout``), and the clock may have gone to sleep all the same.
+        ``AuthenticationError`` is raised for a 401, and an answer of 503 is
+        retried and then raises ``DeviceBusyError``. By the upstream description,
+        the clock answers 422 for a duration that is not an integer above 0.
+        ``awtrix-linux`` did so for 0, -1, text, a float, ``true``, ``null`` and
+        a missing key, which the checks here make unlikely.
+
+        Nothing here was seen on a hardware clock. On ``awtrix-linux`` the
+        route answered 200 with ``{"ok":true}`` and restarted the program, also
+        for 2**31, 2**32 + 1000, 2**63 and 2**64 ms.
+        """
+        self._client._send(sleep_device(duration))
+
 
 class AsyncDeviceResource:
     """The clock itself. Use it as ``client.device``."""
@@ -244,3 +293,49 @@ class AsyncDeviceResource:
         reached the clock, which then restarts.
         """
         await self._client._send(reboot_device())
+
+    async def sleep(self, duration: DurationValue) -> None:
+        """Put the clock into deep sleep for ``duration``.
+
+        ``duration`` is ``int`` milliseconds or a ``timedelta`` of whole
+        milliseconds, from 1 ms to 2147483647 ms (2**31 - 1). The upper bound is
+        a choice of this library, as the limit of the firmware is not known.
+        ``ValueError`` is raised for a ``bool``, a ``float``, text, ``None``, a
+        value outside the range and a ``timedelta`` that is not whole
+        milliseconds, and nothing is sent, not even a request for the
+        capabilities.
+
+        Only an ESP32 and an ESP32-S3 sleep. The platform is read from the
+        capabilities first, and ``UnsupportedFeatureError`` is raised without
+        sending the sleep for a ``tc002`` and for ``linux``: by the upstream
+        description a TC002 does not sleep but only restarts its program, and
+        ``awtrix-linux`` answered 200 and restarted its program as well, so a
+        sleep that was meant would be a silent restart. A platform id that the
+        library does not know passes. If the capabilities cannot be read, the
+        error is raised and nothing is sent.
+
+        The clock answers before it sleeps, so the call returns ``None`` once it
+        has answered. The answer must say ``{"ok":true}``, otherwise
+        ``InvalidResponseError`` is raised. The clock cannot be reached over the
+        network while it sleeps, and a sleep cannot be cancelled or ended from
+        here. By the upstream description, a button can wake it earlier only if
+        it is on a pin of the real-time clock; this was not seen. To wait for the
+        clock afterwards, call ``wait_until_online`` with a ``timeout`` that is
+        longer than the sleep plus the time to start. The cached capabilities are
+        dropped once the request has been sent. If the connection is lost after
+        the request was sent, the usual error is raised (``ConnectionFailed`` or
+        ``RequestTimeout``), and the clock may have gone to sleep all the same.
+        ``AuthenticationError`` is raised for a 401, and an answer of 503 is
+        retried and then raises ``DeviceBusyError``. By the upstream description,
+        the clock answers 422 for a duration that is not an integer above 0.
+        ``awtrix-linux`` did so for 0, -1, text, a float, ``true``, ``null`` and
+        a missing key, which the checks here make unlikely.
+
+        Nothing here was seen on a hardware clock. On ``awtrix-linux`` the
+        route answered 200 with ``{"ok":true}`` and restarted the program, also
+        for 2**31, 2**32 + 1000, 2**63 and 2**64 ms.
+
+        A task that is cancelled while the request is under way can still have
+        reached the clock, which then sleeps.
+        """
+        await self._client._send(sleep_device(duration))

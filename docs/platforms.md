@@ -32,6 +32,7 @@ a restart of its container:
 | F03 | `GET /version` | answers with plain text; used by `device.wait_until_online()` |
 | F04 | `GET /api/v1/capabilities` | answers |
 | F05 | `POST /api/v1/device/reboot` | answers 200 with `{"ok":true}` and restarts the program; the hardware tests never send it |
+| F06 | `POST /api/v1/device/sleep` | answers 200 with `{"ok":true}` and restarts the program instead of sleeping; answers 422 for a duration that is not an integer above 0; the hardware tests never send it |
 | F09 | `GET /api/v1/display` | answers |
 | F10 | `PATCH /api/v1/display` | switches the display and changes the overlay |
 | F11 | `PUT /api/v1/display/moodlight` | switches the mood light on and changes it |

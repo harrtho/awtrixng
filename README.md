@@ -2156,6 +2156,21 @@ was seen on a clock.
 clock.device.reboot()
 ```
 
+`device.sleep(duration)` puts an ESP32 or an ESP32-S3 into deep sleep. `duration`
+is `int` milliseconds or a `timedelta` of whole milliseconds, from 1 ms to
+2147483647 ms, and anything else raises `ValueError` before a request is sent.
+The platform is read first, and `UnsupportedFeatureError` is raised, with no
+sleep sent, for a `tc002` and for `linux`: a TC002 only restarts its program
+instead of sleeping, by the upstream description, and `awtrix-linux` restarted
+its program as well. A clock that sleeps cannot be reached over the network and
+cannot be woken from here. Nothing was seen on a clock.
+
+```python
+from datetime import timedelta
+
+clock.device.sleep(timedelta(minutes=5))
+```
+
 ### Waiting until the clock is online
 
 `device.wait_until_online()` polls `GET /version` until the clock answers, and

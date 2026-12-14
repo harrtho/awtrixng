@@ -43,6 +43,7 @@ from awtrixng._requests.device import (
     get_state,
     get_version,
     reboot_device,
+    sleep_device,
 )
 from awtrixng._requests.display import (
     delete_moodlight,
@@ -103,6 +104,13 @@ ROUTES: Final = (
     Route("F03", "GET", "/version", get_plain_version),
     Route("F04", "GET", "/api/v1/capabilities", get_capabilities),
     Route("F05", "POST", "/api/v1/device/reboot", reboot_device),
+    Route(
+        "F06",
+        "POST",
+        "/api/v1/device/sleep",
+        sleep_device,
+        {"duration": 1000},
+    ),
     Route("F09", "GET", "/api/v1/display", get_display),
     Route("F10", "PATCH", "/api/v1/display", update_power, {"power": True}),
     Route("F10", "PATCH", "/api/v1/display", update_overlay, {"overlay": None}),
