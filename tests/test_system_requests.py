@@ -4,17 +4,21 @@ import json
 from typing import Any
 
 import pytest
+from pydantic import SecretStr
 
 from awtrixng import (
     ApiError,
     AuthenticationError,
+    BadRequestError,
     ForbiddenError,
     InvalidResponseError,
+    InvalidValueError,
     NotFoundError,
     SystemConfig,
+    SystemUpdate,
 )
 from awtrixng._requests.base import BodyLimit, read_answer
-from awtrixng._requests.system import get_system
+from awtrixng._requests.system import get_system, update_system
 from awtrixng._transport import client_config, request_arguments
 from awtrixng.models.base import UNSET
 from tests.answers import SYSTEM_LINUX
@@ -212,3 +216,251 @@ def test_the_errors_of_the_clock_are_mapped_as_for_every_route(
 
 def test_the_repr_of_the_operation_shows_no_query() -> None:
     assert "secrets" not in repr(get_system(include_secrets=True))
+
+
+def _body(update: SystemUpdate) -> bytes:
+    content = request_arguments(_config(), update_system(update))["content"]
+    assert isinstance(content, bytes)
+    return content
+
+
+def test_the_update_is_a_put_with_a_json_body_and_no_query() -> None:
+    operation = update_system(SystemUpdate(tz_name="Europe/Berlin"))
+
+    assert operation.method == "PUT"
+    assert operation.path == "/api/v1/system"
+    assert dict(operation.query) == {}
+    assert operation.json_body == {"tzName": "Europe/Berlin"}
+    assert operation.requires is None
+    assert operation.drops_capabilities is True
+    assert operation.web_ui_header is None
+    assert operation.body_limit is BodyLimit.PLATFORM
+    arguments = request_arguments(_config(), operation)
+    assert arguments["method"] == "PUT"
+    assert arguments["params"] is None
+    assert arguments["headers"]["Content-Type"] == "application/json"
+
+
+def test_only_the_fields_that_are_set_are_sent_under_their_wire_names() -> None:
+    update = SystemUpdate(
+        mqtt_host="broker.invalid", mqtt_port=1883, mqtt_enabled=True, pin_i2c_sda=4
+    )
+
+    assert json.loads(_body(update)) == {
+        "mqttHost": "broker.invalid",
+        "mqttPort": 1883,
+        "mqttEnabled": True,
+        "pinI2cSda": 4,
+    }
+
+
+def test_the_secrets_are_in_the_body_as_text_and_nowhere_else() -> None:
+    update = SystemUpdate(
+        wifi_pass=f"{_MARK}-wifi",
+        mqtt_pass=SecretStr(f"{_MARK}-mqtt"),
+        auth_pass=f"{_MARK}-auth",
+        script_host_key=f"{_MARK}-key",
+    )
+    operation = update_system(update)
+
+    assert _body(update) == (
+        b'{"wifiPass":"MARKER-7731-xq-wifi","mqttPass":"MARKER-7731-xq-mqtt",'
+        b'"authPass":"MARKER-7731-xq-auth","scriptHostKey":"MARKER-7731-xq-key"}'
+    )
+    assert _MARK not in repr(operation)
+    assert _MARK not in repr(update)
+    assert _MARK not in update.model_dump_json()
+    assert _MARK not in str(operation.query)
+    assert request_arguments(_config(), operation)["params"] is None
+
+
+def test_a_secret_that_is_not_reached_by_a_field_is_not_revealed() -> None:
+    update = SystemUpdate(hostname="clock")
+
+    assert b"Pass" not in _body(update)
+    assert b"*" not in _body(update)
+
+
+def test_the_body_is_built_at_once_so_a_later_change_is_not_seen() -> None:
+    update = SystemUpdate(hostname="clock")
+    operation = update_system(update)
+
+    update.hostname = "other"
+
+    assert operation.json_body == {"hostname": "clock"}
+
+
+@pytest.mark.parametrize(
+    "update", [None, {}, {"hostname": "clock"}, "hostname", 1, SystemConfig()]
+)
+def test_an_update_of_another_type_is_refused_by_its_type(update: Any) -> None:
+    with pytest.raises(ValueError, match="update must be a SystemUpdate") as caught:
+        update_system(update)
+
+    assert type(update).__name__ in str(caught.value)
+
+
+def test_a_secret_text_in_place_of_the_update_is_not_shown() -> None:
+    with pytest.raises(ValueError, match="update must be a SystemUpdate") as caught:
+        update_system(f"{_MARK}-text")  # type: ignore[arg-type]
+
+    assert _MARK not in str(caught.value)
+
+
+def test_an_update_that_sets_nothing_is_refused() -> None:
+    with pytest.raises(ValueError, match="update sets nothing"):
+        update_system(SystemUpdate())
+
+
+@pytest.mark.parametrize(
+    "name", ["wifi_pass", "mqtt_pass", "auth_pass", "script_host_key"]
+)
+def test_an_empty_secret_that_got_past_the_model_is_refused_with_the_field(
+    name: str,
+) -> None:
+    fields: dict[str, Any] = {name: SecretStr("")}
+    update = SystemUpdate.model_construct(**fields)
+    other = SystemUpdate.model_construct(**fields, hostname="clock", mqtt_host=_MARK)
+
+    for bad in (update, other):
+        with pytest.raises(ValueError, match=f"{name} must not be empty") as caught:
+            update_system(bad)
+
+        assert _MARK not in str(caught.value)
+        assert "cannot be cleared" in str(caught.value)
+
+
+def test_an_update_that_was_changed_in_place_to_an_invalid_value_is_refused() -> None:
+    update = SystemUpdate(hostname="clock", mqtt_host=f"{_MARK}-host")
+    update.__dict__["mqtt_port"] = f"{_MARK}-port"
+    update.model_fields_set.add("mqtt_port")
+
+    with pytest.raises(ValueError, match="invalid value") as caught:
+        update_system(update)
+
+    assert _MARK not in str(caught.value)
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+
+
+def test_the_answer_of_a_change_is_a_system_config_without_secrets() -> None:
+    config = read_answer(
+        update_system(SystemUpdate(hostname="clock")),
+        200,
+        {},
+        _answer(SYSTEM_LINUX),
+    )
+
+    assert isinstance(config, SystemConfig)
+    assert config.mqtt_port == 8883
+    assert config.wifi_pass is None
+    assert config.script_host_key is None
+
+
+def test_an_answer_that_holds_secrets_hides_them_all_the_same() -> None:
+    config = read_answer(
+        update_system(SystemUpdate(hostname="clock")),
+        200,
+        {},
+        _answer({**SYSTEM_LINUX, **_SECRETS}),
+    )
+
+    assert _MARK not in repr(config)
+    assert _MARK not in config.model_dump_json()
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "error"),
+    [
+        (400, "invalidPinConfig", BadRequestError),
+        (400, "invalidJson", BadRequestError),
+        (401, "unauthorized", AuthenticationError),
+        (403, "forbiddenOrigin", ForbiddenError),
+        (404, "notFound", NotFoundError),
+        (415, "unsupportedMediaType", ApiError),
+        (405, "methodNotAllowed", ApiError),
+        (422, "validationFailed", InvalidValueError),
+        (500, "internal", ApiError),
+    ],
+)
+def test_the_errors_of_the_clock_are_mapped_for_a_change(
+    status: int, code: str, error: type[ApiError]
+) -> None:
+    with pytest.raises(error) as caught:
+        read_answer(
+            update_system(SystemUpdate(hostname="clock")),
+            status,
+            {},
+            _error(code, f"echo {_MARK}"),
+        )
+
+    assert caught.value.status == status
+
+
+def test_the_field_of_a_422_is_kept() -> None:
+    body = json.dumps(
+        {
+            "error": {
+                "code": "validationFailed",
+                "message": "set mqttHost first",
+                "field": "mqttHost",
+            }
+        }
+    ).encode()
+
+    with pytest.raises(InvalidValueError) as caught:
+        read_answer(update_system(SystemUpdate(mqtt_enabled=True)), 422, {}, body)
+
+    assert caught.value.field == "mqttHost"
+
+
+@pytest.mark.parametrize(
+    "content", [b"not json", b"", b"[]", b"null", _answer({"mqttPort": f"{_MARK}-x"})]
+)
+def test_an_answer_that_cannot_be_read_is_an_invalid_response_without_values(
+    content: bytes,
+) -> None:
+    with pytest.raises(InvalidResponseError) as caught:
+        read_answer(update_system(SystemUpdate(hostname="clock")), 200, {}, content)
+
+    assert _MARK not in str(caught.value)
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+
+
+def test_the_repr_of_the_operation_shows_no_body() -> None:
+    operation = update_system(SystemUpdate(wifi_pass=f"{_MARK}-wifi", hostname="clock"))
+
+    assert "clock" not in repr(operation)
+    assert _MARK not in repr(operation)
+
+
+@pytest.mark.parametrize(
+    "name", ["wifi_pass", "mqtt_pass", "auth_pass", "script_host_key"]
+)
+@pytest.mark.parametrize("empty", ["", SecretStr("")], ids=["str", "secret"])
+def test_an_empty_secret_of_a_constructed_update_is_refused_with_the_field(
+    name: str, empty: Any
+) -> None:
+    fields: dict[str, Any] = {name: empty}
+
+    with pytest.raises(ValueError, match=f"{name} must not be empty") as caught:
+        update_system(SystemUpdate.model_construct(**fields))
+
+    assert "cannot be cleared" in str(caught.value)
+    assert not isinstance(caught.value, AttributeError)
+
+
+@pytest.mark.parametrize(
+    "name", ["wifi_pass", "mqtt_pass", "auth_pass", "script_host_key"]
+)
+@pytest.mark.parametrize("bad", [5, 1.5, b"x", [], None, True])
+def test_a_secret_of_a_constructed_update_that_is_no_text_is_a_value_error(
+    name: str, bad: Any
+) -> None:
+    fields: dict[str, Any] = {name: bad, "hostname": "clock"}
+
+    with pytest.raises(ValueError, match="invalid value") as caught:
+        update_system(SystemUpdate.model_construct(**fields))
+
+    assert not isinstance(caught.value, AttributeError)
