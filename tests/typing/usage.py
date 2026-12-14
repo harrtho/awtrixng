@@ -4,7 +4,8 @@ It follows the example of section 3.3 of the feature specification as far as
 its classes exist. The tests also run this code.
 """
 
-from collections.abc import Sequence
+from collections.abc import AsyncGenerator, Generator, Sequence
+from contextlib import aclosing, closing
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, Literal, assert_type
@@ -1272,6 +1273,45 @@ def read_the_log_with_the_wrong_types(clock: AwtrixClient) -> None:
     clock.device.logs("1")  # type: ignore[arg-type]
     clock.device.logs(after=1.5)  # type: ignore[arg-type]
     clock.device.logs(1, 2)  # type: ignore[call-arg]
+
+
+def follow_the_log(clock: AwtrixClient) -> list[str]:
+    seen: list[str] = []
+    lines = clock.device.follow_logs(
+        interval=0.5, reconnect_timeout=None, history=False
+    )
+    assert_type(lines, Generator[str, None, None])
+    with closing(lines):
+        for line in lines:
+            assert_type(line, str)
+            seen.append(line)
+            if len(seen) == 3:
+                break
+    assert_type(clock.device.follow_logs(), Generator[str, None, None])
+    assert_type(
+        clock.device.follow_logs(2.0, reconnect_timeout=30), Generator[str, None, None]
+    )
+    return seen
+
+
+async def follow_the_log_of_the_async_clock(clock: AsyncAwtrixClient) -> list[str]:
+    seen: list[str] = []
+    lines = clock.device.follow_logs(interval=0.5)
+    assert_type(lines, AsyncGenerator[str, None])
+    async with aclosing(lines):
+        async for line in lines:
+            assert_type(line, str)
+            seen.append(line)
+            if len(seen) == 3:
+                break
+    return seen
+
+
+def follow_the_log_with_the_wrong_types(clock: AwtrixClient) -> None:
+    clock.device.follow_logs("1")  # type: ignore[arg-type]
+    clock.device.follow_logs(reconnect_timeout="1")  # type: ignore[arg-type]
+    clock.device.follow_logs(history=1)  # type: ignore[arg-type]
+    clock.device.follow_logs(1.0, 10.0)  # type: ignore[call-arg]
 
 
 def change_the_settings_that_were_read(clock: AwtrixClient) -> Settings:

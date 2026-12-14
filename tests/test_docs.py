@@ -52,6 +52,7 @@ from awtrixng import (
     WeekdayBarUpdate,
     icon_data_url,
 )
+from awtrixng._following import check_arguments as check_follow_arguments
 from awtrixng._requests.apps import (
     delete_app,
     get_builtin_config,
@@ -1064,6 +1065,44 @@ _CASES: list[_Case] = [
             -1,
             2**32,
         )
+    ),
+    *(
+        (
+            "An `interval` or `reconnect_timeout` of `device.follow_logs`",
+            lambda arguments=arguments: check_follow_arguments(**arguments),
+            error,
+        )
+        for arguments, error in (
+            ({"interval": True, "reconnect_timeout": 1.0, "history": True}, TypeError),
+            ({"interval": "1", "reconnect_timeout": 1.0, "history": True}, TypeError),
+            ({"interval": 1.0, "reconnect_timeout": True, "history": True}, TypeError),
+            ({"interval": 1.0, "reconnect_timeout": "1", "history": True}, TypeError),
+            ({"interval": 0, "reconnect_timeout": 1.0, "history": True}, ValueError),
+            ({"interval": -1, "reconnect_timeout": 1.0, "history": True}, ValueError),
+            ({"interval": 1.0, "reconnect_timeout": 0, "history": True}, ValueError),
+            (
+                {"interval": 1.0, "reconnect_timeout": math.nan, "history": True},
+                ValueError,
+            ),
+            (
+                {"interval": math.inf, "reconnect_timeout": 1.0, "history": True},
+                ValueError,
+            ),
+            (
+                {"interval": 1.0, "reconnect_timeout": 1e100, "history": True},
+                ValueError,
+            ),
+        )
+    ),
+    *(
+        (
+            "A `history` of `device.follow_logs`",
+            lambda value=value: check_follow_arguments(
+                interval=1.0, reconnect_timeout=None, history=value
+            ),
+            TypeError,
+        )
+        for value in (_bad(1), _bad(0), _bad("yes"), _bad(None))
     ),
     # Scripts.
     *(
