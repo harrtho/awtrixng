@@ -18,6 +18,10 @@ from awtrixng._resources.display import AsyncDisplayResource, DisplayResource
 from awtrixng._resources.files import AsyncFilesResource, FilesResource
 from awtrixng._resources.icons import AsyncIconsResource, IconsResource
 from awtrixng._resources.indicators import AsyncIndicatorsResource, IndicatorsResource
+from awtrixng._resources.maintenance import (
+    AsyncMaintenanceResource,
+    MaintenanceResource,
+)
 from awtrixng._resources.notifications import (
     AsyncNotificationsResource,
     NotificationsResource,
@@ -177,6 +181,7 @@ __all__ = [
     "AsyncFilesResource",
     "AsyncIconsResource",
     "AsyncIndicatorsResource",
+    "AsyncMaintenanceResource",
     "AsyncNotificationsResource",
     "AsyncScriptSoundsResource",
     "AsyncScriptsResource",
@@ -243,6 +248,7 @@ __all__ = [
     "LayoutCapabilities",
     "LayoutLimits",
     "LifetimeExpiry",
+    "MaintenanceResource",
     "Melody",
     "MelodyList",
     "MelodyName",

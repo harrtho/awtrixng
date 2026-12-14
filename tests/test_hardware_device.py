@@ -59,7 +59,7 @@ _SPELLINGS = [
     "/api/v1/device/sleep?x=1#fragment",
     "/api/v1/device/Sleep/?DurationMs=1000",
 ]
-_REASON = "the clock is never rebooted or put to sleep"
+_REASON = "the clock is never rebooted, put to sleep or reset"
 
 
 def _check(

@@ -62,6 +62,9 @@ All notable changes to this package are listed here. The format follows
   the library does not send, and answered 401 without a restart for a missing or
   wrong login. Nothing was seen on a clock. The hardware transport refuses every
   request below `/api/v1/device/`, and no hardware test sends it.
+- `maintenance.factory_reset(confirm=True)` resets the clock to its factory state
+  on both clients, only with `confirm=True` itself. The hardware transport
+  refuses every request below `/api/v1/device/`, and no hardware test sends it.
 - `device.sleep(duration)` puts the clock into deep sleep on both clients.
   `duration` is `int` milliseconds or a `timedelta` of whole milliseconds, from
   1 ms to 2147483647 ms; the upper bound is a choice of this library, as the

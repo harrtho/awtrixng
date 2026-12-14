@@ -135,16 +135,18 @@ The rules, in this order:
    unknown whether a scan disturbs the Wi-Fi link of a real clock. No test reads
    or changes the configuration, or scans, with or without the passwords. The
    message of such a refusal never holds the path or a query, or the body.
-16. Restarting and sleeping. Any request, with any method, whose normalized path
-   starts with ``/api/v1/device/`` is refused by a rule of its own, with every
-   option, before the table of routes and the list of forbidden words are looked
-   at. The restart (F05) would interrupt what the clock shows, and the deep sleep
-   (F06) leaves the clock out of reach of the network, from where it cannot be
-   woken. On a TC002, the sleep only restarts the program. The state of the clock
-   (F01) is at ``/api/v1/device`` without a slash and is still read. Every other
-   route below that path, such as the factory reset and any that a later firmware
-   adds, is refused on purpose, whatever it does. The message of such a refusal
-   never holds the path, a query or a body.
+16. Restarting, sleeping and resetting. Any request, with any method, whose
+   normalized path starts with ``/api/v1/device/`` is refused by a rule of its
+   own, with every option, before the table of routes and the list of forbidden
+   words are looked at. The restart (F05) would interrupt what the clock shows,
+   the deep sleep (F06) leaves the clock out of reach of the network, from where
+   it cannot be woken, and the factory reset (F07) is described upstream as
+   erasing the settings, the Wi-Fi details and all files, and cannot be undone.
+   On a TC002, the sleep only restarts the program. The state of the clock (F01)
+   is at ``/api/v1/device`` without a slash and is still read. Every other route
+   below that path, such as any that a later firmware adds, is refused on purpose,
+   whatever it does. The message of such a refusal never holds the path, a query
+   or a body.
 """
 
 import json
@@ -218,11 +220,14 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # and it is in neither of the two sets. F05 restarts the clock, which interrupts what
 # it shows and what the owner is doing with it, and is refused with every option.
 # F06 puts the clock into deep sleep, from which it cannot be woken over the network,
-# and is refused with every option as well.
+# and is refused with every option as well. F07 is described upstream as erasing the
+# settings, the Wi-Fi details and all files of the clock; it cannot be undone, and is
+# refused with every option too.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
         "F06",
+        "F07",
         "F17",
         "F25",
         "F28",
@@ -692,7 +697,7 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
     # Before the forbidden words, whose message would be the wrong one here.
     if _is_below_the_device_path(path):
         raise RefusedRequestError(
-            f"{method}: refused, the clock is never rebooted or put to sleep"
+            f"{method}: refused, the clock is never rebooted, put to sleep or reset"
         )
     # First, so that no message under the icons can hold a path with a name.
     if path == _ICONS_PATH or path.startswith(_ICONS_PATH + "/"):

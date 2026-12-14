@@ -61,6 +61,7 @@ from awtrixng._requests.icons import (
     set_icon_origin,
 )
 from awtrixng._requests.indicators import clear_indicator, set_indicator
+from awtrixng._requests.maintenance import factory_reset_device
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.scripts import (
     delete_script_sound,
@@ -110,6 +111,15 @@ ROUTES: Final = (
         "/api/v1/device/sleep",
         sleep_device,
         {"duration": 1000},
+    ),
+    # By the upstream description, this erases the settings, the Wi-Fi details and all
+    # files of the clock. The hardware transport refuses it with every option.
+    Route(
+        "F07",
+        "POST",
+        "/api/v1/device/factory-reset",
+        factory_reset_device,
+        {"confirm": True},
     ),
     Route("F09", "GET", "/api/v1/display", get_display),
     Route("F10", "PATCH", "/api/v1/display", update_power, {"power": True}),

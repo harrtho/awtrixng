@@ -2183,6 +2183,18 @@ from datetime import timedelta
 clock.device.sleep(timedelta(minutes=5))
 ```
 
+### Factory reset
+
+`maintenance.factory_reset(confirm=True)` resets the clock to its factory state and
+returns `None`. Nothing is sent unless `confirm` is `True` itself, and
+`ConfirmationRequiredError` is raised otherwise. By the upstream description, the
+reset erases the settings, the system configuration and all files, and cannot be
+undone. Nothing was seen on a clock.
+
+```python
+clock.maintenance.factory_reset(confirm=True)
+```
+
 ### Waiting until the clock is online
 
 `device.wait_until_online()` polls `GET /version` until the clock answers, and

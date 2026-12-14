@@ -25,6 +25,7 @@ from awtrixng._resources.display import DisplayResource
 from awtrixng._resources.files import FilesResource
 from awtrixng._resources.icons import IconsResource
 from awtrixng._resources.indicators import IndicatorsResource
+from awtrixng._resources.maintenance import MaintenanceResource
 from awtrixng._resources.notifications import NotificationsResource
 from awtrixng._resources.scripts import ScriptsResource
 from awtrixng._resources.settings import SettingsResource
@@ -115,6 +116,7 @@ class AwtrixClient:
         self.files = FilesResource(self)
         self.icons = IconsResource(self)
         self.indicators = IndicatorsResource(self)
+        self.maintenance = MaintenanceResource(self)
         self.notifications = NotificationsResource(self)
         self.scripts = ScriptsResource(self)
         self.settings = SettingsResource(self)
