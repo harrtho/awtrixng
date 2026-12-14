@@ -6,7 +6,7 @@ Nothing here opens a socket.
 import httpx
 import pytest
 
-from awtrixng import AsyncAwtrixClient, AwtrixClient
+from awtrixng import AsyncAwtrixClient, AwtrixClient, SystemUpdate
 from tests.hardware import transport
 from tests.hardware.transport import (
     NEVER_READ_FEATURES,
@@ -163,6 +163,11 @@ def test_the_system_is_decided_on_by_its_own_rule() -> None:
     assert "F65" not in REFUSED_FEATURES | REVERSIBLE_FEATURES
 
 
+def test_the_change_of_the_system_is_a_refused_feature_and_never_a_read() -> None:
+    assert "F66" in REFUSED_FEATURES
+    assert "F66" not in REVERSIBLE_FEATURES | NEVER_READ_FEATURES
+
+
 def test_the_system_is_refused_if_it_were_a_route_that_is_read(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -250,3 +255,76 @@ def test_the_refusal_of_a_system_call_shows_neither_path_nor_query(
     assert "/" not in str(error.value)
     assert "secrets" not in str(error.value)
     assert "?" not in str(error.value)
+
+
+def _update() -> SystemUpdate:
+    return SystemUpdate(wifi_pass=f"{_MARK}-wifi", hostname=f"{_MARK}-host")
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_system_update_reaches_the_transport_below(writes: bool) -> None:
+    inner = _NeverCalled()
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(inner, writes=writes)
+        ) as client,
+        pytest.raises(RefusedRequestError, match=_REASON) as error,
+    ):
+        client.system.update(_update())
+
+    assert inner.calls == 0
+    assert _MARK not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_system_update_reaches_the_transport_below_with_the_async_client(
+    writes: bool,
+) -> None:
+    inner = _NeverCalled()
+    async with AsyncAwtrixClient(
+        "clock.invalid", transport=SafeAsyncTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_REASON) as error:
+            await client.system.update(_update())
+
+    assert inner.calls == 0
+    assert _MARK not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_the_refusal_of_a_system_update_shows_no_path_query_or_body(
+    writes: bool,
+) -> None:
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(_NeverCalled(), writes=writes)
+        ) as client,
+        pytest.raises(RefusedRequestError) as error,
+    ):
+        client.system.update(_update())
+
+    for shown in (str(error.value), repr(error.value)):
+        assert "/" not in shown
+        assert "?" not in shown
+        assert "v1" not in shown
+        assert "wifi" not in shown.casefold()
+        assert "hostname" not in shown.casefold()
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("path", ["/api/v1/system", "/api/v1/system/"])
+def test_a_put_with_a_password_in_the_body_is_refused_by_the_rule(
+    path: str, writes: bool
+) -> None:
+    body = b'{"wifiPass":"' + _MARK.encode() + b'"}'
+
+    with pytest.raises(RefusedRequestError, match=_REASON) as error:
+        _check(
+            "PUT",
+            path,
+            writes=writes,
+            content=body,
+            headers={"Content-Type": "application/json"},
+        )
+
+    assert _MARK not in str(error.value)
