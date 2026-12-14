@@ -1196,6 +1196,32 @@ def reset_the_settings_with_a_number(clock: AwtrixClient) -> None:
     clock.settings.reset(confirm=1)  # type: ignore[arg-type]
 
 
+def reset_the_clock_to_its_factory_state(clock: AwtrixClient) -> None:
+    assert_type(clock.maintenance.factory_reset(confirm=True), None)
+    assert_type(clock.maintenance.factory_reset(), None)
+
+
+async def reset_the_async_clock_to_its_factory_state(
+    clock: AsyncAwtrixClient,
+) -> None:
+    assert_type(await clock.maintenance.factory_reset(confirm=True), None)
+    assert_type(await clock.maintenance.factory_reset(), None)
+
+
+def reset_the_clock_with_a_positional_confirmation(clock: AwtrixClient) -> None:
+    clock.maintenance.factory_reset(True)  # type: ignore[call-arg]
+
+
+async def reset_the_async_clock_with_a_positional_confirmation(
+    clock: AsyncAwtrixClient,
+) -> None:
+    await clock.maintenance.factory_reset(True)  # type: ignore[call-arg]
+
+
+def reset_the_clock_with_a_number(clock: AwtrixClient) -> None:
+    clock.maintenance.factory_reset(confirm=1)  # type: ignore[arg-type]
+
+
 def restart_the_clock(clock: AwtrixClient) -> None:
     assert_type(clock.device.reboot(), None)
 

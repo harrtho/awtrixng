@@ -34,6 +34,7 @@ from awtrixng import (
     Hsv,
     IconsResource,
     IndicatorsResource,
+    MaintenanceResource,
     Notification,
     NotificationsResource,
     PaletteStop,
@@ -87,6 +88,7 @@ from awtrixng._requests.icons import (
 )
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.limits import LARGE_LIMIT, check_size, payload_too_large
+from awtrixng._requests.maintenance import factory_reset_device
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.scripts import (
     delete_script_sound,
@@ -715,6 +717,20 @@ _CASES: list[_Case] = [
             lambda: reset_settings(confirm=_bad(None)),
         )
     ),
+    *(
+        (
+            "`maintenance.factory_reset()` without `confirm=True`",
+            call,
+            ConfirmationRequiredError,
+        )
+        for call in (
+            lambda: factory_reset_device(),
+            lambda: factory_reset_device(confirm=False),
+            lambda: factory_reset_device(confirm=_bad(1)),
+            lambda: factory_reset_device(confirm=_bad("yes")),
+            lambda: factory_reset_device(confirm=_bad(None)),
+        )
+    ),
     # Radio stations.
     *(
         ("`stations` of `audio.stations.replace` that is no `list`", call, ValueError)
@@ -1322,6 +1338,7 @@ _RESOURCES = {
     "files": FilesResource,
     "icons": IconsResource,
     "indicators": IndicatorsResource,
+    "maintenance": MaintenanceResource,
     "notifications": NotificationsResource,
     "settings": SettingsResource,
 }
