@@ -175,18 +175,22 @@ class AsyncAwtrixClient:
             await self._check_flags_after_not_found(operation.requires)
             raise
 
-    async def _read_plain_version(self, timeout: float) -> str:
-        """Read the version once, with ``timeout``, and without any retry.
+    async def _attempt(self, operation: Operation[_T]) -> _T:
+        """Send a request once, without any retry, and read the answer.
 
-        A busy clock is not asked again here and the capabilities are not
-        checked, as the caller decides what to do with every failure.
+        A busy clock is not asked again here, the capabilities are not checked
+        and a missing route is not looked into, as the caller decides what to do
+        with every failure.
         """
-        operation = get_plain_version(timeout)
         arguments = request_arguments(self._config, operation)
         response = await self._exchange(operation, arguments)
-        version = read_answer(
+        return read_answer(
             operation, response.status_code, response.headers, response.content
         )
+
+    async def _read_plain_version(self, timeout: float) -> str:
+        """Read the version once, with ``timeout``, and without any retry."""
+        version = await self._attempt(get_plain_version(timeout))
         if not version:
             raise EmptyVersionError("GET /version: the answer holds no version")
         return version
