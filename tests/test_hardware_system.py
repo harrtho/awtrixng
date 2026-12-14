@@ -159,8 +159,9 @@ def test_the_paths_near_the_system_are_not_caught_by_the_rule(
 
 
 def test_the_system_is_decided_on_by_its_own_rule() -> None:
-    assert NEVER_READ_FEATURES == {"F56", "F58", "F60", "F64", "F65"}
+    assert NEVER_READ_FEATURES == {"F56", "F58", "F60", "F64", "F65", "F67"}
     assert "F65" not in REFUSED_FEATURES | REVERSIBLE_FEATURES
+    assert "F67" not in REFUSED_FEATURES | REVERSIBLE_FEATURES
 
 
 def test_the_change_of_the_system_is_a_refused_feature_and_never_a_read() -> None:
@@ -328,3 +329,51 @@ def test_a_put_with_a_password_in_the_body_is_refused_by_the_rule(
         )
 
     assert _MARK not in str(error.value)
+
+
+_SCAN_PATHS = [
+    "/api/v1/system/wifi-scan",
+    "/api/v1/system/wifi-scan/",
+    "/api/v1/system/wifi-scan?x=1",
+    "/api/v1/system/wifi-scan?scan=1&secrets=1",
+    "/API/V1/System/WiFi-Scan",
+    "/api/v1/%73ystem/wifi-scan",
+    "/api/v1/system/wifi%2Dscan",
+    "/api/v1/system/%77ifi-scan",
+    "/api/v1//system/wifi-scan",
+    "/api/v1/x/../system/wifi-scan",
+    "/api/v1/system/./wifi-scan",
+]
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", _METHODS)
+@pytest.mark.parametrize("path", _SCAN_PATHS)
+def test_every_request_to_the_wifi_scan_is_refused(
+    path: str, method: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=_REASON) as error:
+        _check(method, path, writes=writes)
+
+    assert "wifi" not in str(error.value).casefold()
+    assert "/" not in str(error.value)
+    assert "?" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_the_wifi_scan_is_refused_if_it_were_a_route_that_is_read(
+    monkeypatch: pytest.MonkeyPatch, writes: bool
+) -> None:
+    pattern = transport._template_pattern("/api/v1/system/wifi-scan")
+    monkeypatch.setattr(transport, "_READ_ROUTES", (pattern,))
+
+    with pytest.raises(RefusedRequestError, match=_REASON):
+        _check("GET", "/api/v1/system/wifi-scan", writes=writes)
+
+
+def test_the_wifi_scan_is_never_a_route_that_is_read() -> None:
+    assert "F67" in NEVER_READ_FEATURES
+    assert not any(
+        pattern.fullmatch("/api/v1/system/wifi-scan")
+        for pattern in transport._READ_ROUTES
+    )

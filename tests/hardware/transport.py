@@ -130,9 +130,11 @@ The rules, in this order:
    well as changing it, as it holds the Wi-Fi, MQTT and login data of the owner,
    and a query can ask for the passwords. Changing it (F66) is refused too, as
    a body can hold the passwords and a change of the network or the login can
-   make the clock unreachable. No test reads or changes it, with or without the
-   passwords. The message of such a refusal never holds the path or a query, or
-   the body.
+   make the clock unreachable. The scan for Wi-Fi networks (F67) is refused too,
+   as the names of the networks around the clock can tell where it is, and it is
+   unknown whether a scan disturbs the Wi-Fi link of a real clock. No test reads
+   or changes the configuration, or scans, with or without the passwords. The
+   message of such a refusal never holds the path or a query, or the body.
 """
 
 import json
@@ -201,7 +203,9 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # in neither of the two sets. F65 reads the configuration of the system, which
 # holds the Wi-Fi, MQTT and login data of the owner: it is refused by the rule
 # for the system and is in neither of the two sets. F66 changes it, with passwords
-# in the body, and is refused with every option as well, and by the same rule.
+# in the body, and is refused with every option as well, and by the same rule. F67
+# scans for Wi-Fi networks: it lies below the same path, so the same rule refuses it,
+# and it is in neither of the two sets.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F17",
@@ -235,7 +239,7 @@ REFUSED_FEATURES: Final = frozenset(
 # The features that only read, and that no request may ever reach: each is
 # refused with every option by a rule of its own, and no route of them is let
 # through the table of the routes that are read.
-NEVER_READ_FEATURES: Final = frozenset({"F56", "F58", "F60", "F64", "F65"})
+NEVER_READ_FEATURES: Final = frozenset({"F56", "F58", "F60", "F64", "F65", "F67"})
 # Apps and notifications of the tests have this prefix, and no others may be
 # pushed, deleted or dismissed. The path is lower case when it is compared.
 NAME_PREFIX: Final = "awtrixng-hw-"
