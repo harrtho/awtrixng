@@ -128,6 +128,7 @@ from awtrixng.models.draw import (
 )
 from awtrixng.models.files import FileList, StoredFile
 from awtrixng.models.firmware import FirmwareUpdateResult
+from awtrixng.models.gamepad import GamepadDevice, GamepadRemote, GamepadState
 from awtrixng.models.icon_origins import IconOrigin
 from awtrixng.models.icons import IconMode, PlacedIcon, icon_data_url
 from awtrixng.models.layout import Layout, LayoutBox, LayoutChart, LayoutRegion
@@ -250,6 +251,9 @@ __all__ = [
     "FirmwareUpdateResult",
     "FontMetrics",
     "ForbiddenError",
+    "GamepadDevice",
+    "GamepadRemote",
+    "GamepadState",
     "GpioRules",
     "Hsv",
     "IconMode",
