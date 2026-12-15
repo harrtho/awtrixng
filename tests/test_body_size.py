@@ -127,6 +127,123 @@ async def test_body_above_two_mebibytes_is_refused_except_for_linux(
     assert "it was not sent" in str(error.value)
 
 
+@pytest.mark.parametrize("size", [LARGE_LIMIT + 1, 3 * 1024 * 1024])
+async def test_body_above_two_mebibytes_is_sent_to_linux(
+    connect: Connect, size: int
+) -> None:
+    handler = _Clock(LINUX_CAPABILITIES)
+    clock = connect(handler)
+
+    await clock.send(_operation(json_body(size)))
+
+    assert handler.paths == [_CAPABILITIES, _PATH]
+    assert len(handler.bodies[0]) == size
+
+
+_EIGHT_MEBIBYTES = 8 * 1024 * 1024
+
+
+class _LinuxClock(_Clock):
+    """A clock of the platform linux that answers 413 for more than 8 MiB."""
+
+    def __init__(self) -> None:
+        super().__init__(LINUX_CAPABILITIES)
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        answer = super().__call__(request)
+        if len(request.content) > _EIGHT_MEBIBYTES:
+            return error_answer(413, "payloadTooLarge")
+        return answer
+
+
+async def test_body_of_eight_mebibytes_is_sent_to_linux(connect: Connect) -> None:
+    handler = _LinuxClock()
+    clock = connect(handler)
+
+    await clock.send(_operation(json_body(_EIGHT_MEBIBYTES)))
+
+    assert handler.paths == [_CAPABILITIES, _PATH]
+    assert len(handler.bodies[0]) == _EIGHT_MEBIBYTES
+
+
+async def test_body_of_sixteen_mebibytes_is_sent_to_linux_which_refuses_it(
+    connect: Connect,
+) -> None:
+    handler = _LinuxClock()
+    clock = connect(handler)
+
+    with pytest.raises(PayloadTooLargeError) as error:
+        await clock.send(_operation(json_body(2 * _EIGHT_MEBIBYTES)))
+
+    # The body was sent, so the answer is the one of the clock.
+    assert handler.paths == [_CAPABILITIES, _PATH]
+    assert "it was not sent" not in str(error.value)
+
+
+async def test_body_above_two_mebibytes_asks_for_the_platform_once(
+    connect: Connect,
+) -> None:
+    handler = _Clock(LINUX_CAPABILITIES)
+    clock = connect(handler)
+
+    await clock.send(_operation(json_body(LARGE_LIMIT + 1)))
+    await clock.send(_operation(json_body(LARGE_LIMIT + 2)))
+
+    assert handler.paths == [_CAPABILITIES, _PATH, _PATH]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        lambda: error_answer(500, "internalError"),
+        lambda: httpx.Response(200, json={"platform": "wrong"}),
+    ],
+    ids=["500", "shape"],
+)
+async def test_body_above_two_mebibytes_is_refused_if_the_platform_is_unknown(
+    connect: Connect, answer: Callable[[], httpx.Response]
+) -> None:
+    paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        return answer() if request.url.path == _CAPABILITIES else ok_answer()
+
+    clock = connect(handler)
+
+    with pytest.raises(PayloadTooLargeError) as error:
+        await clock.send(_operation(json_body(LARGE_LIMIT + 1)))
+
+    assert paths == [_CAPABILITIES]
+    assert "that this client sends" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        lambda: error_answer(500, "internalError"),
+        lambda: httpx.Response(200, json={"platform": "wrong"}),
+    ],
+    ids=["500", "shape"],
+)
+async def test_body_of_two_mebibytes_is_sent_if_the_platform_is_unknown(
+    connect: Connect, answer: Callable[[], httpx.Response]
+) -> None:
+    paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        return answer() if request.url.path == _CAPABILITIES else ok_answer()
+
+    clock = connect(handler)
+
+    await clock.send(_operation(json_body(LARGE_LIMIT)))
+    with pytest.raises(PayloadTooLargeError):
+        await clock.send(_operation(json_body(LARGE_LIMIT + 1)))
+
+    assert paths == [_CAPABILITIES, _PATH, _CAPABILITIES]
+
+
 # Each case has a platform that takes the limit itself, so that a body of that size
 # is sent, and one byte more is not.
 _BOUNDARIES = [(SMALL_LIMIT, ESP32_CAPABILITIES), (LARGE_LIMIT, TC002_CAPABILITIES)]
@@ -273,8 +390,12 @@ async def test_body_is_sent_if_capabilities_answer_with_an_error(
     ],
     ids=["connection", "timeout"],
 )
+@pytest.mark.parametrize("size", [SMALL_LIMIT + 1, LARGE_LIMIT + 1])
 async def test_failure_to_read_capabilities_is_raised(
-    connect: Connect, failure: httpx.RequestError, expected: type[Exception]
+    connect: Connect,
+    failure: httpx.RequestError,
+    expected: type[Exception],
+    size: int,
 ) -> None:
     paths: list[str] = []
 
@@ -285,7 +406,7 @@ async def test_failure_to_read_capabilities_is_raised(
     clock = connect(handler)
 
     with pytest.raises(expected):
-        await clock.send(_operation(json_body(SMALL_LIMIT + 1)))
+        await clock.send(_operation(json_body(size)))
 
     assert paths == [_CAPABILITIES]
 

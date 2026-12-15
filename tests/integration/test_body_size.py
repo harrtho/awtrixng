@@ -2,8 +2,7 @@
 
 The body is sent to ``audio/play``, which changes nothing on the clock. The
 program has no audio output, so a sound that it accepts is answered with 503.
-Spaces after the JSON make the body as large as a test needs. A body that the
-client refuses is never sent, so the largest body that a test sends has 8193 bytes.
+Spaces after the JSON make the body as large as a test needs.
 """
 
 import pytest
@@ -47,13 +46,28 @@ async def test_body_between_the_limits_is_sent(
     assert capabilities.platform.id == "linux"
 
 
-async def test_body_above_two_mebibytes_is_not_sent(
+@pytest.mark.parametrize("size", [LARGE_LIMIT, LARGE_LIMIT + 1, 3 * 1024 * 1024])
+async def test_body_above_two_mebibytes_is_sent(
+    clock: AwtrixClient | AsyncAwtrixClient, size: int
+) -> None:
+    # awtrix-linux is exempt from the cap of 2 MiB: it takes the body, which it
+    # answers as it does a small one.
+    with pytest.raises(UnavailableError) as error:
+        await resolve(clock._send(_play(size)))
+
+    assert error.value.status == 503
+    assert error.value.code == "unavailable"
+
+
+async def test_body_above_what_the_clock_takes_is_answered_with_413(
     clock: AwtrixClient | AsyncAwtrixClient,
 ) -> None:
     with pytest.raises(PayloadTooLargeError) as error:
-        await resolve(clock._send(_play(LARGE_LIMIT + 1)))
+        await resolve(clock._send(_play(16 * 1024 * 1024)))
 
-    # The program would answer with its own text, and with a size of its own.
-    assert "it was not sent" in str(error.value)
+    # The text is the answer of the program, as the client did not refuse it.
+    assert "it was not sent" not in str(error.value)
+    assert error.value.status == 413
+    assert error.value.code == "payloadTooLarge"
     # The client still works.
     assert await resolve(clock.device.version()) is not None
