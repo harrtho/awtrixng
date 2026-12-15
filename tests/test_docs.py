@@ -1944,11 +1944,73 @@ def test_the_guides_import_only_names_that_exist() -> None:
                     assert hasattr(module, alias.name), alias.name
 
 
-_NEW_PAGES = (*_GUIDES, "manual-checks")
+def test_the_manual_checks_hold_no_code_that_talks_to_a_clock() -> None:
+    text = (_ROOT / "docs" / "manual-checks.md").read_text(encoding="utf-8")
+    code = "\n".join(_python_blocks(text))
+
+    assert not re.search(r"AwtrixClient|discover|import awtrixng|clock\.", code)
 
 
-def _page(name: str) -> Path:
-    return _ROOT / "docs" / f"{name}.md"
+@pytest.mark.parametrize("name", [*_GUIDES, "manual-checks"])
+def test_the_new_pages_exist_and_the_readme_links_them(name: str) -> None:
+    assert (_ROOT / "docs" / f"{name}.md").is_file()
+    assert f"/blob/main/docs/{name}.md" in _README
+
+
+# The variables of the examples of the guides and the classes that they hold.
+_RESULTS: dict[str, tuple[type, ...]] = {
+    "config": (awtrixng.SystemConfig,),
+    "network": (awtrixng.WifiNetwork,),
+    "page": (awtrixng.LogPage,),
+    "result": (awtrixng.RestoreResult, awtrixng.FirmwareUpdateResult),
+    "found": (awtrixng.DiscoveredClock,),
+}
+
+
+def _has_attribute(cls: type, name: str) -> bool:
+    fields = getattr(cls, "model_fields", None) or {}
+    if dataclasses.is_dataclass(cls):
+        return name in {field.name for field in dataclasses.fields(cls)}
+    return name in fields or hasattr(cls, name)
+
+
+def test_a_result_read_in_a_guide_has_the_attribute_that_it_reads() -> None:
+    read: set[tuple[str, str]] = set()
+    for _, block in _GUIDE_BLOCKS:
+        for node in ast.walk(ast.parse(block)):
+            if (
+                isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)
+                and node.value.id in _RESULTS
+            ):
+                read.add((node.value.id, node.attr))
+
+    assert read
+    for variable, attribute in read:
+        assert any(_has_attribute(c, attribute) for c in _RESULTS[variable]), (
+            variable,
+            attribute,
+        )
+
+
+def test_a_constructor_call_in_a_guide_takes_its_arguments() -> None:
+    seen: set[str] = set()
+    for _, block in _GUIDE_BLOCKS:
+        for node in ast.walk(ast.parse(block)):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)):
+                continue
+            keywords = {k.arg: None for k in node.keywords if k.arg}
+            if node.func.id == "AwtrixClient":
+                inspect.signature(AwtrixClient).bind(
+                    *[None] * len(node.args), **keywords
+                )
+            elif node.func.id == "SystemUpdate":
+                assert set(keywords) <= set(awtrixng.SystemUpdate.model_fields)
+            else:
+                continue
+            seen.add(node.func.id)
+
+    assert seen == {"AwtrixClient", "SystemUpdate"}
 
 
 def _slug(heading: str) -> str:
@@ -1963,9 +2025,10 @@ def _anchors(text: str) -> set[str]:
     }
 
 
-@pytest.mark.parametrize("name", [n for n in _NEW_PAGES if _page(n).exists()])
-def test_the_anchors_of_a_new_page_exist(name: str) -> None:
-    page = _page(name)
+@pytest.mark.parametrize(
+    "page", sorted((_ROOT / "docs").glob("*.md")), ids=lambda p: p.name
+)
+def test_the_anchors_of_a_doc_page_exist(page: Path) -> None:
     for target in _targets(page.read_text(encoding="utf-8")):
         if target.startswith(("https://", "http://", "mailto:")):
             continue

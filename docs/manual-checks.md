@@ -1,0 +1,85 @@
+# Manual checks on a TC001 and a TC002
+
+This page is a checklist for the owner of a TC001 and a TC002 who wants to run
+the read-only steps of the system configuration, the Wi-Fi scan, the log and the
+discovery by hand, and one reboot. It is not run by any test, agent or CI job.
+*Upstream* is the documentation of the firmware.
+
+Nothing on this page was seen on a TC001 or a TC002. What each step is expected
+to show is given only by the upstream description, which the
+[README](../README.md) quotes, and the results are for the owner to write down
+in [platforms.md](platforms.md).
+
+## Rules
+
+- No agent and no CI job runs any step of this page. A person runs each one, with
+  the clock in sight.
+- The hardware transport of the hardware tests refuses the system configuration,
+  the Wi-Fi scan, the log and the device routes with every option, and that is
+  intended. These steps are run by hand with an ordinary `AwtrixClient` in a
+  session of Python, outside `tests/hardware` and outside its guard, one clock at
+  a time.
+- Never run a factory reset, a firmware upload, a restore or a change of the system
+  configuration from automation. This page contains none of them.
+- The output of the system configuration, the scan and the log is private. It can
+  hold the names of networks, addresses, logins, the host of the MQTT broker and
+  the output of scripts. It is not pasted into an issue, a pull request, a chat or
+  a file of the repository, and only what is not private is written into
+  `docs/platforms.md`, such as which keys were present and the number of lines.
+- The address of a clock is kept out of every note.
+- `pytest --hardware` is not run as part of this page. The steps are made in a
+  session of Python, and what the session prints stays private like the rest.
+- A reboot interrupts what the clock is running, such as its apps, until it is
+  back.
+
+## Read-only steps
+
+Each step is run once per clock, first on the TC001 and then on the TC002.
+
+1. `device.version()`. It confirms that the address is the clock and that the
+   library reaches it.
+2. `system.get()` without secrets. By the upstream description the clock sends
+   the keys that it has, and the keys of the panel and the pins belong to hardware
+   clocks. Note which keys were present and which were `None`, and nothing of
+   their values.
+3. `system.wifi_scan()`. By the upstream description the clock answers that it is
+   scanning until it has the list, and the call repeats the request. Note the
+   number of networks and whether the call ended before its `timeout`, and no name.
+4. `device.logs()`, then `device.logs(after=page.next)`. By the upstream description
+   the log is a ring buffer of 34 times 81 bytes, numbered from the start of the
+   program. Note the numbers `first` and `next` and the number of lines, and no
+   line.
+5. `device.follow_logs(history=False)` for a few lines, stopped with `close()`.
+   Note whether a line arrived, and no line.
+
+## Discovery
+
+Both requests reach every host of the network, so they are run on a network that
+holds only the clocks of the owner.
+
+6. `awtrixng.discovery.discover()`. By the upstream description a clock that is
+   connected to a network answers with its hostname, and with `:port` if its web
+   port is not 80. Note how many clocks answered, and confirm each with
+   `device.version()`.
+7. `awtrixng.discovery.discover_mdns()` with the extra `awtrixng[mdns]`. By the
+   upstream description the ESP32 builds and the TC002 advertise `_awtrixng._tcp`,
+   and the TC002 answers only queries from its own subnet. Note how many clocks
+   were found and which fields were present, and confirm each with
+   `device.version()`.
+
+## By hand only
+
+8. `device.reboot()`, followed by `device.wait_until_online()` on a new call. By
+   the upstream description the clock restarts, and it is expected to be away for
+   seconds. Note whether the clock came back, after how long and at the same
+   address.
+
+A `device.sleep()` is not part of this page: a clock that sleeps cannot be reached
+over the network by the upstream description, and the sleep cannot be cancelled.
+
+## Writing the results down
+
+The results go into the sections of the TC001 and the TC002 in
+[platforms.md](platforms.md), with the date, the version of the library and the
+version of the firmware, in a neutral voice, for example "The scan returned a
+list of 3 entries". A step that was not run is written as not run.
