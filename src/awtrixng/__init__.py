@@ -138,6 +138,7 @@ from awtrixng.models.payload import Payload
 from awtrixng.models.pushed_app import LifetimeExpiry, PushedApp
 from awtrixng.models.restore import RestoreApplied, RestoreResult
 from awtrixng.models.screen import Screen
+from awtrixng.models.script_host import ScriptHostOffer, ScriptHostStatus
 from awtrixng.models.settings import ScrollSettings, Settings, WeekdayBar
 from awtrixng.models.settings_update import (
     ClockFace,
@@ -303,6 +304,8 @@ __all__ = [
     "ScriptDisplayRequirement",
     "ScriptError",
     "ScriptErrorInfo",
+    "ScriptHostOffer",
+    "ScriptHostStatus",
     "ScriptMeta",
     "ScriptNeed",
     "ScriptRequirement",
