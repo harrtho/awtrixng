@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.gamepad import get_gamepad
+from awtrixng._requests.gamepad import get_gamepad, pair_gamepad
 from awtrixng.models.gamepad import GamepadState
 
 if TYPE_CHECKING:
@@ -46,6 +46,37 @@ class GamepadResource:
         """
         return self._client._send(get_gamepad())
 
+    def pair(self) -> int:
+        """Start the search for a Bluetooth controller and return its slot.
+
+        EXPERIMENTAL: the route and its answer follow the upstream description,
+        and may still change.
+
+        The return value is the number of the slot, 1 or 2, in which the
+        controller will appear in ``state()`` once it is found. By the upstream
+        description the clock searches for one minute, and a second call during
+        that time returns the same slot. An answer without a slot, or with a
+        slot that is not 1 or 2, raises ``InvalidResponseError`` with a message
+        that shows no value.
+
+        The clock must report the capability flags ``gamepad`` and ``ble``,
+        otherwise ``UnsupportedFeatureError`` is raised before the request is
+        sent. No platform is named. By the upstream description ``ConflictError``
+        with the code ``gamepadsFull`` is raised when both slots are taken, and
+        ``UnavailableError`` when Bluetooth is not running; neither is asked
+        again. ``AuthenticationError`` is raised for a wrong login, and a busy
+        clock (``serviceBusy``) is asked again.
+
+        awtrix-linux reports no ``ble`` without Bluetooth, so the call raises
+        ``UnsupportedFeatureError`` there. Without ``ble`` its router answered
+        404 ``unknown route`` to the route, and with the flag forced on by a
+        transport in an integration test the library raised ``NotFoundError``;
+        by the upstream description the route exists only with ``ble``. A
+        search, a slot, the 409 and the 503 are the upstream description and
+        were not seen. Nothing was seen on a TC002 or with a real controller.
+        """
+        return self._client._send(pair_gamepad())
+
 
 class AsyncGamepadResource:
     """The gamepads of the clock. Use it as ``client.gamepad``."""
@@ -81,3 +112,34 @@ class AsyncGamepadResource:
         Nothing was seen on a TC002 or with a real controller.
         """
         return await self._client._send(get_gamepad())
+
+    async def pair(self) -> int:
+        """Start the search for a Bluetooth controller and return its slot.
+
+        EXPERIMENTAL: the route and its answer follow the upstream description,
+        and may still change.
+
+        The return value is the number of the slot, 1 or 2, in which the
+        controller will appear in ``state()`` once it is found. By the upstream
+        description the clock searches for one minute, and a second call during
+        that time returns the same slot. An answer without a slot, or with a
+        slot that is not 1 or 2, raises ``InvalidResponseError`` with a message
+        that shows no value.
+
+        The clock must report the capability flags ``gamepad`` and ``ble``,
+        otherwise ``UnsupportedFeatureError`` is raised before the request is
+        sent. No platform is named. By the upstream description ``ConflictError``
+        with the code ``gamepadsFull`` is raised when both slots are taken, and
+        ``UnavailableError`` when Bluetooth is not running; neither is asked
+        again. ``AuthenticationError`` is raised for a wrong login, and a busy
+        clock (``serviceBusy``) is asked again.
+
+        awtrix-linux reports no ``ble`` without Bluetooth, so the call raises
+        ``UnsupportedFeatureError`` there. Without ``ble`` its router answered
+        404 ``unknown route`` to the route, and with the flag forced on by a
+        transport in an integration test the library raised ``NotFoundError``;
+        by the upstream description the route exists only with ``ble``. A
+        search, a slot, the 409 and the 503 are the upstream description and
+        were not seen. Nothing was seen on a TC002 or with a real controller.
+        """
+        return await self._client._send(pair_gamepad())

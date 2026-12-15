@@ -99,13 +99,26 @@ All notable changes to this package are listed here. The format follows
   devices of people.
 - The clock needs the capability flag `gamepad`, with no platform named:
   `UnsupportedFeatureError` is raised before the request is sent without it.
+- `gamepad.pair()` on both clients starts the search for a Bluetooth controller
+  and returns its slot, 1 or 2. By the upstream description the clock searches for
+  a minute and a second call during that time returns the same slot, 409
+  `gamepadsFull` (`ConflictError`) says that both slots are taken, and 503
+  `unavailable` (`UnavailableError`) that Bluetooth is not running; neither is
+  asked again. The clock needs the capability flags `gamepad` and `ble`, otherwise
+  `UnsupportedFeatureError` is raised before the request is sent, and an answer
+  without a slot of 1 or 2 is an `InvalidResponseError` without a value.
+  `awtrix-linux` reports no `ble` and answered 404 `unknown route` without it, and
+  the library raised `NotFoundError` when a transport forced the flag on in an
+  integration test; by the upstream description the route exists only with `ble`.
+  So nothing of the search was seen.
 - `awtrix-linux` reported `gamepad` and `gamepadRemote` and no `ble`, and
   answered two unpaired devices with an empty name and address and no player, and
   no remotes. A phone that connected was listed for about a second. The other
   states, a name, an address and a player are the upstream description and were
   not seen. Nothing was seen on a TC002 or with a real controller.
 - The hardware transport always refuses every request to a path that starts with
-  `/api/v1/gamepad`, with every option. No hardware test reads the state.
+  `/api/v1/gamepad`, with every option. No hardware test reads the state or
+  starts a search.
 - The row of the route in the table of routes of `docs/platforms.md`.
 
 ### Changed

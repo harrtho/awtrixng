@@ -264,6 +264,11 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # F70 reads the status of the script host, with its address and, if the secrets are
 # asked for, the pairing key: it is refused by the rule for the script host, with
 # every option, and is in neither of the two sets.
+# F72 reads the state of the gamepads, with the names and addresses of controllers and
+# phones: it is refused by the rule for the gamepads, with every option, and is in
+# neither of the two sets. F73 starts the search for a Bluetooth controller and F74
+# forgets one, which changes what is paired with the clock: both are refused with every
+# option, whatever their method, body or query, by the same rule.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
@@ -298,6 +303,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F66",
         "F68",
         "F69",
+        "F73",
     }
 )
 # The features that only read, and that no request may ever reach: each is
