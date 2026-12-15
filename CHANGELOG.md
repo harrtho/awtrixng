@@ -6,6 +6,8 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-15
+
 This release adds the system and its maintenance: reading and changing the
 configuration of the system, scanning for Wi-Fi networks and storing the Wi-Fi
 network of a new clock, restarting, putting to sleep, resetting, restoring a
@@ -1099,7 +1101,8 @@ were written without a remote and checked by tests that read the files only. The
 owner reported a successful dry run of the release workflow on 2026-12-07. A real
 release, with a tag, has not been made yet.
 
-[Unreleased]: https://github.com/harrtho/awtrixng/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/harrtho/awtrixng/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/harrtho/awtrixng/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/harrtho/awtrixng/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/harrtho/awtrixng/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/harrtho/awtrixng/compare/v0.1.0...v0.2.0

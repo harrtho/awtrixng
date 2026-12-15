@@ -15,7 +15,7 @@ apps.
 
 ## Status
 
-This is version 0.4.0, and it is alpha software. It reads the state
+This is version 0.5.0, and it is alpha software. It reads the state
 (`device.state`), the firmware version (`device.version`) and the capabilities
 of a clock, sets and clears its indicators (`indicators.set`,
 `indicators.clear`), sends and dismisses notifications (`notifications.send`,

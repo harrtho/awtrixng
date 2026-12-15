@@ -266,8 +266,8 @@ def test_no_page_claims_that_the_read_tests_were_not_run(page: str) -> None:
     assert _UNRUN_FIRST not in text
 
 
-def test_the_released_sections_of_the_changelog_keep_the_old_block() -> None:
-    """Check that only the released sections hold the old block."""
+def test_only_the_sections_up_to_0_4_0_of_the_changelog_keep_the_old_block() -> None:
+    """Check that the unreleased section and that of 0.5.0 lack the old block."""
     text = (_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     unreleased = text[text.index("## [Unreleased]") : text.index("## [0.4.0]")]
 

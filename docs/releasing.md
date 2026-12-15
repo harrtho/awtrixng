@@ -139,7 +139,9 @@ Run these on the commit that you will tag, in this order.
    runs them on up to 4 containers at once; `AWTRIX_INTEGRATION_WORKERS=1` runs
    them in one container, one after the other. The round trip of a script is
    `tests/integration/test_scripts_round_trip.py`. This release adds no hardware
-   test that reads a script.
+   test that reads a script, and none that reads or changes the system, restarts
+   or resets a clock, restores a backup, uploads a firmware, reads the log or
+   sends a discovery.
 3. Set the variables of the clocks as the README describes under Hardware tests,
    and run the hardware tests on both clocks, first reading only, then with
    changes:
@@ -232,6 +234,10 @@ Each needs the clock named in brackets, and a person who looks at it.
 - The grid of 26 by 8 for drawing with `enlargeApps` on (TC002).
 - A body between 8192 bytes and 2 MiB: the TC002 should take it (TC002), and the
   client refuses it for the TC001 without sending it (TC001).
+- The steps of `docs/manual-checks.md`: the system configuration, the Wi-Fi scan,
+  the log, the UDP and the mDNS discovery and a reboot, which the hardware
+  transport refuses or that no test sends. They are run by hand by the owner on
+  both clocks, and no agent and no CI job runs them.
 - Everything about the scripts: installing, reading and updating one, its
   settings and its data, the values that scripts share, its sounds and removing
   it (both). The hardware transport refuses every script request, so no hardware
@@ -316,5 +322,5 @@ yet. Do not re-tag once the publish job has run.
 Bump `project.version` to the next version, add an empty `## [Unreleased]` section
 above the released one in `CHANGELOG.md` if it is not there, and update the
 compare links at its end. Between releases the version is a development version
-`X.Y.Z.devN`, for example `0.5.0.dev0`. Set the final version before tagging,
+`X.Y.Z.devN`, for example `0.6.0.dev0`. Set the final version before tagging,
 because the release check requires the tag to match `project.version`.
