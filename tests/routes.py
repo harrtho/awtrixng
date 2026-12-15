@@ -62,7 +62,7 @@ from awtrixng._requests.icons import (
 )
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.logs import get_logs
-from awtrixng._requests.maintenance import factory_reset_device
+from awtrixng._requests.maintenance import factory_reset_device, restore_backup
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.scripts import (
     delete_script_sound,
@@ -363,4 +363,14 @@ ROUTES: Final = (
         {"update": SystemUpdate(tz_name="Europe/Berlin")},
     ),
     Route("F67", "GET", "/api/v1/system/wifi-scan", get_wifi_scan),
+    # By the upstream description, this overwrites the settings, the system
+    # configuration and the files of the clock. The hardware transport refuses it with
+    # every option.
+    Route(
+        "F69",
+        "POST",
+        "/api/v1/restore",
+        restore_backup,
+        {"data": b"PK", "filename": "backup.zip", "confirm": True},
+    ),
 )

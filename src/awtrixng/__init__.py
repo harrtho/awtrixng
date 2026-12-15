@@ -131,6 +131,7 @@ from awtrixng.models.notification import Notification
 from awtrixng.models.palette import PaletteStop, PaletteValue
 from awtrixng.models.payload import Payload
 from awtrixng.models.pushed_app import LifetimeExpiry, PushedApp
+from awtrixng.models.restore import RestoreApplied, RestoreResult
 from awtrixng.models.screen import Screen
 from awtrixng.models.settings import ScrollSettings, Settings, WeekdayBar
 from awtrixng.models.settings_update import (
@@ -280,7 +281,9 @@ __all__ = [
     "RequestTimeout",
     "ReservedPins",
     "ResponseModel",
+    "RestoreApplied",
     "RestoreRejectedError",
+    "RestoreResult",
     "Screen",
     "ScriptConfig",
     "ScriptConfigField",

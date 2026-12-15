@@ -93,6 +93,7 @@ a restart of its container:
 | F65 | `GET /api/v1/system` | reads the configuration of the system, with the passwords only for the query `secrets=1`; the hardware tests never send it |
 | F66 | `PUT /api/v1/system` | changes the configuration of the system, only the keys that are sent, and answers with the new configuration without the passwords; the hardware tests never send it |
 | F67 | `GET /api/v1/system/wifi-scan` | scans for Wi-Fi networks; per upstream, not seen on awtrix-linux, it answers that it is scanning until it has the list, which it delivers once; the hardware tests never send it |
+| F69 | `POST /api/v1/restore` | restores a backup ZIP file, entry by entry, and answers with the counts of what was applied and with warnings; the hardware tests never send it |
 
 - Round trip of a script, checked by
   `tests/integration/test_scripts_round_trip.py`. A script with two settings

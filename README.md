@@ -2225,6 +2225,19 @@ everything was erased. Nothing was seen on a clock.
 clock.maintenance.factory_reset(confirm=True)
 ```
 
+### Restoring a backup
+
+`maintenance.restore(backup, confirm=True)` restores a backup ZIP file that the web
+UI of the clock made, and returns a `RestoreResult` with the counts of what the
+clock applied. `backup` is a path or the data as `bytes`, `bytearray` or
+`memoryview`. Nothing is sent, and no file is read, unless `confirm` is `True`
+itself. A backup that the clock rejects raises `RestoreRejectedError`, and entries
+that were applied before stay applied.
+
+```python
+result = clock.maintenance.restore("backup.zip", confirm=True)
+```
+
 ### Log
 
 `device.logs(after=0)` reads the log of the clock once and returns a `LogPage`.

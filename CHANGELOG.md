@@ -8,6 +8,16 @@ All notable changes to this package are listed here. The format follows
 
 ### Added
 
+- `maintenance.restore(backup, confirm=True)` restores a backup ZIP file of the
+  clock from a path or from bytes and returns a `RestoreResult` with a
+  `RestoreApplied` that counts what was applied, by kind, and the warnings of the
+  clock. Nothing is sent, and no file is read, unless `confirm` is `True` itself.
+  A backup that the clock rejects raises `RestoreRejectedError`, a
+  `BadRequestError` that holds the result; what was applied before stays applied.
+  The cached capabilities are dropped once the request has been sent. The
+  warnings, the error and the unknown keys of the result stay out of `repr` and
+  `str`. The hardware transport refuses every request to `/api/v1/restore`, and no
+  hardware test restores a backup.
 - `system.get(include_secrets=False)` reads the configuration of the system of
   the clock, such as Wi-Fi, MQTT, the login and the scripts, and returns a
   `SystemConfig` of optional fields. The passwords and the key of the script

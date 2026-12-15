@@ -233,6 +233,11 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # and is refused with every option as well. F07 is described upstream as erasing the
 # settings, the Wi-Fi details and all files of the clock; it cannot be undone, and is
 # refused with every option too.
+# F69 restores a backup, which overwrites the settings, the system configuration with
+# the Wi-Fi details and the login, and the icons, melodies, palettes, MP3 files and
+# scripts of the owner, entry by entry and without a way back; it is refused with
+# every option, whatever its method, body or query, by the forbidden words restore and
+# backup in the path.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
@@ -264,6 +269,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F62",
         "F63",
         "F66",
+        "F69",
     }
 )
 # The features that only read, and that no request may ever reach: each is
