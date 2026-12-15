@@ -102,7 +102,8 @@ network: no `wifiPass` is sent and the clock keeps the password that it holds, s
 it may still join the new network with the old one, as only a factory reset or a
 restore clears it. The address of the setup mode is by the upstream description,
 and the setup mode was not seen on a clock. See
-[Setting up a new clock](../README.md#setting-up-a-new-clock).
+[Setting up a new clock](../README.md#setting-up-a-new-clock) and, for finding
+the clock again, [discovery.md](discovery.md).
 
 ## Privacy
 

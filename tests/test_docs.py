@@ -1857,6 +1857,10 @@ _GUIDE_BLOCKS = [
 ]
 
 
+def test_the_guides_have_python_blocks() -> None:
+    assert {name for name, _ in _GUIDE_BLOCKS} == set(_GUIDES)
+
+
 @pytest.mark.parametrize("block", [block for _, block in _GUIDE_BLOCKS])
 def test_every_python_block_of_a_guide_parses(block: str) -> None:
     ast.parse(block)
@@ -1907,6 +1911,28 @@ def test_a_discovery_call_in_a_guide_takes_its_arguments(
     inspect.signature(_DISCOVERY_FUNCTIONS[name]).bind(
         *[None] * count, **dict.fromkeys(keywords)
     )
+
+
+def test_the_discovery_guide_shows_both_kinds_of_discovery() -> None:
+    names = {name for name, _, _ in _guide_discovery_calls()}
+
+    assert names == set(_DISCOVERY_FUNCTIONS)
+
+
+def test_a_found_clock_in_a_guide_has_the_fields_that_it_reads() -> None:
+    fields = {field.name for field in dataclasses.fields(awtrixng.DiscoveredClock)}
+    read: set[str] = set()
+    for _, block in _GUIDE_BLOCKS:
+        for node in ast.walk(ast.parse(block)):
+            if (
+                isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "found"
+            ):
+                read.add(node.attr)
+
+    assert read
+    assert read <= fields
 
 
 def test_the_guides_import_only_names_that_exist() -> None:
