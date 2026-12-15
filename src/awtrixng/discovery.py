@@ -6,12 +6,17 @@ import socket
 import time
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
-from typing import Any, Final
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Final
 
 from awtrixng.exceptions import DiscoveryError
 from awtrixng.models.discovery import DiscoveredClock
 
-__all__ = ["DiscoveredClock", "discover", "discover_async"]
+if TYPE_CHECKING:
+    from zeroconf import IPVersion, ServiceStateChange
+    from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo, AsyncZeroconf
+
+__all__ = ["DiscoveredClock", "discover", "discover_async", "discover_mdns_async"]
 
 # The port that a clock listens on for the request, and the port that it sends
 # its answer to, by the upstream description.
@@ -27,11 +32,17 @@ MAX_RESULTS: Final = 256
 MAX_TIMEOUT: Final = 60.0
 # The service that a clock advertises by mDNS, by the upstream description.
 MDNS_SERVICE: Final = "_awtrixng._tcp.local."
+# What the ImportError says if the package of the mDNS discovery is missing.
+MDNS_EXTRA_HINT: Final = (
+    'the mDNS discovery needs the package zeroconf: pip install "awtrixng[mdns]"'
+)
 _DEFAULT_WEB_PORT: Final = 80
 # The longest hostname that a service may carry: a label of a DNS name.
 _MAX_MDNS_HOSTNAME: Final = 63
 # The longest device id that is kept. A device id is 12 hexadecimal characters.
 _MAX_DEVICE_ID: Final = 32
+# At most this many resolutions are started in one call, however many events come.
+_MAX_RESOLUTIONS: Final = 4 * MAX_RESULTS
 _LIMITED_BROADCAST: Final = ipaddress.IPv4Address("255.255.255.255")
 _MAX_PORT: Final = 65535
 
@@ -410,3 +421,187 @@ async def discover_async(
         finally:
             transport.close()
     return replies.result()
+
+
+@dataclass(frozen=True)
+class _ZeroconfApi:
+    """The names of zeroconf that the mDNS discovery uses, imported on demand."""
+
+    AsyncZeroconf: "type[AsyncZeroconf]"
+    AsyncServiceBrowser: "type[AsyncServiceBrowser]"
+    AsyncServiceInfo: "type[AsyncServiceInfo]"
+    ServiceStateChange: "type[ServiceStateChange]"
+    IPVersion: "type[IPVersion]"
+
+
+def _load_zeroconf() -> _ZeroconfApi:
+    """Import zeroconf, which is an optional dependency, and give its names.
+
+    This is the only place that imports it, so that ``awtrixng.discovery`` and the
+    UDP discovery work without it, and so that the tests can replace it.
+    """
+    try:
+        from zeroconf import IPVersion, ServiceStateChange
+        from zeroconf.asyncio import (
+            AsyncServiceBrowser,
+            AsyncServiceInfo,
+            AsyncZeroconf,
+        )
+    except ImportError as error:
+        raise ImportError(MDNS_EXTRA_HINT) from error
+    return _ZeroconfApi(
+        AsyncZeroconf=AsyncZeroconf,
+        AsyncServiceBrowser=AsyncServiceBrowser,
+        AsyncServiceInfo=AsyncServiceInfo,
+        ServiceStateChange=ServiceStateChange,
+        IPVersion=IPVersion,
+    )
+
+
+def _mdns_error(error: Exception) -> DiscoveryError:
+    # Only the class of the cause is named: the text of an OSError can hold an
+    # address.
+    return DiscoveryError(f"the mDNS discovery cannot start ({type(error).__name__})")
+
+
+async def _resolve(
+    api: _ZeroconfApi,
+    zeroconf: Any,
+    service_type: str,
+    name: str,
+    deadline: float,
+) -> list[DiscoveredClock]:
+    """Resolve one service until ``deadline`` on the clock of the loop."""
+    info = api.AsyncServiceInfo(service_type, name)
+    if not info.load_from_cache(zeroconf):
+        loop = asyncio.get_running_loop()
+        left = deadline - loop.time()
+        # zeroconf takes the time in milliseconds.
+        if left <= 0 or not await info.async_request(zeroconf, left * 1000):
+            return []
+    return _clock_from_service(
+        info.port,
+        info.parsed_addresses(api.IPVersion.V4Only),
+        info.properties,
+        info.server,
+        name,
+    )
+
+
+async def _browse(
+    api: _ZeroconfApi, azc: "AsyncZeroconf", timeout: float
+) -> list[DiscoveredClock]:
+    """Browse for the service for ``timeout`` seconds and collect the clocks."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    # The services that are known, the resolutions that are running, and the
+    # latest clocks that a resolution gave for each service.
+    names: set[str] = set()
+    tasks: dict[str, asyncio.Task[list[DiscoveredClock]]] = {}
+    found: dict[str, list[DiscoveredClock]] = {}
+    started = 0
+
+    def finished(name: str, task: asyncio.Task[list[DiscoveredClock]]) -> None:
+        if tasks.get(name) is task:
+            del tasks[name]
+        # A service that was not resolved in time, or failed, gives nothing, and a
+        # clock that an earlier resolution gave stays until a new one succeeds.
+        if task.cancelled() or task.exception() is not None:
+            return
+        if name in names and task.result():
+            found[name] = task.result()
+
+    def changed(zeroconf: Any, service_type: str, name: str, state_change: Any) -> None:
+        nonlocal started
+        if state_change is api.ServiceStateChange.Removed:
+            names.discard(name)
+            found.pop(name, None)
+            removed = tasks.pop(name, None)
+            if removed is not None:
+                removed.cancel()
+            return
+        # One resolution at a time for a service, no more than MAX_RESULTS
+        # services, and no more than _MAX_RESOLUTIONS resolutions in all, however
+        # many events come.
+        if name in tasks or started >= _MAX_RESOLUTIONS:
+            return
+        if name not in names and len(names) >= MAX_RESULTS:
+            return
+        names.add(name)
+        started += 1
+        task = loop.create_task(_resolve(api, zeroconf, service_type, name, deadline))
+        tasks[name] = task
+        task.add_done_callback(lambda done: finished(name, done))
+
+    try:
+        browser = api.AsyncServiceBrowser(
+            azc.zeroconf, MDNS_SERVICE, handlers=[changed]
+        )
+    except (OSError, RuntimeError) as error:
+        raise _mdns_error(error) from error
+    try:
+        await asyncio.sleep(timeout)
+    finally:
+        try:
+            await browser.async_cancel()
+        finally:
+            running = dict(tasks)
+            for task in running.values():
+                task.cancel()
+            await asyncio.gather(*running.values(), return_exceptions=True)
+            # A resolution that ended just before the deadline may not have had
+            # its callback run yet, so its result is taken here, once.
+            for name, task in running.items():
+                finished(name, task)
+    # By the instance name, so that of two services with the same address and
+    # port the same one wins every time, whichever was resolved first.
+    replies = _Replies()
+    for name in sorted(found):
+        for clock in found[name]:
+            replies.add_clock(clock)
+    return replies.result()
+
+
+async def discover_mdns_async(timeout: float = 2.0) -> list[DiscoveredClock]:
+    """Return the clocks of the local network that advertise themselves by mDNS.
+
+    The package ``zeroconf`` is needed: ``pip install "awtrixng[mdns]"``. Without
+    it, ``ImportError`` is raised before zeroconf is started. The service
+    ``_awtrixng._tcp.local.`` is browsed, with IPv4 only, for ``timeout`` seconds,
+    and the whole time is always waited. The services that are found in that time
+    are resolved at the same time, and a service that is not resolved when the
+    time is up is dropped. Which interfaces are used, and when and how often the
+    multicast queries are sent, is decided by zeroconf. Nothing is sent to a
+    clock directly, and no HTTP request is made. A network without a clock that
+    advertises is not an error: the result is an empty list.
+
+    The result holds one ``DiscoveredClock`` for each address and port, at most
+    ``MAX_RESULTS`` (256), sorted by address and port. If two services have the
+    same address and port, the one whose instance name sorts first is kept.
+    ``id`` is the device id of the text record if it is a short printable text,
+    and ``hostname`` is the ``name`` entry of the text record, the target of the
+    service or the instance name, in that order. Every entry of the text record
+    is optional and untrusted, and anybody on the network can advertise any
+    service: the clocks are hints and not authenticated, so confirm one with
+    ``device.version()`` before you send it anything private. The result is not
+    merged with that of ``discover``.
+
+    ``ValueError`` is raised before anything is created if ``timeout`` is not a
+    number above 0 and at most 60. ``DiscoveryError`` is raised if zeroconf
+    cannot start, with the class of the cause only. If the task is cancelled,
+    zeroconf is closed and ``CancelledError`` is raised. This package logs
+    nothing, and its own errors hold no address and no value of a record. The
+    package zeroconf logs through its own logger ``zeroconf``, and a warning of it
+    can hold the text of an exception, so set the level of that logger as you
+    need. Nothing here was seen on a hardware clock.
+    """
+    _check_timeout(timeout)
+    api = _load_zeroconf()
+    try:
+        azc = api.AsyncZeroconf(ip_version=api.IPVersion.V4Only)
+    except (OSError, RuntimeError) as error:
+        raise _mdns_error(error) from error
+    try:
+        return await _browse(api, azc, timeout)
+    finally:
+        await azc.async_close()
