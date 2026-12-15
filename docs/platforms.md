@@ -2542,6 +2542,46 @@ been sent.
   mode, a login that is checked only after the whole upload, the Wi-Fi details
   taking effect, and the radio entries of an ESP32-S3 and a TC002.
 
+#### Firmware upload
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own and with made-up
+images, and checked by `tests/integration/test_maintenance_update_firmware.py`.
+The output of the probes is not part of the repository. Nothing here was seen on a
+TC001 or a TC002: the hardware transport refuses every request to `/update`, with
+every option. By the upstream description, which was not seen on a clock, the route
+takes one file in the field `firmware`; `updateImage` in the state names the file
+(`firmware-awtrix-ng.bin` on an ESP32, `firmware-awtrix-ng-s3-octal.bin` or
+`-quad.bin` on an ESP32-S3, `awtrix-ng-tc002.awup` on a TC002, empty on Linux); an
+ESP32 and an ESP32-S3 check the file, answer 200 `{"ok":true}` and restart, and
+drop the connection after a successful upload; a TC002 takes at most 8 MiB, answers
+200 with `applying`, installs and restarts, keeps the new version only after one
+minute of running, and reports the state of the update (`idle`, `applying`,
+`boot-pending`, `confirmed`, `failed`); the errors are 400 (`badRequest`,
+`wrongChip`, `invalidPackage`, `wrongTarget`), 401, 403, 409 (`notNewer`,
+`insufficientStorage`, `updateBusy`), 413 (`payloadTooLarge`, `insufficientMemory`),
+500 and 501.
+
+- The state had an empty `updateImage` and no `update` object.
+- `POST /update` answered 501 with the code `notSupported` for every name of the
+  field, every name and type of the file, an empty file, an empty body, a raw body,
+  a JSON body and two files, and so did GET, PUT, PATCH, DELETE and HEAD; OPTIONS
+  answered 204. A multipart body without parts answered 400 with no body. `/update/`,
+  `/UPDATE` and `/api/v1/update` were not found, while `/%75pdate` and a query were
+  answered like `/update`.
+- With the login on, a missing and a wrong login answered 401, also for a large body,
+  and the right one 501. A foreign `Origin` answered 403 `forbiddenOrigin`.
+- A request body of more than 8388608 bytes answered 413 `payloadTooLarge` and closed
+  the connection: files of 8388608, 8388609 and 9437184 bytes (bodies of 8388793,
+  8388794 and 9437369 bytes) were answered so, a file of 8387584 bytes with 501.
+- The version and the brightness were the same after the attempts. The uptime read
+  102 and 105 seconds before a `device.reboot()` call and 106 after it, so it did not
+  drop, and a lower uptime cannot show a restart there.
+- `maintenance.update_firmware` raised a plain `ApiError` with the status 501 and the
+  code `notSupported` on both clients, and the cached capabilities were dropped. That
+  it sends one read of the state and one upload is checked by a test. A call without confirmation raised
+  `ConfirmationRequiredError`, and a 9 MiB image raised `PayloadTooLargeError` from
+  the 413 of the clock.
+
 #### Log
 
 Seen on `awtrix-linux` 1.3.0 with probes in containers of their own, and checked by

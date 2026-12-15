@@ -2296,14 +2296,72 @@ transport refuses every request to `/api/v1/restore`.
 ### Firmware upload
 
 `maintenance.update_firmware(image, confirm=True)` uploads a firmware image to the
-clock, which installs it and restarts, and waits until the new version runs. It
-returns a `FirmwareUpdateResult` with `previous_version` and `version`. `image` is
-a path or the data as `bytes`, `bytearray` or `memoryview`. Nothing is sent, and no
-file is read, unless `confirm` is `True` itself.
+clock, which installs it and restarts, and waits until the new version runs. The
+image comes from the firmware project, and the library makes and checks none.
+`image` is a path (`str` or `os.PathLike`) or the data as `bytes`, `bytearray` or
+`memoryview`; a `str` is always a path, never the content, and a mistake of that
+kind shows as a `FileNotFoundError` whose message can hold the path. Nothing is
+sent, not even a read of the state, and no file is read, unless `confirm` is `True`
+itself, and `ConfirmationRequiredError` is raised for `False`, `1`, `"yes"`,
+`None` and a call without it. A firmware that does not run can leave the clock out
+of reach, and there is no way back.
+
+`device.state()` names the file that the clock takes as `update_image`. The upload
+is sent under the name of the file for a path and under the `update_image` for
+bytes (`firmware.bin` if the clock names none), and `filename` sets another name. A name that is not the `update_image` of the clock
+raises `ValueError` before anything is sent. A clock that names none, such as
+`awtrix-linux`, takes any name, and the check is left out. On a TC002, an image of
+more than 8 MiB raises `PayloadTooLargeError` before it is sent, by the upstream
+limit; the size is that of the bytes that are sent.
+
+The upload is sent once, with the `upload_timeout` of the client, and is never
+repeated. The errors of the clock are raised as they are, such as `ConflictError`
+(409), `BadRequestError` (400), `PayloadTooLargeError` (413) and `ApiError` for a
+501. A 5xx or a 400 that comes after the clock began to write can leave it
+changed. A connection that cannot be made raises `ConnectionFailed` or
+`RequestTimeout` with nothing sent. A connection that is lost after the upload
+started is no failure, as an ESP32 drops it when it has taken the file by the
+upstream description, and the call goes on to confirm. A write that fails at its
+first bytes cannot be told from a later one, so it is taken for a started upload,
+and the call then ends with `"not_confirmed"` after `timeout` if the clock did not
+change. A 200 that cannot be read raises `InvalidResponseError` with no
+confirmation, although the clock may have accepted the file.
+
+After the answer, the state of the clock is read every `interval` seconds, the
+first time at once, and `timeout` (300 seconds) counts from the end of the upload.
+The update is confirmed when the clock reports another version or a lower uptime
+than before, and the result is a `FirmwareUpdateResult` with `previous_version` and
+`version`; a version that was installed again shows by the uptime only, and the two
+are equal then. A connection that fails, a timeout, a busy clock and an answer that
+cannot be read keep it going, and any other error, such as a wrong login, is raised
+at once. `FirmwareUpdateError` has the reason `"failed"` if the clock reports the
+update state `failed` (a TC002 does by the upstream description), and
+`"not_confirmed"` if nothing was confirmed in time, with the last error as its
+cause. A `failed` that was reported before the upload does not count until the
+clock reported something else, was gone, or reports another release or error text,
+so one that stays as it was ends as `"not_confirmed"`. The error text of the clock
+is in `update_error` and never in the message; `previous_version` and `version` are
+in the `repr`.
+
+A confirmation proves a new version or a restart and no more. By the upstream
+description, a TC002 keeps a new version only after one minute of running, and a
+return to the old one after that is not waited for. The login and the Wi-Fi
+settings can differ afterwards. The cached capabilities are dropped when
+the upload has been sent and again when the call ends. The whole file is read into
+memory, and `bytes` are held twice while it is sent, `bytearray` and `memoryview`
+data three times. A call that is cancelled does not undo an upload that was sent.
 
 ```python
 result = clock.maintenance.update_firmware("firmware-awtrix-ng.bin", confirm=True)
+print(result.previous_version, result.version)
 ```
+
+On `awtrix-linux`, `update_image` is empty and there is no `update` object, and
+the upload was answered with 501 `notSupported`, so a call raised a plain
+`ApiError` with that status and code, and the cached capabilities were dropped; a
+test checks that it sends one read of the state and one upload. The success path, the confirmation and
+the states of a TC002 were not seen on any clock, and the hardware transport
+refuses every request to `/update`.
 
 ### Log
 
