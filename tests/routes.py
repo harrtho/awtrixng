@@ -66,6 +66,7 @@ from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.logs import get_logs
 from awtrixng._requests.maintenance import factory_reset_device, restore_backup
 from awtrixng._requests.notifications import dismiss_notification, send_notification
+from awtrixng._requests.script_host import get_script_host
 from awtrixng._requests.scripts import (
     delete_script_sound,
     delete_script_sounds,
@@ -384,5 +385,12 @@ ROUTES: Final = (
         "/api/v1/restore",
         restore_backup,
         {"data": b"PK", "filename": "backup.zip", "confirm": True},
+    ),
+    Route(
+        "F70",
+        "GET",
+        "/api/v1/scripthost",
+        get_script_host,
+        {"include_secrets": False},
     ),
 )

@@ -27,6 +27,7 @@ from awtrixng._resources.icons import AsyncIconsResource
 from awtrixng._resources.indicators import AsyncIndicatorsResource
 from awtrixng._resources.maintenance import AsyncMaintenanceResource
 from awtrixng._resources.notifications import AsyncNotificationsResource
+from awtrixng._resources.script_host import AsyncScriptHostResource
 from awtrixng._resources.scripts import AsyncScriptsResource
 from awtrixng._resources.settings import AsyncSettingsResource
 from awtrixng._resources.system import AsyncSystemResource
@@ -129,6 +130,7 @@ class AsyncAwtrixClient:
         self.indicators = AsyncIndicatorsResource(self)
         self.maintenance = AsyncMaintenanceResource(self)
         self.notifications = AsyncNotificationsResource(self)
+        self.script_host = AsyncScriptHostResource(self)
         self.scripts = AsyncScriptsResource(self)
         self.settings = AsyncSettingsResource(self)
         self.system = AsyncSystemResource(self)

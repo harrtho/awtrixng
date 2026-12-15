@@ -27,6 +27,7 @@ from awtrixng._resources.icons import IconsResource
 from awtrixng._resources.indicators import IndicatorsResource
 from awtrixng._resources.maintenance import MaintenanceResource
 from awtrixng._resources.notifications import NotificationsResource
+from awtrixng._resources.script_host import ScriptHostResource
 from awtrixng._resources.scripts import ScriptsResource
 from awtrixng._resources.settings import SettingsResource
 from awtrixng._resources.system import SystemResource
@@ -118,6 +119,7 @@ class AwtrixClient:
         self.indicators = IndicatorsResource(self)
         self.maintenance = MaintenanceResource(self)
         self.notifications = NotificationsResource(self)
+        self.script_host = ScriptHostResource(self)
         self.scripts = ScriptsResource(self)
         self.settings = SettingsResource(self)
         self.system = SystemResource(self)

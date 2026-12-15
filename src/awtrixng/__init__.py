@@ -26,6 +26,7 @@ from awtrixng._resources.notifications import (
     AsyncNotificationsResource,
     NotificationsResource,
 )
+from awtrixng._resources.script_host import AsyncScriptHostResource, ScriptHostResource
 from awtrixng._resources.scripts import (
     AsyncScriptSoundsResource,
     AsyncScriptsResource,
@@ -192,6 +193,7 @@ __all__ = [
     "AsyncIndicatorsResource",
     "AsyncMaintenanceResource",
     "AsyncNotificationsResource",
+    "AsyncScriptHostResource",
     "AsyncScriptSoundsResource",
     "AsyncScriptsResource",
     "AsyncSettingsResource",
@@ -305,6 +307,7 @@ __all__ = [
     "ScriptError",
     "ScriptErrorInfo",
     "ScriptHostOffer",
+    "ScriptHostResource",
     "ScriptHostStatus",
     "ScriptMeta",
     "ScriptNeed",

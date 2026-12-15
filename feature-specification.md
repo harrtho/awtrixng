@@ -421,7 +421,7 @@ unreachable, so the documentation must warn about it.
 
 | ID | Feature | Operation | Python | Platforms | Phase |
 | --- | --- | --- | --- | --- | --- |
-| F70 | Script host status | `GET /api/v1/scripthost` | `script_host.status()` | E, S | 7 |
+| F70 | Script host status | `GET /api/v1/scripthost` | `script_host.status()` | E, S, L | 7 |
 | F71 | Script host actions (pairing key only) | `POST /api/v1/scripthost/act` | `script_host.act()` | E, S | 7, optional |
 | F72 | Gamepad state | `GET /api/v1/gamepad` | `gamepad.state()` | T | 7 |
 | F73 | Pair a gamepad | `POST /api/v1/gamepad/pair` | `gamepad.pair()` | T | 7 |

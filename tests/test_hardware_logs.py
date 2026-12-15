@@ -156,7 +156,16 @@ def test_the_paths_near_the_log_are_not_caught_by_the_rule(
 
 
 def test_the_log_is_a_feature_that_is_never_read() -> None:
-    assert NEVER_READ_FEATURES == {"F08", "F56", "F58", "F60", "F64", "F65", "F67"}
+    assert NEVER_READ_FEATURES == {
+        "F08",
+        "F56",
+        "F58",
+        "F60",
+        "F64",
+        "F65",
+        "F67",
+        "F70",
+    }
     assert "F08" not in REFUSED_FEATURES | REVERSIBLE_FEATURES
     assert "F08" not in {feature for _, _, feature in transport._WRITE_ROUTES}
     assert not any(
