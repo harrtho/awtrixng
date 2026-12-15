@@ -2361,6 +2361,10 @@ every request below `/api/v1/device/`, with every option.
   `hostname`, answered 200 with 50 keys and no `wifiPass`. The values were stored.
 - A `PUT` without `wifiPass` kept the stored password, also when `wifiSsid`
   changed. An empty `wifiPass` was ignored. A `wifiPass` alone replaced it.
+  So the password of an earlier setup stays in use for a new network name when
+  `system.configure_wifi()` is called with a password of `None`. A clock in setup
+  mode does the same for an empty `wifiPass` by the upstream description, which
+  was not seen, as `awtrix-linux` has no setup mode.
 - A `hostname` was stored as it was sent: `kitchen`, `kitchen.local`, capitals,
   spaces, dots, an umlaut, a hyphen at both ends, 100 characters and an empty text.
 - A `wifiSsid` of 32, 33 and 64 bytes, and of an umlaut repeated up to 40 bytes,

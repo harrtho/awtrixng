@@ -775,18 +775,57 @@ What was seen on `awtrix-linux` is in
 
 ### Setting up a new clock
 
-`system.configure_wifi(ssid, password, hostname=None, reboot=True)` stores the
-Wi-Fi network of a clock that is in setup mode, and restarts it. It sends one
-`PUT` to `/api/v1/system` with `wifiSsid`, `wifiPass` and `hostname`, which are
+`system.configure_wifi(ssid, password, *, hostname=None, reboot=True)` stores the
+Wi-Fi network of a clock and, unless `reboot` is `False`, asks it to restart. It
+sends one `PUT` to `/api/v1/system` with `wifiSsid`, `wifiPass` and `hostname`,
 the only fields that a clock in setup mode takes by the upstream description,
-and then `POST /api/v1/device/reboot`. A `password` of `None` is an open network:
-`wifiPass` is not sent, and the clock keeps the password that it holds. A
-`password` that is empty raises `ValueError`. Nothing here was seen on a hardware
-clock, and `awtrix-linux` has no setup mode.
+and then `POST /api/v1/device/reboot`. The restart is not asked for after an
+error of the `PUT`. If the restart fails, the values are stored and the call can
+be repeated. The method returns `None` and does not wait.
+
+The flow of a new clock, by the upstream description:
+
+1. A client for the setup address (`192.168.4.1` upstream says) calls
+   `system.wifi_scan()` to list the networks that the clock sees.
+2. `system.configure_wifi()` stores the chosen network, and the clock restarts.
+3. The clock then has another address. It is found again by `hostname` with
+   `.local`, by a discovery, or in the router.
+4. A new client for that address calls `device.wait_until_online()`. On the old
+   client the call raises `ForbiddenError`, as the upstream description says
+   that the setup mode answers 403 to `/api/v1/version`.
 
 ```python
+networks = clock.system.wifi_scan()
 clock.system.configure_wifi("net-a", "made-up-password", hostname="kitchen")
+# The clock restarts, and is found again at its new address.
+new_clock = AwtrixClient("kitchen.local")
+version = new_clock.device.wait_until_online()
 ```
+
+`password` has no default. `None` is an open network: `wifiPass` is not sent,
+and the clock keeps the password that it holds. A stored password survives such
+a call, as the clock ignores an empty one and a `PUT` cannot clear a secret.
+Only a factory reset or a restore clears it, so a clock that was set up before
+can still join the new network with the old password. An empty `password`
+raises `ValueError`. The hotspot of the setup mode is open by the upstream
+description, so anyone in range can change the settings, and a login that is
+configured applies there too.
+
+By the upstream description a TC002 starts to connect on its own after the
+`PUT`, so `reboot=False` suits it, while the ESP32 and S3 families only store
+the values until they restart. The library does not look at the platform. The
+checks of `ssid` (1 to 32 bytes in UTF-8), `hostname` (one DNS label of 1 to 32
+characters, no `.local`), `reboot` (a `bool`) and the body (at most 1024 bytes)
+raise `ValueError` before anything is sent and are in the table of refusals
+below. A cancelled asynchronous call can leave the `PUT` sent without the
+restart.
+
+`awtrix-linux` has no setup mode and no Wi-Fi interface. It stored the three
+values, kept the stored password when `wifiPass` was left out or empty,
+restarted its program on the request, and kept the values after the restart. The
+setup mode itself was not seen, and nothing here was seen on a hardware clock.
+The details are in
+[`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
 ### Audio state and radio stations
 
