@@ -16,7 +16,13 @@ if TYPE_CHECKING:
     from zeroconf import IPVersion, ServiceStateChange
     from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo, AsyncZeroconf
 
-__all__ = ["DiscoveredClock", "discover", "discover_async", "discover_mdns_async"]
+__all__ = [
+    "DiscoveredClock",
+    "discover",
+    "discover_async",
+    "discover_mdns",
+    "discover_mdns_async",
+]
 
 # The port that a clock listens on for the request, and the port that it sends
 # its answer to, by the upstream description.
@@ -605,3 +611,25 @@ async def discover_mdns_async(timeout: float = 2.0) -> list[DiscoveredClock]:
         return await _browse(api, azc, timeout)
     finally:
         await azc.async_close()
+
+
+def discover_mdns(timeout: float = 2.0) -> list[DiscoveredClock]:
+    """Return the clocks of the local network that advertise themselves by mDNS.
+
+    The blocking form of ``discover_mdns_async``, with the same argument, the same
+    result and the same errors, which ``discover_mdns_async`` describes. It runs
+    that coroutine in an event loop of its own, and blocks for ``timeout``
+    seconds. Async code uses ``discover_mdns_async``: called in a thread that
+    runs an event loop, this raises ``DiscoveryError`` before anything is
+    created. Nothing here was seen on a hardware clock.
+    """
+    _check_timeout(timeout)
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        pass
+    else:
+        raise DiscoveryError(
+            "discover_mdns cannot run inside an event loop, use discover_mdns_async"
+        )
+    return asyncio.run(discover_mdns_async(timeout))
