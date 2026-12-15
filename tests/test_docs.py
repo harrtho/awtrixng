@@ -105,6 +105,7 @@ from awtrixng._requests.limits import LARGE_LIMIT, check_size, payload_too_large
 from awtrixng._requests.logs import get_logs
 from awtrixng._requests.maintenance import factory_reset_device, restore_backup
 from awtrixng._requests.notifications import dismiss_notification, send_notification
+from awtrixng._requests.script_host import get_script_host
 from awtrixng._requests.scripts import (
     delete_script_sound,
     delete_script_sounds,
@@ -1684,6 +1685,19 @@ _CASES: list[_Case] = [
         "`discover_mdns()` or `discover_mdns_async()` without the package `zeroconf`",
         lambda: _discover_mdns_without_zeroconf(),
         ImportError,
+    ),
+    # Script host.
+    *(
+        (
+            "An `include_secrets` of `script_host.status` that is no `bool`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: get_script_host(include_secrets=_bad(1)),
+            lambda: get_script_host(include_secrets=_bad("yes")),
+            lambda: get_script_host(include_secrets=_bad(None)),
+        )
     ),
     # Size.
     ("A request body of more than 2 MiB", _too_large, PayloadTooLargeError),

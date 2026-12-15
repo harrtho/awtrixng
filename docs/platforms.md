@@ -96,6 +96,7 @@ a restart of its container:
 | F67 | `GET /api/v1/system/wifi-scan` | scans for Wi-Fi networks; per upstream, not seen on awtrix-linux, it answers that it is scanning until it has the list, which it delivers once; the hardware tests never send it |
 | F68 | `POST /update` | uploads a firmware image, which the clock installs before it restarts; the install was not seen, and awtrix-linux answered 501 to every upload of a size that it takes; the hardware tests never send it |
 | F69 | `POST /api/v1/restore` | restores a backup ZIP file, entry by entry, and answers with the counts of what was applied and with warnings; the hardware tests never send it |
+| F70 | `GET /api/v1/scripthost` | reads the status of the script host that the clock is paired with: the mode, the address, the state of the link and the offers, and the pairing key for the query `secrets=1`; experimental; the hardware tests never send it |
 
 - Round trip of a script, checked by
   `tests/integration/test_scripts_round_trip.py`. A script with two settings
@@ -2832,6 +2833,52 @@ starts with `/api/v1/logs`, with every option.
   upstream description says. The counter, the size of the ring and the cut of a line
   were not seen on a clock.
 
+#### Script host
+
+EXPERIMENTAL. Seen on `awtrix-linux` 1.3.0 with probes in containers of their own,
+and checked by `tests/integration/test_script_host.py`. The output of the probes is
+not part of the repository, and the pairing key was compared by its SHA-256 and
+never printed. Nothing here was seen on a TC001, an ESP32 or a TC002: the hardware
+transport refuses every request to a path that starts with `/api/v1/scripthost`,
+with every option.
+
+- Platform rule. `script_host.status` is sent to the platforms `esp32`, `esp32s3`
+  and `linux` and refused locally on `tc002` with `UnsupportedFeatureError`, before
+  any request. A platform that is not known is let through, and no capability flag
+  is needed. This is the upstream description of the platforms, not seen on a clock.
+- A new program answered 200 with `application/json` and exactly the keys `mode`,
+  `host`, `link` and `offers`, in this order, with `"off"`, an empty text, `"off"` and
+  an empty list. The query `secrets` made no difference while no host was paired.
+- After a pairing with `system.update` (`script_host` and `script_host_key`), `mode`
+  was `"remote"` and `host` the address at once, and `link` stayed `"off"` until the
+  program was restarted. The upstream description says that the link is made at the
+  start. After the restart, a host that does not resolve (`host.invalid:9` and
+  `host.invalid`) gave `"notFound"` and a host that refuses the connection
+  (`127.0.0.1:9`) gave `"down"`. With the scripts switched off and a host paired,
+  `link` was `"off"`. After the pairing was removed, `mode` was `"off"` and `host` empty at once,
+  the link kept its last value until the next restart, and then it was `"off"`.
+  `offers` was empty in every state.
+- `key` was absent without the query. With `secrets=1` it was the key that was set,
+  by its digest. The clock gave it for `secrets=0`, for an empty value, for
+  `secrets=true` and for a repeated `secrets`, but not for `SECRETS=1`. The library
+  sends `secrets=1` for `True` and no query for `False`.
+- A request with the query `secrets` and an `Origin` of another site, a
+  `Sec-Fetch-Site` of `cross-site` or `same-site`, or the origin `null` was answered
+  with 403 and the code `forbiddenOrigin` ("only from this device's web page"),
+  which raises `ForbiddenError`. The same requests without the query were answered
+  with 200, and a `Sec-Fetch-Site` of `same-origin` or `none`, or an `Origin` of the
+  clock itself, with 200 and the key. `/api/v1/system?secrets=1` was answered in the
+  same way. The library sends neither header.
+- With the login switched on, a request without a login was answered with 401, with
+  and without the query, and the right login with 200.
+- `POST`, `PUT`, `PATCH` and `DELETE` were answered with 405 and `allowed: GET`,
+  `HEAD` with 405 and an empty body, and `OPTIONS` with 204. A path with a slash at
+  the end and one in another case were answered with 404.
+- Not seen: the values `"resolving"` and `"up"` of `link`, a script host that was
+  found and so an `offers` that is not empty (at most 4 entries, each heard in the
+  last 90 seconds, by the upstream description). They are as the upstream
+  description says. Nothing of this was seen on an ESP32 or a TC002.
+
 ### Observed by hand
 
 No test checks the following.
@@ -3494,6 +3541,11 @@ reboot, the sleep and the factory reset was seen on `awtrix-linux` only.
 No hardware test reads the log: the hardware transport refuses every request to a
 path that starts with `/api/v1/logs` (F08) with every option, whatever its method,
 body or query. What is known about the log was seen on `awtrix-linux` only.
+
+No hardware test reads the status of the script host: the hardware transport
+refuses every request to a path that starts with `/api/v1/scripthost` (F70) with
+every option, whatever its method, body or query. What is known about the script
+host was seen on `awtrix-linux` only.
 
 What no hardware test does on a clock, as the hardware transport refuses it with
 every option:

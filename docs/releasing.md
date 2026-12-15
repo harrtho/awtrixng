@@ -197,6 +197,11 @@ Run these on the commit that you will tag, in this order.
    method, body or query. What is known about the log was seen on `awtrix-linux`
    only.
 
+   No hardware test reads the status of the script host: the hardware transport
+   refuses every request to a path that starts with `/api/v1/scripthost` (F70)
+   with every option, whatever its method, body or query. What is known about the
+   script host was seen on `awtrix-linux` only.
+
 4. The example of section 3.3 of the specification, on the TC001 and on the
    TC002. It is one of the hardware tests, and it is sent without its sound. It
    was seen on the TC001 and the TC002 on 2026-12-07.

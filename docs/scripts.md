@@ -165,6 +165,32 @@ fails, the script is already gone and its sounds are left. Both requests answer
 200 when nothing is left, so the call can be repeated. See
 [Sounds of a script](../README.md#sounds-of-a-script).
 
+## Status of the script host
+
+**Experimental.** A clock can run its scripts on a script host that it is paired
+with. `script_host.status()` reads the mode, the address, the state of the link and
+the script hosts that were heard, and returns a `ScriptHostStatus`. The route
+follows the upstream description and may still change.
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    status = clock.script_host.status()
+    print(status.mode, status.host, status.link, len(status.offers))
+```
+
+`mode` is `"off"` or `"remote"`, and `link` is `"off"`, `"resolving"`, `"notFound"`,
+`"down"` or `"up"`. Both are plain texts. The pairing key is read only with
+`include_secrets=True`, and is a `SecretStr` that shows a mask in `repr`, `str`
+and the dumps. The method is not available for a `tc002`, which raises
+`UnsupportedFeatureError` before anything is sent. A pairing that was set with
+`system.update` showed in `mode` and `host` at once on `awtrix-linux`, and in
+`link` after the next restart only. The values `"resolving"` and `"up"` and the
+offers were not seen. No hardware test reads the status: the transport of the
+hardware tests refuses the path. See [Script host](../README.md#script-host) and
+"Script host" in [platforms.md](platforms.md).
+
 ## Errors
 
 An error answer raises an `ApiError` or a subclass: `NotFoundError` for a script

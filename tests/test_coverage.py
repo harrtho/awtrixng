@@ -313,6 +313,14 @@ _LOGS_SENTENCE = (
 )
 
 
+_SCRIPT_HOST_SENTENCE = (
+    "No hardware test reads the status of the script host: the hardware transport "
+    "refuses every request to a path that starts with `/api/v1/scripthost` (F70) "
+    "with every option, whatever its method, body or query. What is known about the "
+    "script host was seen on `awtrix-linux` only."
+)
+
+
 @pytest.mark.parametrize("page", _PAGES)
 def test_the_sentence_about_the_scripts_follows_the_block_on_every_page(
     page: str,
@@ -361,3 +369,14 @@ def test_the_guide_of_the_scripts_has_no_table_of_refusals() -> None:
     guide = (_ROOT / "docs" / "scripts.md").read_text(encoding="utf-8")
 
     assert "| Input | Error |" not in guide
+
+
+@pytest.mark.parametrize("page", _PAGES)
+def test_the_sentence_about_the_script_host_follows_the_one_about_the_log(
+    page: str,
+) -> None:
+    """Check that no hardware test reads the script host, beside the log sentence."""
+    text = " ".join((_ROOT / page).read_text(encoding="utf-8").split())
+    start = text.index(_LOGS_SENTENCE) + len(_LOGS_SENTENCE)
+
+    assert text[start:].lstrip().startswith(_SCRIPT_HOST_SENTENCE)

@@ -62,10 +62,14 @@ clocks of a network by a UDP broadcast (`awtrixng.discovery.discover`) and by
 mDNS (`awtrixng.discovery.discover_mdns`, which needs the extra `awtrixng[mdns]`),
 and both have an asynchronous form.
 
-The rest of the API of the firmware is not covered yet, for example playing an
-audio clip and the features that are specific to a platform. By the rules of
-semantic versioning, the interface can change between versions as long as the
-major version is 0.
+The status of the script host (`script_host.status`) belongs to the next version.
+It is experimental, as it follows the upstream description and was seen on
+`awtrix-linux` only.
+
+The rest of the API of the firmware is not covered yet, for example the gamepad
+and the features that are specific to a platform. By the rules of semantic
+versioning, the interface can change between versions as long as the major
+version is 0.
 
 Most of the features were seen on `awtrix-linux`, the firmware as a Linux
 program, and not on a clock. On a TC001 and a TC002, the owner reported that the
@@ -78,10 +82,10 @@ about the audio and the files was seen on `awtrix-linux` only. It has no audio
 output, so no sound was played or heard, and no hardware test plays or stops a
 sound. Everything about the scripts was seen on `awtrix-linux` only, and no
 hardware test reads or writes a script. Everything about the system, the
-restart, the reset, the restore, the firmware upload and the log was seen on
-`awtrix-linux` only, and no hardware test reads or sends any of it, and nothing
-about the discovery was seen on a clock. Six hardware tests that only read the
-audio, the melodies, the MP3 files, the files and the icons were run on
+restart, the reset, the restore, the firmware upload, the log and the script host
+was seen on `awtrix-linux` only, and no hardware test reads or sends any of it,
+and nothing about the discovery was seen on a clock. Six hardware tests that only
+read the audio, the melodies, the MP3 files, the files and the icons were run on
 2026-12-13 with version 0.4.0, and the owner reported that they passed on a
 TC001 and a TC002, see Hardware tests below. See
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md)
@@ -2267,6 +2271,8 @@ last column says where to read more.
 | A `scripts.sounds.upload` of bytes without a `sound`, of a path whose stem is no valid name, and of a `source` that is neither a path nor `bytes`, `bytearray` or `memoryview` | `ValueError` | A choice of this library: the name of the file is the name that the script plays it by, and a `str` is never read as content. | Sounds of a script |
 | A `sounds` of `scripts.remove` that is no `bool` | `ValueError` | A choice of this library: the call deletes the sounds by default, so a value such as `0` or `"no"` must not be read as a decision. | Sounds of a script |
 | A body of `scripts.update_data` or `scripts.update_config` of more than 2 MiB, or of more than 8192 bytes for the platforms `esp32` and `esp32s3` | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took a body of 8 MiB (8388608 bytes) and answered 413 for 8388609. | Connections, Data of a script and shared values |
+| **Script host** | | | |
+| An `include_secrets` of `script_host.status` that is no `bool`, such as `1`, `"yes"` or `None` | `ValueError` | A choice of this library: awtrix-linux took every value of `secrets` as a yes, so a value that only looks false must not be sent. | Script host |
 | **Size** | | | |
 | A request body of more than 2 MiB, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3`, but not an MP3 upload or a file upload, which have no limit here | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took more. | Connections |
 
@@ -2779,6 +2785,86 @@ numbering that began at 0 again after a restart, and the iterator that went on
 across a restart without repeating a line. Nothing was seen on a clock, and the
 setup mode and the seconds since the start were not seen either.
 
+### Script host
+
+**EXPERIMENTAL.** `script_host.status()` reads the status of the script host that
+the clock is paired with, and returns a `ScriptHostStatus`. The route and its
+answer follow the upstream description and may still change. It is not the field
+`script_host` of `SystemConfig`, which holds the address that is set.
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    status = clock.script_host.status()
+    status.mode  # "off" or "remote"
+    status.host  # the address of the script host, empty without one
+    status.link  # "off", "resolving", "notFound", "down" or "up"
+    status.offers  # list[ScriptHostOffer]: name, address and port
+    key = clock.script_host.status(include_secrets=True).key  # SecretStr | None
+```
+
+`mode` is `"off"` without a script host and `"remote"` with one. `link` is the
+state of the connection to it. Both are plain texts, so that a new value of a
+newer firmware does not break the reading. `offers` lists the script hosts that
+announced themselves to the clock: by the upstream description at most 4, each
+heard in the last 90 seconds. All four fields are required, and an answer that
+lacks one, or holds one of another type, raises `InvalidResponseError` with a
+message that shows no value.
+
+The pairing key is in `key` only while `mode` is `"remote"`, the key is not empty
+and `include_secrets=True` was given. It is a `SecretStr`: `repr`, `str` and the
+dumps show a mask, the logs of the library and the messages of its errors hold
+none, and `get_secret_value()` is the deliberate way to the text. An unknown key
+of the answer that names a secret is hidden the same way, also in an offer.
+`include_secrets` can only be given by keyword and must be a `bool`, or
+`ValueError` is raised before a request is sent, with a message that names the
+argument and never the value. With `False`, which is the default, the request has
+no query. With `True` the query is `secrets=1`, which the INFO log of `httpx`
+writes with the rest of the URL. That shows that the key was asked for, not the
+key. The clock took every value of `secrets` as a yes, so `secrets=0` is never
+sent.
+
+The platform must be an `esp32`, an `esp32s3` or `linux`: for a `tc002`,
+`UnsupportedFeatureError` is raised before the request is sent, and a platform
+that is not known is let through. No capability flag is needed. A wrong login
+raises `AuthenticationError`, and a busy clock (503) is asked again.
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own, and checked by
+`tests/integration/test_script_host.py`:
+
+- Before a pairing the answer was `{"mode": "off", "host": "", "link": "off",
+  "offers": []}`, with these keys in this order, and the query `secrets` made no
+  difference.
+- After a pairing with `system.update`, `mode` and `host` changed at once, and
+  `link` stayed `"off"` until the program was restarted. The upstream description
+  says that the link is made at the start. After the restart, a host that does not
+  resolve (`host.invalid:9` and `host.invalid`) gave `"notFound"` and a host that
+  refuses the connection (`127.0.0.1:9`) gave `"down"`. With the scripts switched
+  off and a host paired, `link` was `"off"`. After the pairing was removed, `mode`
+  was `"off"` at once and `link` went back to `"off"` after the next restart.
+  `offers` was empty in every state.
+- The key that was set was read back with `include_secrets=True` and compared by its
+  SHA-256, and it was absent without it. The clock gave it for `secrets=1`,
+  `secrets=0`, an empty value and `secrets=true`, but not for `SECRETS=1`.
+- A request for the key with an Origin header of another site, with `Sec-Fetch-Site` of
+  `cross-site` or `same-site`, or with the origin `null` was answered with 403 and
+  the code `forbiddenOrigin`, which raises `ForbiddenError`. The same requests
+  without the query were answered with 200. The library sends neither header, so
+  this is not expected in normal use.
+- With the login switched on, a request without a login was answered with 401.
+  `POST`, `PUT`, `PATCH` and `DELETE` were answered with 405, `HEAD` with 405 and no
+  body, and a slash at the end and another case of the path with 404.
+
+Not seen, and as the upstream description says: the values `"resolving"` and `"up"`
+of `link`, a script host that is found, and so a non-empty `offers`. Nothing was
+seen on a TC001, an ESP32 or a TC002. The hardware transport refuses every request
+to a path that starts with `/api/v1/scripthost`, with every option, so no hardware
+test reads the status. A check by hand with a real script host is in
+[`docs/manual-checks.md`](https://github.com/harrtho/awtrixng/blob/main/docs/manual-checks.md),
+and a short guide is in
+[`docs/scripts.md`](https://github.com/harrtho/awtrixng/blob/main/docs/scripts.md).
+
 ### Waiting until the clock is online
 
 `device.wait_until_online()` polls `GET /version` until the clock answers, and
@@ -3166,6 +3252,11 @@ reboot, the sleep and the factory reset was seen on `awtrix-linux` only.
 No hardware test reads the log: the hardware transport refuses every request to a
 path that starts with `/api/v1/logs` (F08) with every option, whatever its method,
 body or query. What is known about the log was seen on `awtrix-linux` only.
+
+No hardware test reads the status of the script host: the hardware transport
+refuses every request to a path that starts with `/api/v1/scripthost` (F70) with
+every option, whatever its method, body or query. What is known about the script
+host was seen on `awtrix-linux` only.
 
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.

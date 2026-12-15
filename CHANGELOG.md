@@ -56,6 +56,37 @@ All notable changes to this package are listed here. The format follows
   route in the table of routes, and the rows of the table under Inputs that the
   library refuses.
 
+#### Script host status (experimental)
+
+- `script_host.status(*, include_secrets=False)` on both clients reads the status
+  of the script host that the clock is paired with, and returns a
+  `ScriptHostStatus` with `mode`, `host`, `link`, `offers` (a list of
+  `ScriptHostOffer` with `name`, `address` and `port`) and, only while `mode` is
+  `"remote"`, the key is not empty and `include_secrets=True`, the pairing key as a
+  `SecretStr`. The route and its answer follow the upstream description and may
+  still change. `mode` and `link` are plain texts, an unknown key that names a
+  secret is hidden like those of `SystemConfig`, and the key is in no log record,
+  `repr` or message of an error. `include_secrets` must be a `bool` (`ValueError`
+  otherwise), and the query `secrets=1` is sent only for `True`, as the clock took
+  every value of `secrets` as a yes.
+- The platforms are `esp32`, `esp32s3` and `linux`: `UnsupportedFeatureError` is
+  raised for a `tc002` before anything is sent, a platform that is not known is
+  let through, and no capability flag is needed.
+- `awtrix-linux` answered `mode` `"off"` with `link` `"off"` before a pairing, and
+  after a restart `"remote"` with `"notFound"` for a host that does not resolve and
+  `"down"` for one that refuses the connection. `link` stayed `"off"` after the
+  pairing until that restart, and `offers` was empty in every state. A request for
+  the key that came with an `Origin` of another site was answered with 403
+  (`ForbiddenError`). The values `"resolving"` and `"up"` and a non-empty `offers`
+  are the upstream description and were not seen. Nothing was seen on an ESP32, a
+  TC001 or a TC002.
+- The hardware transport always refuses every request to a path that starts with
+  `/api/v1/scripthost`, with every option. No hardware test reads the status.
+- The section Script host in the README, `docs/scripts.md` and `docs/platforms.md`,
+  a step in `docs/manual-checks.md` for a clock with a real script host, the row of
+  the route in the table of routes, and the row of the table under Inputs that the
+  library refuses.
+
 ## [0.5.0] - 2026-12-15
 
 This release adds the system and its maintenance: reading and changing the

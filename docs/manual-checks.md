@@ -1,8 +1,9 @@
 # Manual checks on a TC001 and a TC002
 
 This page is a checklist for the owner of a TC001 and a TC002 who wants to run
-the read-only steps of the system configuration, the Wi-Fi scan, the log and the
-discovery by hand, and one reboot. It is not run by any test, agent or CI job.
+the read-only steps of the system configuration, the Wi-Fi scan, the log, the
+status of the script host and the discovery by hand, and one reboot. It is not
+run by any test, agent or CI job.
 *Upstream* is the documentation of the firmware.
 
 Nothing on this page was seen on a TC001 or a TC002. What each step is expected
@@ -15,15 +16,16 @@ in [platforms.md](platforms.md).
 - No agent and no CI job runs any step of this page. A person runs each one, with
   the clock in sight.
 - The hardware transport of the hardware tests refuses the system configuration,
-  the Wi-Fi scan, the log and the device routes with every option, and that is
-  intended. These steps are run by hand with an ordinary `AwtrixClient` in a
-  session of Python, outside `tests/hardware` and outside its guard, one clock at
-  a time.
+  the Wi-Fi scan, the log, the script host and the device routes with every
+  option, and that is intended. These steps are run by hand with an ordinary
+  `AwtrixClient` in a session of Python, outside `tests/hardware` and outside its
+  guard, one clock at a time.
 - Never run a factory reset, a firmware upload, a restore or a change of the system
   configuration from automation. This page contains none of them.
-- The output of the system configuration, the scan and the log is private. It can
-  hold the names of networks, addresses, logins, the host of the MQTT broker and
-  the output of scripts. It is not pasted into an issue, a pull request, a chat or
+- The output of the system configuration, the scan, the log and the status of the
+  script host is private. It can hold the names of networks, addresses, logins, the
+  host of the MQTT broker, the address of the script host and the output of
+  scripts. It is not pasted into an issue, a pull request, a chat or
   a file of the repository, and only what is not private is written into
   `docs/platforms.md`, such as which keys were present and the number of lines.
 - The address of a clock is kept out of every note.
@@ -67,9 +69,25 @@ holds only the clocks of the owner.
    were found and which fields were present, and confirm each with
    `device.version()`.
 
+## Script host
+
+This step needs a clock that is paired with a real script host, which the
+firmware calls remote mode. It is not part of the hardware tests: the hardware
+transport refuses every request to a path that starts with `/api/v1/scripthost`, so
+this step is a check by hand with an ordinary `AwtrixClient`, outside
+`tests/hardware`. It only reads. A `tc002` is refused by the library with
+`UnsupportedFeatureError`, as the status of the script host is for the platforms
+`esp32`, `esp32s3` and `linux`.
+
+8. `script_host.status()`. By the upstream description the status holds `mode`,
+   `host`, `link` and `offers`. Note the `mode` (`"remote"` expected with a script
+   host), whether the `link` was `"up"`, and the number of entries of `offers` with
+   the fields that they had. The `host`, the names and the addresses are private and
+   are not written down. The key is not read by this step.
+
 ## By hand only
 
-8. `device.reboot()`, followed by `device.wait_until_online()` on a new call. By
+9. `device.reboot()`, followed by `device.wait_until_online()` on a new call. By
    the upstream description the clock restarts, and it is expected to be away for
    seconds. Note whether the clock came back, after how long and at the same
    address.
