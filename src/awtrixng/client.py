@@ -15,7 +15,7 @@ from awtrixng._requests.limits import (
     SizeCheck,
     check_size,
     payload_too_large,
-    takes_large_body,
+    takes_body,
 )
 from awtrixng._requests.requirements import is_met, unsupported
 from awtrixng._resources.apps import AppsResource
@@ -181,12 +181,13 @@ class AwtrixClient:
     ) -> None:
         """Raise ``PayloadTooLargeError`` if the clock cannot take the body.
 
-        Nothing is sent then. Only a body between the two limits needs the
+        Nothing is sent then. Only a body above 8192 bytes needs the
         platform of the clock, which is read once and cached. If it cannot be
-        read because the clock answers with an error, the request is sent, so
-        that the clock decides. A request that fails to connect fails here as it
-        would later. A request without a body is never checked, so the request
-        for the capabilities does not need a check of its own.
+        read because the clock answers with an error, a body of up to 2 MiB is
+        sent, so that the clock decides, and a larger one is not. A request that
+        fails to connect fails here as it would later. A request without a body
+        is never checked, so the request for the capabilities does not need a
+        check of its own.
         """
         content = arguments["content"]
         if content is None:
@@ -203,9 +204,12 @@ class AwtrixClient:
             try:
                 capabilities = self._capabilities()
             except (ApiError, InvalidResponseError):
-                return
-        if not takes_large_body(capabilities.platform.id):
-            raise payload_too_large(policy, size, capabilities.platform.id)
+                if takes_body(None, size):
+                    return
+                raise payload_too_large(policy, size) from None
+        platform = capabilities.platform.id
+        if not takes_body(platform, size):
+            raise payload_too_large(policy, size, platform)
 
     def _capabilities(self, *, refresh: bool = False) -> Capabilities:
         """Return what the clock offers.

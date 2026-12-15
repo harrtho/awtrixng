@@ -552,13 +552,13 @@ async def test_a_body_above_the_small_limit_is_sent_to_a_large_clock(
 
 
 async def test_a_body_above_two_mebibytes_is_refused(connect: Connect) -> None:
-    handler = _Clock()
+    handler = _CapableClock(TC002_CAPABILITIES)
     clock = connect(handler)
 
     with pytest.raises(PayloadTooLargeError):
         await _push(clock, PushedApp(text="a" * LARGE_LIMIT))
 
-    assert handler.requests == []
+    assert [r.url.raw_path for r in handler.requests] == [_CAPABILITIES]
 
 
 _MANY = [PushedApp(text="a"), PushedApp(text="b", lifetime_ms=1000)]
@@ -823,13 +823,13 @@ async def test_a_list_above_the_small_limit_is_sent_to_a_large_clock(
 
 
 async def test_a_list_above_two_mebibytes_is_refused(connect: Connect) -> None:
-    handler = _Clock()
+    handler = _CapableClock(TC002_CAPABILITIES)
     clock = connect(handler)
 
     with pytest.raises(PayloadTooLargeError):
         await _push_many(clock, _list_of_size(LARGE_LIMIT + 1))
 
-    assert handler.requests == []
+    assert [r.url.raw_path for r in handler.requests] == [_CAPABILITIES]
 
 
 async def _list(clock: Driver) -> list[AppInfo]:

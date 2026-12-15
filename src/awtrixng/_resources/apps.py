@@ -270,8 +270,8 @@ class AppsResource:
         an answer of 400 left the earlier state as it was. By the upstream
         documentation, and not seen on a clock, a body is limited to 8192
         bytes on an ESP32. A body beyond the limit of the clock is refused with
-        ``PayloadTooLargeError``, before it is sent, and so is one beyond the
-        2 MiB that the client sends at most.
+        ``PayloadTooLargeError``, before it is sent, and so is one beyond 2 MiB
+        for a platform other than ``linux``.
 
         ``ValueError`` is raised, and nothing is sent, for a ``disabled`` or an
         ``order`` that is not a list or a tuple (a text, a set, a dict and a
@@ -651,8 +651,8 @@ class AsyncAppsResource:
         an answer of 400 left the earlier state as it was. By the upstream
         documentation, and not seen on a clock, a body is limited to 8192
         bytes on an ESP32. A body beyond the limit of the clock is refused with
-        ``PayloadTooLargeError``, before it is sent, and so is one beyond the
-        2 MiB that the client sends at most.
+        ``PayloadTooLargeError``, before it is sent, and so is one beyond 2 MiB
+        for a platform other than ``linux``.
 
         ``ValueError`` is raised, and nothing is sent, for a ``disabled`` or an
         ``order`` that is not a list or a tuple (a text, a set, a dict and a

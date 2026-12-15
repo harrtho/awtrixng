@@ -12,7 +12,7 @@ from awtrixng._requests.limits import (
     SizeCheck,
     check_size,
     payload_too_large,
-    takes_large_body,
+    takes_body,
 )
 
 
@@ -30,8 +30,8 @@ def test_limits_are_the_documented_sizes() -> None:
         (SMALL_LIMIT + 1, SizeCheck.ASK_PLATFORM),
         (LARGE_LIMIT - 1, SizeCheck.ASK_PLATFORM),
         (LARGE_LIMIT, SizeCheck.ASK_PLATFORM),
-        (LARGE_LIMIT + 1, SizeCheck.REFUSE),
-        (10 * LARGE_LIMIT, SizeCheck.REFUSE),
+        (LARGE_LIMIT + 1, SizeCheck.ASK_PLATFORM),
+        (10 * LARGE_LIMIT, SizeCheck.ASK_PLATFORM),
     ],
 )
 def test_platform_policy(size: int, expected: SizeCheck) -> None:
@@ -71,12 +71,33 @@ def test_fixed_policy_needs_no_platform(
         ("linux", True),
         ("somethingNew", True),
         ("", True),
+        (None, True),
     ],
 )
-def test_platforms_that_take_a_body_between_the_limits(
-    platform: str, expected: bool
+@pytest.mark.parametrize("size", [SMALL_LIMIT + 1, LARGE_LIMIT])
+def test_platforms_that_take_a_body_up_to_two_mebibytes(
+    platform: str | None, expected: bool, size: int
 ) -> None:
-    assert takes_large_body(platform) is expected
+    assert takes_body(platform, size) is expected
+
+
+@pytest.mark.parametrize(
+    ("platform", "expected"),
+    [
+        ("esp32", False),
+        ("esp32s3", False),
+        ("tc002", False),
+        ("linux", True),
+        ("somethingNew", False),
+        ("", False),
+        (None, False),
+    ],
+)
+@pytest.mark.parametrize("size", [LARGE_LIMIT + 1, 8 * 1024 * 1024])
+def test_only_linux_takes_a_body_above_two_mebibytes(
+    platform: str | None, expected: bool, size: int
+) -> None:
+    assert takes_body(platform, size) is expected
 
 
 def test_error_for_a_body_above_the_limit_of_a_platform() -> None:
@@ -87,6 +108,15 @@ def test_error_for_a_body_above_the_limit_of_a_platform() -> None:
     assert error.message == (
         "the request body has 9000 bytes, more than the 8192 bytes that "
         "platform esp32 takes; it was not sent"
+    )
+
+
+def test_error_for_a_body_above_the_cap_of_a_platform() -> None:
+    error = payload_too_large(BodyLimit.PLATFORM, 2097153, "tc002")
+
+    assert error.message == (
+        "the request body has 2097153 bytes, more than the 2097152 bytes "
+        "that platform tc002 takes; it was not sent"
     )
 
 

@@ -101,7 +101,12 @@ from awtrixng._requests.icons import (
     set_icon_origin,
 )
 from awtrixng._requests.indicators import clear_indicator, set_indicator
-from awtrixng._requests.limits import LARGE_LIMIT, check_size, payload_too_large
+from awtrixng._requests.limits import (
+    LARGE_LIMIT,
+    check_size,
+    payload_too_large,
+    takes_body,
+)
 from awtrixng._requests.logs import get_logs
 from awtrixng._requests.maintenance import factory_reset_device, restore_backup
 from awtrixng._requests.notifications import dismiss_notification, send_notification
@@ -176,8 +181,9 @@ def _configure_wifi(**arguments: Any) -> None:
 
 
 def _too_large() -> None:
-    assert check_size(BodyLimit.PLATFORM, LARGE_LIMIT + 1).name == "REFUSE"
-    raise payload_too_large(BodyLimit.PLATFORM, LARGE_LIMIT + 1)
+    assert check_size(BodyLimit.PLATFORM, LARGE_LIMIT + 1).name == "ASK_PLATFORM"
+    assert not takes_body("tc002", LARGE_LIMIT + 1)
+    raise payload_too_large(BodyLimit.PLATFORM, LARGE_LIMIT + 1, "tc002")
 
 
 def _clip_too_large() -> None:
@@ -209,15 +215,17 @@ def _itself() -> object:
 def _data_too_large() -> None:
     operation = update_script_data("a", {"k": "x" * (LARGE_LIMIT + 1)})
     size = len(encode_json(operation.json_body))
-    assert check_size(operation.body_limit, size).name == "REFUSE"
-    raise payload_too_large(operation.body_limit, size)
+    assert check_size(operation.body_limit, size).name == "ASK_PLATFORM"
+    assert not takes_body("tc002", size)
+    raise payload_too_large(operation.body_limit, size, "tc002")
 
 
 def _config_too_large() -> None:
     operation = update_script_config("a", {"k": "x" * (LARGE_LIMIT + 1)})
     size = len(encode_json(operation.json_body))
-    assert check_size(operation.body_limit, size).name == "REFUSE"
-    raise payload_too_large(operation.body_limit, size)
+    assert check_size(operation.body_limit, size).name == "ASK_PLATFORM"
+    assert not takes_body("tc002", size)
+    raise payload_too_large(operation.body_limit, size, "tc002")
 
 
 def _too_many_values() -> None:

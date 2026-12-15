@@ -401,13 +401,14 @@ class Payload(RequestModel):
     ``Layout``.
 
     A pushed app that was sent again without ``draw`` lost its drawing. The
-    client refuses a request of more than 2 MiB, and one of more than 8192 bytes
-    on an ESP32, before sending it. These caps are the client's, after the
-    upstream documentation, which gives these sizes for the whole request; the
-    clock decides how large a request it takes, and the client checks only its
-    own limits. That was not observed on those clocks. awtrix-linux took 100000
-    commands in one request of 2.8 MB without such a limit, though the client
-    would refuse it. What a clock can draw in time is not checked.
+    client refuses a request of more than 8192 bytes on an ESP32, and one of more
+    than 2 MiB on any platform but ``linux``, before sending it. These caps are
+    the client's, after the upstream documentation, which gives these sizes for
+    the whole request; the clock decides how large a request it takes, and the
+    client checks only its own limits. That was not observed on those clocks.
+    awtrix-linux took 100000 commands in one request of 2.8 MB, and the client
+    sends a request of that size to it. What a clock can draw in time is not
+    checked.
 
     ``model_copy()`` without ``update`` is shallow, so the copy shares the list
     of fragments and of icons; ``model_copy(deep=True)`` copies them.

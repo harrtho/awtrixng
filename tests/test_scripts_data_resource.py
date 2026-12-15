@@ -26,7 +26,11 @@ from awtrixng import (
     SharedValue,
     UnavailableError,
 )
-from tests.answers import ESP32_CAPABILITIES, LINUX_CAPABILITIES
+from tests.answers import (
+    ESP32_CAPABILITIES,
+    LINUX_CAPABILITIES,
+    TC002_CAPABILITIES,
+)
 from tests.clients import Connect, error_answer, resolve
 
 _PATH = "/api/v1/apps/clock/data"
@@ -709,16 +713,16 @@ async def _send_sized(clock: Any, call: str, size: int) -> ScriptResult:
 
 
 @pytest.mark.parametrize("call", _SIZED_CALLS)
-async def test_a_body_above_the_limit_of_the_big_platforms_is_refused_with_no_request(
+async def test_a_body_above_two_mebibytes_is_refused_on_a_tc002_after_the_capabilities(
     connect: Connect, call: str
 ) -> None:
-    handler = _Sized(LINUX_CAPABILITIES)
+    handler = _Sized(TC002_CAPABILITIES)
     clock = connect(handler)
 
     with pytest.raises(PayloadTooLargeError) as raised:
         await _send_sized(clock, call, 3 * 1024 * 1024)
 
-    assert handler.paths == []
+    assert handler.paths == ["/api/v1/capabilities"]
     assert "xxxx" not in str(raised.value)
 
 

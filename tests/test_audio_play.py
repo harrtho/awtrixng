@@ -19,6 +19,7 @@ from awtrixng import (
     Sound,
     UnavailableError,
 )
+from tests.answers import TC002_CAPABILITIES
 from tests.clients import Connect, Driver, error_answer, ok_answer, resolve
 
 _PATH = "/api/v1/audio/play"
@@ -353,10 +354,10 @@ async def test_an_invalid_answer_raises(connect: Connect, content: bytes) -> Non
 async def test_a_body_of_more_than_2_mib_is_refused_before_it_is_sent(
     connect: Connect,
 ) -> None:
-    handler = _Clock()
+    handler = _Clock(httpx.Response(200, json=TC002_CAPABILITIES), ok_answer())
     clock = connect(handler)
 
     with pytest.raises(PayloadTooLargeError):
         await _play(clock, "a" * (2 * 1024 * 1024 + 1))
 
-    assert handler.requests == []
+    assert [r.url.path for r in handler.requests] == ["/api/v1/capabilities"]

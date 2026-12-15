@@ -588,7 +588,8 @@ def update_script_data(
     do not nest, and a key that the script writes itself).
 
     A body above the limit of the platform raises ``PayloadTooLargeError``
-    before it is sent: 2 MiB, and 8192 bytes for ``esp32`` and ``esp32s3``.
+    before it is sent: 8192 bytes for ``esp32`` and ``esp32s3``, 2 MiB for every
+    platform but ``linux``.
     ``awtrix-linux`` took a body of 8388608 bytes and answered 413 for one of
     8388609; that is no limit of a clock.
 

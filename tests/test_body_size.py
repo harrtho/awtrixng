@@ -109,20 +109,22 @@ async def test_larger_body_is_refused_by_small_platforms(
 
 @pytest.mark.parametrize(
     "capabilities",
-    [*_SMALL_PLATFORMS, *_LARGE_PLATFORMS],
-    ids=["esp32", "esp32s3", "tc002", "linux", "unknown"],
+    [*_SMALL_PLATFORMS, TC002_CAPABILITIES, _NEWER],
+    ids=["esp32", "esp32s3", "tc002", "unknown"],
 )
-async def test_body_above_two_mebibytes_is_refused_without_a_request(
-    connect: Connect, capabilities: dict[str, Any]
+@pytest.mark.parametrize("size", [LARGE_LIMIT + 1, 3 * 1024 * 1024])
+async def test_body_above_two_mebibytes_is_refused_except_for_linux(
+    connect: Connect, capabilities: dict[str, Any], size: int
 ) -> None:
     handler = _Clock(capabilities)
     clock = connect(handler)
 
     with pytest.raises(PayloadTooLargeError) as error:
-        await clock.send(_operation(json_body(LARGE_LIMIT + 1)))
+        await clock.send(_operation(json_body(size)))
 
-    assert handler.paths == []
-    assert "that this client sends" in str(error.value)
+    assert handler.paths == [_CAPABILITIES]
+    assert f"{size} bytes" in str(error.value)
+    assert "it was not sent" in str(error.value)
 
 
 # Each case has a platform that takes the limit itself, so that a body of that size

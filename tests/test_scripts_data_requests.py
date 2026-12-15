@@ -433,7 +433,7 @@ def test_the_limit_of_the_body_is_that_of_the_platform() -> None:
     assert operation.body_limit is BodyLimit.PLATFORM
     assert arguments["content"] is not None
     assert check_size(operation.body_limit, len(arguments["content"])) is SizeCheck.SEND
-    assert check_size(operation.body_limit, 3 * 1024 * 1024) is SizeCheck.REFUSE
+    assert check_size(operation.body_limit, 3 * 1024 * 1024) is SizeCheck.ASK_PLATFORM
 
 
 def test_an_empty_mapping_is_refused_because_it_restarts_the_script() -> None:

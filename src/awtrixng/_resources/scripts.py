@@ -512,9 +512,10 @@ class ScriptsResource:
         is refused as well: a NUL in a text or a key, a whole number beyond 64
         bits and a float beyond 32 bits. The clock keeps about 6 significant
         digits of a ``float``; this is not checked here. A body above the limit
-        of the platform (2 MiB, 8192 bytes for ``esp32`` and ``esp32s3``) raises
-        ``PayloadTooLargeError`` before it is sent; the 8 MiB and the 7 MiB of
-        ``awtrix-linux`` are no limits of a clock.
+        of the platform (8192 bytes for ``esp32`` and ``esp32s3``, 2 MiB for
+        every platform but ``linux``) raises ``PayloadTooLargeError`` before it
+        is sent; ``awtrix-linux`` is sent a body above 2 MiB, and it answers 413
+        for one above 8 MiB. The 7 MiB that it kept are no limit of a clock.
 
         **Saving restarts the script**, also for a change of nothing, which is
         why an empty mapping is refused: ``init`` and ``setup`` run again and
@@ -1112,9 +1113,10 @@ class AsyncScriptsResource:
         is refused as well: a NUL in a text or a key, a whole number beyond 64
         bits and a float beyond 32 bits. The clock keeps about 6 significant
         digits of a ``float``; this is not checked here. A body above the limit
-        of the platform (2 MiB, 8192 bytes for ``esp32`` and ``esp32s3``) raises
-        ``PayloadTooLargeError`` before it is sent; the 8 MiB and the 7 MiB of
-        ``awtrix-linux`` are no limits of a clock.
+        of the platform (8192 bytes for ``esp32`` and ``esp32s3``, 2 MiB for
+        every platform but ``linux``) raises ``PayloadTooLargeError`` before it
+        is sent; ``awtrix-linux`` is sent a body above 2 MiB, and it answers 413
+        for one above 8 MiB. The 7 MiB that it kept are no limit of a clock.
 
         **Saving restarts the script**, also for a change of nothing, which is
         why an empty mapping is refused: ``init`` and ``setup`` run again and
