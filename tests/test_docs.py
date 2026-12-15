@@ -3,6 +3,7 @@
 import ast
 import asyncio
 import builtins
+import dataclasses
 import inspect
 import math
 import re
@@ -1771,6 +1772,60 @@ def test_a_call_on_the_clock_in_the_readme_exists_and_takes_its_arguments(
             target = getattr(target, name)
 
         inspect.signature(target).bind(*[None] * count, **dict.fromkeys(keywords))
+
+
+_DISCOVERY_FUNCTIONS: dict[str, Callable[..., object]] = {
+    "discover": discover,
+    "discover_async": discover_async,
+    "discover_mdns": discover_mdns,
+    "discover_mdns_async": discover_mdns_async,
+}
+
+
+def _discovery_calls() -> list[tuple[str, int, tuple[str, ...]]]:
+    calls: set[tuple[str, int, tuple[str, ...]]] = set()
+    for block in _PYTHON_BLOCKS:
+        for node in ast.walk(ast.parse(block)):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id in _DISCOVERY_FUNCTIONS
+            ):
+                keywords = tuple(k.arg for k in node.keywords if k.arg is not None)
+                calls.add((node.func.id, len(node.args), keywords))
+    return sorted(calls)
+
+
+@pytest.mark.parametrize(("name", "count", "keywords"), _discovery_calls())
+def test_a_discovery_call_in_the_readme_takes_its_arguments(
+    name: str, count: int, keywords: tuple[str, ...]
+) -> None:
+    # Only the signature is bound: nothing is called.
+    inspect.signature(_DISCOVERY_FUNCTIONS[name]).bind(
+        *[None] * count, **dict.fromkeys(keywords)
+    )
+
+
+def test_the_discovery_calls_of_the_readme_include_both_kinds() -> None:
+    names = {name for name, _, _ in _discovery_calls()}
+
+    assert names == set(_DISCOVERY_FUNCTIONS)
+
+
+def test_a_found_clock_in_the_readme_has_the_fields_that_it_reads() -> None:
+    fields = {field.name for field in dataclasses.fields(awtrixng.DiscoveredClock)}
+    read: set[str] = set()
+    for block in _PYTHON_BLOCKS:
+        for node in ast.walk(ast.parse(block)):
+            if (
+                isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "found"
+            ):
+                read.add(node.attr)
+
+    assert {"hostname", "address", "port", "id"} <= read
+    assert read <= fields
 
 
 def test_the_scripts_calls_of_the_readme_are_among_those_checked() -> None:

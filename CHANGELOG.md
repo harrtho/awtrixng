@@ -8,6 +8,23 @@ All notable changes to this package are listed here. The format follows
 
 ### Added
 
+- `awtrixng.discovery.discover_mdns()` and its asynchronous form
+  `awtrixng.discovery.discover_mdns_async()`, with `timeout=2.0`, find the clocks
+  that advertise the service `_awtrixng._tcp.local.` by mDNS. They need the
+  optional package `zeroconf`, which the extra `awtrixng[mdns]` installs, and
+  raise `ImportError` that names the extra without it. The service is browsed for
+  `timeout` seconds with IPv4 only, the services that appear are resolved at the
+  same time, and the result is a list of `DiscoveredClock`, sorted by address and
+  port, without doubles and with at most 256 entries. The entries of the text
+  record are optional and untrusted, and the result is a hint and not
+  authenticated. A `timeout` that cannot be used raises `ValueError`, a zeroconf
+  that cannot start raises `DiscoveryError`, and `discover_mdns()` called in a
+  running event loop raises `DiscoveryError`. The result is not merged with that of
+  `discover()`. Nothing is logged, no hardware test, agent or CI job sends the
+  query, and nothing was seen on a clock or on `awtrix-linux`.
+- `DiscoveredClock.id` is a new optional field, `None` by default, with the device
+  id from the text record of mDNS. It takes part in the comparison, so a clock
+  found by `discover_mdns()` is not equal to the same clock found by `discover()`.
 - `awtrixng.discovery.discover()` and its asynchronous form
   `awtrixng.discovery.discover_async()`, with `timeout=2.0` and
   `broadcast="255.255.255.255"`, find the clocks of the local network. A call

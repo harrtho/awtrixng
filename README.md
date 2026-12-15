@@ -52,7 +52,7 @@ its sounds (`scripts.remove`). It can wait until a clock answers again
 (`device.wait_until_online`).
 
 The rest of the API of the firmware is not covered yet, for example playing an
-audio clip, changing the system configuration, the discovery of clocks and
+audio clip, changing the system configuration and
 the features that are specific to a platform. By the rules of
 semantic versioning, the interface can change between versions as long as the
 major version is 0.
@@ -789,7 +789,8 @@ The flow of a new clock, by the upstream description:
    `system.wifi_scan()` to list the networks that the clock sees.
 2. `system.configure_wifi()` stores the chosen network, and the clock restarts.
 3. The clock then has another address. It is found again by `hostname` with
-   `.local`, by a discovery, or in the router.
+   `.local`, by a discovery (see Finding a clock and Finding a clock by mDNS),
+   or in the router.
 4. A new client for that address calls `device.wait_until_online()`. On the old
    client the call raises `ForbiddenError`, as the upstream description says
    that the setup mode answers 403 to `/api/v1/version`.
@@ -854,7 +855,8 @@ async def find() -> None:
 ```
 
 A `DiscoveredClock` has `hostname`, `address` (the IPv4 address that the answer
-came from) and `port` (80 if the clock named none), and is frozen and hashable.
+came from), `port` (80 if the clock named none) and `id` (`None` here, as only
+the mDNS discovery sets it), and is frozen and hashable.
 Build it with keyword arguments, as more fields may follow. The answer is one
 datagram that anybody on the network can send, so the values are hints: confirm
 a clock with `device.version()` before sending it anything private. The hostname
@@ -863,8 +865,8 @@ page. At most 256 clocks are returned, an address and port once, and an answer
 that is not `host` or `host:port` of at most 127 bytes, or whose hostname holds
 a character that does not print, is ignored. That limit and the dropping of
 doubles are no defense against spoofing: anybody on the network can fill the
-list with made-up clocks. Nothing is logged, and the errors hold no address and
-no answer.
+list with made-up clocks. This package logs nothing, and its errors hold no
+address and no answer.
 
 The request is a broadcast that reaches every clock on the network. Hardware
 tests, agents and CI never run it. If a router drops `255.255.255.255`, pass the
@@ -876,6 +878,81 @@ cannot be bound, for example because the script host of the firmware holds it,
 or if the request cannot be sent. Nothing here was seen on a hardware clock. The
 details are in
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
+Finding a clock by mDNS is described next.
+
+### Finding a clock by mDNS
+
+`awtrixng.discovery.discover_mdns(timeout=2.0)` browses the service
+`_awtrixng._tcp.local.` and returns a list of `DiscoveredClock`, sorted by address
+and port. Its asynchronous form is `awtrixng.discovery.discover_mdns_async`. It
+needs the package `zeroconf`, which is an optional extra:
+
+```sh
+pip install "awtrixng[mdns]"
+uv add "awtrixng[mdns]"
+```
+
+Without the extra, both functions raise `ImportError` that names the install
+command, before any zeroconf object is created. Importing `awtrixng.discovery`
+and the UDP discovery work without it. The two functions are not exported at the
+top of the package.
+
+```python
+from awtrixng.discovery import discover_mdns, discover_mdns_async
+
+for found in discover_mdns():
+    print(found.hostname, found.address, found.port, found.id)
+
+
+async def find() -> None:
+    for found in await discover_mdns_async(timeout=3.0):
+        print(found.hostname, found.address, found.port, found.id)
+```
+
+The query is a multicast message to `224.0.0.251` on UDP port 5353, which every
+host of the network reads. The whole `timeout` is waited, IPv4 only is used, and
+no HTTP request is made. The package `zeroconf` decides when and how often the
+query is repeated within that time, and which interfaces it uses: by default
+`InterfaceChoice.All`, as the package declares. The services that appear in the
+time are resolved at the same time, and one that is not resolved when the time
+is up is dropped. With the default `timeout=2.0`, only the first startup queries
+of the package, at about 0.1 and 1.1 seconds by its source, fall inside the
+window. The call blocks, so async code calls `discover_mdns_async`, and
+`discover_mdns` called in a thread that runs an event loop raises
+`DiscoveryError`. A `timeout` that is not a number above 0 and at most 60 raises
+`ValueError`, and a zeroconf that cannot start, for example because no network
+adapter is usable, raises `DiscoveryError` that names only the class of the
+cause. A cancelled task closes zeroconf.
+
+A clock is found only if something advertises it. By the upstream description,
+the ESP32 builds (TC001 and the S3 family) and the TC002 advertise
+`_awtrixng._tcp` on the web port, with the text entries `id` (the device id),
+`name` (the hostname) and `type` (`awtrixng`), and the TC002 answers only queries
+from its own subnet. No mDNS code was found upstream for `awtrix-linux`. Nothing
+here was seen on a clock or on `awtrix-linux`.
+
+The entries of the text record are optional and untrusted, as anybody on the
+network can advertise the service. `hostname` is the entry `name` if it is usable,
+else the target of the service without `.local`, else the whole instance name
+without the service type, and `type` is not read. Each is stripped of spaces,
+and a name of only dots is not taken. `id` is the entry `id` if it is a short printable ASCII text,
+and otherwise `None`. The keys are matched in lowercase only. A service with
+several IPv4 addresses gives one clock for each, and unspecified, multicast,
+loopback addresses, `255.255.255.255` and ports outside 1 to 65535 are dropped. A
+broadcast address of a subnet and an address such as `169.254.1.2` are kept. At
+most 256 clocks are returned, an address and port once, and of two services with
+the same address and port the one whose instance name sorts first is kept. The result is a hint and not
+authenticated: confirm a clock with `device.version()` before sending it anything
+private. This package logs nothing, and its own errors hold no address and no
+value of a record. The package `zeroconf` logs through its own logger `zeroconf`,
+and a warning of it can hold the text of an exception, as `httpx` does for
+requests, so set the level of that logger as needed.
+
+The result is not merged with that of `discover`. A caller that uses both can
+combine the two lists, and as `id` takes part in the comparison of
+`DiscoveredClock`, the same clock found both ways is not equal. A router with
+multicast filtering, client isolation, another subnet or a VLAN keeps the query or
+the answer away. Hardware tests, agents and CI never run this query.
 
 ### Audio state and radio stations
 
@@ -2723,6 +2800,11 @@ with a closed client raises `RuntimeError`.
   doubles and the limit of 256 clocks do not defend against spoofing. Confirm a
   clock before sending it anything private, and treat its hostname as untrusted
   text.
+- The mDNS discovery (`awtrixng.discovery.discover_mdns`) sends a multicast
+  query that every host of the network reads, and takes in what any host
+  advertises as the service. Its text record is untrusted, so the clocks are
+  unauthenticated hints, as for the UDP discovery. Confirm a clock before
+  sending it anything private.
 - The `awtrixng` logger records only the method, the path and the status of a
   request, at level `DEBUG`. The packages `httpx` and `httpcore`, which send the
   requests, log through their own loggers: `httpx` records the full URL of every

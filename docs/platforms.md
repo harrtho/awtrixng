@@ -2412,6 +2412,35 @@ seen on a TC001 or a TC002, and no hardware test sends a broadcast.
   and S3 families add when their web port is not 80 and a TC002 never, that a burst
   of requests can lose some, and that the script host also uses port 4211.
 
+#### mDNS discovery
+
+Nothing here was seen on a TC001, a TC002 or `awtrix-linux`: no probe was made
+against anything that advertises, and no hardware test runs the query. What
+follows is what the upstream description and its source say.
+
+- The ESP32 builds (TC001 and the S3 family) start the responder with the
+  hostname and register `http/tcp` and `awtrixng/tcp` on the web port. The text
+  record of the second holds `id` (the Wi-Fi MAC as 12 lowercase hexadecimal
+  characters), `name` (the hostname) and `type` (`awtrixng`).
+- The TC002 has a responder of its own. It advertises `_http._tcp` without a text
+  record and `_awtrixng._tcp` with `id`, `name` and `type`, on the web port. The
+  instance name is the hostname, the target of the service is `<hostname>.local`,
+  and one IPv4 address is given. The records of the service come as additional
+  records of the answer to the query. Two announcements are sent one second apart
+  at the start and a goodbye with a lifetime of 0 at the stop. Only queries from
+  the own subnet are answered, and a query from a source port other than 5353 is
+  answered with a lifetime of 10 seconds.
+- A trailing `.local` is removed from a hostname before it is used as a label.
+- For `awtrix-linux`, no mDNS code was found upstream.
+- Not seen: any of the above on a clock, the text entries, the answers to a query,
+  the time that a service needs to be resolved, and what the default interface
+  choice of zeroconf does on a computer with several networks.
+
+The package `zeroconf` 0.154.1 was read and type checked, and nothing of it was
+started. Its default is `InterfaceChoice.All`, its browser sends a first query
+after 20 to 120 milliseconds and more at about one and four seconds by the source,
+and it takes the time of a request in milliseconds.
+
 #### Reboot and sleep
 
 Seen on `awtrix-linux` 1.3.0 with probes in containers of their own with the
