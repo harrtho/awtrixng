@@ -43,6 +43,9 @@ from awtrixng import (
     FileList,
     FirmwareUpdateError,
     FirmwareUpdateResult,
+    GamepadDevice,
+    GamepadRemote,
+    GamepadState,
     Hsv,
     IconMode,
     IconOrigin,
@@ -1400,6 +1403,35 @@ def read_the_log_with_the_wrong_types(clock: AwtrixClient) -> None:
     clock.device.logs("1")  # type: ignore[arg-type]
     clock.device.logs(after=1.5)  # type: ignore[arg-type]
     clock.device.logs(1, 2)  # type: ignore[call-arg]
+
+
+def read_the_gamepads(clock: AwtrixClient) -> GamepadState:
+    state = clock.gamepad.state()
+    assert_type(state, GamepadState)
+    assert_type(state.devices, list[GamepadDevice])
+    assert_type(state.remotes, list[GamepadRemote])
+    device = state.devices[0]
+    assert_type(device.id, int)
+    assert_type(device.state, str)
+    assert_type(device.name, str)
+    assert_type(device.address, str)
+    assert_type(device.player, int | None)
+    assert_type(state.remotes[0].session, int)
+    assert_type(state.remotes[0].name, str)
+    assert_type(state.remotes[0].player, int)
+    return state
+
+
+async def read_the_gamepads_of_the_async_clock(
+    clock: AsyncAwtrixClient,
+) -> GamepadState:
+    state = await clock.gamepad.state()
+    assert_type(state, GamepadState)
+    return state
+
+
+def read_the_gamepads_with_an_argument(clock: AwtrixClient) -> None:
+    clock.gamepad.state(1)  # type: ignore[call-arg]
 
 
 def follow_the_log(clock: AwtrixClient) -> list[str]:
