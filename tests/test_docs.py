@@ -1,6 +1,7 @@
 """Tests that keep the readme and the docs in step with the code."""
 
 import ast
+import asyncio
 import builtins
 import inspect
 import math
@@ -115,7 +116,7 @@ from awtrixng._resources.files import _read_source as read_file_source
 from awtrixng._resources.maintenance import _read_backup as read_backup
 from awtrixng._resources.maintenance import _resolve_image as resolve_image
 from awtrixng._waiting import check_arguments
-from awtrixng.discovery import discover
+from awtrixng.discovery import discover, discover_async
 
 _ROOT = Path(__file__).parent.parent
 _README = (_ROOT / "README.md").read_text(encoding="utf-8")
@@ -1424,15 +1425,15 @@ _CASES: list[_Case] = [
     ),
     *(
         (
-            "A `timeout` of `discover()` that is no number",
+            "A `timeout` of `discover()` or `discover_async()`",
             lambda value=value: discover(timeout=_bad(value)),
             ValueError,
         )
-        for value in (0, -1, math.nan, math.inf, True, "2", 61)
+        for value in (0, -1, math.nan, math.inf, True, "2", 61, 10**400, -(10**400))
     ),
     *(
         (
-            "A `broadcast` of `discover()` that is no IPv4 address",
+            "A `broadcast` of `discover()` or `discover_async()`",
             lambda value=value: discover(broadcast=_bad(value)),
             ValueError,
         )
@@ -1440,7 +1441,7 @@ _CASES: list[_Case] = [
     ),
     *(
         (
-            "A `request_port` or `reply_port` of `discover()`",
+            "A `request_port` or `reply_port` of `discover()` or `discover_async()`",
             call,
             ValueError,
         )
@@ -1450,6 +1451,21 @@ _CASES: list[_Case] = [
             lambda: discover(request_port=_bad(True)),
             lambda: discover(request_port=5000, reply_port=5000),
         )
+    ),
+    (
+        "A `timeout` of `discover()` or `discover_async()`",
+        lambda: asyncio.run(discover_async(timeout=_bad(0))),
+        ValueError,
+    ),
+    (
+        "A `broadcast` of `discover()` or `discover_async()`",
+        lambda: asyncio.run(discover_async(broadcast=_bad("clock.example"))),
+        ValueError,
+    ),
+    (
+        "A `request_port` or `reply_port` of `discover()` or `discover_async()`",
+        lambda: asyncio.run(discover_async(request_port=5000, reply_port=5000)),
+        ValueError,
     ),
     # Size.
     ("A request body of more than 2 MiB", _too_large, PayloadTooLargeError),

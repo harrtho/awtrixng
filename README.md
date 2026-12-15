@@ -835,14 +835,22 @@ seconds and returns a list of `DiscoveredClock`, sorted by address and port. By
 the upstream description a clock that is connected to a network answers with its
 hostname, and with `:port` if its web port is not 80. The whole time is waited,
 the request is sent once and not repeated, so call it again if nothing came, and
-no HTTP request is made. The call blocks. `discover` is not exported at the top
-of the package.
+no HTTP request is made. The call blocks, so async code calls
+`awtrixng.discovery.discover_async`, which takes the same arguments and waits
+without blocking the event loop. A cancelled task closes the endpoint, and a
+second call at the same time raises `DiscoveryError`, as the port is taken. The
+two functions are not exported at the top of the package.
 
 ```python
-from awtrixng.discovery import discover
+from awtrixng.discovery import discover, discover_async
 
 for found in discover():
     print(found.hostname, found.address, found.port)
+
+
+async def find() -> None:
+    for found in await discover_async(timeout=3.0):
+        print(found.hostname, found.address, found.port)
 ```
 
 A `DiscoveredClock` has `hostname`, `address` (the IPv4 address that the answer
@@ -2007,9 +2015,9 @@ last column says where to read more.
 | A `reboot` of `system.configure_wifi` that is no `bool`, such as `1`, `"yes"` or `None` | `ValueError` | A choice of this library: the restart changes what answers on the address, so a value that only looks true is not taken. | Setting up a new clock |
 | Values of `system.configure_wifi` of which the `PUT` body would have more than 1024 bytes | `ValueError` | By the upstream description, a clock in setup mode takes at most 1024 bytes. awtrix-linux has no setup mode and took a body of 2050 bytes. | Setting up a new clock |
 | **Finding a clock** | | | |
-| A `timeout` of `discover()` that is no number, is not finite, is 0 or less, or is above 60 seconds, such as a `bool` | `ValueError` | A choice of this library: the call always waits the whole time, so a value that never ends or is above a minute is refused. | Finding a clock |
-| A `broadcast` of `discover()` that is no IPv4 address as text, such as a hostname or an IPv6 address | `ValueError` | A choice of this library: the discovery uses IPv4 only, and a name would be looked up by the system before the datagram went out. | Finding a clock |
-| A `request_port` or `reply_port` of `discover()` that is no integer from 1 to 65535, such as a `bool`, or the same number for both | `ValueError` | A choice of this library: both are ports of UDP, and the reply port is bound, so it cannot be the one that the request goes to. | Finding a clock |
+| A `timeout` of `discover()` or `discover_async()` that is no number, is not finite, is 0 or less, or is above 60 seconds, such as a `bool` | `ValueError` | A choice of this library: the call always waits the whole time, so a value that never ends or is above a minute is refused. | Finding a clock |
+| A `broadcast` of `discover()` or `discover_async()` that is no IPv4 address as text, such as a hostname or an IPv6 address | `ValueError` | A choice of this library: the discovery uses IPv4 only, and a name would be looked up by the system before the datagram went out. | Finding a clock |
+| A `request_port` or `reply_port` of `discover()` or `discover_async()` that is no integer from 1 to 65535, such as a `bool`, or the same number for both | `ValueError` | A choice of this library: both are ports of UDP, and the reply port is bound, so it cannot be the one that the request goes to. | Finding a clock |
 | **Radio stations** | | | |
 | `stations` of `audio.stations.replace` that is no `list` or `tuple`, such as a `str`, `bytes`, a mapping, a `set`, a generator or `None` | `ValueError` | A choice of this library: a text would be read as a list of letters, and a set or a generator has no order that can be told. | Audio state and radio stations |
 | An entry of `stations` that is no `RadioStation`, and a name or URL that is no `str`, `None` included | `ValueError` | awtrix-linux answered 422 for a missing, `null` or non-text name or URL, and for an entry that is no object. | Audio state and radio stations |
