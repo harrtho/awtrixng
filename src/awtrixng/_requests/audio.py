@@ -7,11 +7,13 @@ from awtrixng._requests.base import (
     BodyLimit,
     FilePart,
     Operation,
+    RawContent,
     Requirement,
     model_parser,
     parse_ok,
     quote_segment,
 )
+from awtrixng._requests.limits import LARGE_LIMIT
 from awtrixng.exceptions import AwtrixError, InvalidResponseError
 from awtrixng.models.audio import AudioState, MelodyList, Mp3List, RadioStation
 from awtrixng.models.base import ResponseModel
@@ -28,6 +30,7 @@ _MP3_PATH: Final = "/api/v1/audio/mp3"
 _MP3_RENAME_PATH: Final = "/api/v1/audio/mp3/rename"
 _MP3_FIELD: Final = "file"
 _MP3_CONTENT_TYPE: Final = "audio/mpeg"
+_CLIP_PATH: Final = "/api/v1/audio/clip"
 _WAV_TYPE: Final = "audio/wav"
 _UNKNOWN_TYPE: Final = "application/octet-stream"
 # A new melody is answered with 201 and a replaced one with 200.
@@ -41,6 +44,10 @@ _SAVED_REPLACED: Final = 200
 _STATIONS: Final = Requirement(
     "the radio station list", platforms=frozenset({"esp32s3", "tc002", "linux"})
 )
+
+# The clip route needs the capability flag audio.clip, which the clock reports;
+# no platform is named, as the flag says whether the clock can play a clip.
+_CLIP: Final = Requirement("an audio clip", flags=frozenset({"audio.clip"}))
 
 
 class _StationsAnswer(ResponseModel):
@@ -170,6 +177,35 @@ def play_sound(sound: SoundInput) -> Operation[None]:
         path=_PLAY_PATH,
         json_body=_sound_to_wire(sound),
         parse=parse_ok,
+    )
+
+
+def play_clip(data: bytes | bytearray | memoryview) -> Operation[None]:
+    """Play ``data``, a WAV or MP3 recording, once as an alert on the clock.
+
+    This makes a noise on a real clock. The body is the recording itself, sent
+    as ``audio/wav`` or ``audio/mpeg`` by its first bytes, see
+    ``detect_clip_type``, and as ``application/octet-stream`` if they are neither;
+    the clock then decides, and answers 422 for what it cannot play. Nothing else
+    about the content is checked here. A body of more than 2 MiB is refused before
+    it is sent, and a clock that has no clip playback needs the flag
+    ``audio.clip``. ``ValueError`` is raised for ``data`` that is no ``bytes``,
+    ``bytearray`` or ``memoryview`` and for empty data; the messages never hold
+    the data.
+    """
+    if not isinstance(data, bytes | bytearray | memoryview):
+        raise ValueError(  # noqa: TRY004
+            f"data must be bytes, not {type(data).__name__}"
+        )
+    if not len(data):
+        raise ValueError("a clip needs data")
+    return Operation(
+        method="POST",
+        path=_CLIP_PATH,
+        content=RawContent(bytes(data), detect_clip_type(data)),
+        parse=parse_ok,
+        requires=_CLIP,
+        body_limit=LARGE_LIMIT,
     )
 
 

@@ -29,6 +29,7 @@ from awtrixng._requests.audio import (
     get_stations,
     list_melodies,
     list_mp3s,
+    play_clip,
     play_sound,
     rename_mp3,
     replace_stations,
@@ -227,6 +228,7 @@ ROUTES: Final = (
     Route("F32", "GET", "/api/v1/audio", get_audio_state),
     Route("F33", "POST", "/api/v1/audio/play", play_sound, {"sound": "x"}),
     Route("F34", "POST", "/api/v1/audio/stop", stop_audio),
+    Route("F35", "POST", "/api/v1/audio/clip", play_clip, {"data": b"x"}),
     Route("F36", "GET", "/api/v1/audio/melodies", list_melodies),
     Route(
         "F37",

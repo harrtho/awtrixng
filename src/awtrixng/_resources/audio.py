@@ -13,6 +13,7 @@ from awtrixng._requests.audio import (
     get_stations,
     list_melodies,
     list_mp3s,
+    play_clip,
     play_sound,
     rename_mp3,
     replace_stations,
@@ -20,6 +21,7 @@ from awtrixng._requests.audio import (
     stop_audio,
     upload_mp3,
 )
+from awtrixng._requests.limits import LARGE_LIMIT
 from awtrixng.models.audio import AudioState, MelodyList, Mp3List, RadioStation
 from awtrixng.models.sound import SoundInput
 
@@ -31,6 +33,55 @@ if TYPE_CHECKING:
 
 # A str is always a path, never the content of a file.
 Mp3Source: TypeAlias = str | os.PathLike[str] | bytes | bytearray | memoryview
+
+# A str is always a path, never the content of a file.
+ClipSource: TypeAlias = str | os.PathLike[str] | bytes | bytearray | memoryview
+
+
+def _clip_path(source: ClipSource) -> Path | bytes | bytearray | memoryview:
+    """Return the path of a clip, or its data, without reading a file.
+
+    The messages never hold the path or the data.
+    """
+    if isinstance(source, bytes | bytearray | memoryview):
+        return source
+    if not isinstance(source, str | os.PathLike):
+        raise ValueError(  # noqa: TRY004
+            "source must be a path or bytes, not " + type(source).__name__
+        )
+    try:
+        return Path(source)
+    except TypeError:
+        # A path-like object of bytes.
+        raise ValueError("source must be a path or bytes") from None
+
+
+def _read_clip_file(path: Path) -> bytes:
+    # One byte more than the limit is enough to see that a clip is too large, and
+    # a file of any size is never read completely.
+    with path.open("rb") as file:
+        return file.read(LARGE_LIMIT + 1)
+
+
+def _read_clip(source: ClipSource) -> bytes | bytearray | memoryview:
+    """Return the data of a clip, reading at most one byte more than the limit.
+
+    A path is opened, read and closed here, so that no handle stays open.
+    ``ValueError`` is raised for a source of another type. ``FileNotFoundError``,
+    ``IsADirectoryError`` and other ``OSError`` of the read are passed on.
+    """
+    resolved = _clip_path(source)
+    if isinstance(resolved, Path):
+        return _read_clip_file(resolved)
+    return resolved
+
+
+async def _read_clip_async(source: ClipSource) -> bytes | bytearray | memoryview:
+    """Do what ``_read_clip`` does, reading the file in a thread."""
+    resolved = _clip_path(source)
+    if isinstance(resolved, Path):
+        return await asyncio.to_thread(_read_clip_file, resolved)
+    return resolved
 
 
 def _resolve_source(
@@ -374,6 +425,46 @@ class AudioResource:
         """
         self._client._send(play_sound(sound))
 
+    def play_clip(self, source: ClipSource) -> None:
+        """Play a WAV or MP3 recording once, as an alert.
+
+        This makes a noise on a real clock.
+
+        ``source`` is a path (``str`` or ``os.PathLike``) or the recording itself
+        as ``bytes``, ``bytearray`` or ``memoryview``. A ``str`` is always a path,
+        never the content. The type is taken from the first bytes: ``audio/wav``
+        for ``RIFF`` and ``WAVE``, ``audio/mpeg`` for an ID3 tag or a frame sync
+        and ``application/octet-stream`` for anything else, which the clock then
+        judges itself and refuses with ``InvalidValueError`` (422) if it cannot
+        play it.
+
+        According to the upstream documentation (not seen on a clock), a WAV file
+        is 16-bit PCM, mono or stereo, at 16000, 22050, 24000, 32000, 44100 or
+        48000 Hz, an MP3 file is MPEG-1, 2 or 2.5 layer III, and the clip plays like
+        an alert: at the volume of the clock times the alert volume, replacing an
+        alert that is playing, without a queue. The upstream documentation also
+        says that a clock answers 200 once it has accepted the clip, which is not
+        the same as heard.
+
+        The clock needs the capability flag ``audio.clip``, otherwise
+        ``UnsupportedFeatureError`` is raised before anything is sent. Not seen
+        on a clock: ``awtrix-linux`` reports the flag as false, and to a raw
+        request its route answered 503 (``UnavailableError``, ``no clip
+        playback``, not retried) for every body that it read, also for one of
+        exactly 2 MiB.
+
+        The size is limited to 2 MiB (2097152 bytes): ``PayloadTooLargeError`` is
+        raised before anything is sent for more, and a file is read for at most
+        one byte more than that. ``ValueError`` is raised, before anything is
+        sent, for empty data and for a source of another type; the messages never
+        hold the path or the data. A file that is missing raises
+        ``FileNotFoundError``, a directory ``IsADirectoryError``, and other
+        problems of reading it ``OSError``. A clock that is busy is retried, and
+        ``DeviceBusyError`` is raised if it stays so. No confirmation is asked
+        for, and ``None`` is returned.
+        """
+        self._client._send(play_clip(_read_clip(source)))
+
     def stop(self, group: Literal["alert", "app", "radio"] | None = None) -> None:
         """Stop what is playing: one ``group``, or everything if it is ``None``.
 
@@ -682,6 +773,46 @@ class AsyncAudioResource:
         feature of the clock is checked first.
         """
         await self._client._send(play_sound(sound))
+
+    async def play_clip(self, source: ClipSource) -> None:
+        """Play a WAV or MP3 recording once, as an alert.
+
+        This makes a noise on a real clock.
+
+        ``source`` is a path (``str`` or ``os.PathLike``) or the recording itself
+        as ``bytes``, ``bytearray`` or ``memoryview``. A ``str`` is always a path,
+        never the content. The type is taken from the first bytes: ``audio/wav``
+        for ``RIFF`` and ``WAVE``, ``audio/mpeg`` for an ID3 tag or a frame sync
+        and ``application/octet-stream`` for anything else, which the clock then
+        judges itself and refuses with ``InvalidValueError`` (422) if it cannot
+        play it.
+
+        According to the upstream documentation (not seen on a clock), a WAV file
+        is 16-bit PCM, mono or stereo, at 16000, 22050, 24000, 32000, 44100 or
+        48000 Hz, an MP3 file is MPEG-1, 2 or 2.5 layer III, and the clip plays like
+        an alert: at the volume of the clock times the alert volume, replacing an
+        alert that is playing, without a queue. The upstream documentation also
+        says that a clock answers 200 once it has accepted the clip, which is not
+        the same as heard.
+
+        The clock needs the capability flag ``audio.clip``, otherwise
+        ``UnsupportedFeatureError`` is raised before anything is sent. Not seen
+        on a clock: ``awtrix-linux`` reports the flag as false, and to a raw
+        request its route answered 503 (``UnavailableError``, ``no clip
+        playback``, not retried) for every body that it read, also for one of
+        exactly 2 MiB.
+
+        The size is limited to 2 MiB (2097152 bytes): ``PayloadTooLargeError`` is
+        raised before anything is sent for more, and a file is read for at most
+        one byte more than that. ``ValueError`` is raised, before anything is
+        sent, for empty data and for a source of another type; the messages never
+        hold the path or the data. A file that is missing raises
+        ``FileNotFoundError``, a directory ``IsADirectoryError``, and other
+        problems of reading it ``OSError``. A clock that is busy is retried, and
+        ``DeviceBusyError`` is raised if it stays so. No confirmation is asked
+        for, and ``None`` is returned.
+        """
+        await self._client._send(play_clip(await _read_clip_async(source)))
 
     async def stop(self, group: Literal["alert", "app", "radio"] | None = None) -> None:
         """Stop what is playing: one ``group``, or everything if it is ``None``.

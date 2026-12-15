@@ -74,7 +74,7 @@ def test_the_resource_has_the_state_and_the_play_and_stop_methods() -> None:
         if not name.startswith("_") and callable(member)
     }
 
-    assert methods == {"state", "play", "stop"}
+    assert methods == {"state", "play", "play_clip", "stop"}
 
 
 @pytest.mark.parametrize("answer", [AUDIO_STATE, IDLE_AUDIO_STATE])

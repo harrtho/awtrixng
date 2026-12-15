@@ -22,11 +22,12 @@ import pytest
 
 import awtrixng
 from awtrixng import _requests
-from awtrixng._requests.audio import upload_mp3
+from awtrixng._requests.audio import play_clip, upload_mp3
 from awtrixng._requests.base import BodyLimit, Operation
 from awtrixng._requests.files import upload_file
 from awtrixng._requests.firmware import update_firmware
 from awtrixng._requests.icons import set_icon_origin
+from awtrixng._requests.limits import LARGE_LIMIT
 from awtrixng._requests.maintenance import restore_backup
 from awtrixng._requests.scripts import (
     install_script,
@@ -228,6 +229,7 @@ def test_builder_requests_its_route(route: Route) -> None:
 # The body limit of a route that does not keep the default for JSON bodies. A
 # route that sends raw or multipart content must be listed here.
 _BODY_LIMITS: dict[Callable[..., Operation[object]], BodyLimit | int] = {
+    play_clip: LARGE_LIMIT,
     upload_file: BodyLimit.NONE,
     upload_mp3: BodyLimit.NONE,
     set_icon_origin: 1024,

@@ -38,18 +38,17 @@ The rules, in this order:
    settings of the clock (F30) is always refused as well, with every option, for
    the same reason, and so is the route that resets them (F31), which also
    restarts the clock.
-7. The routes that play a sound (F33), stop one (F34), replace the radio
-   stations (F44), save a melody (F37) and delete one (F38), upload an MP3 file
-   (F40), delete one (F41) and rename one (F42), and anything else that changes
-   the audio, are always refused, with every option. Replacing the list would
-   erase the stations of the owner, a play makes a noise, a stop can cut off what
-   the owner is hearing, and a save, an upload, a delete or a rename would change
-   or erase a melody or an MP3 file of the owner. Any request under
-   ``/api/v1/audio`` (normalized path) that is not a GET or a HEAD is refused by
-   a rule of its own, even if a feature of it were added to
-   ``REVERSIBLE_FEATURES`` by mistake. Reading the
-   audio state (F32), the stations (F43), the melodies (F36) and the MP3 files
-   (F39) is allowed.
+7. The routes that play a sound (F33), play a recording (F35), stop one (F34),
+   replace the radio stations (F44), save a melody (F37) and delete one (F38),
+   upload an MP3 file (F40), delete one (F41) and rename one (F42), and anything
+   else that changes the audio, are always refused, with every option. Replacing
+   the list would erase the stations of the owner, a play, also of a recording,
+   makes a noise, a stop can cut off what the owner is hearing, and a save, an
+   upload, a delete or a rename would change or erase a melody or an MP3 file of
+   the owner. Any request under ``/api/v1/audio`` (normalized path) that is not a
+   GET or a HEAD is refused by a rule of its own, even if a feature of it were
+   added to ``REVERSIBLE_FEATURES`` by mistake. Reading the audio state (F32), the
+   stations (F43), the melodies (F36) and the MP3 files (F39) is allowed.
 8. The files of the clock follow the same pattern. Any request under
    ``/api/v1/files`` (normalized path) that is not a GET or a HEAD is refused by
    a rule of its own, with every option: an upload (F46) or a delete (F47)
@@ -195,7 +194,10 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # hardware test writes settings. F31 resets them and restarts the clock, and is
 # refused with every option as well. F33 plays a sound, which makes a noise, and
 # F34 stops what is playing, which can be what the owner is hearing; both are
-# refused with every option. F44 replaces the whole list of radio stations,
+# refused with every option. F35 plays a recording of any content type as an alert,
+# which makes a noise and replaces the alert that is playing, and is refused with
+# every option as well, by the rule for any change below ``/api/v1/audio``,
+# whatever its body or content type. F44 replaces the whole list of radio stations,
 # which would erase those of the owner, and is refused with every option too.
 # F37 saves a melody, which can replace one of the owner, and F38 deletes one;
 # both are refused with every option as well. F40 uploads an MP3 file, which can
@@ -255,6 +257,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F31",
         "F33",
         "F34",
+        "F35",
         "F37",
         "F38",
         "F40",
