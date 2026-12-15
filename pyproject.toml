@@ -30,6 +30,9 @@ classifiers = [
     "Typing :: Typed",
 ]
 
+[project.optional-dependencies]
+mdns = ["zeroconf>=0.154.1,<1"]
+
 [project.urls]
 Homepage = "https://github.com/harrtho/awtrixng"
 Source = "https://github.com/harrtho/awtrixng"
@@ -44,6 +47,7 @@ dev = [
     "pytest-xdist>=3.9.0",
     "pyyaml>=6.0.4",
     "ruff>=0.17.6",
+    "zeroconf>=0.154.1,<1",
 ]
 
 [tool.ruff]
