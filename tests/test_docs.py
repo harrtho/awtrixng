@@ -109,6 +109,7 @@ from awtrixng._requests.scripts import (
     upload_script_sound,
 )
 from awtrixng._requests.settings import reset_settings, update_settings
+from awtrixng._requests.system import wifi_setup_update
 from awtrixng._resources.audio import read_source
 from awtrixng._resources.files import _read_source as read_file_source
 from awtrixng._resources.maintenance import _read_backup as read_backup
@@ -138,6 +139,12 @@ _NUMBER_NAME: dict[str, Any] = {"name": 5, "url": "http://a.invalid/"}
 
 def _app() -> PushedApp:
     return PushedApp(text="Hi")
+
+
+def _configure_wifi(**arguments: Any) -> None:
+    """Call ``system.configure_wifi`` on a client that sends nothing."""
+    with AwtrixClient("clock.invalid") as clock:
+        clock.system.configure_wifi(**arguments)
 
 
 def _too_large() -> None:
@@ -1369,6 +1376,51 @@ _CASES: list[_Case] = [
         _config_too_large,
         PayloadTooLargeError,
     ),
+    *(
+        ("An `ssid` of `system.configure_wifi` that is no `str`", call, ValueError)
+        for call in (
+            lambda: wifi_setup_update("", None, None),
+            lambda: wifi_setup_update("a" * 33, None, None),
+            lambda: wifi_setup_update("ü" * 16 + "a", None, None),
+            lambda: wifi_setup_update(_bad(1), None, None),
+            lambda: wifi_setup_update(_bad(None), None, None),
+        )
+    ),
+    *(
+        ("A `password` of `system.configure_wifi` that is empty", call, ValueError)
+        for call in (
+            lambda: wifi_setup_update("a", "", None),
+            lambda: wifi_setup_update("a", "**********", None),
+            lambda: wifi_setup_update("a", _bad(1), None),
+            lambda: _configure_wifi(ssid="a", password=""),
+        )
+    ),
+    *(
+        ("A `hostname` of `system.configure_wifi` that is empty", call, ValueError)
+        for call in (
+            lambda: wifi_setup_update("a", None, ""),
+            lambda: wifi_setup_update("a", None, "a" * 33),
+            lambda: wifi_setup_update("a", None, "kitchen.local"),
+            lambda: wifi_setup_update("a", None, "a b"),
+            lambda: wifi_setup_update("a", None, "-a"),
+            lambda: wifi_setup_update("a", None, "a-"),
+            lambda: wifi_setup_update("a", None, "ä"),
+            lambda: wifi_setup_update("a", None, _bad(1)),
+        )
+    ),
+    *(
+        ("A `reboot` of `system.configure_wifi` that is no `bool`", call, ValueError)
+        for call in (
+            lambda: _configure_wifi(ssid="a", password=None, reboot=_bad(1)),
+            lambda: _configure_wifi(ssid="a", password=None, reboot=_bad("yes")),
+            lambda: _configure_wifi(ssid="a", password=None, reboot=_bad(None)),
+        )
+    ),
+    (
+        "Values of `system.configure_wifi` of which the `PUT` body",
+        lambda: wifi_setup_update("a", "p" * 1100, None),
+        ValueError,
+    ),
     # Size.
     ("A request body of more than 2 MiB", _too_large, PayloadTooLargeError),
 ]
@@ -1472,6 +1524,7 @@ _FOREIGN = {
     "Time",
     "Operation",
     "ValidationError",
+    "SecretStr",
 }
 _RESOURCES = {
     "apps": AppsResource,
