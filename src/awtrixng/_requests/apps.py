@@ -10,6 +10,7 @@ from awtrixng._requests.base import (
     parse_ok,
     quote_segment,
 )
+from awtrixng._requests.requirements import layout_requirement
 from awtrixng.models.apps import AppInfo, BuiltinAppConfig, ConfigWriteResult
 from awtrixng.models.base import _wire_dump
 from awtrixng.models.colors import MAX_PACKED_COLOR, Color, Hsv, _color_to_wire
@@ -68,7 +69,8 @@ def push_app(name: str, app: PushedApp) -> Operation[None]:
     ``ValueError`` is raised for a name that is not text or that ``AppName``
     refuses, for anything but a ``PushedApp``, and for one that holds nothing
     to show. The app is checked again here, as it can have been changed in
-    place or by an assignment that failed.
+    place or by an assignment that failed. An app with a layout needs a clock
+    of the platform tc002 or linux, see ``LAYOUTS``.
     """
     segment = _checked(name)
     return Operation(
@@ -76,6 +78,7 @@ def push_app(name: str, app: PushedApp) -> Operation[None]:
         path=f"{_PATH}/pushed/{segment}",
         json_body=_wire_dump(_check_app(app)),
         parse=parse_ok,
+        requires=layout_requirement(app),
     )
 
 
@@ -372,4 +375,5 @@ def push_apps(name: str, apps: Sequence[PushedApp]) -> Operation[None]:
         path=f"{_PATH}/pushed/{segment}",
         json_body=bodies,
         parse=parse_ok,
+        requires=layout_requirement(*apps),
     )

@@ -3,6 +3,7 @@
 from typing import Final
 
 from awtrixng._requests.base import Operation, parse_ok, quote_segment
+from awtrixng._requests.requirements import layout_requirement
 from awtrixng.models.base import _wire_dump
 from awtrixng.models.notification import (
     _ACTIVE,
@@ -22,7 +23,8 @@ def send_notification(notification: Notification) -> Operation[None]:
     ``ValueError`` is raised for anything but a ``Notification``, for one that
     holds nothing to show or play, and for a combination of fields that the
     clock mishandles. The notification is checked again here, as it can have
-    been changed in place or by an assignment that failed.
+    been changed in place or by an assignment that failed. A notification with
+    a layout needs a clock of the platform tc002 or linux, see ``LAYOUTS``.
     """
     # Every builder raises ValueError for a refused argument.
     if not isinstance(notification, Notification):
@@ -41,6 +43,7 @@ def send_notification(notification: Notification) -> Operation[None]:
         path=_PATH,
         json_body=_wire_dump(notification),
         parse=parse_ok,
+        requires=layout_requirement(notification),
     )
 
 
