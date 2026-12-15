@@ -2,8 +2,9 @@
 
 This page is a checklist for the owner of a TC001 and a TC002 who wants to run
 the read-only steps of the system configuration, the Wi-Fi scan, the log, the
-status of the script host and the discovery by hand, and one reboot. It is not
-run by any test, agent or CI job.
+status of the script host and the discovery by hand, one reboot and, on a TC002,
+the steps of the gamepad that change the clock. It is not run by any test, agent
+or CI job.
 *Upstream* is the documentation of the firmware.
 
 Nothing on this page was seen on a TC001 or a TC002. What each step is expected
@@ -16,12 +17,13 @@ in [platforms.md](platforms.md).
 - No agent and no CI job runs any step of this page. A person runs each one, with
   the clock in sight.
 - The hardware transport of the hardware tests refuses the system configuration,
-  the Wi-Fi scan, the log, the script host and the device routes with every
-  option, and that is intended. These steps are run by hand with an ordinary
-  `AwtrixClient` in a session of Python, outside `tests/hardware` and outside its
-  guard, one clock at a time.
+  the Wi-Fi scan, the log, the script host, the gamepads and the device routes
+  with every option, and that is intended. These steps are run by hand with an
+  ordinary `AwtrixClient` in a session of Python, outside `tests/hardware` and
+  outside its guard, one clock at a time.
 - Never run a factory reset, a firmware upload, a restore or a change of the system
-  configuration from automation. This page contains none of them.
+  configuration from automation. This page contains none of them. The steps of the
+  gamepad change the pairing of the clock and are run by hand only.
 - The output of the system configuration, the scan, the log and the status of the
   script host is private. It can hold the names of networks, addresses, logins, the
   host of the MQTT broker, the address of the script host and the output of
@@ -85,9 +87,53 @@ this step is a check by hand with an ordinary `AwtrixClient`, outside
    the fields that they had. The `host`, the names and the addresses are private and
    are not written down. The key is not read by this step.
 
+## Gamepad
+
+**These steps change the clock.** They are run by hand on a TC002, never by an
+agent, a test or a CI job, and never with `pytest --hardware`. The hardware
+transport refuses every request to a path that starts with `/api/v1/gamepad`, with
+every option, so the steps use an ordinary `AwtrixClient` in a session of Python,
+outside `tests/hardware`. Step 10 starts a search for a Bluetooth controller and
+step 11 forgets one. A controller that is paired with the clock can be lost by
+step 11, so it is run only for the slot that step 10 returned, and only if that slot
+was empty before.
+
+What is expected comes from the upstream description only. On `awtrix-linux` the
+route of the state was seen, with two unpaired slots and without Bluetooth, and the
+routes to pair and forget were answered with 404. Nothing was seen on a TC002 or with
+a real controller. The steps need a TC002 whose `device.capabilities()` reports
+`gamepad` and `ble`, a Bluetooth controller in pairing mode and a free slot. The
+names and addresses of controllers identify devices of people, so they are not
+written down.
+
+9. `gamepad.state()` with a controller that was paired earlier, if there is one.
+   By the upstream description `devices` holds two entries, `id` 1 and 2, and the
+   state of the slot of the controller is `"ready"`, with its name, its address and
+   its player. Note the states of the two slots and whether `remotes` was empty,
+   and nothing of the names or addresses. Without a paired controller the states are
+   expected to be `"unpaired"`, as on `awtrix-linux`.
+10. `gamepad.pair()` while a slot is free, with the controller in pairing mode. By the
+    upstream description the call answers with the number of the slot and the clock
+    searches for one minute. Note the slot, then call `gamepad.state()` a few times
+    and note the state of that slot as it changes, for example from `"pairing"` to
+    `"waiting"`, `"connecting"` and `"ready"`, and after how many seconds. If both
+    slots are taken, `ConflictError` with the code `gamepadsFull` is expected, and
+    `UnavailableError` if Bluetooth is not running. Note which of them was raised.
+11. `gamepad.forget(slot)` with the slot of step 10. By the upstream description the
+    call answers with success and the slot is `"unpaired"` again in
+    `gamepad.state()`, with an empty name and address. Note whether it was.
+    `gamepad.forget(slot)` for the other slot is not run, as a controller of someone
+    may be in it.
+
+A plan for a later, fuller manual test combines automated and manual validation: the
+content of the screen is read through the API with `display.screen()` before and
+after, the clock is backed up first with the web UI, which makes the ZIP file that
+`maintenance.restore` takes, the settings are changed, and the backup is restored
+afterwards. This is not part of the steps above, and no step restores a backup.
+
 ## By hand only
 
-9. `device.reboot()`, followed by `device.wait_until_online()` on a new call. By
+12. `device.reboot()`, followed by `device.wait_until_online()` on a new call. By
    the upstream description the clock restarts, and it is expected to be away for
    seconds. Note whether the clock came back, after how long and at the same
    address.

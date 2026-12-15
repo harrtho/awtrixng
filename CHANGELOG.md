@@ -129,7 +129,12 @@ All notable changes to this package are listed here. The format follows
 - The hardware transport always refuses every request to a path that starts with
   `/api/v1/gamepad`, with every option. No hardware test reads the state, starts a
   search or forgets a controller.
-- The row of the route in the table of routes of `docs/platforms.md`.
+- The section Gamepad in the README and in `docs/platforms.md`, a step in
+  `docs/manual-checks.md` for a TC002 that is run by hand and changes the clock, the
+  rows of the routes in the table of routes of `docs/platforms.md`, and the row of
+  the table under Inputs that the library refuses. The gamepads are experimental,
+  and the virtual gamepad of a phone (`POST /api/v1/gamepad/remote` and its end) is
+  not covered.
 
 ### Changed
 

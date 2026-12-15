@@ -67,8 +67,10 @@ The status of the script host (`script_host.status`) and the gamepads
 They are experimental, as they follow the upstream description and were seen on
 `awtrix-linux` only.
 
-The rest of the API of the firmware is not covered yet, for example the gamepad
-and the features that are specific to a platform. By the rules of semantic
+The rest of the API of the firmware is not covered yet, for example the actions
+of the script host (`POST /api/v1/scripthost/act`), the virtual gamepad of a phone
+(`POST /api/v1/gamepad/remote` and its end), the MQTT TLS trust state and the
+features that are specific to a platform. By the rules of semantic
 versioning, the interface can change between versions as long as the major
 version is 0.
 
@@ -2871,6 +2873,86 @@ test reads the status. A check by hand with a real script host is in
 [`docs/manual-checks.md`](https://github.com/harrtho/awtrixng/blob/main/docs/manual-checks.md),
 and a short guide is in
 [`docs/scripts.md`](https://github.com/harrtho/awtrixng/blob/main/docs/scripts.md).
+
+### Gamepad
+
+**EXPERIMENTAL.** `gamepad.state()` reads the two slots for Bluetooth controllers
+and the phones that play through the clock, `gamepad.pair()` starts the search for
+a controller, and `gamepad.forget(slot)` forgets one. The routes and their answers
+follow the upstream description and may still change.
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    state = clock.gamepad.state()  # GamepadState
+    for device in state.devices:  # the slots 1 and 2
+        device.id, device.state, device.name, device.address, device.player
+    for remote in state.remotes:  # phones: session, name and player
+        remote.session, remote.name, remote.player
+    slot = clock.gamepad.pair()  # 1 or 2: where the controller will appear
+    clock.gamepad.forget(slot)  # returns None
+```
+
+`state()` needs the capability flag `gamepad`. `devices` lists the slots, each with
+its `id` (1 or 2), a `state` as plain text, a `name`, an `address` and a `player`,
+which is `None` unless the controller is ready. `remotes` lists the phones with a
+`session`, a `name` and a `player`, and is an empty list if the clock does not send
+it. By the upstream description the states are `"unpaired"`, `"pairing"`, `"waiting"`,
+`"connecting"` and `"ready"`. The state is a plain text, so that a new value of a
+newer firmware does not break the reading. The types are strict, and an answer that cannot
+be read raises `InvalidResponseError` with a message that shows no value, as names
+and addresses identify the devices of people.
+
+`pair()` and `forget()` need the capability flags `gamepad` and `ble`, otherwise
+`UnsupportedFeatureError` is raised before the request is sent. No platform is
+named. By the upstream description the clock searches for one minute after
+`pair()`, and a second call during that time returns the same slot. The answer
+must hold a slot of 1 or 2, or `InvalidResponseError` is raised. 409 with the code
+`gamepadsFull` (`ConflictError`) says that both slots are taken, and 503 with the
+code `unavailable` (`UnavailableError`) that Bluetooth is not running. Neither is
+asked again, and a busy clock (`serviceBusy`) is. `forget()` returns `None`. By the
+upstream description a slot that holds no controller is answered with success as
+well, so nothing is checked beforehand. A `slot` that is no `int` (a `bool` is
+none) or that is not 1 or 2 raises `ValueError` before anything is sent, with a
+message that shows no value. A wrong login raises `AuthenticationError`.
+
+Seen on `awtrix-linux` 1.3.0 in containers of their own, and checked by
+`tests/integration/test_gamepad.py`:
+
+- The program reported `gamepad` and `gamepadRemote` and no `ble`. The state was
+  `{"devices": [...], "remotes": []}` with two devices, `id` 1 and 2, each
+  `"unpaired"` with an empty name and address and a `player` of `None`. The query
+  made no difference.
+- `POST`, `PUT`, `PATCH`, `DELETE` and `HEAD` were answered with 405 and `allowed:
+  GET`, `OPTIONS` with 204, and a slash at the end and another case of the path with
+  404.
+- With the login switched on, a request without a login or with a wrong one was
+  answered with 401, and the right login with 200.
+- A phone that registered through `POST /api/v1/gamepad/remote` was listed in
+  `remotes` with its name, `"Phone"` if it gave none, and its player, and the entry
+  was gone when the state was read two seconds later. A second phone of the same
+  player replaced the first. A player of 3 was answered with 400 and the code
+  `invalidPlayer`.
+- With the scripting switched off and the program restarted, the flags `gamepad`
+  and `gamepadRemote` were gone and the route was answered with 404.
+- Without `ble`, `POST /api/v1/gamepad/pair` and `DELETE /api/v1/gamepad/{id}` were
+  answered with 404 for every id that was tried, among them 1, 2, 3, 0, -1 and a
+  text. In an integration test a transport set `ble` to true in the answer to the
+  capabilities, and the library raised `NotFoundError`; by the upstream
+  description the routes exist only with `ble`. So no search, no slot, no 409, no
+  503 and no forgotten controller was seen.
+
+Not seen, and as the upstream description says: the states `"pairing"`, `"waiting"`,
+`"connecting"` and `"ready"`, a name, an address and a player, the answer of a
+pairing, 409 `gamepadsFull`, 503 `unavailable` and the answer of forgetting a slot.
+Nothing was seen on a TC001, a TC002 or with a real controller. The hardware
+transport refuses every request to a path that starts with `/api/v1/gamepad`, with
+every option, so no hardware test reads the state, starts a search or forgets a
+controller. A check by hand on a TC002 is in
+[`docs/manual-checks.md`](https://github.com/harrtho/awtrixng/blob/main/docs/manual-checks.md),
+and the findings are in
+[`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
 ### Waiting until the clock is online
 

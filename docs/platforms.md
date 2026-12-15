@@ -2885,6 +2885,52 @@ with every option.
   last 90 seconds, by the upstream description). They are as the upstream
   description says. Nothing of this was seen on an ESP32 or a TC002.
 
+#### Gamepad
+
+EXPERIMENTAL. Seen on `awtrix-linux` 1.3.0 with probes in containers of their own,
+and checked by `tests/integration/test_gamepad.py`. The output of the probes is not
+part of the repository, and the token that a phone receives is not given here. The
+program ran without Bluetooth, so no controller exists there. Nothing here was seen
+on a TC001, an ESP32 or a TC002, and nothing with a real controller: the hardware
+transport refuses every request to a path that starts with `/api/v1/gamepad`, with
+every option.
+
+- Flags. The program reported `gamepad` and `gamepadRemote` as true and `ble` as
+  absent. `gamepad.state` needs `gamepad`, `gamepad.pair` and `gamepad.forget` need
+  `gamepad` and `ble`, and no platform is named. This is the rule of the library.
+- State. The answer was 200 with `application/json` and the keys `devices` and
+  `remotes`. `devices` held two entries, `id` 1 and 2, each with the state
+  `"unpaired"`, an empty `name` and `address` and a `player` of `null`, and
+  `remotes` was an empty list. A query made no difference.
+- Methods and paths. `POST`, `PUT`, `PATCH`, `DELETE` and `HEAD` were answered
+  with 405 and `allowed: GET`, `OPTIONS` with 204, and a path with a slash at the
+  end and one in another case with 404 and the code `notFound`.
+- Login. With the login switched on, a request without a login and one with a wrong
+  login were answered with 401 and `WWW-Authenticate: Basic`, and the right login
+  with 200.
+- Phones. A phone that registered through `POST /api/v1/gamepad/remote` was answered
+  with a port, a token, its player and a session, and was listed in `remotes` with
+  its `session`, its `name` and its `player`, with the name `"Phone"` if it gave
+  none. The entry was gone when the state was read two seconds later. A second
+  phone of the same player replaced the first in the list.
+  `DELETE /api/v1/gamepad/remote/{session}` for a session that had ended was
+  answered with 404 and the code `notFound` ("no such session"). A player of 3 was
+  answered with 400 and the code `invalidPlayer` ("must be 1..2"). `GET` on that path was answered with 405 and
+  `allowed: POST`. The library has no method for these two routes.
+- Scripting off. After the scripting was switched off and the program restarted,
+  `gamepad`, `gamepadRemote` and `ble` were absent and `GET /api/v1/gamepad` was
+  answered with 404.
+- Pair and forget. Without `ble`, `POST /api/v1/gamepad/pair` and `GET` on it, and
+  `DELETE /api/v1/gamepad/{id}` for 1, 2, 3, 0, -1 and a text, were answered with
+  404 and `unknown route`. The tests read the answer to the capabilities with `ble`
+  set to true, and the library raised `NotFoundError`; by the upstream description
+  the routes exist only with `ble`.
+- Not seen: the states `"pairing"`, `"waiting"`, `"connecting"` and `"ready"`, a
+  name, an address and a player of a controller, a search, the slot that `pair`
+  answers with, 409 `gamepadsFull`, 503 `unavailable` and the forgetting of a
+  controller. They are as the upstream description says. Nothing of this was seen on
+  a TC002.
+
 ### Observed by hand
 
 No test checks the following.
