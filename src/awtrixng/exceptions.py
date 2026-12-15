@@ -43,6 +43,14 @@ class UnsupportedFeatureError(AwtrixError):
         return f"{self.feature} is not supported on platform {self.platform}"
 
 
+class DiscoveryError(AwtrixError):
+    """The discovery of clocks could not send its request or listen for answers.
+
+    The message names the port and the kind of the cause, never an address. The
+    cause is the ``__cause__``.
+    """
+
+
 class ScriptError(AwtrixError):
     """A script on the clock reported an error."""
 

@@ -36,3 +36,15 @@ def test_the_firmware_names_are_exported() -> None:
         assert name in awtrixng.__all__
     assert awtrixng.FirmwareUpdateResult.__module__ == "awtrixng.models.firmware"
     assert awtrixng.FirmwareUpdateError.__module__ == "awtrixng.exceptions"
+
+
+def test_the_discovery_names_are_exported() -> None:
+    for name in ("DiscoveredClock", "DiscoveryError"):
+        assert name in awtrixng.__all__
+    assert awtrixng.DiscoveredClock.__module__ == "awtrixng.models.discovery"
+    assert awtrixng.DiscoveryError.__module__ == "awtrixng.exceptions"
+
+
+def test_the_discovery_functions_are_not_exported_at_the_root() -> None:
+    assert "discover" not in awtrixng.__all__
+    assert "discover_async" not in awtrixng.__all__

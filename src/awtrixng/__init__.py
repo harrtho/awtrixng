@@ -45,6 +45,7 @@ from awtrixng.exceptions import (
     ConflictError,
     ConnectionFailed,
     DeviceBusyError,
+    DiscoveryError,
     FirmwareUpdateError,
     ForbiddenError,
     InsufficientStorageError,
@@ -108,6 +109,7 @@ from awtrixng.models.capabilities import (
     SensorCapabilities,
 )
 from awtrixng.models.colors import Color, ColorValue, Hsv
+from awtrixng.models.discovery import DiscoveredClock
 from awtrixng.models.display import DisplayState, MoodlightState, OverlaySettings
 from awtrixng.models.draw import (
     DrawBitmap,
@@ -220,6 +222,8 @@ __all__ = [
     "DeviceBusyError",
     "DeviceResource",
     "DeviceState",
+    "DiscoveredClock",
+    "DiscoveryError",
     "DisplayCapabilities",
     "DisplayResource",
     "DisplayState",
