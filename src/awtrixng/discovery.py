@@ -1,9 +1,14 @@
 """Find clocks on the local network by the UDP discovery of the firmware."""
 
 import ipaddress
+import socket
+import time
 from typing import Final
 
+from awtrixng.exceptions import DiscoveryError
 from awtrixng.models.discovery import DiscoveredClock
+
+__all__ = ["DiscoveredClock", "discover"]
 
 # The port that a clock listens on for the request, and the port that it sends
 # its answer to, by the upstream description.
@@ -118,3 +123,100 @@ class _Replies:
             self._found.values(),
             key=lambda clock: (ipaddress.IPv4Address(clock.address), clock.port),
         )
+
+
+def _listen_error(port: int, error: OSError) -> DiscoveryError:
+    # Only the port and the class of the cause are named: the text of an OSError
+    # can hold an address.
+    return DiscoveryError(
+        f"the discovery cannot listen on UDP port {port} ({type(error).__name__})"
+    )
+
+
+def _send_error(port: int, error: OSError) -> DiscoveryError:
+    return DiscoveryError(
+        f"the discovery cannot send its request to UDP port {port} "
+        f"({type(error).__name__})"
+    )
+
+
+def discover(
+    timeout: float = 2.0,
+    broadcast: str = "255.255.255.255",
+    *,
+    request_port: int = REQUEST_PORT,
+    reply_port: int = REPLY_PORT,
+) -> list[DiscoveredClock]:
+    """Return the clocks of the local network that answer a broadcast.
+
+    One datagram, ``FIND_AWTRIXNG``, is sent once to ``broadcast`` on UDP port
+    4210, and the call listens on UDP port 4211 on all IPv4 interfaces for
+    ``timeout`` seconds. By the upstream description, a clock that is connected
+    to a network answers with its hostname, and with ``:port`` if its web port
+    is not 80, to the sender on port 4211. The whole time is always waited, the
+    request is not repeated, and no HTTP request is made. Call it again if
+    nothing came. A clock that does not answer is not an error: the result is an
+    empty list.
+
+    The result holds each address and web port once, the first answer winning,
+    at most ``MAX_RESULTS`` (256) clocks, sorted by address and port. An answer
+    that is not ``host`` or ``host:port`` of at most 127 bytes is ignored. Any
+    datagram on port 4211 can be sent by anybody on the network, so the clocks
+    are hints and not authenticated: confirm one with ``device.version()`` before
+    you send it anything private. The hostname is untrusted text. Dropping the
+    doubles and the limit of 256 are no defense against spoofing: anybody on the
+    network can answer for any address it can send from, and can fill the list
+    with made-up clocks. Nothing is logged, and the errors hold no address and no
+    answer.
+
+    ``broadcast`` is the IPv4 address as text that the request goes to. Use the
+    broadcast address of the subnet, such as ``192.0.2.255``, if a router or a
+    firewall drops ``255.255.255.255``. Only IPv4 is used, and no interface is
+    picked: a computer with several networks sends one request on the route of
+    the operating system, so call this once per subnet address. Clocks in setup
+    mode do not answer, and a network with client isolation or a guest network
+    can block broadcasts. Something else that listens on UDP port 4211, such as
+    the script host of the firmware, can keep this call from starting.
+
+    ``request_port`` and ``reply_port`` are for tests and unusual setups, and
+    must differ.
+
+    This call blocks for ``timeout`` seconds. Async code uses
+    ``discover_async``. ``ValueError`` is raised before anything is opened if
+    ``timeout`` is not a number above 0 and at most 60, ``broadcast`` is not
+    the text of an IPv4 address or a port is not an integer from 1 to 65535.
+    ``DiscoveryError`` is raised if the socket cannot be bound to the reply port
+    or the request cannot be sent. Nothing here was seen on a hardware clock.
+    """
+    _check_arguments(timeout, broadcast, request_port, reply_port)
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    except OSError as error:
+        raise DiscoveryError(
+            f"the discovery cannot open a UDP socket ({type(error).__name__})"
+        ) from error
+    replies = _Replies()
+    with sock:
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            sock.bind(("", reply_port))
+        except OSError as error:
+            raise _listen_error(reply_port, error) from error
+        try:
+            sock.sendto(QUERY, (broadcast, request_port))
+        except OSError as error:
+            raise _send_error(request_port, error) from error
+        deadline = time.monotonic() + timeout
+        while (left := deadline - time.monotonic()) > 0:
+            sock.settimeout(left)
+            try:
+                data, source = sock.recvfrom(MAX_REPLY_BYTES + 1)
+            except TimeoutError:
+                break
+            except ConnectionError:
+                # Some systems report an unreachable sender on the next read.
+                continue
+            except OSError as error:
+                raise _listen_error(reply_port, error) from error
+            replies.add(data, source[0])
+    return replies.result()

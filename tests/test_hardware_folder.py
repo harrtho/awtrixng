@@ -24,6 +24,7 @@ _COPIED_FILES = (
     "__init__.py",
     "clients.py",
     "conftest.py",
+    "discovery_fake.py",
     "routes.py",
     "unknown_fields.py",
 )

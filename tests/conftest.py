@@ -1,13 +1,14 @@
 """Shared pytest configuration."""
 
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from tests.clients import AsyncDriver, Connect, Driver, Handler, SyncDriver, ok_answer
+from tests.discovery_fake import guard_sends
 
 # A test with the integration marker runs only if one of these variables is set.
 _INTEGRATION_VARIABLES = ("AWTRIX_LINUX_URL",)
@@ -19,6 +20,19 @@ _FOLDERS = {
     "integration": Path(__file__).parent / "integration",
     "hardware": Path(__file__).parent / "hardware",
 }
+
+
+@pytest.fixture(autouse=True)
+def refused_datagrams(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[object]]:
+    """Fail any test that sends a datagram beyond the loopback network.
+
+    The discovery is a broadcast, so no test of the whole suite may reach a
+    destination that is not on the loopback network, even by mistake. A test
+    that provokes a refusal on purpose empties the list it is given.
+    """
+    refused = guard_sends(monkeypatch)
+    yield refused
+    assert refused == [], "a test sent a datagram beyond the loopback network"
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

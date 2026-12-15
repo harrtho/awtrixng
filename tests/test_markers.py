@@ -8,7 +8,7 @@ pytest_plugins = ["pytester"]
 
 _TESTS = Path(__file__).parent
 # The conftest and what it imports.
-_COPIED_FILES = ("__init__.py", "clients.py", "conftest.py")
+_COPIED_FILES = ("__init__.py", "clients.py", "conftest.py", "discovery_fake.py")
 # The same for the folder of the integration tests.
 _INTEGRATION_FILES = ("__init__.py", "conftest.py", "guard.py")
 _PYPROJECT = _TESTS.parent / "pyproject.toml"
