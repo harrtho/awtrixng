@@ -80,11 +80,11 @@ commit. A test fails if they differ.
 
 ## Merging dependency updates
 
-To keep the history of `main` linear, set this up once:
+To keep the history of `main` and `development` linear, set this up once:
 
 - In the repository settings under General, Pull Requests, untick merge commits
   and squash merging, and keep rebase merging.
-- Protect `main` with a ruleset, see below.
+- Protect `main` and `development` with rulesets, see below.
 
 ### Rulesets
 
@@ -107,7 +107,16 @@ Settings, Rules, Rulesets, New branch ruleset:
 - Bypass list: leave it empty to bind everyone, or add the repository admin role
   to let the owner push to `main` directly.
 
-Tags are not covered by this ruleset. Create a second ruleset, New tag ruleset,
+The `development` branch gets a second branch ruleset with the same rules, so
+that its history is linear too. Name it `development` and target it with Add
+target, Include by pattern, `development`. Tick Restrict deletions and Require
+linear history, and leave Block force pushes unticked: the owner rewrites
+unpushed or unreleased commits of `development` with a rebase to fix them and
+then force pushes with `git push --force-with-lease`. Do not tick Require a pull
+request for `development`, so that the owner can push to it directly, as long as
+the commits are linear. Pull requests of Dependabot are merged with Rebase.
+
+Tags are not covered by these rulesets. Create a second ruleset, New tag ruleset,
 with the target `v*` and the rules Restrict deletions and Block force pushes, so
 that a release tag cannot be moved or removed.
 
