@@ -138,8 +138,11 @@ class Container:
 
 
 @contextmanager
-def start_container(prefix: str) -> Iterator[Container]:
-    """Start a container whose name begins with ``prefix`` and remove it after."""
+def start_container(prefix: str, *arguments: str) -> Iterator[Container]:
+    """Start a container whose name begins with ``prefix`` and remove it after.
+
+    ``arguments`` are given to the program, after the ones that the image sets.
+    """
     if shutil.which("docker") is None:
         pytest.skip("the docker command was not found")
     if not _docker_is_local():
@@ -166,6 +169,7 @@ def start_container(prefix: str) -> Iterator[Container]:
             "--publish",
             "127.0.0.1::8080",
             image,
+            *arguments,
         )
         yield container
     finally:
