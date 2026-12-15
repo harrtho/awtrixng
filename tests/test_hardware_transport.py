@@ -604,6 +604,68 @@ def test_a_header_that_overrides_the_method_is_refused(
         check_request(request, writes=writes)
 
 
+_CLIP_PATHS = [
+    "/api/v1/audio/clip",
+    "/api/v1/audio/clip/",
+    "/API/V1/Audio/Clip",
+    "/api/v1//audio/clip",
+    "/api/v1/audio/%63lip",
+    "/api/v1/audio/./clip",
+    "/api/v1/apps/../audio/clip",
+]
+_CLIPS = [
+    ("audio/wav", b"RIFF\x24\x00\x00\x00WAVEfmt "),
+    ("audio/mpeg", b"ID3\x04\x00\x00\x00\x00\x00\x00"),
+    ("audio/mpeg", b"\xff\xfb\x90\x00"),
+    ("application/octet-stream", b"OggS\x00"),
+    ("application/json", b"{}"),
+]
+
+
+@pytest.mark.parametrize("path", _CLIP_PATHS)
+@pytest.mark.parametrize(("content_type", "content"), _CLIPS)
+@pytest.mark.parametrize("writes", [False, True])
+def test_playing_a_clip_is_refused_with_every_option(
+    path: str, content_type: str, content: bytes, writes: bool
+) -> None:
+    request = _request_with(
+        "POST", path, content=content, headers={"Content-Type": content_type}
+    )
+
+    with pytest.raises(RefusedRequestError):
+        check_request(request, writes=writes)
+
+
+@pytest.mark.parametrize("method", ["PUT", "PATCH", "DELETE"])
+@pytest.mark.parametrize("writes", [False, True])
+def test_playing_a_clip_is_refused_with_another_method(
+    method: str, writes: bool
+) -> None:
+    request = _request_with(method, "/api/v1/audio/clip", content=_CLIPS[0][1])
+
+    with pytest.raises(RefusedRequestError):
+        check_request(request, writes=writes)
+
+
+def test_playing_a_clip_is_decided_on_as_refused() -> None:
+    assert "F35" in REFUSED_FEATURES
+    assert "F35" not in REVERSIBLE_FEATURES
+
+
+async def test_playing_a_clip_does_not_reach_the_transport_below(kind: str) -> None:
+    for writes in (False, True):
+        with pytest.raises(RefusedRequestError):
+            await _send(
+                kind,
+                _NeverCalled(),
+                "POST",
+                "/api/v1/audio/clip",
+                writes=writes,
+                content=_CLIPS[0][1],
+                headers={"Content-Type": "audio/wav"},
+            )
+
+
 async def test_bodies_and_headers_are_checked_for_both_clients(kind: str) -> None:
     refused: list[tuple[str, str, dict[str, bytes | dict[str, str]]]] = [
         ("POST", "/api/v1/notifications", {"content": b'{"sound": "x"}'}),
