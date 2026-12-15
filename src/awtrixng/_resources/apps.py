@@ -77,6 +77,11 @@ class AppsResource:
         checked again here, so a change in place or a failed assignment is
         found. A body beyond the limit of the clock is refused with
         ``PayloadTooLargeError``.
+
+        An app with a ``layout`` is sent to a clock of the platform ``tc002`` or
+        ``linux`` and to one whose platform is not known. For ``esp32`` and
+        ``esp32s3``, ``UnsupportedFeatureError`` is raised after the platform
+        has been read, and the app is not sent.
         """
         self._client._send(push_app(name, app))
 
@@ -89,7 +94,8 @@ class AppsResource:
         app is refused or the clock is full, none of them is stored, as seen on
         awtrix-linux, which also left the apps that were there before as they
         were. Together with the apps that are there, they count against the
-        limit of 50 pushed apps, see ``push``.
+        limit of 50 pushed apps, see ``push``. If any of the apps holds a
+        ``layout``, the platform rule of ``push`` applies to the whole list.
 
         A push does not replace the apps of an earlier push as a set. Each app
         replaces the one of its name, but an app that has no counterpart is
@@ -452,6 +458,11 @@ class AsyncAppsResource:
         checked again here, so a change in place or a failed assignment is
         found. A body beyond the limit of the clock is refused with
         ``PayloadTooLargeError``.
+
+        An app with a ``layout`` is sent to a clock of the platform ``tc002`` or
+        ``linux`` and to one whose platform is not known. For ``esp32`` and
+        ``esp32s3``, ``UnsupportedFeatureError`` is raised after the platform
+        has been read, and the app is not sent.
         """
         await self._client._send(push_app(name, app))
 
@@ -464,7 +475,8 @@ class AsyncAppsResource:
         app is refused or the clock is full, none of them is stored, as seen on
         awtrix-linux, which also left the apps that were there before as they
         were. Together with the apps that are there, they count against the
-        limit of 50 pushed apps, see ``push``.
+        limit of 50 pushed apps, see ``push``. If any of the apps holds a
+        ``layout``, the platform rule of ``push`` applies to the whole list.
 
         A push does not replace the apps of an earlier push as a set. Each app
         replaces the one of its name, but an app that has no counterpart is

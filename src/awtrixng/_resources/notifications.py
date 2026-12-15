@@ -40,6 +40,11 @@ class NotificationsResource:
         ``stack`` set to false the notification is not refused then: it takes the
         place of the one that is shown, as seen on awtrix-linux. A sound that the
         clock has no file for plays nothing, and the clock does not report it.
+
+        A notification with a ``layout`` is sent to a clock of the platform
+        ``tc002`` or ``linux`` and to one whose platform is not known. For
+        ``esp32`` and ``esp32s3``, ``UnsupportedFeatureError`` is raised after
+        the platform has been read, and nothing is sent.
         """
         self._client._send(send_notification(notification))
 
@@ -89,6 +94,11 @@ class AsyncNotificationsResource:
         ``stack`` set to false the notification is not refused then: it takes the
         place of the one that is shown, as seen on awtrix-linux. A sound that the
         clock has no file for plays nothing, and the clock does not report it.
+
+        A notification with a ``layout`` is sent to a clock of the platform
+        ``tc002`` or ``linux`` and to one whose platform is not known. For
+        ``esp32`` and ``esp32s3``, ``UnsupportedFeatureError`` is raised after
+        the platform has been read, and nothing is sent.
         """
         await self._client._send(send_notification(notification))
 

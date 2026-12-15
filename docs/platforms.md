@@ -315,6 +315,78 @@ What follows was seen by hand, and no test checks it:
   the light was gone when the light was cleared 8 s later. A held notification
   was still shown after such a wait.
 
+#### Layouts
+
+A `layout` was pushed as an app (F19) and sent as a notification (F16) with both
+clients. The tests read the screen and count the pixels of a color, and they
+never compare two whole pictures. Nothing here was seen on a TC001 or a TC002.
+
+- The capabilities held `layout` as true, which concerns scripts, and `layouts`
+  with the `version` 1 and the limits `regions` 16, `scrollers` 8, `assets` 4,
+  `chartPoints` 128, `textBytes` 8192, `preparedBytes` 262144, `scriptHandles` 8
+  and `scriptHandlesPerScript` 4.
+- A text, a list of fragments, an icon by its ID, a line chart, a bar chart, a
+  progress bar, a drawing and a layout of several regions were taken and drawn,
+  each in the color that it was given. The icon kept the color of its image. A
+  notification with a layout was shown and ended after its `durationMs`.
+- A push with another order of the regions left the app in its place in the
+  list. A push without a layout replaced the layout, and a push with a layout
+  replaced an app that had none.
+- A layout that the clock refused was answered with 422, the code
+  `validationFailed` and a `field` that named the place, as `layout.regions.a.box`
+  with "outside the display", `layout.regions.a.font` with "unknown font",
+  `layout.regions.a.icon` with "unknown or too large" and
+  `layout.regions.a.palette` with "unknown palette". The app that was there before
+  stayed, and so did its picture.
+- Layouts that were pushed under many names filled a memory of 262144 bytes: 26
+  apps that each held 8000 bytes of text were taken, nine with 16 charts of 128
+  values, and six with 16 drawings of 40 commands. The next push was answered with
+  422, the field `layout` and the message "layout memory full", also for an app
+  that was replaced by one of the same size. An app without a layout was still
+  taken then.
+- With a display of 32 by 8 pixels, set by the arguments of the program, the
+  capabilities held no `layout` and no `layouts`, and a push with a layout was
+  answered with 422, the field `layout` and the message "unknown field".
+
+What follows was seen by hand, and no test checks it:
+
+- With `enlargeApps` on, `rect(0, 0, 4, 4)` in the drawing of a pushed app without
+  a layout covered a square of 8 by 8 pixels, and the same rectangle in the
+  region of a layout covered 4 by 4 pixels. With `enlargeApps` off, both covered
+  4 by 4 pixels.
+- The clock answered 422 with a `field` for an unknown key, a repeated key, a
+  region with none or two of the contents, an empty list of fragments, an empty
+  drawing, an empty list of chart values, text options on another content, `font`
+  on a chart, an icon or a progress bar, a palette on an icon or a drawing, a
+  setting of a palette without a palette, `effectSpeed` without an effect, a
+  `backgroundColor` with an effect, a chart with only one of `min` and `max` or
+  with `min` not below `max`, 17 regions, 129 chart values, 8193 bytes of text, an
+  `id` of 65 bytes, two regions of one `id`, a box that is not four whole numbers
+  in range or that lies outside the display, a `version` other than 1, a layout
+  that is no object, and any field but `durationMs`, `repeat` and the lifetimes
+  next to the layout. The `durationMs`, the `repeat`, `lifetimeMs`,
+  `lifetimeExpiry` and, for a notification, `name`, `hold`, `stack` and `wakeup`
+  were taken beside a layout, and a notification took `lifetimeMs` too.
+- An empty `text` was taken as the content of a region, and `scroll` as `null`.
+  `color` and `textColor` in one region were answered with 422.
+- The screen was the same with `align` and `valign` set to every value and
+  without them for a chart, a progress bar and a drawing, also one that held a
+  `text` command, and for text and an icon they moved the picture. A `color` on an
+  icon changed nothing for five icons of 4 by 4, 8 by 8 and 16 by 16 pixels, and it
+  changed the pixels of a text, a chart, a progress bar and the commands of a
+  drawing without a color. With `textBlinkMs` and `textFadeMs` together, the
+  brightness changed smoothly, as with the fade alone, and had none of the steps
+  of the blinking. By the upstream description the fade wins.
+- A failed push kept the picture. After a push in another order of the regions, the
+  picture of a scrolling text was not back at its start, as it was after a push
+  with another text.
+
+By the upstream description, which was not observed: layouts are marked for the
+`tc002` only, and a layout does not use the enlarged grid. Whether an ESP32 takes
+layouts was not tried. What the memory,
+the fonts and the images of a layout do on a TC002 is not known. Nothing here was
+seen on a TC002.
+
 #### Sounds
 
 Sounds were sent to `POST /api/v1/audio/play`. The container has no audio output,

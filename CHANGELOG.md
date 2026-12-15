@@ -6,6 +6,32 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+#### Layouts
+
+- `Layout`, `LayoutRegion`, `LayoutChart` and `LayoutBox` describe a picture that
+  is put together from regions. The new field `layout` of `Payload` takes a
+  `Layout`, so a `PushedApp` and a `Notification` can show one. A region holds
+  exactly one of text, an icon, a chart, a progress bar and a drawing, in a box of
+  whole pixels. With a layout set, only `duration_ms` and `repeat` can be set from
+  the other fields of the shared payload, and a `Notification` has no `lifetime_ms`
+  or `lifetime_expiry`, which awtrix-linux took beside a layout. The library refuses the combinations that
+  awtrix-linux answered with 422, and a few that it took without an effect on the
+  screen, such as `align` on a chart, `color` on an icon and `text_blink_ms`
+  together with `text_fade_ms`; the display, the names and the memory are left to
+  the clock. The table under Inputs that the library refuses lists them.
+- A request with a layout needs a clock of the platform `tc002` or `linux`, a
+  choice of this library, as the upstream pages mark layouts for the `tc002` only
+  and awtrix-linux took them:
+  `apps.push`, `apps.push_many` and `notifications.send` raise
+  `UnsupportedFeatureError` for `esp32` and `esp32s3` after they have read the
+  platform, and send to a platform that is not known. A request without a layout
+  reads nothing.
+- The guide `docs/layouts.md` and the sections on layouts in the README,
+  `docs/payload.md` and `docs/platforms.md`. What was seen, was seen on
+  awtrix-linux only, and nothing was seen on a TC001 or a TC002.
+
 ## [0.5.0] - 2026-12-15
 
 This release adds the system and its maintenance: reading and changing the

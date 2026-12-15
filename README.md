@@ -91,6 +91,7 @@ Inputs that the library refuses.
 Guides:
 
 - Apps: [`docs/apps.md`](https://github.com/harrtho/awtrixng/blob/main/docs/apps.md)
+- Layouts: [`docs/layouts.md`](https://github.com/harrtho/awtrixng/blob/main/docs/layouts.md)
 - Settings: [`docs/settings.md`](https://github.com/harrtho/awtrixng/blob/main/docs/settings.md)
 - Scripts: [`docs/scripts.md`](https://github.com/harrtho/awtrixng/blob/main/docs/scripts.md)
 - System configuration: [`docs/system.md`](https://github.com/harrtho/awtrixng/blob/main/docs/system.md)
@@ -290,6 +291,44 @@ is sent. The table under Inputs that the library refuses lists what is refused.
 The apps are in the memory of the clock, by the upstream description, and are gone
 after a restart; this was not tried. What was seen of them is in
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
+
+### Layouts
+
+A `Layout` divides the display into rectangles, the regions, that each show one
+thing: a text, an icon, a chart, a progress bar or a drawing. It is the `layout`
+field of a `PushedApp` or a `Notification`, and with it only `duration_ms` and
+`repeat` can be set from the other fields of a payload. A region sits in a
+`LayoutBox(x, y, width, height)` of real pixels, with `(0, 0)` at the top left of
+a display of 52 by 16 pixels.
+
+```python
+from awtrixng import AwtrixClient, Layout, LayoutBox, LayoutRegion, PushedApp
+
+layout = Layout(
+    regions=[
+        LayoutRegion(
+            id="title", box=LayoutBox(x=0, y=0, width=52, height=8), text="Door"
+        ),
+        LayoutRegion(
+            id="level",
+            box=LayoutBox(x=0, y=8, width=52, height=8),
+            progress=60,
+            color="#00FF00",
+        ),
+    ]
+)
+
+with AwtrixClient("awtrix.local") as clock:
+    clock.apps.push("door", PushedApp(layout=layout))
+```
+
+Layouts are for the platforms `tc002` and `linux`: for `esp32` and `esp32s3`,
+`UnsupportedFeatureError` is raised before the request is sent. The library
+refuses the combinations that the clock answered with 422 or took without an
+effect, and leaves what depends on the clock, such as the box inside the display,
+to the clock. See
+[`docs/layouts.md`](https://github.com/harrtho/awtrixng/blob/main/docs/layouts.md)
+and the table under Inputs that the library refuses.
 
 ### App list
 

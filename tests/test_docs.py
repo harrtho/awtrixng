@@ -2000,7 +2000,7 @@ def test_the_scripts_calls_of_the_readme_are_among_those_checked() -> None:
     } <= paths
 
 
-_GUIDES = ("system", "maintenance", "discovery")
+_GUIDES = ("system", "maintenance", "discovery", "layouts")
 _GUIDE_BLOCKS = [
     (name, block)
     for name in _GUIDES
@@ -2145,6 +2145,18 @@ def test_a_result_read_in_a_guide_has_the_attribute_that_it_reads() -> None:
         )
 
 
+# The models whose keyword arguments the guides use, by the name of the class.
+_GUIDE_MODELS: dict[str, type[BaseModel]] = {
+    "SystemUpdate": awtrixng.SystemUpdate,
+    "Layout": awtrixng.Layout,
+    "LayoutRegion": awtrixng.LayoutRegion,
+    "LayoutChart": awtrixng.LayoutChart,
+    "LayoutBox": awtrixng.LayoutBox,
+    "PushedApp": awtrixng.PushedApp,
+    "Notification": awtrixng.Notification,
+}
+
+
 def test_a_constructor_call_in_a_guide_takes_its_arguments() -> None:
     seen: set[str] = set()
     for _, block in _GUIDE_BLOCKS:
@@ -2156,13 +2168,14 @@ def test_a_constructor_call_in_a_guide_takes_its_arguments() -> None:
                 inspect.signature(AwtrixClient).bind(
                     *[None] * len(node.args), **keywords
                 )
-            elif node.func.id == "SystemUpdate":
-                assert set(keywords) <= set(awtrixng.SystemUpdate.model_fields)
+            elif node.func.id in _GUIDE_MODELS:
+                model = _GUIDE_MODELS[node.func.id]
+                assert set(keywords) <= set(model.model_fields), node.func.id
             else:
                 continue
             seen.add(node.func.id)
 
-    assert seen == {"AwtrixClient", "SystemUpdate"}
+    assert seen == {"AwtrixClient", *_GUIDE_MODELS}
 
 
 def _slug(heading: str) -> str:

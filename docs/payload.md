@@ -13,7 +13,7 @@ rule that is marked *upstream* comes from the documentation of the firmware and
 was not observed. Colors are anything that a color argument takes, see the
 readme.
 
-Three combinations of fields are refused when a payload is built, copied or
+Four combinations of fields are refused when a payload is built, copied or
 assigned to:
 
 - `textBlinkMs` together with `textFadeMs`: by the upstream documentation the
@@ -22,6 +22,8 @@ assigned to:
   list of fragments: the clock ignored the color.
 - `backgroundColor` together with an `effect` that is not empty: the clock drew
   the effect and no background.
+- `layout` together with any other field of the shared payload except `duration_ms`
+  and `repeat`: the clock answered every other field with 422.
 
 What the library refuses in other cases is in the readme, under Inputs that the
 library refuses.
@@ -164,12 +166,60 @@ clock busy, and drawings were not tried on a clock.
 
 | Field | Wire name | Type and range | Notes |
 | --- | --- | --- | --- |
-| `layout` | `layout` | a `Layout` | A picture put together from regions. No other field can be set with it except `duration_ms` and `repeat`, and `None` is refused. |
+| `layout` | `layout` | a `Layout` | A picture put together from regions, see [`layouts.md`](layouts.md). It counts as something to show. No other field can be set with it except `duration_ms` and `repeat`, `None` is refused, and a request with it needs the platform `tc002` or `linux`. |
+
+On awtrix-linux, `lifetimeMs` and `lifetimeExpiry` in a notification were taken beside
+a layout, but a `Notification` has no such fields, so the library cannot send them.
+A `sound` beside a layout was not tried.
+
+A `Layout` has `regions` and the settings of the whole picture, and the wire name
+of each is the camel case of its Python name.
+
+| Field | Wire name | Type and range | Notes |
+| --- | --- | --- | --- |
+| `version` | `version` | `1` | Always sent, first. It can be left out. |
+| `regions` | `regions` | 1 to 16 `LayoutRegion` | The `id` of each differs. |
+| `background_color` | `backgroundColor` | a color | Not together with an `effect`. The clock refuses `"palette"`. |
+| `effect` | `effect` | `str` | The clock refuses an empty or unknown name. |
+| `effect_speed` | `effectSpeed` | 0.1 to 10 | Needs an `effect`. |
+| `overlay` | `overlay` | `str` | The clock refuses an unknown name. |
+| `palette` | `palette` | a name, colors or `PaletteStop` | `None` is refused. |
+| `palette_blend` | `paletteBlend` | `bool` | Needs a `palette`. |
+| `palette_span` | `paletteSpan` | 0 to 65535 | Needs a `palette`. |
+| `palette_speed` | `paletteSpeed` | 0 to 10 | Needs a `palette`. |
+
+A `LayoutRegion` has these fields, of which exactly one of the first five is set.
+`box` is a `LayoutBox`, which is sent as the list `[x, y, width, height]`.
+
+| Field | Wire name | Type and range | Notes |
+| --- | --- | --- | --- |
+| `id` | `id` | `str`, not empty | The clock limits it to 64 bytes. |
+| `box` | `box` | `LayoutBox` | `x` and `y` from 0 to 32767, `width` and `height` from 1 to 32767. |
+| `text` | `text` | `str`, or a non-empty list of `TextFragment` | |
+| `icon` | `icon` | `str` | The ID of an icon. |
+| `chart` | `chart` | `LayoutChart` | 1 to 128 whole numbers within 1000000000 of 0, `type` `"line"` or `"bar"`, and `min` and `max` together with `min` below `max`. |
+| `progress` | `progress` | 0 to 100 | |
+| `draw` | `draw` | a `Drawing`, or a list of commands | At least one command. |
+| `text_case` | `textCase` | `"inherit"`, `"upper"` or `"asTyped"` | Text only. |
+| `text_blink_ms` | `textBlinkMs` | 0 to 1000000 | Text only. Not together with `text_fade_ms`. |
+| `text_fade_ms` | `textFadeMs` | 0 to 1000000 | Text only. |
+| `font` | `font` | `str` | Text and drawings only. |
+| `color` | `color` | a color or `"palette"` | Not on an icon. `"palette"` not on a drawing. |
+| `palette` | `palette` | as above | Not on an icon or a drawing. |
+| `palette_blend` | `paletteBlend` | `bool` | Needs the `palette` of the region. |
+| `palette_span` | `paletteSpan` | 0 to 65535 | Needs the `palette` of the region. |
+| `palette_speed` | `paletteSpeed` | 0 to 10 | Needs the `palette` of the region. |
+| `track_color` | `trackColor` | a color | Progress bars only. |
+| `align` | `align` | `"start"`, `"center"` or `"end"` | Text and icons only. |
+| `valign` | `valign` | `"start"`, `"center"` or `"end"` | Text and icons only. |
+| `scroll` | `scroll` | a mode word or a `Scroll` | Text only. `None` is refused. |
+| `repeat` | `repeat` | 0 to 1000000 | Text only. |
 
 ## Fields of a notification
 
 A `Notification` has these fields as well. It needs something to show or play
-when it is sent.
+when it is sent: a value for `text`, `icon`, `icons`, a chart, `progress`, `draw`,
+`background_color`, `effect`, `overlay`, `layout` or `sound`.
 
 | Field | Wire name | Type and range | Notes |
 | --- | --- | --- | --- |
@@ -182,7 +232,8 @@ when it is sent.
 ## Fields of a pushed app
 
 A `PushedApp` has these fields as well. It needs something to show when it is
-pushed.
+pushed: a value for `text`, `icon`, `icons`, a chart, `progress`, `draw`,
+`background_color`, `effect`, `overlay` or `layout`.
 
 | Field | Wire name | Type and range | Notes |
 | --- | --- | --- | --- |
