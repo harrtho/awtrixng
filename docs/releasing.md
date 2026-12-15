@@ -37,7 +37,8 @@ published to PyPI, and that its GitHub release was made by hand. The steps under
 5. Enable Dependabot version updates and alerts for the repository. Its
    configuration is `.github/dependabot.yml`. It has no groups: each dependency
    gets its own pull request and commit, titled `ci: Bump ...` for an action and
-   `chore: Bump ...` for a dependency of uv. The pull requests aim at `main`.
+   `chore: Bump ...` for a dependency of uv. The pull requests aim at
+   `development`, where the changes are collected until the next release.
 
 ### Done by the owner
 
@@ -72,7 +73,7 @@ A test fails for any `uses:` line that is not pinned to a SHA.
 
 Dependabot updates the `uses:` lines of the workflows and the dependencies of
 `uv.lock`. Each dependency gets its own pull request and commit, titled
-`ci: Bump ...` or `chore: Bump ...`, aimed at `main`. It does not change the
+`ci: Bump ...` or `chore: Bump ...`, aimed at `development`. It does not change the
 `version` input of the `setup-uv` steps in `ci.yml` and `release.yml`, nor the
 bound of `uv_build` in `pyproject.toml`. Change all of them by hand, in one
 commit. A test fails if they differ.

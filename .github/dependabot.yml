@@ -8,7 +8,7 @@ version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
-    target-branch: main
+    target-branch: development
     schedule:
       interval: weekly
     commit-message:
@@ -16,7 +16,7 @@ updates:
 
   - package-ecosystem: uv
     directory: /
-    target-branch: main
+    target-branch: development
     schedule:
       interval: weekly
     commit-message:

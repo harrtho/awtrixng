@@ -581,7 +581,7 @@ def test_dependabot_updates_the_actions_and_uv() -> None:
     prefixes = {"github-actions": "ci", "uv": "chore"}
     for ecosystem, update in updates.items():
         assert update["directory"] == "/"
-        assert update["target-branch"] == "main"
+        assert update["target-branch"] == "development"
         assert update["schedule"] == {"interval": "weekly"}
         assert "groups" not in update
         assert update["commit-message"] == {"prefix": prefixes[ecosystem]}
