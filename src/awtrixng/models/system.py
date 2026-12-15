@@ -5,7 +5,6 @@ from typing import Annotated, Any, Final, Literal, TypeAlias
 
 from pydantic import (
     Field,
-    Secret,
     SecretStr,
     StrictBool,
     StrictInt,
@@ -15,7 +14,12 @@ from pydantic import (
     model_validator,
 )
 
-from awtrixng.models.base import RequestModel, ResponseModel, SecretValue
+from awtrixng.models.base import (
+    RequestModel,
+    ResponseModel,
+    SecretValue,
+    _hide_unknown_secrets,
+)
 
 # A number that is not NaN or infinite, which fails early with no value shown.
 _Number: TypeAlias = Annotated[float, Field(allow_inf_nan=False)]
@@ -23,19 +27,6 @@ PanelStart: TypeAlias = Literal["topLeft", "topRight", "bottomLeft", "bottomRigh
 PanelWiring: TypeAlias = Literal["rows", "columns"]
 PanelColorOrder: TypeAlias = Literal["rgb", "rbg", "grb", "gbr", "brg", "bgr"]
 
-# A key that is not known to the model and holds one of these words is taken for
-# a secret, so that a key of a newer firmware does not show its value.
-_SECRET_WORDS: Final = (
-    "pass",
-    "key",
-    "secret",
-    "token",
-    "pwd",
-    "psk",
-    "cred",
-    "auth",
-    "bearer",
-)
 # The fields of SystemUpdate that hold a secret, which the clock keeps if it gets
 # an empty one.
 _SECRET_FIELDS: Final = ("wifi_pass", "mqtt_pass", "auth_pass", "script_host_key")
@@ -47,13 +38,6 @@ def _empty_secret_message(name: str) -> str:
         f"{name} must not be empty: the clock ignores an empty value and keeps the "
         "stored secret, and a secret cannot be cleared with an update"
     )
-
-
-def _hide(value: object) -> object:
-    """Wrap a value so that ``repr`` and the dumps show a mask and no content."""
-    if value is None or isinstance(value, SecretStr | Secret):
-        return value
-    return SecretStr(value) if isinstance(value, str) else Secret(value)
 
 
 class SystemConfig(ResponseModel):
@@ -202,20 +186,7 @@ class SystemConfig(ResponseModel):
     @model_validator(mode="before")
     @classmethod
     def _mask_unknown_secrets(cls, data: Any) -> Any:
-        if not isinstance(data, dict):
-            return data
-        known = set(cls.model_fields)
-        known.update(field.alias for field in cls.model_fields.values() if field.alias)
-        return {
-            key: (
-                _hide(value)
-                if key not in known
-                and isinstance(key, str)
-                and any(word in key.casefold() for word in _SECRET_WORDS)
-                else value
-            )
-            for key, value in data.items()
-        }
+        return _hide_unknown_secrets(cls, data)
 
 
 class SystemUpdate(RequestModel):

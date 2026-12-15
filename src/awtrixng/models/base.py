@@ -10,6 +10,7 @@ from pydantic import (
     ConfigDict,
     PlainSerializer,
     PlainValidator,
+    Secret,
     SecretStr,
     SerializationInfo,
     ValidationError,
@@ -45,6 +46,50 @@ UNSET: Final = Unset.UNSET
 _REVEAL_SECRETS: Final = "reveal_secrets"
 # What a SecretStr that is not empty shows instead of its text.
 _SECRET_MASK: Final = "**********"
+
+
+# A key that is not known to a response model and holds one of these words is
+# taken for a secret, so that a key of a newer firmware does not show its value.
+_SECRET_WORDS: Final = (
+    "pass",
+    "key",
+    "secret",
+    "token",
+    "pwd",
+    "psk",
+    "cred",
+    "auth",
+    "bearer",
+)
+
+
+def _hide(value: object) -> object:
+    """Wrap a value so that ``repr`` and the dumps show a mask and no content."""
+    if value is None or isinstance(value, SecretStr | Secret):
+        return value
+    return SecretStr(value) if isinstance(value, str) else Secret(value)
+
+
+def _hide_unknown_secrets(model: type[BaseModel], data: Any) -> Any:
+    """Hide the value of every unknown key of ``data`` that names a secret.
+
+    This is the body of a ``mode="before"`` validator of a response model.
+    Anything but a dict is returned as it is.
+    """
+    if not isinstance(data, dict):
+        return data
+    known = set(model.model_fields)
+    known.update(field.alias for field in model.model_fields.values() if field.alias)
+    return {
+        key: (
+            _hide(value)
+            if key not in known
+            and isinstance(key, str)
+            and any(word in key.casefold() for word in _SECRET_WORDS)
+            else value
+        )
+        for key, value in data.items()
+    }
 
 
 def _as_secret(value: object) -> SecretStr:
