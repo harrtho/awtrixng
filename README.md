@@ -2229,16 +2229,65 @@ clock.maintenance.factory_reset(confirm=True)
 
 ### Restoring a backup
 
-`maintenance.restore(backup, confirm=True)` restores a backup ZIP file that the web
-UI of the clock made, and returns a `RestoreResult` with the counts of what the
-clock applied. `backup` is a path or the data as `bytes`, `bytearray` or
-`memoryview`. Nothing is sent, and no file is read, unless `confirm` is `True`
-itself. A backup that the clock rejects raises `RestoreRejectedError`, and entries
-that were applied before stay applied.
+`maintenance.restore(backup, confirm=True)` restores a backup of the clock and
+returns a `RestoreResult`. By the upstream description, a backup is the ZIP file
+that the web UI of the clock makes, and the library makes none. `backup` is a path
+(`str` or `os.PathLike`) or the data as `bytes`, `bytearray` or `memoryview`; a
+`str` is always a path, never the content. A path is sent under the name of its
+file, and bytes under `backup.zip`. The file is read completely into memory, and the
+request body is built from it, so `bytes` are held twice while it is sent, and
+`bytearray` and `memoryview` data three times. Nothing is sent, and no file is read, unless `confirm` is `True` itself, and
+`ConfirmationRequiredError` is raised for `False`, `1`, `"yes"`, `None` and a call
+without it. A restore overwrites what the backup holds, entry by entry, and there is
+no way back.
+
+`RestoreResult` has `ok`, the counts `applied` (a `RestoreApplied`, with `wifi`,
+`system`, `settings`, `app_loop`, `radio_stations`, `icons`, `icon_origins`,
+`melodies`, `palettes`, `mp3`, `scripts` and `skipped`; a count the clock did not
+send is `None`) and the `warnings` of the clock. Entries that the clock skipped are
+no error: they are counted in `skipped` and have a warning each, so both are worth a
+look. The warnings, the `error` and the unknown keys can name the entries of the
+file, so they are left out of `repr`, `str` and the log.
+
+A backup that the clock rejects raises `RestoreRejectedError`, a `BadRequestError`,
+with the `RestoreResult` in `result`. That does not mean that nothing changed:
+entries that were applied before the rejection stay applied, and there is no
+roll back. A 401 raises `AuthenticationError`, a 403 `ForbiddenError`, a 413
+`PayloadTooLargeError`, and a 503 is retried and then raises `DeviceBusyError`. A
+507 that says "restored, not saved yet" raises `NotPersistedError`: the backup is
+active and is lost with a restart. Any other 507 raises `InsufficientStorageError`.
+A request that times out, or whose connection is lost, is never retried, and the
+clock may have restored the backup all the same. The `upload_timeout` of the client
+applies. The cached capabilities are dropped once the request has been sent, also if
+it failed.
+
+The library does not restart the clock. By the upstream description, the Wi-Fi
+details and the system configuration take effect after a restart (`device.reboot()`),
+and the settings and the radio stations at once. A restored system configuration can
+change the login, and the library does not change the login of the client, so a new
+client with the new login is needed afterwards.
 
 ```python
 result = clock.maintenance.restore("backup.zip", confirm=True)
 ```
+
+On `awtrix-linux`, a generated backup was applied with one count each for the
+settings, the system configuration, the order of the apps, the radio stations, an
+icon, a melody, a palette and a script. The settings, the system configuration, the
+radio stations and the listings of the icons, melodies, palettes and scripts read
+back at once, while the order of the apps and the script showed in the list of the
+apps only after a restart, and all of it was there after the restart. Skipped entries were counted with a warning and a 200. A backup that was
+rejected was answered with 400, and the entries before the rejected one stayed
+applied, for an archive that was cut off and for a compressed entry after others; an
+archive cut off inside its central directory was accepted with a 200. A body of 9 MiB
+was answered with 413 and one of just under 8 MiB was taken. A restored login was in
+force from the next request on, and the old one was answered with 401. With a data
+folder that could not be written to, the answer was 507 with "restored, not saved
+yet", and the settings and the system configuration were in force. A restored Wi-Fi
+file counted as applied, but `awtrix-linux` shows no network name, so nothing is
+known there about the Wi-Fi details taking effect. The tests and the probes used
+generated backups only. Nothing was seen on a hardware clock, and the hardware
+transport refuses every request to `/api/v1/restore`.
 
 ### Log
 

@@ -2464,6 +2464,83 @@ and not at its old address.
   Wi-Fi details, the wiring of the panel and the MP3 files of an ESP32-S3 or a
   TC002, and how long a real reset takes.
 
+#### Restoring a backup
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own and with
+generated backups, and checked by
+`tests/integration/test_maintenance_restore.py`. The output of the probes is not
+part of the repository. Nothing here was seen on a TC001 or a TC002: the hardware
+transport refuses every request to `/api/v1/restore`, with every option. By the
+upstream description, which was not seen on a clock, a backup is the ZIP file that
+the web UI makes, without compression and with `manifest.json` first, the route
+answers 404 on an ESP32 and an ESP32-S3, the Wi-Fi details and the system
+configuration take effect after a restart while the settings and the radio
+stations take effect at once, and a login is checked after the whole upload has
+been sent.
+
+- `POST /api/v1/restore` with one file part answered 200 with `ok` true, the
+  counts `applied` (`appLoop`, `iconOrigins`, `icons`, `melodies`, `mp3`,
+  `palettes`, `radioStations`, `scripts`, `settings`, `skipped`, `system`, `wifi`)
+  and a list `warnings`. The name of the field, the type of the part, the name of
+  the file (an empty one gave 400, `no file received`) and a raw body without a
+  multipart frame made no difference, and with two file parts the first was used.
+- A backup with the settings, the system configuration, the order of the apps,
+  radio stations, an icon, a melody, a palette and a script was applied with the
+  counts of one each. The settings, the system configuration, the radio stations and
+  the listings of the icons, melodies, palettes and scripts read back at once. The
+  order of the apps and the script showed in the list of the apps only after a
+  restart of the container, and everything was there after it. A second restore
+  gave the same counts.
+- Entries that were skipped were counted in `skipped`, with a warning each and a
+  200: an unknown entry, an icon that is no GIF or JPEG, a palette without lines of
+  six hexadecimal digits, an unsafe path, a file of the configuration over 64 KiB,
+  the links of icons over 16 KiB, a settings file that is no JSON or has a value of
+  the wrong type, and radio stations with a URL that is no HTTP address. A bad icon
+  over a good one kept the old file. A warning names the entry of the file. After
+  200 entries to skip, the list held 128 warnings and the text `more warnings
+  omitted`, while `skipped` read 200.
+- A backup that was rejected was answered with 400 and `ok` false, an `error`, the
+  counts and the warnings. The reasons seen were `not a zip`, `no manifest.json`,
+  `not an awtrix backup` for a manifest that was not first or an archive without
+  one, `not an awtrix-ng backup`, `unsupported backup format N`, `manifest over
+  4 KiB`, `compressed entries unsupported` and `truncated archive`. The text of
+  the reason never held a marker that was put into the file, and the warnings did.
+  Entries before the rejected one stayed applied: a settings file and an icon
+  before a cut-off archive, and a settings file before a compressed entry. A
+  `backupFormat` of 1.5 was accepted. An archive that was cut off inside its
+  central directory was answered with 200 after about 4.5 seconds.
+- A request without a file part, and one with an empty raw body, were answered with
+  400 and the usual error object (`badRequest`, `no file received`). An empty file
+  part was answered with 400 `no manifest.json` in the form of a rejection.
+- A body of 8386867 bytes was taken. Bodies of 9435443 and 16775475 bytes (zips
+  of a nominal 9 MiB and 16 MiB), and a raw body of 9 MiB, were answered with 413, code `payloadTooLarge`, message `body exceeds
+  8388608 bytes`, with `Connection: close`.
+- `GET`, `PUT`, `PATCH`, `DELETE` and `HEAD` were answered with 405 (`allowed:
+  POST`) and `OPTIONS` with 204. A request with an `Origin` of another site was
+  answered with 403, code `forbiddenOrigin`, and changed nothing. A slash at the end
+  of the path gave 404, a percent-encoded letter and the query `secrets=1` made no
+  difference.
+- With the login on, a request without it and one with a wrong password were
+  answered with 401 and changed nothing. A restored system configuration with a new
+  login was in force from the next request on: the old login was answered with 401,
+  the new one with 200, also after a restart, and a restored configuration with the
+  login off removed the check at once. A read of the system configuration shows no
+  password.
+- A restored Wi-Fi file counted `wifi` 1, but awtrix-linux shows no network name
+  before or after a restart, so nothing is known about the Wi-Fi details taking
+  effect there.
+- With the data folder at mode 555, the answer was 507 with the message `restored,
+  not saved yet`, and the settings and the system configuration were in force. An
+  icon was present where its folder could be written to, and missing when the whole
+  data folder was made read only. A second restore after the folder was made
+  writable again was answered with 200.
+- A connection that was cut during the upload failed with a read error of the HTTP
+  library in the probe. The library maps such errors to `ConnectionFailed` by its
+  own rule, which this probe did not go through.
+- Not seen: anything on a clock, the 404 of an ESP32 and an ESP32-S3, the setup
+  mode, a login that is checked only after the whole upload, the Wi-Fi details
+  taking effect, and the radio entries of an ESP32-S3 and a TC002.
+
 #### Log
 
 Seen on `awtrix-linux` 1.3.0 with probes in containers of their own, and checked by
