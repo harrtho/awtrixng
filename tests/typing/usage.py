@@ -39,6 +39,8 @@ from awtrixng import (
     DrawText,
     DrawValue,
     FileList,
+    FirmwareUpdateError,
+    FirmwareUpdateResult,
     Hsv,
     IconMode,
     IconOrigin,
@@ -1279,6 +1281,62 @@ def restore_a_backup_with_a_number(clock: AwtrixClient) -> None:
 def restore_a_backup_that_is_no_path_or_bytes(clock: AwtrixClient) -> None:
     clock.maintenance.restore(5, confirm=True)  # type: ignore[arg-type]
     clock.maintenance.restore(None, confirm=True)  # type: ignore[arg-type]
+
+
+def install_a_firmware(clock: AwtrixClient) -> None:
+    result = clock.maintenance.update_firmware("firmware-awtrix-ng.bin", confirm=True)
+    assert_type(result, FirmwareUpdateResult)
+    assert_type(result.previous_version, str)
+    assert_type(result.version, str)
+    assert_type(
+        clock.maintenance.update_firmware(
+            Path("fw.bin"),
+            filename="firmware-awtrix-ng.bin",
+            confirm=True,
+            timeout=120.0,
+            interval=0.5,
+        ),
+        FirmwareUpdateResult,
+    )
+    assert_type(
+        clock.maintenance.update_firmware(b"x", confirm=True), FirmwareUpdateResult
+    )
+    assert_type(
+        clock.maintenance.update_firmware(bytearray(b"x"), confirm=True),
+        FirmwareUpdateResult,
+    )
+    assert_type(
+        clock.maintenance.update_firmware(memoryview(b"x"), timeout=60),
+        FirmwareUpdateResult,
+    )
+
+
+async def install_a_firmware_on_the_async_clock(clock: AsyncAwtrixClient) -> None:
+    result = await clock.maintenance.update_firmware(b"x", confirm=True)
+    assert_type(result, FirmwareUpdateResult)
+
+
+def read_why_a_firmware_was_not_installed(clock: AwtrixClient) -> None:
+    try:
+        clock.maintenance.update_firmware(b"x", confirm=True)
+    except FirmwareUpdateError as error:
+        assert_type(error.reason, str)
+        assert_type(error.previous_version, str)
+        assert_type(error.version, str | None)
+        assert_type(error.update_error, str | None)
+
+
+def install_a_firmware_with_a_positional_confirmation(clock: AwtrixClient) -> None:
+    clock.maintenance.update_firmware(b"x", None, True)  # type: ignore[call-arg]
+
+
+def install_a_firmware_with_a_number(clock: AwtrixClient) -> None:
+    clock.maintenance.update_firmware(b"x", confirm=1)  # type: ignore[arg-type]
+
+
+def install_a_firmware_that_is_no_path_or_bytes(clock: AwtrixClient) -> None:
+    clock.maintenance.update_firmware(5, confirm=True)  # type: ignore[arg-type]
+    clock.maintenance.update_firmware(None, confirm=True)  # type: ignore[arg-type]
 
 
 def restart_the_clock(clock: AwtrixClient) -> None:

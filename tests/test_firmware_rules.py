@@ -2,7 +2,9 @@
 
 import logging
 import math
+from typing import TypeVar
 
+import httpx
 import pytest
 
 from awtrixng import (
@@ -13,16 +15,24 @@ from awtrixng import (
     FirmwareUpdateResult,
     ForbiddenError,
     InvalidResponseError,
+    PayloadTooLargeError,
     RequestTimeout,
 )
 from awtrixng._firmware import (
+    DEFAULT_NAME,
+    IMAGE_LIMIT,
     TOLERATED_POLLING,
     Confirmation,
     check_arguments,
+    check_image_size,
+    firmware_name,
+    may_have_started,
 )
 from awtrixng._waiting import ATTEMPT_TIMEOUT, EmptyVersionError
+from awtrixng.exceptions import AwtrixError
 from awtrixng.models.state import DeviceState
 
+AwtrixErrorType = TypeVar("AwtrixErrorType", bound=AwtrixError)
 # A text that is no real error of a clock, and that no other value of a test holds.
 _MARK = "FWRULEMARK-3301-hb"
 
@@ -381,3 +391,106 @@ def test_a_failed_attempt_is_logged_without_its_text(
 
     assert "ConnectionFailed" in caplog.text
     assert _MARK not in caplog.text
+
+
+# The name.
+
+
+@pytest.mark.parametrize("name", [None, "firmware-awtrix-ng.bin"])
+def test_the_name_is_the_update_image_if_it_is_not_given_or_the_same(
+    name: str | None,
+) -> None:
+    assert firmware_name(name, "firmware-awtrix-ng.bin") == "firmware-awtrix-ng.bin"
+
+
+@pytest.mark.parametrize(
+    "name", ["other.bin", "Firmware-awtrix-ng.bin", "firmware-awtrix-ng.bin ", ""]
+)
+def test_another_name_than_the_update_image_is_refused(name: str) -> None:
+    with pytest.raises(ValueError, match="updateImage") as error:
+        firmware_name(name, "firmware-awtrix-ng.bin")
+
+    assert name not in str(error.value) or name == ""
+
+
+@pytest.mark.parametrize("update_image", [None, ""])
+def test_a_clock_without_an_update_image_takes_any_name(
+    update_image: str | None,
+) -> None:
+    assert firmware_name("anything.bin", update_image) == "anything.bin"
+    assert firmware_name(None, update_image) == DEFAULT_NAME
+
+
+# The size.
+
+
+@pytest.mark.parametrize(
+    ("size", "platform"),
+    [
+        (IMAGE_LIMIT, "tc002"),
+        (0, "tc002"),
+        (IMAGE_LIMIT + 1, "esp32"),
+        (IMAGE_LIMIT + 1, "esp32s3"),
+        (IMAGE_LIMIT + 1, "linux"),
+        (IMAGE_LIMIT + 1, "unknown"),
+        (IMAGE_LIMIT + 1, None),
+        (10**12, None),
+    ],
+)
+def test_an_image_that_can_be_taken_is_not_refused(
+    size: int, platform: str | None
+) -> None:
+    check_image_size(size, platform)
+
+
+@pytest.mark.parametrize("size", [IMAGE_LIMIT + 1, 2 * IMAGE_LIMIT])
+def test_an_image_of_more_than_8_mib_is_refused_for_a_tc002(size: int) -> None:
+    with pytest.raises(PayloadTooLargeError) as error:
+        check_image_size(size, "tc002")
+
+    assert error.value.status == 413
+    assert error.value.code == "payloadTooLarge"
+    assert str(size) in str(error.value)
+    assert str(IMAGE_LIMIT) in str(error.value)
+
+
+def test_the_limit_is_8_mib() -> None:
+    assert IMAGE_LIMIT == 8 * 1024 * 1024
+
+
+# What an upload that failed may have done.
+
+
+def _failure(kind: type[AwtrixErrorType], cause: Exception | None) -> AwtrixErrorType:
+    error = kind("x")
+    error.__cause__ = cause
+    return error
+
+
+@pytest.mark.parametrize("kind", [ConnectionFailed, RequestTimeout])
+@pytest.mark.parametrize(
+    "cause",
+    [httpx.ConnectError("x"), httpx.ConnectTimeout("x"), httpx.PoolTimeout("x")],
+)
+def test_a_connection_that_was_not_made_took_nothing(
+    kind: type[AwtrixErrorType], cause: Exception
+) -> None:
+    assert may_have_started(_failure(kind, cause)) is False
+
+
+@pytest.mark.parametrize("kind", [ConnectionFailed, RequestTimeout])
+@pytest.mark.parametrize(
+    "cause",
+    [
+        httpx.ReadError("x"),
+        httpx.WriteError("x"),
+        httpx.RemoteProtocolError("x"),
+        httpx.ReadTimeout("x"),
+        httpx.WriteTimeout("x"),
+        None,
+    ],
+)
+def test_any_other_loss_of_the_connection_may_have_come_after_the_start(
+    kind: type[AwtrixErrorType], cause: Exception | None
+) -> None:
+    assert may_have_started(_failure(kind, cause)) is True

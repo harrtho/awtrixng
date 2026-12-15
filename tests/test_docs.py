@@ -52,6 +52,8 @@ from awtrixng import (
     WeekdayBarUpdate,
     icon_data_url,
 )
+from awtrixng._firmware import check_arguments as check_firmware_arguments
+from awtrixng._firmware import check_image_size, firmware_name
 from awtrixng._following import check_arguments as check_follow_arguments
 from awtrixng._requests.apps import (
     delete_app,
@@ -82,6 +84,7 @@ from awtrixng._requests.files import (
     list_files,
     upload_file,
 )
+from awtrixng._requests.firmware import update_firmware
 from awtrixng._requests.icons import (
     delete_icon_origin,
     rename_icon,
@@ -109,6 +112,7 @@ from awtrixng._requests.settings import reset_settings, update_settings
 from awtrixng._resources.audio import read_source
 from awtrixng._resources.files import _read_source as read_file_source
 from awtrixng._resources.maintenance import _read_backup as read_backup
+from awtrixng._resources.maintenance import _resolve_image as resolve_image
 from awtrixng._waiting import check_arguments
 
 _ROOT = Path(__file__).parent.parent
@@ -766,6 +770,62 @@ _CASES: list[_Case] = [
             lambda: restore_backup(b"x", "", confirm=True),
             lambda: restore_backup(b"x", _bad(None), confirm=True),
         )
+    ),
+    *(
+        (
+            "`maintenance.update_firmware()` without `confirm=True`",
+            call,
+            ConfirmationRequiredError,
+        )
+        for call in (
+            lambda: update_firmware(b"x", "firmware.bin"),
+            lambda: update_firmware(b"x", "firmware.bin", confirm=False),
+            lambda: update_firmware(b"x", "firmware.bin", confirm=_bad(1)),
+            lambda: update_firmware(b"x", "firmware.bin", confirm=_bad("yes")),
+            lambda: update_firmware(b"x", "firmware.bin", confirm=_bad(None)),
+        )
+    ),
+    *(
+        (
+            "A `maintenance.update_firmware` of an `image` that is neither a path",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: resolve_image(_bad(5), None),
+            lambda: resolve_image(_bad(None), None),
+            lambda: resolve_image(_bad(["a"]), None),
+            lambda: resolve_image(Path(), None),
+            lambda: resolve_image("a\nb.bin", None),
+            lambda: resolve_image('a"b.bin', None),
+            lambda: resolve_image("a\\b.bin", None),
+            lambda: resolve_image(b"x", ""),
+            lambda: resolve_image(b"x", 'a"b'),
+            lambda: resolve_image(b"x", _bad(5)),
+            lambda: update_firmware(_bad("text"), "firmware.bin", confirm=True),
+            lambda: update_firmware(b"x", "", confirm=True),
+            lambda: firmware_name("other.bin", "firmware-awtrix-ng.bin"),
+        )
+    ),
+    *(
+        (
+            "A `timeout` or `interval` of `maintenance.update_firmware`",
+            lambda arguments=arguments: check_firmware_arguments(**arguments),
+            error,
+        )
+        for arguments, error in (
+            ({"timeout": True, "interval": 1.0}, TypeError),
+            ({"timeout": 10.0, "interval": "1"}, TypeError),
+            ({"timeout": 0, "interval": 1.0}, ValueError),
+            ({"timeout": 10.0, "interval": math.nan}, ValueError),
+            ({"timeout": math.inf, "interval": 1.0}, ValueError),
+            ({"timeout": 10.0, "interval": -1}, ValueError),
+        )
+    ),
+    (
+        "An `image` of `maintenance.update_firmware` of more than 8 MiB",
+        lambda: check_image_size(8 * 1024 * 1024 + 1, "tc002"),
+        PayloadTooLargeError,
     ),
     # Radio stations.
     *(
