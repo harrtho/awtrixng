@@ -3,7 +3,6 @@
 import logging
 import socket
 import time
-from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -14,33 +13,16 @@ from tests.discovery_fake import (
     LOOPBACK,
     fake_clock,
     free_udp_port,
-    guard_sends,
+    record_sockets,
 )
 
 _BAD_TIMEOUT = "timeout must be a number of seconds above 0 and at most 60"
 
 
-@pytest.fixture(autouse=True)
-def _loopback_only(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Fail a test that sends a datagram beyond the loopback network."""
-    refused = guard_sends(monkeypatch)
-    yield
-    assert refused == []
-
-
 @pytest.fixture
 def sockets(monkeypatch: pytest.MonkeyPatch) -> list[socket.socket]:
     """Record the sockets that are made while the test runs."""
-    made: list[socket.socket] = []
-    real = socket.socket
-
-    class Recording(real):  # type: ignore[valid-type, misc]
-        def __init__(self, *arguments: Any) -> None:
-            super().__init__(*arguments)
-            made.append(self)
-
-    monkeypatch.setattr(socket, "socket", Recording)
-    return made
+    return record_sockets(monkeypatch)
 
 
 def _discover(

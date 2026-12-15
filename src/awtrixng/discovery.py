@@ -1,16 +1,17 @@
 """Find clocks on the local network by the UDP discovery of the firmware."""
 
+import asyncio
 import ipaddress
 import socket
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Final
+from typing import Any, Final
 
 from awtrixng.exceptions import DiscoveryError
 from awtrixng.models.discovery import DiscoveredClock
 
-__all__ = ["DiscoveredClock", "discover"]
+__all__ = ["DiscoveredClock", "discover", "discover_async"]
 
 # The port that a clock listens on for the request, and the port that it sends
 # its answer to, by the upstream description.
@@ -233,4 +234,53 @@ def discover(
             except OSError as error:
                 raise _listen_error(reply_port, error) from error
             replies.add(data, source[0])
+    return replies.result()
+
+
+class _Listener(asyncio.DatagramProtocol):
+    """Hand the answers that arrive to the collector, and ignore all errors."""
+
+    def __init__(self, replies: _Replies) -> None:
+        self._replies = replies
+
+    def datagram_received(self, data: bytes, addr: Any) -> None:
+        self._replies.add(data, addr[0])
+
+    def error_received(self, exc: Exception) -> None:
+        # An unreachable sender or a full buffer does not end the discovery.
+        return None
+
+
+async def discover_async(
+    timeout: float = 2.0,
+    broadcast: str = "255.255.255.255",
+    *,
+    request_port: int = REQUEST_PORT,
+    reply_port: int = REPLY_PORT,
+) -> list[DiscoveredClock]:
+    """Return the clocks of the local network that answer a broadcast.
+
+    The asynchronous form of ``discover``, with the same arguments, the same
+    result and the same errors, which ``discover`` describes. It listens with an
+    ``asyncio`` datagram endpoint and waits with ``asyncio.sleep``, so the event
+    loop is not blocked. The whole ``timeout`` is always waited. If the task is
+    cancelled, the endpoint is closed and ``CancelledError`` is raised. A second
+    call while one is running raises ``DiscoveryError``, as the reply port is
+    taken. Nothing here was seen on a hardware clock.
+    """
+    _check_arguments(timeout, broadcast, request_port, reply_port)
+    replies = _Replies()
+    with _open_and_ask(broadcast, request_port, reply_port) as sock:
+        # The request was sent while the socket still blocked. That is intended:
+        # a single small datagram does not wait, and a failure to send is raised
+        # here as DiscoveryError, which the transport of asyncio would not do.
+        sock.setblocking(False)
+        loop = asyncio.get_running_loop()
+        transport, _ = await loop.create_datagram_endpoint(
+            lambda: _Listener(replies), sock=sock
+        )
+        try:
+            await asyncio.sleep(timeout)
+        finally:
+            transport.close()
     return replies.result()

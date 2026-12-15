@@ -28,6 +28,8 @@ from awtrixng import (
     ColorValue,
     ConfigWriteResult,
     DeviceState,
+    DiscoveredClock,
+    DiscoveryError,
     DisplayState,
     DrawCircle,
     DrawCommand,
@@ -94,6 +96,7 @@ from awtrixng import (
     WeekdayBarUpdate,
     icon_data_url,
 )
+from awtrixng.discovery import discover, discover_async
 
 
 class Login(RequestModel):
@@ -2070,3 +2073,41 @@ def set_up_a_new_clock_with_a_number_as_the_password(clock: AwtrixClient) -> Non
 
 def set_up_a_new_clock_with_a_text_as_the_reboot(clock: AwtrixClient) -> None:
     clock.system.configure_wifi("net-a", None, reboot="yes")  # type: ignore[arg-type]
+
+
+def find_clocks() -> list[str]:
+    # Only checked by the type checker: it would send a broadcast.
+    found = discover()
+    assert_type(found, list[DiscoveredClock])
+    assert_type(found[0].hostname, str)
+    assert_type(found[0].address, str)
+    assert_type(found[0].port, int)
+    subnet = discover(0.5, "192.0.2.255", request_port=4210, reply_port=4211)
+    assert_type(subnet, list[DiscoveredClock])
+    return [clock.hostname for clock in found]
+
+
+async def find_clocks_without_blocking() -> list[DiscoveredClock]:
+    found = await discover_async(1, broadcast="192.0.2.255")
+    assert_type(found, list[DiscoveredClock])
+    return found
+
+
+def find_clocks_and_handle_the_error() -> None:
+    try:
+        discover()
+    except DiscoveryError as error:
+        assert_type(error, DiscoveryError)
+
+
+def find_clocks_with_the_wrong_types() -> None:
+    discover("2")  # type: ignore[arg-type]
+    discover(2.0, 5)  # type: ignore[arg-type]
+    discover(2.0, "192.0.2.255", 4210)  # type: ignore[call-arg]
+    discover(request_port="4210")  # type: ignore[arg-type]
+
+
+def build_a_clock_by_hand() -> DiscoveredClock:
+    clock = DiscoveredClock(hostname="clock.example", address="192.0.2.10")
+    assert_type(clock.port, int)
+    return clock

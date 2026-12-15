@@ -48,6 +48,21 @@ def guard_sends(monkeypatch: pytest.MonkeyPatch) -> list[object]:
     return refused
 
 
+def record_sockets(monkeypatch: pytest.MonkeyPatch) -> list[socket.socket]:
+    """Record the sockets of IPv4 and UDP that are made while the test runs."""
+    made: list[socket.socket] = []
+    real = socket.socket
+
+    class Recording(real):  # type: ignore[valid-type, misc]
+        def __init__(self, *arguments: Any, **keywords: Any) -> None:
+            super().__init__(*arguments, **keywords)
+            if self.family == socket.AF_INET and self.type == socket.SOCK_DGRAM:
+                made.append(self)
+
+    monkeypatch.setattr(socket, "socket", Recording)
+    return made
+
+
 class FakeClock:
     """A clock that listens for the request and answers it.
 
