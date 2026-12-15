@@ -2347,6 +2347,35 @@ every option.
   login on, and was not tried with the login off.
 - The log of the container held two lines, and none about a scan or a network.
 
+#### Wi-Fi setup
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own, one of which
+had the restart policy `unless-stopped`. The values of the secrets were compared
+as digests and lengths. The output of the probes is not part of the repository.
+`awtrix-linux` has no setup mode and no Wi-Fi interface, so nothing here shows
+what a clock in setup mode does. Nothing was seen on a TC001 or a TC002: the
+hardware transport refuses every request to `/api/v1/system` and below it, and
+every request below `/api/v1/device/`, with every option.
+
+- `PUT /api/v1/system` with only `wifiSsid`, then with `wifiSsid`, `wifiPass` and
+  `hostname`, answered 200 with 50 keys and no `wifiPass`. The values were stored.
+- A `PUT` without `wifiPass` kept the stored password, also when `wifiSsid`
+  changed. An empty `wifiPass` was ignored. A `wifiPass` alone replaced it.
+- A `hostname` was stored as it was sent: `kitchen`, `kitchen.local`, capitals,
+  spaces, dots, an umlaut, a hyphen at both ends, 100 characters and an empty text.
+- A `wifiSsid` of 32, 33 and 64 bytes, and of an umlaut repeated up to 40 bytes,
+  was stored as it was sent. A body of 2050 bytes was taken, and so was a key
+  other than the three in the same body. A key that occurred twice kept the last
+  value. A number for any of the three fields was answered with 200.
+- After `POST /api/v1/device/reboot`, the values of the `PUT` were still there,
+  the program answered again after 0.3 seconds on the same address, and
+  `uptimeSeconds` did not start again from 0.
+- Not seen, and as the upstream description says: the setup mode and the
+  answer 403 for every request that is not on its list, the limit of 1024 bytes,
+  the address `192.168.4.1` of the setup page, the answer 403 of `/api/v1/version`
+  in setup mode, that a clock of the ESP32 and S3 families only stores the values
+  until it restarts, and that a TC002 starts to connect on its own.
+
 #### Reboot and sleep
 
 Seen on `awtrix-linux` 1.3.0 with probes in containers of their own with the

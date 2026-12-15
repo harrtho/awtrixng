@@ -2,8 +2,16 @@
 
 from typing import TYPE_CHECKING, Final
 
+from pydantic import SecretStr
+
 from awtrixng._polling import Polling, check_arguments
-from awtrixng._requests.system import get_system, get_wifi_scan, update_system
+from awtrixng._requests.device import reboot_device
+from awtrixng._requests.system import (
+    get_system,
+    get_wifi_scan,
+    update_system,
+    wifi_setup_update,
+)
 from awtrixng.exceptions import RequestTimeout, UnavailableError
 from awtrixng.models.system import SystemConfig, SystemUpdate, WifiNetwork
 
@@ -17,6 +25,13 @@ if TYPE_CHECKING:
 # else, such as a wrong password or a lost connection, ends the scan with that
 # error.
 _TOLERATED: Final = (RequestTimeout, UnavailableError)
+
+
+def _check_reboot(reboot: object) -> None:
+    if not isinstance(reboot, bool):
+        raise ValueError(  # noqa: TRY004
+            f"reboot must be a bool, not {type(reboot).__name__}"
+        )
 
 
 def _new_polling(timeout: float, interval: float, now: float) -> Polling:
@@ -195,6 +210,93 @@ class SystemResource:
                 raise polling.expired()
             client._sleep(pause)
 
+    def configure_wifi(
+        self,
+        ssid: str,
+        password: str | SecretStr | None,
+        *,
+        hostname: str | None = None,
+        reboot: bool = True,
+    ) -> None:
+        """Store the Wi-Fi network and the name of a clock, and restart it.
+
+        By the upstream description, a clock that has no network, or none that
+        it can join, starts a hotspot and a setup mode, which was not seen. This
+        is the whole of the setup: the library sends only ``wifiSsid``,
+        ``wifiPass`` and ``hostname``, and ``hostname`` only if it is given.
+        ``ssid`` is a text of 1 to 32 bytes in UTF-8. ``password`` has no
+        default and is a ``str``, a ``SecretStr`` or ``None``. ``None`` is an open network: ``wifiPass`` is
+        not sent, and the clock keeps the password that it holds, as it ignores
+        an empty one and a request cannot clear a secret. Only a factory reset or
+        a restore clears it, so a clock that was set up before can still join the
+        new network with the old password. An empty ``password`` raises
+        ``ValueError``. The length of a WPA password is not checked here.
+        ``hostname`` is ``None`` to keep the name, or one DNS label of 1 to 32
+        letters, digits and hyphens, with no hyphen at either end and no
+        ``.local``. These rules for ``ssid`` and ``hostname`` are a choice of this
+        library. The clock itself did not apply them on awtrix-linux. The body of
+        the request must have at most 1024 bytes, as the setup mode takes no
+        more by the upstream description.
+
+        ``reboot`` is ``True`` by default and must be a ``bool``. The values are
+        stored by a ``PUT`` to ``/api/v1/system`` with only ``wifiSsid``,
+        ``wifiPass`` and ``hostname``, and the clock is asked to restart once
+        that has succeeded. Nothing is sent if one of the arguments is
+        refused, which is ``ValueError`` with a message that names the argument
+        and shows no value, and the restart is not asked for after an error of
+        the ``PUT``. The restart that is asked for ends the connection: the
+        method returns when the clock has answered, does not wait, and returns
+        ``None``. After a restart the clock is on the network, and its address
+        is another one, so a new client is needed. Look for the clock by its
+        ``hostname`` with ``.local``, by a discovery or in the router, make
+        a client for the address that is found, and call ``wait_until_online``
+        of that client. ``wait_until_online`` of the client of the setup mode
+        raises ``ForbiddenError``, as the upstream description says that the
+        setup mode answers ``403`` to ``/api/v1/version``. The upstream
+        description gives ``192.168.4.1`` for the address of the setup page.
+        That was not seen.
+
+        By the upstream description a clock of the ESP32 and S3 families only
+        stores the values and waits for the restart, and a TC002 starts to
+        connect on its own after the ``PUT``. ``reboot=False`` suits the TC002.
+        The library does not look at the platform. Whoever uses ``reboot=False``
+        has to restart the clock if it needs that.
+
+        By the same description the setup mode takes no other field than the
+        three, which was not seen. A login that is configured applies in the
+        setup mode too. The hotspot of the setup is open, so anyone in range can
+        change the settings. The clock tries the saved network again every 30 seconds on
+        the ESP32 and S3 and every 60 seconds on the TC002. The cached
+        capabilities are dropped after each of the two requests.
+
+        An error of the ``PUT`` is raised as it is, for instance
+        ``AuthenticationError``, ``ForbiddenError``, ``InvalidValueError`` for
+        a name that the clock refuses, and ``DeviceBusyError``. An error of the
+        restart is raised as it is as well, and then the values are stored:
+        the call is safe to repeat. A ``503`` is retried for each of the two
+        requests on its own. No exception of its own is raised. A secret is in
+        the body of the request and nowhere else.
+
+        Seen on awtrix-linux: the ``PUT`` with the three fields answered
+        ``200``, and the values were stored. Without ``wifiPass`` the stored
+        password stayed, also when the name changed, and an empty ``wifiPass``
+        was ignored. The clock stored a ``hostname`` as it was sent, with
+        capitals, dots, spaces, an umlaut, 100 characters and an empty text. It
+        took a name of 33 bytes and more, a body of 2050 bytes and other keys in
+        the same body. It has no setup mode and no Wi-Fi. After the restart the
+        values were still there, and the program answered again after under a
+        second on the same address. The setup mode, the answer ``403`` for
+        other fields, the limit of the body, the stored password after a
+        restart of a real clock and the behaviour of the TC002 and the ESP32
+        were not seen. Nothing here was seen on a hardware clock.
+        """
+        _check_reboot(reboot)
+        update = wifi_setup_update(ssid, password, hostname)
+        client = self._client
+        client._send(update_system(update))
+        if reboot:
+            client._send(reboot_device())
+
 
 class AsyncSystemResource:
     """The configuration of the system of the clock. Use it as ``client.system``."""
@@ -324,3 +426,28 @@ class AsyncSystemResource:
             if pause is None:
                 raise polling.expired()
             await client._sleep(pause)
+
+    async def configure_wifi(
+        self,
+        ssid: str,
+        password: str | SecretStr | None,
+        *,
+        hostname: str | None = None,
+        reboot: bool = True,
+    ) -> None:
+        """Store the Wi-Fi network and the name of a clock, and restart it.
+
+        Works like ``SystemResource.configure_wifi``, which describes the
+        arguments, the errors and what was seen. The two requests are sent one
+        after the other. A task that is cancelled while the ``PUT`` is on its
+        way can still have reached the clock, and one that is cancelled between
+        the two requests leaves the values stored without the restart. No
+        error is swallowed and the client can be used again. Nothing here was
+        seen on a hardware clock.
+        """
+        _check_reboot(reboot)
+        update = wifi_setup_update(ssid, password, hostname)
+        client = self._client
+        await client._send(update_system(update))
+        if reboot:
+            await client._send(reboot_device())

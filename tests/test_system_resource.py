@@ -69,7 +69,7 @@ def test_the_names_are_exported(name: str) -> None:
     assert name in awtrixng.__all__
 
 
-def test_the_resources_have_get_update_and_wifi_scan_only() -> None:
+def test_the_resources_have_no_other_methods_than_the_four() -> None:
     for cls in (SystemResource, AsyncSystemResource):
         methods = {
             name
@@ -77,7 +77,7 @@ def test_the_resources_have_get_update_and_wifi_scan_only() -> None:
             if not name.startswith("_") and callable(member)
         }
 
-        assert methods == {"get", "update", "wifi_scan"}
+        assert methods == {"get", "update", "wifi_scan", "configure_wifi"}
 
 
 def test_include_secrets_is_a_keyword_only_argument_that_defaults_to_false() -> None:

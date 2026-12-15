@@ -8,6 +8,13 @@ All notable changes to this package are listed here. The format follows
 
 ### Added
 
+- `system.configure_wifi(ssid, password, *, hostname=None, reboot=True)` stores the
+  Wi-Fi network of a clock in setup mode with one `PUT` to `/api/v1/system` that
+  holds only `wifiSsid`, `wifiPass` and `hostname`, and then asks the clock to
+  restart, unless `reboot` is `False`. A `password` of `None` leaves `wifiPass`
+  out. An empty one, a name of more than 32 bytes, a `hostname` that is not one
+  DNS label and a body of more than 1024 bytes raise `ValueError` before anything
+  is sent. The setup mode was not seen on a clock, and `awtrix-linux` has none.
 - `maintenance.update_firmware(image, confirm=True)` uploads a firmware image from
   a path or from bytes, which the clock installs before it restarts, and waits
   until the clock reports another version or a lower uptime. It returns a

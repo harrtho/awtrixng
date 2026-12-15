@@ -773,6 +773,21 @@ hardware transport refuses every request to `/api/v1/system`, with every option.
 What was seen on `awtrix-linux` is in
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
+### Setting up a new clock
+
+`system.configure_wifi(ssid, password, hostname=None, reboot=True)` stores the
+Wi-Fi network of a clock that is in setup mode, and restarts it. It sends one
+`PUT` to `/api/v1/system` with `wifiSsid`, `wifiPass` and `hostname`, which are
+the only fields that a clock in setup mode takes by the upstream description,
+and then `POST /api/v1/device/reboot`. A `password` of `None` is an open network:
+`wifiPass` is not sent, and the clock keeps the password that it holds. A
+`password` that is empty raises `ValueError`. Nothing here was seen on a hardware
+clock, and `awtrix-linux` has no setup mode.
+
+```python
+clock.system.configure_wifi("net-a", "made-up-password", hostname="kitchen")
+```
+
 ### Audio state and radio stations
 
 `audio.state()` reads the audio state of the clock and returns an `AudioState`.
