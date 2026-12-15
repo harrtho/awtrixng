@@ -25,6 +25,7 @@ from awtrixng import _requests
 from awtrixng._requests.audio import upload_mp3
 from awtrixng._requests.base import BodyLimit, Operation
 from awtrixng._requests.files import upload_file
+from awtrixng._requests.firmware import update_firmware
 from awtrixng._requests.icons import set_icon_origin
 from awtrixng._requests.maintenance import restore_backup
 from awtrixng._requests.scripts import (
@@ -234,6 +235,7 @@ _BODY_LIMITS: dict[Callable[..., Operation[object]], BodyLimit | int] = {
     update_script: BodyLimit.NONE,
     upload_script_sound: BodyLimit.NONE,
     restore_backup: BodyLimit.NONE,
+    update_firmware: BodyLimit.NONE,
 }
 
 

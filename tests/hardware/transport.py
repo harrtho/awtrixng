@@ -233,6 +233,11 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # and is refused with every option as well. F07 is described upstream as erasing the
 # settings, the Wi-Fi details and all files of the clock; it cannot be undone, and is
 # refused with every option too.
+# F68 uploads a firmware, which the clock installs and restarts into, and which can
+# leave it unreachable; it is refused with every option, whatever its method, body or
+# query. Its path, /update, is no path of the API, so the rule for any other path
+# refuses it, and the forbidden words firmware and update refuse a path of the API
+# that names them.
 # F69 restores a backup, which overwrites the settings, the system configuration with
 # the Wi-Fi details and the login, and the icons, melodies, palettes, MP3 files and
 # scripts of the owner, entry by entry and without a way back; it is refused with
@@ -269,6 +274,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F62",
         "F63",
         "F66",
+        "F68",
         "F69",
     }
 )

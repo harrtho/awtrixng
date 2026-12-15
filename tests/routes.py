@@ -54,6 +54,7 @@ from awtrixng._requests.display import (
     update_power,
 )
 from awtrixng._requests.files import delete_file, download_file, list_files, upload_file
+from awtrixng._requests.firmware import update_firmware
 from awtrixng._requests.icons import (
     delete_icon_origin,
     list_icon_origins,
@@ -363,6 +364,15 @@ ROUTES: Final = (
         {"update": SystemUpdate(tz_name="Europe/Berlin")},
     ),
     Route("F67", "GET", "/api/v1/system/wifi-scan", get_wifi_scan),
+    # By the upstream description, this installs a firmware and restarts the clock.
+    # The hardware transport refuses it with every option.
+    Route(
+        "F68",
+        "POST",
+        "/update",
+        update_firmware,
+        {"data": b"x", "filename": "firmware-awtrix-ng.bin", "confirm": True},
+    ),
     # By the upstream description, this overwrites the settings, the system
     # configuration and the files of the clock. The hardware transport refuses it with
     # every option.

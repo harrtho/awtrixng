@@ -17,12 +17,16 @@ error text differs from the one before.
 import logging
 from typing import Final
 
+import httpx
+
 from awtrixng._transport import _check_timeout
 from awtrixng._waiting import ATTEMPT_TIMEOUT, TOLERATED
 from awtrixng.exceptions import (
+    AwtrixError,
     ConnectionFailed,
     FirmwareUpdateError,
     InvalidResponseError,
+    PayloadTooLargeError,
     RequestTimeout,
 )
 from awtrixng.models.firmware import FirmwareUpdateResult
@@ -37,6 +41,15 @@ TOLERATED_POLLING: Final = (*TOLERATED, InvalidResponseError)
 
 # What shows that the clock was gone.
 _GONE: Final = (ConnectionFailed, RequestTimeout)
+# What shows that no connection was made, so that nothing of the upload arrived.
+_NOT_CONNECTED: Final = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+
+# The name that a firmware is sent under if the clock names none and the caller
+# gives none. It is the clock that decides what it takes.
+DEFAULT_NAME: Final = "firmware.bin"
+# The platform whose image is limited, and the limit by the upstream description.
+LIMITED_PLATFORM: Final = "tc002"
+IMAGE_LIMIT: Final = 8 * 1024 * 1024
 _FAILED: Final = "failed"
 
 # What observing a state can give: the confirmed update, the error to raise, or
@@ -52,6 +65,50 @@ def check_arguments(*, timeout: float, interval: float) -> None:
     """
     _check_timeout("timeout", timeout)
     _check_timeout("interval", interval)
+
+
+def firmware_name(name: str | None, update_image: str | None) -> str:
+    """Return the name that a firmware is sent under.
+
+    ``name`` is the name that the caller gave or the name of the file, or
+    ``None``. ``update_image`` is what the clock names as the file that it takes.
+    A clock that names none, such as awtrix-linux, takes any name. Otherwise the
+    name must be the one of the clock, and ``ValueError`` is raised for any other
+    name. The message never holds a name, as it can be part of a path.
+    """
+    if not update_image:
+        return DEFAULT_NAME if name is None else name
+    if name is None or name == update_image:
+        return update_image
+    raise ValueError("the file name is not the updateImage that the clock names")
+
+
+def check_image_size(size: int, platform: str | None) -> None:
+    """Raise ``PayloadTooLargeError`` for an image that the platform cannot take.
+
+    Only a ``tc002`` limits it, by the upstream description. Nothing is checked
+    for another platform, or if the platform is not known. The message has sizes
+    only.
+    """
+    if platform == LIMITED_PLATFORM and size > IMAGE_LIMIT:
+        raise PayloadTooLargeError(
+            413,
+            "payloadTooLarge",
+            f"the image has {size} bytes, more than the {IMAGE_LIMIT} bytes "
+            f"that platform {platform} takes; it was not sent",
+        )
+
+
+def may_have_started(error: AwtrixError) -> bool:
+    """Tell whether an upload that failed with ``error`` may have reached the clock.
+
+    A connection that could not be made, or timed out while it was made or
+    while waiting for a free connection, took nothing. Anything else can have
+    come after the first bytes were written, also a write that failed at its
+    first bytes, which cannot be told from a later one, and an error whose cause
+    is not known is taken for that as well.
+    """
+    return not isinstance(error.__cause__, _NOT_CONNECTED)
 
 
 class Confirmation:

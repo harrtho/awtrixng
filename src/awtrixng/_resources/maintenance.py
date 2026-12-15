@@ -5,12 +5,36 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeAlias
 
+from awtrixng._firmware import (
+    IMAGE_LIMIT,
+    TOLERATED_POLLING,
+    Confirmation,
+    check_arguments,
+    check_image_size,
+    firmware_name,
+    may_have_started,
+)
+from awtrixng._requests.device import get_state
+from awtrixng._requests.firmware import (
+    check_firmware_name,
+    require_firmware_confirmation,
+    update_firmware,
+)
 from awtrixng._requests.maintenance import (
     check_backup_name,
     factory_reset_device,
     require_restore_confirmation,
     restore_backup,
 )
+from awtrixng.exceptions import (
+    ApiError,
+    AwtrixError,
+    ConnectionFailed,
+    FirmwareUpdateError,
+    InvalidResponseError,
+    RequestTimeout,
+)
+from awtrixng.models.firmware import FirmwareUpdateResult
 from awtrixng.models.restore import RestoreResult
 
 if TYPE_CHECKING:
@@ -20,6 +44,8 @@ if TYPE_CHECKING:
 
 # A str is always a path, never the content of a file.
 RestoreSource: TypeAlias = str | os.PathLike[str] | bytes | bytearray | memoryview
+# A str is always a path, never the content of a file.
+FirmwareSource: TypeAlias = str | os.PathLike[str] | bytes | bytearray | memoryview
 # What the name of a backup is when it is bytes.
 _BACKUP_NAME = "backup.zip"
 
@@ -62,6 +88,49 @@ async def _read_backup_async(
     if isinstance(resolved, Path):
         return await asyncio.to_thread(resolved.read_bytes), name
     return resolved, name
+
+
+def _resolve_image(
+    image: FirmwareSource, filename: str | None
+) -> tuple[Path | bytes | bytearray | memoryview, str | None]:
+    """Return what to send and the name to send it under, without reading a file.
+
+    The name is ``None`` if neither the caller nor a file gives one. A name is
+    checked here, so that a file is not read for a name that cannot be sent. The
+    messages never hold the path, the name or the data.
+    """
+    if filename is not None:
+        check_firmware_name(filename)
+    if isinstance(image, bytes | bytearray | memoryview):
+        return image, filename
+    if not isinstance(image, str | os.PathLike):
+        raise ValueError(  # noqa: TRY004
+            "image must be a path or bytes, not " + type(image).__name__
+        )
+    try:
+        path = Path(image)
+    except TypeError:
+        # A path-like object of bytes.
+        raise ValueError("image must be a path or bytes") from None
+    return path, check_firmware_name(path.name) if filename is None else filename
+
+
+def _read_image(
+    source: Path | bytes | bytearray | memoryview,
+) -> bytes | bytearray | memoryview:
+    """Return the data, after reading a file completely."""
+    if isinstance(source, Path):
+        return source.read_bytes()
+    return source
+
+
+async def _read_image_async(
+    source: Path | bytes | bytearray | memoryview,
+) -> bytes | bytearray | memoryview:
+    """Do what ``_read_image`` does, reading the file in a thread."""
+    if isinstance(source, Path):
+        return await asyncio.to_thread(source.read_bytes)
+    return source
 
 
 class MaintenanceResource:
@@ -213,6 +282,216 @@ class MaintenanceResource:
         require_restore_confirmation(confirm)
         data, name = _read_backup(backup)
         return self._client._send(restore_backup(data, name, confirm=confirm))
+
+    def update_firmware(
+        self,
+        image: FirmwareSource,
+        *,
+        filename: str | None = None,
+        confirm: bool = False,
+        timeout: float = 300.0,
+        interval: float = 1.0,
+    ) -> FirmwareUpdateResult:
+        """Install a firmware on the clock, and wait until the new one runs.
+
+        ``image`` is a path (``str`` or ``os.PathLike``) or the data itself as
+        ``bytes``, ``bytearray`` or ``memoryview``. A ``str`` is always a path,
+        never the content. The image comes from the firmware project, and the
+        library checks none of its content. ``updateImage`` in
+        ``device.state()`` names the file that the clock takes; by the upstream
+        description that is ``firmware-awtrix-ng.bin`` on an ESP32,
+        ``firmware-awtrix-ng-s3-octal.bin`` or ``firmware-awtrix-ng-s3-quad.bin``
+        on an ESP32-S3, ``awtrix-ng-tc002.awup`` on a TC002, and none on
+        awtrix-linux.
+
+        Nothing is sent, no file is read and not even the state of the clock is
+        asked for unless ``confirm`` is ``True`` itself: ``1``, ``"yes"`` and
+        ``None`` do not confirm, and ``ConfirmationRequiredError`` is raised, with
+        a message that names the action and ``confirm=True``. ``confirm`` can only
+        be given by keyword. The library keeps no copy of the firmware that is
+        replaced, and there is no way back. A firmware that does not run can
+        leave the clock unreachable over the network.
+
+        ``filename`` is the name that the image is sent under. It is the name of
+        the file for a path, and ``updateImage`` for bytes (``firmware.bin`` if
+        the clock names none). The name must be the ``updateImage`` that the
+        clock reports in its state, and ``ValueError`` is raised before anything
+        is sent for another one. A clock that reports none, such as
+        awtrix-linux, takes any name, and the check is left out. ``ValueError``
+        is raised as well for an ``image`` of another type and for a name that
+        cannot be sent (empty, or with a control character, a quote or a
+        backslash); the messages never hold the path, the name or the data. A
+        file that is missing raises ``FileNotFoundError``, a directory
+        ``IsADirectoryError``, and other problems of reading the file
+        ``OSError``. Their messages come from the operating system and can hold
+        the path, which is what a ``str`` is taken for even if it was meant as the
+        content of the image. The file is read completely into memory and the
+        request body is built from it in memory, so a file read from a path or
+        ``bytes`` is held twice, and ``bytearray`` or ``memoryview`` data three
+        times, while it is sent.
+
+        ``timeout`` and ``interval`` are in seconds, and ``TypeError`` or
+        ``ValueError`` is raised for one that cannot be used, before anything is
+        sent. The state of the clock is read once before the upload, and an
+        error of that read is raised with nothing uploaded. On a ``tc002`` an
+        image of more than 8 MiB (8388608 bytes) raises ``PayloadTooLargeError``
+        before it is sent, by the upstream limit; the platform comes from the
+        capabilities. If the clock answers them with an error, or with something
+        that cannot be read, the image is sent and the clock decides. If the clock
+        cannot be reached for them, that error is raised and nothing is sent. Only
+        the number of bytes that are sent as the image is checked (the size of a
+        ``memoryview`` counts in bytes, not in items), and no limit is checked for
+        another platform.
+
+        The upload is sent once, with the ``upload_timeout`` of the client, and is
+        never repeated, also not for a busy clock. The errors of the clock are
+        raised as they are: ``ConflictError`` (409, by the upstream description
+        ``notNewer``, ``updateBusy`` or ``insufficientStorage`` on a TC002),
+        ``PayloadTooLargeError`` (413), ``BadRequestError`` (400, by the upstream
+        description ``wrongChip``, ``invalidPackage`` or ``wrongTarget``),
+        ``AuthenticationError`` (401), ``ForbiddenError`` (403, by the upstream
+        description also in the setup mode), ``DeviceBusyError`` (503)
+        and ``ApiError`` for a 501 (``notSupported``). An error that comes after
+        the clock began to write, such as a 5xx or a 400, can leave the clock
+        changed. A connection that cannot be made raises ``ConnectionFailed`` or
+        ``RequestTimeout`` with nothing sent. A connection that is lost after the
+        upload started is no failure: an ESP32 drops it by the upstream
+        description when it has taken the file, so the call goes on to confirm,
+        and keeps that error as the cause of a later one. That holds for every
+        loss of the connection except one that was never made (a refused or
+        timed out connect, or no free connection of the pool): a write that
+        failed at its very first bytes, as on a connection that the clock had
+        closed, cannot be told from one that failed later, so it is taken for a
+        started upload, and the call then waits for ``timeout`` and raises
+        ``FirmwareUpdateError`` with the reason ``"not_confirmed"`` if the clock
+        did not change. An answer to the upload that says 200 but cannot be read
+        raises ``InvalidResponseError`` and no confirmation follows, although the
+        clock may have accepted the file.
+
+        By the upstream description, an ESP32 and an ESP32-S3 check the file
+        first, answer 200 with ``{"ok":true}`` and then restart, and a TC002
+        answers 200 with ``{"ok":true,"applying":true}``, installs the image and
+        restarts, and its new version has to run for one minute before it is
+        kept. After the answer the state of the clock is read every ``interval``
+        seconds, the first time at once, and ``timeout`` counts from the end of
+        the upload. An attempt takes at most 5 seconds, less if the ``timeout``
+        of the client or the time left is shorter. A connection that fails, a
+        request that times out, a busy or unavailable clock and an answer that
+        cannot be read keep the confirmation going. Every other error, such as a
+        wrong login or a 403 of a clock that restarted into its setup mode, is
+        raised at once. The update is confirmed when the clock reports another
+        version or a lower uptime than before the upload, and the result is a
+        ``FirmwareUpdateResult``. A version that was installed again shows by the
+        uptime only, so ``version`` equals ``previous_version`` then.
+        ``FirmwareUpdateError`` is raised with the reason ``"failed"`` when the
+        clock reports the update state ``failed`` (by the upstream description a
+        TC002 does), and with
+        ``"not_confirmed"`` when nothing was confirmed within ``timeout``. A
+        ``failed`` that was reported before the upload counts only after the
+        clock reported something else, was gone, or reports another release or
+        error text; a ``failed`` that stays as it was, with the same release and
+        error text, is not taken for the result of this upload, and the call
+        ends with ``"not_confirmed"`` after ``timeout``. ``previous_version`` and
+        ``version`` are shown in the ``repr`` of ``FirmwareUpdateError``. The
+        error text of the clock is in ``update_error`` only, never in the
+        message.
+
+        A confirmation proves that the clock reports another version or has
+        restarted, and no more. It does not prove that the new firmware goes on
+        running: by the upstream description a TC002 keeps a new version only
+        after one minute of running, and a return to the old one after that is
+        not waited for. The login and the Wi-Fi settings can differ after an
+        update, which the library does not look at. The cached capabilities are
+        dropped once the upload has been sent and again when the call ends, whether
+        it succeeded or not, and are fetched again with the next call that needs
+        them. A call that is interrupted, such as by the cancellation of an
+        asynchronous task, does not undo an upload that was sent: the clock may
+        install it all the same.
+
+        On awtrix-linux, the state held an empty ``updateImage`` and no ``update``
+        object. A POST of a file to ``/update`` answered 501 with the code
+        ``notSupported`` for every name of the field, every name and type of the
+        file, an empty file, an empty body, a raw body and a JSON body, and so did
+        GET, PUT, PATCH, DELETE and HEAD; OPTIONS answered 204. A multipart body
+        without parts was answered with 400 and no body. The answer was 401 for
+        a missing and a wrong login, 403 with the code ``forbiddenOrigin`` for a
+        foreign ``Origin``, and 413 with the code ``payloadTooLarge`` for a request
+        body of more than 8388608 bytes (a file of 8388608 bytes makes a body of
+        8388793, and one of 8387584 bytes was answered with 501), after which the
+        connection was closed. With the login on, a missing and a wrong login
+        were answered with 401 also for a large body, and the right one with 501
+        or, for a large body, 413. ``/update/`` and ``/UPDATE`` were not found,
+        ``/%75pdate`` and a query were answered like ``/update``. The version and
+        the brightness were the same after the attempts. The uptime read 102 and
+        105 seconds before a ``device.reboot()`` call and 106 after it, so it did
+        not drop, and a lower uptime cannot show a restart there. A call of
+        ``update_firmware`` raised a plain ``ApiError`` with the status 501 and
+        the code ``notSupported`` on both clients, and the cached capabilities
+        were dropped; that it sends one read of the state and one upload is
+        checked by a test. No upload was taken, so the confirmation was not seen
+        on any clock.
+
+        The tests used generated images only, and no firmware was installed.
+        Nothing here was seen on a hardware clock.
+        """
+        require_firmware_confirmation(confirm)
+        check_arguments(timeout=timeout, interval=interval)
+        client = self._client
+        source, name = _resolve_image(image, filename)
+        before = client._send(get_state())
+        name = firmware_name(name, before.update_image)
+        data = _read_image(source)
+        size = memoryview(data).nbytes
+        if size > IMAGE_LIMIT:
+            check_image_size(size, self._platform())
+        operation = update_firmware(data, name, confirm=confirm)
+        started: AwtrixError | None = None
+        try:
+            client._attempt(operation)
+        except (ConnectionFailed, RequestTimeout) as error:
+            if not may_have_started(error):
+                raise
+            started = error
+        confirmation = Confirmation(
+            before, timeout=timeout, interval=interval, now=client._monotonic()
+        )
+        if started is not None:
+            confirmation.failed(started)
+        try:
+            return self._confirm(confirmation)
+        finally:
+            client._capability_cache.drop()
+
+    def _platform(self) -> str | None:
+        """Return the platform of the clock, or None if it cannot be read."""
+        try:
+            return self._client._capabilities().platform.id
+        except (ApiError, InvalidResponseError):
+            return None
+
+    def _confirm(self, confirmation: Confirmation) -> FirmwareUpdateResult:
+        """Ask for the state until the update is confirmed, failed or out of time."""
+        client = self._client
+        while True:
+            attempt_timeout = confirmation.attempt_timeout(
+                client._config.timeout, client._monotonic()
+            )
+            if attempt_timeout is None:
+                raise confirmation.expired()
+            try:
+                state = client._attempt(get_state(attempt_timeout))
+            except TOLERATED_POLLING as error:
+                confirmation.failed(error)
+            else:
+                verdict = confirmation.observe(state)
+                if isinstance(verdict, FirmwareUpdateError):
+                    raise verdict
+                if verdict is not None:
+                    return verdict
+            pause = confirmation.pause(client._monotonic())
+            if pause is None:
+                raise confirmation.expired()
+            client._sleep(pause)
 
 
 class AsyncMaintenanceResource:
@@ -366,3 +645,213 @@ class AsyncMaintenanceResource:
         require_restore_confirmation(confirm)
         data, name = await _read_backup_async(backup)
         return await self._client._send(restore_backup(data, name, confirm=confirm))
+
+    async def update_firmware(
+        self,
+        image: FirmwareSource,
+        *,
+        filename: str | None = None,
+        confirm: bool = False,
+        timeout: float = 300.0,
+        interval: float = 1.0,
+    ) -> FirmwareUpdateResult:
+        """Install a firmware on the clock, and wait until the new one runs.
+
+        ``image`` is a path (``str`` or ``os.PathLike``) or the data itself as
+        ``bytes``, ``bytearray`` or ``memoryview``. A ``str`` is always a path,
+        never the content. The image comes from the firmware project, and the
+        library checks none of its content. ``updateImage`` in
+        ``device.state()`` names the file that the clock takes; by the upstream
+        description that is ``firmware-awtrix-ng.bin`` on an ESP32,
+        ``firmware-awtrix-ng-s3-octal.bin`` or ``firmware-awtrix-ng-s3-quad.bin``
+        on an ESP32-S3, ``awtrix-ng-tc002.awup`` on a TC002, and none on
+        awtrix-linux.
+
+        Nothing is sent, no file is read and not even the state of the clock is
+        asked for unless ``confirm`` is ``True`` itself: ``1``, ``"yes"`` and
+        ``None`` do not confirm, and ``ConfirmationRequiredError`` is raised, with
+        a message that names the action and ``confirm=True``. ``confirm`` can only
+        be given by keyword. The library keeps no copy of the firmware that is
+        replaced, and there is no way back. A firmware that does not run can
+        leave the clock unreachable over the network.
+
+        ``filename`` is the name that the image is sent under. It is the name of
+        the file for a path, and ``updateImage`` for bytes (``firmware.bin`` if
+        the clock names none). The name must be the ``updateImage`` that the
+        clock reports in its state, and ``ValueError`` is raised before anything
+        is sent for another one. A clock that reports none, such as
+        awtrix-linux, takes any name, and the check is left out. ``ValueError``
+        is raised as well for an ``image`` of another type and for a name that
+        cannot be sent (empty, or with a control character, a quote or a
+        backslash); the messages never hold the path, the name or the data. A
+        file that is missing raises ``FileNotFoundError``, a directory
+        ``IsADirectoryError``, and other problems of reading the file
+        ``OSError``. Their messages come from the operating system and can hold
+        the path, which is what a ``str`` is taken for even if it was meant as the
+        content of the image. The file is read completely into memory and the
+        request body is built from it in memory, so a file read from a path or
+        ``bytes`` is held twice, and ``bytearray`` or ``memoryview`` data three
+        times, while it is sent.
+
+        ``timeout`` and ``interval`` are in seconds, and ``TypeError`` or
+        ``ValueError`` is raised for one that cannot be used, before anything is
+        sent. The state of the clock is read once before the upload, and an
+        error of that read is raised with nothing uploaded. On a ``tc002`` an
+        image of more than 8 MiB (8388608 bytes) raises ``PayloadTooLargeError``
+        before it is sent, by the upstream limit; the platform comes from the
+        capabilities. If the clock answers them with an error, or with something
+        that cannot be read, the image is sent and the clock decides. If the clock
+        cannot be reached for them, that error is raised and nothing is sent. Only
+        the number of bytes that are sent as the image is checked (the size of a
+        ``memoryview`` counts in bytes, not in items), and no limit is checked for
+        another platform.
+
+        The upload is sent once, with the ``upload_timeout`` of the client, and is
+        never repeated, also not for a busy clock. The errors of the clock are
+        raised as they are: ``ConflictError`` (409, by the upstream description
+        ``notNewer``, ``updateBusy`` or ``insufficientStorage`` on a TC002),
+        ``PayloadTooLargeError`` (413), ``BadRequestError`` (400, by the upstream
+        description ``wrongChip``, ``invalidPackage`` or ``wrongTarget``),
+        ``AuthenticationError`` (401), ``ForbiddenError`` (403, by the upstream
+        description also in the setup mode), ``DeviceBusyError`` (503)
+        and ``ApiError`` for a 501 (``notSupported``). An error that comes after
+        the clock began to write, such as a 5xx or a 400, can leave the clock
+        changed. A connection that cannot be made raises ``ConnectionFailed`` or
+        ``RequestTimeout`` with nothing sent. A connection that is lost after the
+        upload started is no failure: an ESP32 drops it by the upstream
+        description when it has taken the file, so the call goes on to confirm,
+        and keeps that error as the cause of a later one. That holds for every
+        loss of the connection except one that was never made (a refused or
+        timed out connect, or no free connection of the pool): a write that
+        failed at its very first bytes, as on a connection that the clock had
+        closed, cannot be told from one that failed later, so it is taken for a
+        started upload, and the call then waits for ``timeout`` and raises
+        ``FirmwareUpdateError`` with the reason ``"not_confirmed"`` if the clock
+        did not change. An answer to the upload that says 200 but cannot be read
+        raises ``InvalidResponseError`` and no confirmation follows, although the
+        clock may have accepted the file.
+
+        By the upstream description, an ESP32 and an ESP32-S3 check the file
+        first, answer 200 with ``{"ok":true}`` and then restart, and a TC002
+        answers 200 with ``{"ok":true,"applying":true}``, installs the image and
+        restarts, and its new version has to run for one minute before it is
+        kept. After the answer the state of the clock is read every ``interval``
+        seconds, the first time at once, and ``timeout`` counts from the end of
+        the upload. An attempt takes at most 5 seconds, less if the ``timeout``
+        of the client or the time left is shorter. A connection that fails, a
+        request that times out, a busy or unavailable clock and an answer that
+        cannot be read keep the confirmation going. Every other error, such as a
+        wrong login or a 403 of a clock that restarted into its setup mode, is
+        raised at once. The update is confirmed when the clock reports another
+        version or a lower uptime than before the upload, and the result is a
+        ``FirmwareUpdateResult``. A version that was installed again shows by the
+        uptime only, so ``version`` equals ``previous_version`` then.
+        ``FirmwareUpdateError`` is raised with the reason ``"failed"`` when the
+        clock reports the update state ``failed`` (by the upstream description a
+        TC002 does), and with
+        ``"not_confirmed"`` when nothing was confirmed within ``timeout``. A
+        ``failed`` that was reported before the upload counts only after the
+        clock reported something else, was gone, or reports another release or
+        error text; a ``failed`` that stays as it was, with the same release and
+        error text, is not taken for the result of this upload, and the call
+        ends with ``"not_confirmed"`` after ``timeout``. ``previous_version`` and
+        ``version`` are shown in the ``repr`` of ``FirmwareUpdateError``. The
+        error text of the clock is in ``update_error`` only, never in the
+        message.
+
+        A confirmation proves that the clock reports another version or has
+        restarted, and no more. It does not prove that the new firmware goes on
+        running: by the upstream description a TC002 keeps a new version only
+        after one minute of running, and a return to the old one after that is
+        not waited for. The login and the Wi-Fi settings can differ after an
+        update, which the library does not look at. The cached capabilities are
+        dropped once the upload has been sent and again when the call ends, whether
+        it succeeded or not, and are fetched again with the next call that needs
+        them. A call that is interrupted, such as by the cancellation of an
+        asynchronous task, does not undo an upload that was sent: the clock may
+        install it all the same.
+
+        On awtrix-linux, the state held an empty ``updateImage`` and no ``update``
+        object. A POST of a file to ``/update`` answered 501 with the code
+        ``notSupported`` for every name of the field, every name and type of the
+        file, an empty file, an empty body, a raw body and a JSON body, and so did
+        GET, PUT, PATCH, DELETE and HEAD; OPTIONS answered 204. A multipart body
+        without parts was answered with 400 and no body. The answer was 401 for
+        a missing and a wrong login, 403 with the code ``forbiddenOrigin`` for a
+        foreign ``Origin``, and 413 with the code ``payloadTooLarge`` for a request
+        body of more than 8388608 bytes (a file of 8388608 bytes makes a body of
+        8388793, and one of 8387584 bytes was answered with 501), after which the
+        connection was closed. With the login on, a missing and a wrong login
+        were answered with 401 also for a large body, and the right one with 501
+        or, for a large body, 413. ``/update/`` and ``/UPDATE`` were not found,
+        ``/%75pdate`` and a query were answered like ``/update``. The version and
+        the brightness were the same after the attempts. The uptime read 102 and
+        105 seconds before a ``device.reboot()`` call and 106 after it, so it did
+        not drop, and a lower uptime cannot show a restart there. A call of
+        ``update_firmware`` raised a plain ``ApiError`` with the status 501 and
+        the code ``notSupported`` on both clients, and the cached capabilities
+        were dropped; that it sends one read of the state and one upload is
+        checked by a test. No upload was taken, so the confirmation was not seen
+        on any clock.
+
+        The tests used generated images only, and no firmware was installed.
+        Nothing here was seen on a hardware clock.
+        """
+        require_firmware_confirmation(confirm)
+        check_arguments(timeout=timeout, interval=interval)
+        client = self._client
+        source, name = _resolve_image(image, filename)
+        before = await client._send(get_state())
+        name = firmware_name(name, before.update_image)
+        data = await _read_image_async(source)
+        size = memoryview(data).nbytes
+        if size > IMAGE_LIMIT:
+            check_image_size(size, await self._platform())
+        operation = update_firmware(data, name, confirm=confirm)
+        started: AwtrixError | None = None
+        try:
+            await client._attempt(operation)
+        except (ConnectionFailed, RequestTimeout) as error:
+            if not may_have_started(error):
+                raise
+            started = error
+        confirmation = Confirmation(
+            before, timeout=timeout, interval=interval, now=client._monotonic()
+        )
+        if started is not None:
+            confirmation.failed(started)
+        try:
+            return await self._confirm(confirmation)
+        finally:
+            client._capability_cache.drop()
+
+    async def _platform(self) -> str | None:
+        """Return the platform of the clock, or None if it cannot be read."""
+        try:
+            return (await self._client._capabilities()).platform.id
+        except (ApiError, InvalidResponseError):
+            return None
+
+    async def _confirm(self, confirmation: Confirmation) -> FirmwareUpdateResult:
+        """Ask for the state until the update is confirmed, failed or out of time."""
+        client = self._client
+        while True:
+            attempt_timeout = confirmation.attempt_timeout(
+                client._config.timeout, client._monotonic()
+            )
+            if attempt_timeout is None:
+                raise confirmation.expired()
+            try:
+                state = await client._attempt(get_state(attempt_timeout))
+            except TOLERATED_POLLING as error:
+                confirmation.failed(error)
+            else:
+                verdict = confirmation.observe(state)
+                if isinstance(verdict, FirmwareUpdateError):
+                    raise verdict
+                if verdict is not None:
+                    return verdict
+            pause = confirmation.pause(client._monotonic())
+            if pause is None:
+                raise confirmation.expired()
+            await client._sleep(pause)

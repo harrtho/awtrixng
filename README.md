@@ -2289,6 +2289,18 @@ known there about the Wi-Fi details taking effect. The tests and the probes used
 generated backups only. Nothing was seen on a hardware clock, and the hardware
 transport refuses every request to `/api/v1/restore`.
 
+### Firmware upload
+
+`maintenance.update_firmware(image, confirm=True)` uploads a firmware image to the
+clock, which installs it and restarts, and waits until the new version runs. It
+returns a `FirmwareUpdateResult` with `previous_version` and `version`. `image` is
+a path or the data as `bytes`, `bytearray` or `memoryview`. Nothing is sent, and no
+file is read, unless `confirm` is `True` itself.
+
+```python
+result = clock.maintenance.update_firmware("firmware-awtrix-ng.bin", confirm=True)
+```
+
 ### Log
 
 `device.logs(after=0)` reads the log of the clock once and returns a `LogPage`.

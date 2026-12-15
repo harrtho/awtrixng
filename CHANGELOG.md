@@ -8,6 +8,17 @@ All notable changes to this package are listed here. The format follows
 
 ### Added
 
+- `maintenance.update_firmware(image, confirm=True)` uploads a firmware image from
+  a path or from bytes, which the clock installs before it restarts, and waits
+  until the clock reports another version or a lower uptime. It returns a
+  `FirmwareUpdateResult` with the version before and the version after. Nothing is
+  sent, and no file is read, unless `confirm` is `True` itself. A name that is not
+  the `updateImage` of the clock raises `ValueError`, and an image of more than
+  8 MiB for a TC002 raises `PayloadTooLargeError`, before anything is sent. A
+  clock that reports a failed update, or none that is confirmed in time, raises
+  `FirmwareUpdateError`. The upload is never repeated, and the cached capabilities
+  are dropped. The hardware transport refuses every request to `/update`, and no
+  hardware test installs a firmware.
 - `maintenance.restore(backup, confirm=True)` restores a backup ZIP file of the
   clock from a path or from bytes and returns a `RestoreResult` with a
   `RestoreApplied` that counts what was applied, by kind, and the warnings of the
