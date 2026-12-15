@@ -153,6 +153,14 @@ The rules, in this order:
    (F08) is refused, as a line of the log can hold the names of networks,
    addresses, the host of the MQTT broker and the output of scripts, and no test
    needs it. The message of such a refusal never holds the path or a query.
+18. The script host. Any request, with any method, whose normalized path starts
+   with ``/api/v1/scripthost``, whatever follows, such as a slash, a dot, a space,
+   a semicolon or more letters, is refused by a rule of its own, with every
+   option, before the table of routes and the list of forbidden words are looked
+   at. Reading the status (F70) is refused, as it names the address of the host
+   that the clock is paired with and, if asked for the secrets, the pairing key,
+   and the actions below the path (F71) change the pairing. The message of such
+   a refusal never holds the path or a query.
 """
 
 import json
@@ -245,6 +253,9 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # scripts of the owner, entry by entry and without a way back; it is refused with
 # every option, whatever its method, body or query, by the forbidden words restore and
 # backup in the path.
+# F70 reads the status of the script host, with its address and, if the secrets are
+# asked for, the pairing key: it is refused by the rule for the script host, with
+# every option, and is in neither of the two sets.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
@@ -373,6 +384,8 @@ _SYSTEM_PATH: Final = "/api/v1/system"
 _DEVICE_PATH: Final = "/api/v1/device"
 # The log of the clock, and everything else below it.
 _LOGS_PATH: Final = "/api/v1/logs"
+# The script host, and everything else that starts like it.
+_SCRIPT_HOST_PATH: Final = "/api/v1/scripthost"
 _MAX_DECODINGS: Final = 5
 # The first segments of the paths that are served outside of the API and that
 # hold files of the owner, in the form of a normalized path (F48).
@@ -686,6 +699,11 @@ def _is_logs_path(path: str) -> bool:
     return path.startswith(_LOGS_PATH)
 
 
+def _is_script_host_path(path: str) -> bool:
+    """Tell whether a normalized path is that of the script host, or starts like it."""
+    return path.startswith(_SCRIPT_HOST_PATH)
+
+
 def check_request(request: httpx.Request, *, writes: bool) -> None:
     """Raise ``RefusedRequestError`` unless the request may be sent."""
     method = request.method.upper()
@@ -737,6 +755,12 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
     # query is not part of the message.
     if _is_logs_path(path):
         raise RefusedRequestError(f"{method}: refused, the log is never read")
+    # Before the table of routes and the forbidden words. The query, which can ask
+    # for the pairing key, is not part of the message.
+    if _is_script_host_path(path):
+        raise RefusedRequestError(
+            f"{method}: refused, the script host is never read or changed"
+        )
     # First, so that no message under the icons can hold a path with a name.
     if path == _ICONS_PATH or path.startswith(_ICONS_PATH + "/"):
         _check_icons(request, method, path)
