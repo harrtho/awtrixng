@@ -16,6 +16,7 @@ from awtrixng._resources.audio import (
 from awtrixng._resources.device import AsyncDeviceResource, DeviceResource
 from awtrixng._resources.display import AsyncDisplayResource, DisplayResource
 from awtrixng._resources.files import AsyncFilesResource, FilesResource
+from awtrixng._resources.gamepad import AsyncGamepadResource, GamepadResource
 from awtrixng._resources.icons import AsyncIconsResource, IconsResource
 from awtrixng._resources.indicators import AsyncIndicatorsResource, IndicatorsResource
 from awtrixng._resources.maintenance import (
@@ -190,6 +191,7 @@ __all__ = [
     "AsyncDeviceResource",
     "AsyncDisplayResource",
     "AsyncFilesResource",
+    "AsyncGamepadResource",
     "AsyncIconsResource",
     "AsyncIndicatorsResource",
     "AsyncMaintenanceResource",
@@ -253,6 +255,7 @@ __all__ = [
     "ForbiddenError",
     "GamepadDevice",
     "GamepadRemote",
+    "GamepadResource",
     "GamepadState",
     "GpioRules",
     "Hsv",

@@ -304,7 +304,7 @@ REFUSED_FEATURES: Final = frozenset(
 # refused with every option by a rule of its own, and no route of them is let
 # through the table of the routes that are read.
 NEVER_READ_FEATURES: Final = frozenset(
-    {"F08", "F56", "F58", "F60", "F64", "F65", "F67", "F70"}
+    {"F08", "F56", "F58", "F60", "F64", "F65", "F67", "F70", "F72"}
 )
 # Apps and notifications of the tests have this prefix, and no others may be
 # pushed, deleted or dismissed. The path is lower case when it is compared.

@@ -62,9 +62,9 @@ clocks of a network by a UDP broadcast (`awtrixng.discovery.discover`) and by
 mDNS (`awtrixng.discovery.discover_mdns`, which needs the extra `awtrixng[mdns]`),
 and both have an asynchronous form.
 
-The status of the script host (`script_host.status`) belongs to the next version.
-It is experimental, as it follows the upstream description and was seen on
-`awtrix-linux` only.
+The status of the script host (`script_host.status`) and the state of the
+gamepads (`gamepad.state`) belong to the next version. They are experimental, as
+they follow the upstream description and were seen on `awtrix-linux` only.
 
 The rest of the API of the firmware is not covered yet, for example the gamepad
 and the features that are specific to a platform. By the rules of semantic

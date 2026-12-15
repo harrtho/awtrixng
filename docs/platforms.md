@@ -97,6 +97,7 @@ a restart of its container:
 | F68 | `POST /update` | uploads a firmware image, which the clock installs before it restarts; the install was not seen, and awtrix-linux answered 501 to every upload of a size that it takes; the hardware tests never send it |
 | F69 | `POST /api/v1/restore` | restores a backup ZIP file, entry by entry, and answers with the counts of what was applied and with warnings; the hardware tests never send it |
 | F70 | `GET /api/v1/scripthost` | reads the status of the script host that the clock is paired with: the mode, the address, the state of the link and the offers, and the pairing key for the query `secrets=1`; experimental; the hardware tests never send it |
+| F72 | `GET /api/v1/gamepad` | reads the state of the two slots for Bluetooth controllers and of the phones that play through the clock; experimental; needs the flag `gamepad`; the hardware tests never send it |
 
 - Round trip of a script, checked by
   `tests/integration/test_scripts_round_trip.py`. A script with two settings

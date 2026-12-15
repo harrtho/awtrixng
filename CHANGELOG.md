@@ -87,6 +87,27 @@ All notable changes to this package are listed here. The format follows
   the route in the table of routes, and the row of the table under Inputs that the
   library refuses.
 
+#### Gamepad (experimental)
+
+- `gamepad.state()` on both clients reads the state of the gamepads and returns a
+  `GamepadState`: `devices`, a list of `GamepadDevice` with `id`, `state`, `name`,
+  `address` and `player` (`None` unless the controller is ready), and `remotes`, a
+  list of `GamepadRemote` with `session`, `name` and `player`, which is an empty
+  list if the clock does not send it. The route and its answer follow the upstream
+  description and may still change. `state` is a plain text, the types are strict,
+  and an error of the validation shows no value, as names and addresses identify
+  devices of people.
+- The clock needs the capability flag `gamepad`, with no platform named:
+  `UnsupportedFeatureError` is raised before the request is sent without it.
+- `awtrix-linux` reported `gamepad` and `gamepadRemote` and no `ble`, and
+  answered two unpaired devices with an empty name and address and no player, and
+  no remotes. A phone that connected was listed for about a second. The other
+  states, a name, an address and a player are the upstream description and were
+  not seen. Nothing was seen on a TC002 or with a real controller.
+- The hardware transport always refuses every request to a path that starts with
+  `/api/v1/gamepad`, with every option. No hardware test reads the state.
+- The row of the route in the table of routes of `docs/platforms.md`.
+
 ### Changed
 
 - A JSON or raw body of more than 2 MiB is sent to a clock of the platform `linux`
