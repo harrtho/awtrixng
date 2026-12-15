@@ -1,5 +1,11 @@
 """Exceptions raised by the library."""
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    # Only the annotation needs it, so nothing is imported at run time.
+    from awtrixng.models.restore import RestoreResult
+
 
 class AwtrixError(Exception):
     """Base class of all errors raised by this library."""
@@ -94,6 +100,26 @@ class ApiError(AwtrixError):
 
 class BadRequestError(ApiError):
     """The request cannot be processed (status 400)."""
+
+
+class RestoreRejectedError(BadRequestError):
+    """The clock rejected a backup that it was restoring (status 400).
+
+    ``result`` is what the clock answered: ``result.error`` is the reason, and
+    ``result.applied`` and ``result.warnings`` tell what was done before the
+    backup was rejected. Entries that were applied stay applied, so a rejection
+    does not mean that nothing changed. ``message`` is the reason of the clock and
+    ``code`` and ``field`` are ``None``. The text of the exception is the same as
+    that of any ``ApiError``: the status and the reason. The warnings, which can
+    name the entries of the file, are only in ``result``.
+    """
+
+    def __init__(self, result: "RestoreResult") -> None:
+        super().__init__(400, None, result.error)
+        # Calling the class with these arguments again builds the same error,
+        # which copying and pickling do.
+        self.args = (result,)
+        self.result = result
 
 
 class AuthenticationError(ApiError):
