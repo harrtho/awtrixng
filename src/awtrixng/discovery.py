@@ -49,10 +49,8 @@ def _is_ipv4(value: object) -> bool:
     return True
 
 
-def _check_arguments(
-    timeout: object, broadcast: object, request_port: object, reply_port: object
-) -> None:
-    """Raise ValueError, naming the argument but not its value, if one is wrong."""
+def _check_timeout(timeout: object) -> None:
+    """Raise ValueError, naming the argument but not its value, if it is wrong."""
     if (
         isinstance(timeout, bool)
         or not isinstance(timeout, int | float)
@@ -63,6 +61,13 @@ def _check_arguments(
         raise ValueError(
             f"timeout must be a number of seconds above 0 and at most {MAX_TIMEOUT:g}"
         )
+
+
+def _check_arguments(
+    timeout: object, broadcast: object, request_port: object, reply_port: object
+) -> None:
+    """Raise ValueError, naming the argument but not its value, if one is wrong."""
+    _check_timeout(timeout)
     if not _is_ipv4(broadcast):
         raise ValueError("broadcast must be an IPv4 address as text")
     _check_port("request_port", request_port)
@@ -71,14 +76,22 @@ def _check_arguments(
         raise ValueError("request_port and reply_port must differ")
 
 
+def _is_hostname(text: str) -> bool:
+    """Tell whether ``text`` can be taken as the hostname of a clock.
+
+    It is not empty, holds no colon and no character that does not print: control
+    and format characters, line and paragraph separators, and spaces other than
+    the plain one. It is still text that anybody can send.
+    """
+    return bool(text) and ":" not in text and text.isprintable()
+
+
 def _parse_reply(data: bytes) -> tuple[str, int] | None:
     """Return the hostname and the web port of an answer, or None if it is not one.
 
     An answer is ``host`` or ``host:port`` in UTF-8, at most ``MAX_REPLY_BYTES``
     long. The port is made of the digits 0 to 9 only and is from 1 to 65535. The
-    hostname is not empty and holds no colon and no character that does not print:
-    control and format characters, line and paragraph separators, and spaces other
-    than the plain one. It is still text that anybody can send.
+    hostname is one that ``_is_hostname`` accepts.
     """
     if len(data) > MAX_REPLY_BYTES:
         return None
@@ -96,9 +109,7 @@ def _parse_reply(data: bytes) -> tuple[str, int] | None:
             return None
     else:
         hostname = text
-    if not hostname or ":" in hostname:
-        return None
-    if not hostname.isprintable():
+    if not _is_hostname(hostname):
         return None
     return hostname, port
 
@@ -115,10 +126,14 @@ class _Replies:
         if parsed is None:
             return
         hostname, port = parsed
-        key = (address, port)
+        self.add_clock(DiscoveredClock(hostname, address, port))
+
+    def add_clock(self, clock: DiscoveredClock) -> None:
+        """Take a clock, if its address and port are new and there is room."""
+        key = (clock.address, clock.port)
         if key in self._found or len(self._found) >= MAX_RESULTS:
             return
-        self._found[key] = DiscoveredClock(hostname, address, port)
+        self._found[key] = clock
 
     def result(self) -> list[DiscoveredClock]:
         """Return the clocks by address, in the order of the numbers, then port."""
