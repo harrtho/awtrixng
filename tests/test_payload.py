@@ -14,6 +14,9 @@ from awtrixng import (
     DrawPixel,
     DrawRect,
     Hsv,
+    Layout,
+    LayoutBox,
+    LayoutRegion,
     PaletteStop,
     Payload,
     PlacedIcon,
@@ -70,6 +73,7 @@ _GROUPS: dict[str, dict[str, str]] = {
         "palette_speed": "paletteSpeed",
     },
     "draw": {"draw": "draw"},
+    "layout": {"layout": "layout"},
 }
 _FIELDS = {name: wire for group in _GROUPS.values() for name, wire in group.items()}
 
@@ -107,6 +111,13 @@ _SAMPLES: dict[str, Any] = {
     "palette_span": 24,
     "palette_speed": 1.5,
     "draw": Drawing().rect_fill(0, 0, 4, 2, "#102030").text(5, 1, "Hi"),
+    "layout": Layout(
+        regions=[
+            LayoutRegion(
+                id="a", box=LayoutBox(x=0, y=0, width=52, height=16), text="Hi"
+            )
+        ]
+    ),
 }
 _SENT = {
     "text": "Door",
@@ -144,6 +155,10 @@ _SENT = {
     "palette_span": 24,
     "palette_speed": 1.5,
     "draw": [["rectFill", 0, 0, 4, 2, "#102030"], ["text", 5, 1, "Hi"]],
+    "layout": {
+        "version": 1,
+        "regions": [{"id": "a", "box": [0, 0, 52, 16], "text": "Hi"}],
+    },
 }
 
 
@@ -194,8 +209,9 @@ def test_each_field_is_sent_alone(name: str) -> None:
 
 
 # Fields that the clock cannot take together with another one that is set in
-# every sample, and which the tests that set all fields leave out.
-_CONFLICTING = {"text_fade_ms", "background_color"}
+# every sample, and which the tests that set all fields leave out. A layout
+# goes with the duration and the repeat only.
+_CONFLICTING = {"text_fade_ms", "background_color", "layout"}
 
 
 def test_all_fields_are_sent_in_the_order_of_the_fields() -> None:
@@ -209,7 +225,9 @@ def test_all_fields_are_sent_in_the_order_of_the_fields() -> None:
 
 def test_the_fade_is_sent_in_the_slot_of_the_blinking() -> None:
     names = [
-        name for name in _SAMPLES if name not in {"text_blink_ms", "background_color"}
+        name
+        for name in _SAMPLES
+        if name not in {"text_blink_ms", "background_color", "layout"}
     ]
     payload = _payload(**{name: _SAMPLES[name] for name in reversed(names)})
 
@@ -219,7 +237,7 @@ def test_the_fade_is_sent_in_the_slot_of_the_blinking() -> None:
 
 
 def test_an_empty_effect_with_a_background_is_sent_in_the_order() -> None:
-    names = [name for name in _SAMPLES if name != "text_fade_ms"]
+    names = [name for name in _SAMPLES if name not in {"text_fade_ms", "layout"}]
     values = {**_SAMPLES, "effect": ""}
     payload = _payload(**{name: values[name] for name in reversed(names)})
 

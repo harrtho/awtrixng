@@ -214,8 +214,8 @@ slash or a line break, and the same holds for the name passed to `dismiss`.
 Leave the name out to dismiss the notification that is shown.
 
 A notification must hold something to show or play: a value for `text`, `icon`,
-`icons`, a chart, `progress`, `draw`, `background_color`, `effect`, `overlay` or
-`sound`. An empty text, list or sound does not count, a number does, and a
+`icons`, a chart, `progress`, `draw`, `background_color`, `effect`, `overlay`,
+`layout` or `sound`. An empty text, list or sound does not count, a number does, and a
 black `background_color` does too, although it showed nothing on awtrix-linux.
 `send` raises `ValueError` otherwise, and it also raises it for the
 combinations that a payload refuses. `Notification()` itself can be built

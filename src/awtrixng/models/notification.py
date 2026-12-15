@@ -105,9 +105,9 @@ def _check_notification_content(notification: Notification) -> None:
     The clock took such a notification, also ``{}``, and showed a blank screen
     for it, so a request refuses it. What counts is a value in ``text``,
     ``icon``, ``icons``, ``bar_chart``, ``line_chart``, ``progress``, ``draw``,
-    ``background_color``, ``effect``, ``overlay`` or ``sound``. An empty text,
-    list, drawing or sound does not, and ``None`` does not, but a number does,
-    also 0. ``name``, ``hold``, ``stack``, ``wakeup``, ``duration_ms`` and
+    ``background_color``, ``effect``, ``overlay``, ``layout`` or ``sound``. An
+    empty text, list, drawing or sound does not, and ``None`` does not, but a
+    number does, also 0. ``name``, ``hold``, ``stack``, ``wakeup``, ``duration_ms`` and
     ``repeat`` do not, as they only say how a notification is handled.
     """
     fields = (*_CONTENT_FIELDS, "sound")

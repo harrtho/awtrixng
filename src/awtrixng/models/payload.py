@@ -9,6 +9,7 @@ from awtrixng.models.base import _NULLABLE, RequestModel
 from awtrixng.models.colors import ColorValue
 from awtrixng.models.draw import DrawValue
 from awtrixng.models.icons import IconMode, PlacedIcon
+from awtrixng.models.layout import Layout
 from awtrixng.models.palette import PaletteValue
 from awtrixng.models.text import Scroll, ScrollMode, TextAlign, TextCase, TextFragment
 from awtrixng.models.types import (
@@ -74,6 +75,11 @@ _Chart: TypeAlias = Annotated[Sequence[_Int32], AfterValidator(_check_chart)]
 _Progress: TypeAlias = Annotated[int, Field(ge=_INT32_MIN, le=100)]
 
 
+# The fields of a payload that the clock took beside a layout. It refused the
+# others with 422.
+_BESIDE_LAYOUT: Final = frozenset({"layout", "duration_ms", "repeat"})
+
+
 def _check_payload(payload: "Payload") -> None:
     """Raise ``ValueError`` for a combination of fields that the clock mishandles.
 
@@ -89,6 +95,18 @@ def _check_payload(payload: "Payload") -> None:
             "upstream documentation (not observed on a clock) the fade beats "
             "the blinking; this library refuses setting both"
         )
+    if payload.layout is not None:
+        beside = [
+            name
+            for name in payload.model_fields_set
+            if name in Payload.model_fields and name not in _BESIDE_LAYOUT
+        ]
+        if beside:
+            raise ValueError(
+                "layout cannot be set together with "
+                f"{', '.join(sorted(beside))}: the clock refused every field of "
+                "a payload beside a layout except duration_ms and repeat"
+            )
     text = payload.text
     # An empty list of fragments has nothing that the color could not reach.
     if (
@@ -122,6 +140,7 @@ _CONTENT_FIELDS: Final = (
     "background_color",
     "effect",
     "overlay",
+    "layout",
 )
 
 
@@ -372,6 +391,15 @@ class Payload(RequestModel):
     clock busy and unresponsive, as it did on awtrix-linux. Drawings were not
     tried on hardware, where a watchdog reset is possible.
 
+    Layout:
+
+    ``layout`` is a ``Layout``, a picture that is put together from regions. It
+    replaces everything else that a payload shows: with a layout set, no other
+    field can be set except ``duration_ms`` and ``repeat``, and the clock
+    refused any other one with 422, so it is refused here. A ``Layout`` counts
+    as content, as the text does. The rules of a layout are described at
+    ``Layout``.
+
     A pushed app that was sent again without ``draw`` lost its drawing. The
     client refuses a request of more than 2 MiB, and one of more than 8192 bytes
     on an ESP32, before sending it. These caps are the client's, after the
@@ -418,6 +446,7 @@ class Payload(RequestModel):
     palette_span: _PaletteSpan | None = None
     palette_speed: _PaletteSpeed | None = None
     draw: DrawValue | None = None
+    layout: Layout | None = None
 
     @model_validator(mode="after")
     def _check_fields_together(self) -> Self:

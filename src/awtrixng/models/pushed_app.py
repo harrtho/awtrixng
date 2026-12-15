@@ -76,10 +76,11 @@ def _check_pushed_app_content(app: PushedApp) -> None:
     empty text, list, drawing or icon, and made a blank app of it. Only an empty
     body or ``{}`` was answered with 422. A request refuses all of them. What
     counts is a value in ``text``, ``icon``, ``icons``, ``bar_chart``,
-    ``line_chart``, ``progress``, ``draw``, ``background_color``, ``effect`` or
-    ``overlay``. An empty text, list or drawing does not, and ``None`` does not,
-    but a number does, also 0. ``duration_ms``, ``repeat``, ``lifetime_ms`` and
-    ``lifetime_expiry`` do not, as they only say how an app is handled.
+    ``line_chart``, ``progress``, ``draw``, ``background_color``, ``effect``,
+    ``overlay`` or ``layout``. An empty text, list or drawing does not, and
+    ``None`` does not, but a number does, also 0. ``duration_ms``, ``repeat``,
+    ``lifetime_ms`` and ``lifetime_expiry`` do not, as they only say how an app
+    is handled.
     """
     if not _filled_fields(app, _PUSHED_APP_CONTENT):
         raise ValueError(

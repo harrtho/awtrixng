@@ -160,6 +160,12 @@ the upstream documentation the same grid, which was not observed on the clock.
 With the setting off, a step is one pixel. A very large filled shape can keep a
 clock busy, and drawings were not tried on a clock.
 
+## Layout
+
+| Field | Wire name | Type and range | Notes |
+| --- | --- | --- | --- |
+| `layout` | `layout` | a `Layout` | A picture put together from regions. No other field can be set with it except `duration_ms` and `repeat`, and `None` is refused. |
+
 ## Fields of a notification
 
 A `Notification` has these fields as well. It needs something to show or play

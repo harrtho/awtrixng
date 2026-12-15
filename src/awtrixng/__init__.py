@@ -129,6 +129,7 @@ from awtrixng.models.files import FileList, StoredFile
 from awtrixng.models.firmware import FirmwareUpdateResult
 from awtrixng.models.icon_origins import IconOrigin
 from awtrixng.models.icons import IconMode, PlacedIcon, icon_data_url
+from awtrixng.models.layout import Layout, LayoutBox, LayoutChart, LayoutRegion
 from awtrixng.models.logs import LogPage
 from awtrixng.models.names import AppName, MelodyName, Mp3Name
 from awtrixng.models.notification import Notification
@@ -256,8 +257,12 @@ __all__ = [
     "InsufficientStorageError",
     "InvalidResponseError",
     "InvalidValueError",
+    "Layout",
+    "LayoutBox",
     "LayoutCapabilities",
+    "LayoutChart",
     "LayoutLimits",
+    "LayoutRegion",
     "LifetimeExpiry",
     "LogPage",
     "MaintenanceResource",

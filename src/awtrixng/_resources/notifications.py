@@ -29,9 +29,10 @@ class NotificationsResource:
         combination of fields that the clock mishandles. Something to show or
         play is a value in ``text``, ``icon``, ``icons``, ``bar_chart``,
         ``line_chart``, ``progress``, ``draw``, ``background_color``,
-        ``effect``, ``overlay`` or ``sound``. An empty text, list or sound does
-        not count, a number does, also 0. The notification is checked again
-        here, so a change in place or a failed assignment is found.
+        ``effect``, ``overlay``, ``layout`` or ``sound``. An empty text, list or
+        sound does not count, a number does, also 0. The notification is
+        checked again here, so a change in place or a failed assignment is
+        found.
 
         A full queue is answered with ``InsufficientStorageError``. By the
         upstream documentation, and seen on awtrix-linux but not on a clock,
@@ -77,9 +78,10 @@ class AsyncNotificationsResource:
         combination of fields that the clock mishandles. Something to show or
         play is a value in ``text``, ``icon``, ``icons``, ``bar_chart``,
         ``line_chart``, ``progress``, ``draw``, ``background_color``,
-        ``effect``, ``overlay`` or ``sound``. An empty text, list or sound does
-        not count, a number does, also 0. The notification is checked again
-        here, so a change in place or a failed assignment is found.
+        ``effect``, ``overlay``, ``layout`` or ``sound``. An empty text, list or
+        sound does not count, a number does, also 0. The notification is
+        checked again here, so a change in place or a failed assignment is
+        found.
 
         A full queue is answered with ``InsufficientStorageError``. By the
         upstream documentation, and seen on awtrix-linux but not on a clock,
