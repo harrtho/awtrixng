@@ -454,10 +454,10 @@ or a TC002 knows were not seen.
 #### Request size
 
 The tests send bodies to `POST /api/v1/audio/play`, with spaces after the JSON
-to make a body as large as they need. A body of 8193 bytes was taken, and as
-with a small body, the answer was 503, as there is no audio output. A body of
-2 MiB and one byte was refused by the client before it was sent. The tests send
-nothing larger than 8193 bytes.
+to make a body as large as they need. Bodies of 8193 bytes, of 2 MiB, of 2 MiB and
+one byte and of 3 MiB were taken, and as with a small body, the answer was 503,
+as there is no audio output. A body of 16 MiB was answered with 413
+(`PayloadTooLargeError`), which the client raised from the answer of the program.
 
 By hand, on 4 December 2026 with the same release, one request at a time to a
 container of its own, the same route and the same padding:
@@ -478,28 +478,30 @@ container of its own, the same route and the same padding:
   9000 and 2 MiB and one byte alike, so the size was not looked at first. The
   connection was kept afterwards.
 
-So `awtrix-linux` takes more than the client allows. The client refuses a body of
-more than 2 MiB on every platform, awtrix-linux included, as the documentation
-gives no larger size for any clock. This was not observed on a clock. If a
-Linux build is meant to take such bodies, the client has to be told, which it
-does not do yet. This is a known limitation: with this client a JSON or raw body
-of more than 2 MiB is refused for every clock, including awtrix-linux, and there
-is no option to lift it yet. An MP3 upload (`audio.mp3.upload`) has no limit of
-its own in the library, and so has a file upload (`files.upload`): awtrix-linux
-took a file of 4 MiB and one of 7 MiB, and refused files of 8 MiB and 16 MiB
-with 413.
+So `awtrix-linux` takes more than the documentation gives for any clock. The
+client sends a JSON or raw body of more than 2 MiB to the platform `linux`, and
+the program answers 413 itself for what it does not take. The cap of 2 MiB stays
+for every other platform: only awtrix-linux was probed, so it is kept for
+`tc002` and for a platform that is not known, and for a body whose platform
+cannot be read. It was not observed on a clock. A request with a limit of its
+own, such as the clip of `audio.play_clip` and the origin of `icons.set_origin`,
+keeps it for every clock, and so does one without a limit. An MP3 upload
+(`audio.mp3.upload`) has no limit of its own in the library, and so has a file
+upload (`files.upload`): awtrix-linux took a file of 4 MiB and one of 7 MiB, and
+refused files of 8 MiB and 16 MiB with 413.
 
 The client checks the size of a JSON body as the documentation of the firmware
-says it is limited: up to 8192 bytes are always sent, more than 2 MiB are never
-sent, and a body in between is refused only on `esp32` and `esp32s3`. Its
-platform is read once with `GET /api/v1/capabilities`, which is cached, so this
-is one more request before the first such body. If that request is answered with
-an error, the body is sent, and the clock decides. None of this was observed on
-a TC001, a TC002 or an ESP32-S3: that those clocks answer with 413 and take what
-the documentation says, and whether a body of exactly 8192 bytes is taken, are
-not known. The size counted is that of the body as it is sent, in bytes. The
-check trusts the platform id in the cached capabilities, so a clock whose firmware
-was swapped is noticed only after the cache is dropped.
+says it is limited: up to 8192 bytes are always sent, a body above 8192 bytes is
+refused on `esp32` and `esp32s3`, and one above 2 MiB on every platform except
+`linux`. Its platform is read once with `GET /api/v1/capabilities`, which is
+cached, so this is one more request before the first such body. If that request
+is answered with an error, a body of up to 2 MiB is sent, and the clock decides,
+while a larger one is refused. None of this was observed on a TC001, a TC002 or
+an ESP32-S3: that those clocks answer with 413 and take what the documentation
+says, and whether a body of exactly 8192 bytes is taken, are not known. The size
+counted is that of the body as it is sent, in bytes. The check trusts the
+platform id in the cached capabilities, so a clock whose firmware was swapped is
+noticed only after the cache is dropped.
 
 #### Notifications
 
@@ -2127,14 +2129,15 @@ TC001 or a TC002, and no probe played a sound. The routes are `GET` and `PATCH
   bytes and more with 413, code `payloadTooLarge`, message `body exceeds 8388608
   bytes`. The value in the three bodies at that edge was not stored in any of
   them, also in the two that were answered with 200, which is above the 7 MiB
-  that the data kept. The library refuses a body above its own limit of the
-  platform first: 2 MiB, and 8192 bytes for `esp32` and `esp32s3`, before a
-  request is sent. The figures of 8 MiB and 7 MiB are what `awtrix-linux` did,
-  and they are no limits of a clock. 100, 1000 and 5000 keys were taken. With about 7
-  MiB of data (seven values of 1 MiB), a further value of 1 MiB was answered with
-  200 and **was not stored**, and the same for the five that followed; the data
-  kept the seven. No 507 was seen. A change that removed the values made room
-  again.
+  that the data kept. The library refuses a body above the limit of the platform
+  before a request is sent: 8192 bytes for `esp32` and `esp32s3`, 2 MiB for the
+  other platforms but `linux`, and none for `linux`, which answers 413 itself
+  above 8 MiB. The figures of 8 MiB and 7 MiB are what `awtrix-linux` did, and
+  they are no limits of a clock. 100, 1000 and 5000 keys were taken. With about
+  7 MiB of data (seven values of 1 MiB), a further value of 1 MiB was answered
+  with 200 and **was not stored**, and the same for the five that followed; the
+  data kept the seven. No 507 was seen. A change that removed the values made
+  room again.
 - Two requests at once. Two `PATCH` with different keys were both answered with
   200, and both keys were stored.
 - The names.

@@ -87,6 +87,21 @@ All notable changes to this package are listed here. The format follows
   the route in the table of routes, and the row of the table under Inputs that the
   library refuses.
 
+### Changed
+
+- A JSON or raw body of more than 2 MiB is sent to a clock of the platform `linux`
+  instead of being refused with `PayloadTooLargeError`. `awtrix-linux` took
+  bodies of 2 MiB and one byte, of 3 MiB and of 8 MiB, and answered 413 for one of
+  16 MiB, which is raised as `PayloadTooLargeError` too. Every other platform
+  keeps the cap of 2 MiB, also `tc002` and a platform that is not known, as only
+  `awtrix-linux` was probed, and so does a body whose platform cannot be read. A
+  body of more than 8192 bytes needs the platform now, which is read once and
+  cached, so the first such body issues one more request. The limits of a request
+  of its own, such as the clip of `audio.play_clip`, are unchanged.
+  `awtrix-linux` was probed with a body of 3 MiB through `audio/play`. The README
+  under Connections, `docs/platforms.md` and the table under Inputs that the
+  library refuses describe it.
+
 ## [0.5.0] - 2026-12-15
 
 This release adds the system and its maintenance: reading and changing the

@@ -1969,13 +1969,14 @@ with AwtrixClient("192.0.2.10") as clock:
   nest). A character outside of the first plane is sent as UTF-8 and stored as it
   was sent.
 - **Limits.** The library refuses a body above the limit of the platform before
-  it sends `update_data` (and `update_config`): 2 MiB, and 8192 bytes for `esp32`
-  and `esp32s3`, which raises `PayloadTooLargeError` (see Connections). The
-  figures below are what `awtrix-linux` did, not the limits of a clock. A body of
-  8388608 bytes was answered with 200 and one of 8388609 bytes with 413, and the
-  value in the body of 8388608 bytes was not stored, which is above the 7 MiB
-  that a script kept. With about 7 MiB of data in a script, a further value was
-  answered with 200 and was not stored; the library does not detect this.
+  it sends `update_data` (and `update_config`): 8192 bytes for `esp32` and
+  `esp32s3`, and 2 MiB for every platform except `linux`. A larger body raises
+  `PayloadTooLargeError` (see Connections). The figures below are what
+  `awtrix-linux` did, not the limits of a clock. A body of 8388608 bytes was
+  answered with 200 and one of 8388609 bytes with 413, and the value in the body
+  of 8388608 bytes was not stored, which is above the 7 MiB that a script kept.
+  With about 7 MiB of data in a script, a further value was answered with 200
+  and was not stored; the library does not detect this.
 - **A script that does not exist**, `Time` and `Date` raise `NotFoundError`. With
   scripting switched off on the clock, after a restart, `data` still answers and
   `update_data` raises `UnavailableError` (503). 403 in setup mode, 507 for not
@@ -2270,11 +2271,11 @@ last column says where to read more.
 | A `sound` of `scripts.sounds.upload` and `scripts.sounds.delete` that is empty, longer than 32 characters, ends with `.mp3` or has a character other than `A-Z`, `a-z`, `0-9`, `_` and `-`, and a `sound` that is no `str` (`None` is taken for an upload from a path) | `ValueError` | The name becomes a part of the file name or of the path. awtrix-linux answered 400 `invalidName` for a name of 33 characters, with a space, a dot, a non-ASCII letter, or `.MP3` or a second `.mp3`. | Sounds of a script |
 | A `scripts.sounds.upload` of bytes without a `sound`, of a path whose stem is no valid name, and of a `source` that is neither a path nor `bytes`, `bytearray` or `memoryview` | `ValueError` | A choice of this library: the name of the file is the name that the script plays it by, and a `str` is never read as content. | Sounds of a script |
 | A `sounds` of `scripts.remove` that is no `bool` | `ValueError` | A choice of this library: the call deletes the sounds by default, so a value such as `0` or `"no"` must not be read as a decision. | Sounds of a script |
-| A body of `scripts.update_data` or `scripts.update_config` of more than 2 MiB, or of more than 8192 bytes for the platforms `esp32` and `esp32s3` | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took a body of 8 MiB (8388608 bytes) and answered 413 for 8388609. | Connections, Data of a script and shared values |
+| A body of `scripts.update_data` or `scripts.update_config` of more than 2 MiB for a platform other than `linux`, or of more than 8192 bytes for the platforms `esp32` and `esp32s3` | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took a body of 8 MiB (8388608 bytes) and answered 413 for 8388609, so a body above 2 MiB is sent to it. | Connections, Data of a script and shared values |
 | **Script host** | | | |
 | An `include_secrets` of `script_host.status` that is no `bool`, such as `1`, `"yes"` or `None` | `ValueError` | A choice of this library: awtrix-linux took every value of `secrets` as a yes, so a value that only looks false must not be sent. | Script host |
 | **Size** | | | |
-| A request body of more than 2 MiB, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3`, but not an MP3 upload or a file upload, which have no limit here | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took more. | Connections |
+| A request body of more than 2 MiB for a platform other than `linux`, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3`, but not an MP3 upload or a file upload, which have no limit here | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took bodies of 3 MiB and of 8 MiB and answered 413 for 16 MiB, so a body above 2 MiB is sent to it. | Connections |
 
 That is all that the library checks on its own. What the clock checks itself is
 left to it, such as whether a script exists and which settings and types it has. It answers an unknown name of an effect, an overlay or a palette, the
@@ -2456,19 +2457,22 @@ clock answers, see "Waiting until the clock is online" below.
 
 A request body that the clock cannot take is not sent. According to the
 documentation of the firmware, an ESP32 takes a JSON body of up to 8192 bytes and
-a TC002 one of up to 2 MiB. Up to 8192 bytes are always sent, and more than
-2 MiB never, for any clock. A body in between needs the platform of the clock,
-which is read with the capabilities, one request that is kept like the others.
-It is refused on `esp32` and `esp32s3`. The error is `PayloadTooLargeError`, the
-same as for an answer with the status 413, and its message says that the body was
-not sent. If the clock answers the request for its capabilities with an error, the
-body is sent, and the clock decides. None of this was observed on an ESP32 or a
-TC002, and `awtrix-linux` took larger bodies than 2 MiB, see
+a TC002 one of up to 2 MiB. Up to 8192 bytes are always sent. A larger body needs
+the platform of the clock, which is read with the capabilities, one request that
+is kept like the others. A body above 8192 bytes is refused on `esp32` and
+`esp32s3`, and one above 2 MiB on every platform except `linux`, so also on
+`tc002` and on a platform that is not known. A body above 2 MiB is also refused
+if the platform cannot be read. The error is `PayloadTooLargeError`, the same as
+for an answer with the status 413, and its message says that the body was not
+sent. If the clock answers the request for its capabilities with an error, a body
+of up to 2 MiB is sent, and the clock decides. None of this was observed on an
+ESP32 or a TC002. `awtrix-linux` took bodies of 3 MiB and of 8 MiB, so a body
+above 2 MiB is sent to it, and it answered 413 for one of 16 MiB, which is raised
+as `PayloadTooLargeError` too, see
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
-Known limitation: with this client a JSON or raw body of more than 2 MiB is
-refused for every clock, including `awtrix-linux`, which took bodies of more
-than 2 MiB in the probe. There is no option to lift this limit yet. An MP3
+A request with a limit of its own, such as the clip of `audio.play_clip` and the
+origin of `icons.set_origin`, keeps it for every clock. An MP3
 upload and a file upload (`files.upload`) are no such body: they have no limit
 of their own in the library, and the clock decides (`awtrix-linux` took a file
 of 4 MiB and one of 7 MiB, and refused files of 8 MiB and 16 MiB). The check
@@ -2967,8 +2971,8 @@ attempt falls into the time in which the clock is gone:
 Errors from talking to the clock derive from `AwtrixError`:
 
 - `ConnectionFailed` or `RequestTimeout` if the clock cannot be reached or does
-  not answer in time. This also holds for a call with a body of 8193 bytes to
-  2 MiB, which can issue one hidden `GET /api/v1/capabilities` under the same
+  not answer in time. This also holds for a call with a body of more than
+  8192 bytes, which can issue one hidden `GET /api/v1/capabilities` under the same
   timeout, once per client or again after the cache was dropped, for example by a
   reboot.
 - `ApiError` or a subclass of it, such as `AuthenticationError`, for an error

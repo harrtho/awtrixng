@@ -248,7 +248,8 @@ Each needs the clock named in brackets, and a person who looks at it.
 - The knob and the brightness that it sets (TC002).
 - The grid of 26 by 8 for drawing with `enlargeApps` on (TC002).
 - A body between 8192 bytes and 2 MiB: the TC002 should take it (TC002), and the
-  client refuses it for the TC001 without sending it (TC001).
+  client refuses it for the TC001 without sending it (TC001). A body above 2 MiB
+  is refused by the client for both clocks without being sent (both).
 - The steps of `docs/manual-checks.md`: the system configuration, the Wi-Fi scan,
   the log, the UDP and the mDNS discovery and a reboot, which the hardware
   transport refuses or that no test sends. They are run by hand by the owner on
