@@ -1154,6 +1154,56 @@ as for every other call.
 On the hardware tests, `play` and `stop` are always refused, with every option.
 A test of a sound on a clock is left for later, as it needs a safe volume.
 
+### Audio clips
+
+**`audio.play_clip()` makes a noise on a real clock.** It sends a recording, a WAV
+or an MP3 file, which the clock plays once. The recording is sent as it is, in the
+body of the request. According to the upstream documentation (not seen on a clock),
+a WAV file is 16-bit PCM, mono or stereo, at 16000, 22050, 24000, 32000, 44100 or
+48000 Hz, an MP3 file is MPEG-1, 2 or 2.5 layer III, and the clip plays like an
+alert: at the volume times the alert volume, replacing an alert that is playing,
+without a queue. No test of this repository plays a clip on a clock.
+
+```python
+from pathlib import Path
+
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    clock.audio.play_clip(Path("ding.wav"))  # a file, read for the call
+    clock.audio.play_clip(Path("ding.mp3").read_bytes())  # or the bytes of it
+```
+
+`play_clip` takes a path (`str` or `os.PathLike`) or the recording as `bytes`,
+`bytearray` or `memoryview`. A `str` is always a path, never the content. It
+returns `None` once the clock has accepted the clip, which the upstream
+documentation answers with 200. That is not the same as heard. The type of the
+content is taken from the first bytes: `audio/wav` for `RIFF` and `WAVE`,
+`audio/mpeg` for an ID3 tag or the sync of a frame, and
+`application/octet-stream` for anything else, which the clock then judges itself.
+Nothing else about the recording is checked, so a clock that cannot play it
+answers 422 and `InvalidValueError` is raised.
+
+The clock needs the capability flag `"audio.clip"`, with no platform named.
+Without it, `UnsupportedFeatureError` is raised before anything is sent. The size
+is limited to 2 MiB (2097152 bytes) by the library: `PayloadTooLargeError` is
+raised before anything is sent for more, and a file is read for at most one byte
+more than that. Under Inputs that the library refuses are empty data and a source
+of another type. A file that does not exist raises `FileNotFoundError`. No
+confirmation is asked for.
+
+Seen on `awtrix-linux` 1.3.0 with probes that bypassed the check of the flag, as
+the program reports `"audio.clip"` as false, and not on a clock. The route answered
+503 `unavailable` with the message "no clip playback" for every body that it read:
+a WAV file, an MP3 file, a WAV file with the type `application/octet-stream`, text,
+a body with the type `application/json`, a body with no type, and bodies of exactly
+2 MiB and of 2 MiB and a byte. That raises `UnavailableError`, which is sent once.
+An empty body was answered with 422 `validationFailed` ("body required"), a body of
+9 MiB with 413, and `GET` with 405. Nothing was played, as the program has no
+audio output, and the type of the content made no difference.
+
+On the hardware tests, `play_clip` is always refused, with every option.
+
 ### Melodies
 
 The melodies of the clock, which are stored as RTTTL text, are listed, saved and
@@ -2177,6 +2227,8 @@ last column says where to read more.
 | A `sound` of `audio.play` that is `None` or an empty text | `ValueError` | awtrix-linux answered 422 for `null` and for an empty text, and a play of nothing is a mistake. | Play and stop |
 | A `sound` of `audio.play` that is no sound: an empty list or tuple, more than four entries, a list in a list, an entry that is no `str` or `Sound`, a `Sound.station` in a list, a number, a `bool`, `bytes` or a mapping | `ValueError` | awtrix-linux answered 422 for an empty list and for five entries, and, as seen earlier (Sounds in `docs/platforms.md`), for a list in a list, a number as an entry and a station in a list. The other inputs are a choice of this library: nothing is converted. | Play and stop |
 | A `group` of `audio.stop` other than `"alert"`, `"app"`, `"radio"` and `None`, such as `"ALERT"`, an empty text, a `bool` or a number | `ValueError` | awtrix-linux answered 422 for `"x"`, `"ALERT"`, an empty text, `true` and `1`, so the clock would have refused a mistake that the library finds first. | Play and stop |
+| A `source` of `audio.play_clip` that is empty (empty `bytes`, `bytearray` or `memoryview`, or an empty file), or is neither a path nor `bytes`, `bytearray` or `memoryview`, `None` and a number included | `ValueError` | A choice of this library: a clip of nothing is a mistake, awtrix-linux answered 422 "body required" for an empty body, and a `str` is never read as content. | Audio clips |
+| An `audio.play_clip` of more than 2 MiB (2097152 bytes) | `PayloadTooLargeError` | A choice of this library, as the clip is held in memory. awtrix-linux answered 503 for a body of exactly 2 MiB and of 2 MiB and a byte, and 413 for 9 MiB. | Audio clips |
 | **Melodies** | | | |
 | A `name` of `audio.melodies.save` and `audio.melodies.delete` that is empty, longer than 24 characters, or has a character other than `A-Z`, `a-z`, `0-9`, `_` and `-` (a trailing line break included), and a name that is no `str` | `ValueError` | The name becomes a part of the request path. awtrix-linux answered 422 for a name of 25 characters, an empty one, one with a space, a dot, an encoded slash or a non-ASCII letter, and answered a delete of such a name with 404. | Melodies |
 | An `rtttl` of `audio.melodies.save` that is no `str`, and one with a lone surrogate | `ValueError` | awtrix-linux answered 422 for a missing, `null`, number or list text. A lone surrogate cannot be written as UTF-8 (a choice of this library). | Melodies |
@@ -3050,7 +3102,8 @@ clock. The integration tests of the reset start a container of their own.
 
 Replacing the radio stations (`audio.stations.replace`) is always refused, with
 every option, as it would erase the stations of the owner. So are playing a sound
-(`audio.play`), which makes a noise, and stopping one (`audio.stop`), which can cut
+(`audio.play`), which makes a noise, playing a clip (`audio.play_clip`), which makes
+a noise too, and stopping a sound (`audio.stop`), which can cut
 off what the owner is hearing. So is any request under `/api/v1/audio` that is not
 a `GET` or a `HEAD`, by a rule of its own that holds even if a route of it were
 marked as reversible by mistake; no test plays or stops a sound, and a test of a

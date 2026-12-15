@@ -77,6 +77,7 @@ from awtrixng._requests.apps import (
 from awtrixng._requests.audio import (
     delete_melody,
     delete_mp3,
+    play_clip,
     play_sound,
     rename_mp3,
     replace_stations,
@@ -119,7 +120,7 @@ from awtrixng._requests.scripts import (
 )
 from awtrixng._requests.settings import reset_settings, update_settings
 from awtrixng._requests.system import wifi_setup_update
-from awtrixng._resources.audio import read_source
+from awtrixng._resources.audio import _read_clip, read_source
 from awtrixng._resources.files import _read_source as read_file_source
 from awtrixng._resources.maintenance import _read_backup as read_backup
 from awtrixng._resources.maintenance import _resolve_image as resolve_image
@@ -176,6 +177,12 @@ def _configure_wifi(**arguments: Any) -> None:
 def _too_large() -> None:
     assert check_size(BodyLimit.PLATFORM, LARGE_LIMIT + 1).name == "REFUSE"
     raise payload_too_large(BodyLimit.PLATFORM, LARGE_LIMIT + 1)
+
+
+def _clip_too_large() -> None:
+    operation = play_clip(bytes(LARGE_LIMIT + 1))
+    assert check_size(operation.body_limit, LARGE_LIMIT + 1).name == "REFUSE"
+    raise payload_too_large(operation.body_limit, LARGE_LIMIT + 1)
 
 
 def _origin_too_large() -> None:
@@ -1090,6 +1097,21 @@ _CASES: list[_Case] = [
             lambda: stop_audio(_bad(1)),
         )
     ),
+    *(
+        ("A `source` of `audio.play_clip` that is empty", call, ValueError)
+        for call in (
+            lambda: play_clip(b""),
+            lambda: play_clip(bytearray()),
+            lambda: play_clip(memoryview(b"")),
+            lambda: play_clip(_bad("RIFF")),
+            lambda: play_clip(_bad(None)),
+            lambda: play_clip(_bad(5)),
+            lambda: _read_clip(_bad(5)),
+            lambda: _read_clip(_bad(None)),
+            lambda: _read_clip(_bad(["a"])),
+        )
+    ),
+    ("An `audio.play_clip` of more than 2 MiB", _clip_too_large, PayloadTooLargeError),
     # Melodies.
     *(
         (

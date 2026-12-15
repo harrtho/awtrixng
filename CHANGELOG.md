@@ -32,6 +32,30 @@ All notable changes to this package are listed here. The format follows
   `docs/payload.md` and `docs/platforms.md`. What was seen, was seen on
   awtrix-linux only, and nothing was seen on a TC001 or a TC002.
 
+#### Audio clips
+
+- `audio.play_clip(source)` on both clients plays a WAV or MP3 recording once, and
+  **makes a noise on a real clock**. It takes a path (`str` or `os.PathLike`, a
+  `str` is always a path) or the recording as `bytes`, `bytearray` or `memoryview`,
+  and returns `None` once the clock has accepted the clip, which is not the same as
+  heard. The recording is sent as `audio/wav` for `RIFF` and `WAVE`, as
+  `audio/mpeg` for an ID3 tag or the sync of a frame, and as
+  `application/octet-stream` for anything else, which the clock judges itself
+  (422, `InvalidValueError`). The clock needs the capability flag `audio.clip`,
+  with no platform named, otherwise `UnsupportedFeatureError` is raised before
+  anything is sent. The size is limited to 2 MiB by the library, with
+  `PayloadTooLargeError` before anything is sent, a file is read for at most one
+  byte more than that, and empty data and a source of another type raise
+  `ValueError`. `awtrix-linux` has no audio and answered every clip that it read
+  with 503 `unavailable` ("no clip playback"), which is not retried, and an empty
+  body with 422. That a clip plays like an alert, and which formats it takes, is
+  the upstream description, not seen on a clock.
+- The hardware transport always refuses `audio.play_clip`, with every option.
+  No hardware test plays a clip.
+- The section Audio clips in the README and in `docs/platforms.md`, the row of the
+  route in the table of routes, and the rows of the table under Inputs that the
+  library refuses.
+
 ## [0.5.0] - 2026-12-15
 
 This release adds the system and its maintenance: reading and changing the

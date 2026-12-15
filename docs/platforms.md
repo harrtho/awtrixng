@@ -61,6 +61,7 @@ a restart of its container:
 | F32 | `GET /api/v1/audio` | answers with the audio state and the stations |
 | F33 | `POST /api/v1/audio/play` | answers 503 for a sound that passes the checks, as there is no audio |
 | F34 | `POST /api/v1/audio/stop` | answers 200 with nothing playing |
+| F35 | `POST /api/v1/audio/clip` | answers 503 for a clip that it reads, as there is no clip playback |
 | F36 | `GET /api/v1/audio/melodies` | answers with the stored melodies and the storage |
 | F37 | `PUT /api/v1/audio/melodies/{name}` | stores a melody: 201 for a new one, 200 for a replaced one |
 | F38 | `DELETE /api/v1/audio/melodies/{name}` | deletes a melody |
@@ -1103,7 +1104,8 @@ Seen on `awtrix-linux` 1.3.0 with probes in containers of their own, and checked
   or a TC001.
 - Capabilities. The platform id was `linux`, and every audio flag (`mp3`, `rtttl`,
   `song`, `speech`, `track`, `radio`, `url`, `effect` and `clip`) and `microphone`
-  were false. The routes for the stations answered all the same, so no radio is
+  were false. The flag `clip` is the one that `audio.play_clip` needs, as `audio.clip`.
+  The routes for the stations answered all the same, so no radio is
   needed for them. The documentation of the firmware says that an ESP32 reports
   zeros and an empty list for the state; that was not seen.
 - State. `GET /api/v1/audio` answered 200 with `radio` (`playing`, `station`,
@@ -1236,6 +1238,39 @@ a TC001 or a TC002. The hardware transport always refuses `POST
   documentation says that a sound plays as an alert at the volume of the clock
   and replaces an alert that is playing, that `loop` repeats it until it is
   stopped, and that a list plays the first entry that the clock can play.
+
+#### Audio clips
+
+Seen on `awtrix-linux` 1.3.0 with probes in a container of its own, and checked
+by `tests/integration/test_audio_clip.py`, which fails before any test if the
+target reports an audio flag as true. The output of the probes is not part of the
+repository. The container has no audio output, and `audio.clip` was false, so
+nothing was played or heard, and the probes bypassed the check of the flag.
+Nothing here was seen on a TC001 or a TC002. The hardware transport always
+refuses `POST /api/v1/audio/clip`.
+
+- Clip, 503. A body that the route read was answered with 503, the code
+  `unavailable` and the message "no clip playback": a WAV file, an MP3 file, a WAV
+  file with the type `application/octet-stream`, text, a body with the type
+  `application/json` and a body with no type. The content type made no
+  difference. The same was the answer for a body of exactly 2 MiB (2097152 bytes)
+  and for one of 2 MiB and a byte, so the program has no limit of 2 MiB here: the
+  limit is one of the library.
+- Clip, 422. An empty body was answered with 422, the code `validationFailed` and
+  the message "body required".
+- Clip, other answers. A body of 9 MiB was answered with 413 and the message "body
+  exceeds 8388608 bytes". `GET` was answered with 405 ("allowed: POST"). `PUT`
+  was answered with 415 ("expected application/json").
+- State. The audio state was the same before and after the probes.
+- Library. With the flag at true in the answer to the capabilities, both clients
+  raised `UnavailableError` for a clip, without a retry. With the flag at false,
+  both raised `UnsupportedFeatureError` before anything was sent.
+- Not seen: any sound, which formats the clip route takes, a 200, a 401 and a 404,
+  and anything on a clock. By the upstream description, a WAV file is 16-bit PCM,
+  mono or stereo, at 16000, 22050, 24000, 32000, 44100 or 48000 Hz, an MP3 file
+  is MPEG-1, 2 or 2.5 layer III, the clip plays like an alert (at the volume times
+  the alert volume, replacing an alert that is playing, without a queue), and the
+  answer is 200 `{"ok":true}`, or 405, 413, 422 or 503.
 
 #### Melodies
 
@@ -3470,7 +3505,8 @@ every option:
 - saving a melody (`audio.melodies.save`), and saving or removing the link of an
   icon to its hub (`icons.set_origin`, `icons.delete_origin`);
 - replacing the radio stations (`audio.stations.replace`);
-- playing or stopping a sound (`audio.play`, `audio.stop`);
+- playing or stopping a sound (`audio.play`, `audio.stop`), or playing a clip
+  (`audio.play_clip`);
 - changing or resetting the settings (`settings.update`, `settings.reset`).
 
 The download of a file (`files.download`) is passed for one flat file of
