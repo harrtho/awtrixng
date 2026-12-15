@@ -1450,6 +1450,21 @@ def pair_a_gamepad_with_an_argument(clock: AwtrixClient) -> None:
     clock.gamepad.pair(1)  # type: ignore[call-arg]
 
 
+def forget_a_gamepad(clock: AwtrixClient) -> None:
+    assert_type(clock.gamepad.forget(1), None)
+    assert_type(clock.gamepad.forget(slot=2), None)
+
+
+async def forget_a_gamepad_with_the_async_clock(clock: AsyncAwtrixClient) -> None:
+    assert_type(await clock.gamepad.forget(1), None)
+
+
+def forget_a_gamepad_with_the_wrong_types(clock: AwtrixClient) -> None:
+    clock.gamepad.forget("1")  # type: ignore[arg-type]
+    clock.gamepad.forget(1.0)  # type: ignore[arg-type]
+    clock.gamepad.forget()  # type: ignore[call-arg]
+
+
 def follow_the_log(clock: AwtrixClient) -> list[str]:
     seen: list[str] = []
     lines = clock.device.follow_logs(

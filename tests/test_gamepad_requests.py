@@ -15,7 +15,7 @@ from awtrixng import (
     UnavailableError,
 )
 from awtrixng._requests.base import BodyLimit, read_answer
-from awtrixng._requests.gamepad import get_gamepad, pair_gamepad
+from awtrixng._requests.gamepad import forget_gamepad, get_gamepad, pair_gamepad
 from awtrixng._transport import client_config, request_arguments
 from awtrixng.models.base import UNSET
 
@@ -271,3 +271,137 @@ def test_a_full_clock_is_a_plain_conflict_error_with_its_code() -> None:
         read_answer(pair_gamepad(), 409, {}, _error("gamepadsFull", "no free slot"))
 
     assert caught.value.code == "gamepadsFull"
+
+
+_NOT_SLOTS: list[Any] = [
+    None,
+    True,
+    False,
+    0,
+    3,
+    -1,
+    10,
+    1.0,
+    2.0,
+    "1",
+    "2",
+    "",
+    [],
+    [1],
+    {},
+    b"1",
+]
+
+
+@pytest.mark.parametrize("slot", [1, 2])
+def test_forgetting_is_a_delete_without_a_body_or_a_query(slot: int) -> None:
+    operation = forget_gamepad(slot)
+
+    assert operation.method == "DELETE"
+    assert operation.path == f"/api/v1/gamepad/{slot}"
+    assert dict(operation.query) == {}
+    assert operation.json_body is UNSET
+    assert operation.content is None
+    assert operation.files == ()
+    assert operation.drops_capabilities is False
+    arguments = request_arguments(_config(), operation)
+    assert arguments["method"] == "DELETE"
+    assert arguments["content"] is None
+    assert arguments["params"] is None
+
+
+def test_forgetting_needs_the_flags_gamepad_and_ble_and_no_platform() -> None:
+    requirement = forget_gamepad(1).requires
+
+    assert requirement is not None
+    assert requirement.feature == "forgetting a gamepad"
+    assert requirement.flags == {"gamepad", "ble"}
+    assert requirement.platforms == frozenset()
+
+
+@pytest.mark.parametrize("value", _NOT_SLOTS)
+def test_a_slot_that_is_not_one_or_two_is_refused_without_its_value(
+    value: Any,
+) -> None:
+    with pytest.raises(ValueError, match="slot must be") as caught:
+        forget_gamepad(value)
+
+    assert type(caught.value) is ValueError
+    assert str(caught.value) in {
+        "slot must be 1 or 2",
+        f"slot must be an int, not {type(value).__name__}",
+    }
+
+
+def test_a_slot_of_another_type_is_refused_with_the_name_of_its_type() -> None:
+    with pytest.raises(ValueError, match="slot must be an int, not str") as caught:
+        forget_gamepad(f"{_MARK}-slot")  # type: ignore[arg-type]
+
+    assert _MARK not in str(caught.value)
+
+
+@pytest.mark.parametrize("value", [0, 3, 99, -7])
+def test_a_slot_out_of_range_is_refused_without_its_number(value: int) -> None:
+    with pytest.raises(ValueError, match="slot must be 1 or 2") as caught:
+        forget_gamepad(value)
+
+    assert str(value) not in str(caught.value)
+
+
+def test_a_slot_can_be_given_by_name_and_by_position() -> None:
+    assert forget_gamepad(slot=2).path == forget_gamepad(2).path
+
+
+def test_forgetting_needs_the_slot() -> None:
+    with pytest.raises(TypeError):
+        forget_gamepad()  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize(
+    "body", [{"ok": True}, {"ok": True, "later": 1}], ids=["plain", "more"]
+)
+def test_a_success_answer_gives_none(body: dict[str, Any]) -> None:
+    assert read_answer(forget_gamepad(1), 200, {}, _answer(body)) is None
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"",
+        b"not json",
+        b"{}",
+        b"[]",
+        b"null",
+        _answer({"ok": False}),
+        _answer({"ok": "true"}),
+        _answer({"ok": 1}),
+        b"<html>" + _MARK.encode() + b"</html>",
+    ],
+)
+def test_an_answer_that_does_not_say_ok_is_an_invalid_response(
+    content: bytes,
+) -> None:
+    with pytest.raises(InvalidResponseError) as caught:
+        read_answer(forget_gamepad(1), 200, {}, content)
+
+    assert _MARK not in str(caught.value)
+    assert "/api/v1/gamepad/1" in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "error"),
+    [
+        (401, "unauthorized", AuthenticationError),
+        (404, "notFound", NotFoundError),
+        (503, "unavailable", UnavailableError),
+        (500, "internal", ApiError),
+    ],
+)
+def test_the_errors_of_forgetting_are_mapped_as_for_every_route(
+    status: int, code: str, error: type[ApiError]
+) -> None:
+    with pytest.raises(error) as caught:
+        read_answer(forget_gamepad(2), status, {}, _error(code, "no such gamepad"))
+
+    assert type(caught.value) is error
+    assert caught.value.status == status

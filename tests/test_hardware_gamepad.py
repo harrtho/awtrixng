@@ -203,6 +203,20 @@ def test_pairing_is_refused_with_every_option_and_is_no_reversible_route() -> No
     assert "F73" not in {feature for _, _, feature in transport._WRITE_ROUTES}
 
 
+def test_forgetting_is_refused_with_every_option_and_is_no_reversible_route() -> None:
+    assert "F74" in REFUSED_FEATURES
+    assert "F74" not in REVERSIBLE_FEATURES | NEVER_READ_FEATURES
+    assert "F74" not in {feature for _, _, feature in transport._WRITE_ROUTES}
+
+
+def test_forgetting_is_one_route_of_the_table() -> None:
+    routes = [route for route in ROUTES if route.feature == "F74"]
+
+    assert [(route.method, route.path) for route in routes] == [
+        ("DELETE", "/api/v1/gamepad/{id}")
+    ]
+
+
 def test_pairing_is_one_route_of_the_table() -> None:
     routes = [route for route in ROUTES if route.feature == "F73"]
 
@@ -307,3 +321,39 @@ async def test_no_gamepad_pair_call_reaches_the_transport_with_the_async_client(
     assert inner.paths == [_CAPABILITIES]
     assert "/" not in str(error.value)
     assert "pair" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("slot", [1, 2])
+def test_no_gamepad_forget_call_reaches_the_transport_below(
+    slot: int, writes: bool
+) -> None:
+    inner = _OnlyCapabilities()
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(inner, writes=writes)
+        ) as client,
+        pytest.raises(RefusedRequestError, match=_REASON) as error,
+    ):
+        client.gamepad.forget(slot)
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "/" not in str(error.value)
+    assert str(slot) not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("slot", [1, 2])
+async def test_no_gamepad_forget_call_reaches_the_transport_with_the_async_client(
+    slot: int, writes: bool
+) -> None:
+    inner = _OnlyCapabilities()
+    async with AsyncAwtrixClient(
+        "clock.invalid", transport=SafeAsyncTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_REASON) as error:
+            await client.gamepad.forget(slot)
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "/" not in str(error.value)
+    assert str(slot) not in str(error.value)

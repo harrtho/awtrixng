@@ -451,3 +451,159 @@ async def test_an_answer_without_a_slot_is_an_invalid_response(
 
     with pytest.raises(InvalidResponseError):
         await _pair(clock)
+
+
+async def _forget(clock: Driver, slot: Any) -> object:
+    result: object = await resolve(clock.client.gamepad.forget(slot))
+    return result
+
+
+class _Forgetting(_Bluetooth):
+    """A clock with Bluetooth that answers a delete with success."""
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.method == "DELETE" and self.answer is None:
+            self.requests.append(request)
+            return httpx.Response(200, json={"ok": True})
+        return super().__call__(request)
+
+
+@pytest.mark.parametrize("slot", [1, 2])
+async def test_forgetting_sends_one_delete_without_a_body_or_a_query(
+    connect: Connect, slot: int
+) -> None:
+    handler = _Forgetting()
+    clock = connect(handler)
+
+    assert await _forget(clock, slot) is None
+
+    (request,) = handler.sent
+    assert request.method == "DELETE"
+    assert request.url.path == f"/api/v1/gamepad/{slot}"
+    assert request.url.query == b""
+    assert request.content == b""
+    assert handler.paths[0] == _CAPABILITIES
+
+
+async def test_an_empty_slot_is_forgotten_without_a_check_beforehand(
+    connect: Connect,
+) -> None:
+    handler = _Forgetting()
+    clock = connect(handler)
+
+    await _forget(clock, 2)
+
+    assert [request.method for request in handler.sent] == ["DELETE"]
+
+
+@pytest.mark.parametrize(
+    "capabilities",
+    [_GAMEPAD, _NO_BLE, {**_BLUETOOTH, "gamepad": False}, LINUX_CAPABILITIES],
+    ids=["no-ble", "ble-false", "gamepad-false", "linux"],
+)
+async def test_a_clock_without_both_flags_is_refused_before_the_delete(
+    connect: Connect, capabilities: dict[str, Any]
+) -> None:
+    handler = _Forgetting(capabilities=capabilities)
+    clock = connect(handler)
+
+    with pytest.raises(UnsupportedFeatureError) as caught:
+        await _forget(clock, 1)
+
+    assert handler.paths == [_CAPABILITIES]
+    assert caught.value.feature == "forgetting a gamepad"
+
+
+@pytest.mark.parametrize("slot", [None, True, 0, 3, "1", 1.0])
+async def test_a_slot_that_is_wrong_raises_before_any_request(
+    connect: Connect, slot: Any
+) -> None:
+    handler = _Forgetting()
+    clock = connect(handler)
+
+    with pytest.raises(ValueError, match="slot must be"):
+        await _forget(clock, slot)
+
+    assert handler.requests == []
+
+
+async def test_a_404_after_ble_was_dropped_is_an_unsupported_feature_for_forgetting(
+    connect: Connect,
+) -> None:
+    capabilities = [_BLUETOOTH, _NO_BLE]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == _CAPABILITIES:
+            return httpx.Response(200, json=capabilities.pop(0))
+        return error_answer(404, "notFound")
+
+    clock = connect(handler)
+
+    with pytest.raises(UnsupportedFeatureError):
+        await _forget(clock, 1)
+
+
+async def test_a_404_with_the_flags_still_set_is_a_not_found_error_for_forgetting(
+    connect: Connect,
+) -> None:
+    clock = connect(_Forgetting(error_answer(404, "notFound")))
+
+    with pytest.raises(NotFoundError) as caught:
+        await _forget(clock, 1)
+
+    assert type(caught.value) is NotFoundError
+
+
+async def test_a_clock_without_bluetooth_running_is_not_asked_again_to_forget(
+    connect: Connect,
+) -> None:
+    handler = _Forgetting(error_answer(503, "unavailable"))
+    clock = connect(handler)
+
+    with pytest.raises(UnavailableError):
+        await _forget(clock, 1)
+
+    assert len(handler.sent) == 1
+    assert clock.sleeps == []
+
+
+async def test_a_busy_clock_is_asked_again_to_forget(connect: Connect) -> None:
+    answers = [error_answer(503, "serviceBusy")]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == _CAPABILITIES:
+            return httpx.Response(200, json=_BLUETOOTH)
+        return answers.pop(0) if answers else httpx.Response(200, json={"ok": True})
+
+    clock = connect(handler)
+
+    await _forget(clock, 1)
+
+    assert len(clock.sleeps) == 1
+
+
+async def test_a_wrong_login_is_an_authentication_error_for_forgetting(
+    connect: Connect,
+) -> None:
+    clock = connect(_Forgetting(error_answer(401, "unauthorized")))
+
+    with pytest.raises(AuthenticationError):
+        await _forget(clock, 1)
+
+
+async def test_an_answer_without_ok_is_an_invalid_response_for_forgetting(
+    connect: Connect,
+) -> None:
+    clock = connect(_Forgetting(httpx.Response(200, json={"ok": False})))
+
+    with pytest.raises(InvalidResponseError):
+        await _forget(clock, 1)
+
+
+def test_forget_takes_the_slot_by_position_or_by_name_and_returns_none() -> None:
+    for cls in (GamepadResource, AsyncGamepadResource):
+        signature = inspect.signature(cls.forget, eval_str=True)
+
+        assert list(signature.parameters) == ["self", "slot"]
+        assert signature.parameters["slot"].annotation is int
+        assert signature.return_annotation is None

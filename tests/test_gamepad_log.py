@@ -150,3 +150,60 @@ async def test_the_message_of_a_refused_pairing_is_shown_but_not_logged(
     assert _MARK in str(caught.value)
     assert _MARK not in caplog.text
     assert _ADDRESS not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "slot",
+    [f"{_MARK}-{_ADDRESS}", 7, True, None],
+    ids=["text", "range", "bool", "none"],
+)
+async def test_a_slot_that_is_refused_is_neither_logged_nor_shown(
+    connect: Connect, caplog: pytest.LogCaptureFixture, slot: Any
+) -> None:
+    clock = connect(_bluetooth(httpx.Response(200, json={"ok": True})))
+    _levels(caplog)
+
+    with pytest.raises(ValueError, match="slot must be") as caught:
+        await resolve(clock.client.gamepad.forget(slot))
+
+    assert _MARK not in str(caught.value)
+    assert _ADDRESS not in str(caught.value)
+    assert "7" not in str(caught.value)
+    assert _MARK not in caplog.text
+    assert _ADDRESS not in caplog.text
+
+
+async def test_an_answer_of_forgetting_that_is_no_success_is_not_logged_or_shown(
+    connect: Connect, caplog: pytest.LogCaptureFixture
+) -> None:
+    body = {"ok": False, "name": f"{_MARK}-pad", "address": _ADDRESS}
+    clock = connect(_bluetooth(httpx.Response(200, json=body)))
+    _levels(caplog)
+
+    with pytest.raises(InvalidResponseError) as caught:
+        await resolve(clock.client.gamepad.forget(1))
+
+    assert _MARK not in str(caught.value)
+    assert _MARK not in repr(caught.value)
+    assert _ADDRESS not in str(caught.value)
+    assert _MARK not in caplog.text
+    assert _ADDRESS not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("status", "code"), [(404, "notFound"), (503, "unavailable"), (500, "internal")]
+)
+async def test_the_message_of_a_refused_forgetting_is_shown_but_not_logged(
+    connect: Connect, caplog: pytest.LogCaptureFixture, status: int, code: str
+) -> None:
+    body = {"error": {"code": code, "message": f"{_MARK} {_ADDRESS}"}}
+    clock = connect(_bluetooth(httpx.Response(status, json=body)))
+    _levels(caplog)
+
+    with pytest.raises(ApiError) as caught:
+        await resolve(clock.client.gamepad.forget(2))
+
+    assert caught.value.code == code
+    assert _MARK in str(caught.value)
+    assert _MARK not in caplog.text
+    assert _ADDRESS not in caplog.text
