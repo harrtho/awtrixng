@@ -2714,6 +2714,12 @@ with a closed client raises `RuntimeError`.
   that you trust.
 - The client follows no redirects and ignores the proxy settings of the
   environment.
+- The discovery of clocks (`awtrixng.discovery.discover`) sends one broadcast
+  datagram that every device of the network can read, and listens for answers
+  that any device can send. The answers are unauthenticated hints, and dropping
+  doubles and the limit of 256 clocks do not defend against spoofing. Confirm a
+  clock before sending it anything private, and treat its hostname as untrusted
+  text.
 - The `awtrixng` logger records only the method, the path and the status of a
   request, at level `DEBUG`. The packages `httpx` and `httpcore`, which send the
   requests, log through their own loggers: `httpx` records the full URL of every
@@ -2838,6 +2844,12 @@ uv run pytest tests/hardware --hardware --hardware-writes
   `awtrixng-hw-...`, and no test plays a sound. The color and the brightness that
   the clock remembers for the mood light cannot be read while it is off, so they
   cannot be restored exactly.
+
+The UDP discovery (`awtrixng.discovery`) is not one of the routes of the transport:
+it is a broadcast that reaches every clock of the network, so no hardware test
+imports or sends it, and no agent or CI job runs it against a network. Its tests
+use the loopback address only, and a fixture of theirs fails any datagram to
+another address.
 
 The clients of these tests send through a transport that checks every request
 before a byte leaves the computer, whatever the options. It passes only the
