@@ -45,6 +45,7 @@ from awtrixng.exceptions import (
     ConflictError,
     ConnectionFailed,
     DeviceBusyError,
+    FirmwareUpdateError,
     ForbiddenError,
     InsufficientStorageError,
     InvalidResponseError,
@@ -123,6 +124,7 @@ from awtrixng.models.draw import (
     DrawValue,
 )
 from awtrixng.models.files import FileList, StoredFile
+from awtrixng.models.firmware import FirmwareUpdateResult
 from awtrixng.models.icon_origins import IconOrigin
 from awtrixng.models.icons import IconMode, PlacedIcon, icon_data_url
 from awtrixng.models.logs import LogPage
@@ -236,6 +238,8 @@ __all__ = [
     "DurationValue",
     "FileList",
     "FilesResource",
+    "FirmwareUpdateError",
+    "FirmwareUpdateResult",
     "FontMetrics",
     "ForbiddenError",
     "GpioRules",

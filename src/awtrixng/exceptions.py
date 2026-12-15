@@ -163,3 +163,39 @@ class UnavailableError(ApiError):
 
 class DeviceBusyError(UnavailableError):
     """The clock is busy for a moment (status 503, code ``serviceBusy``)."""
+
+
+_FIRMWARE_UPDATE_MESSAGES = {
+    "failed": "the clock reported that the firmware update failed",
+    "not_confirmed": "the firmware update was not confirmed in time",
+}
+
+
+class FirmwareUpdateError(AwtrixError):
+    """A firmware update was uploaded, but it was not confirmed.
+
+    ``reason`` is ``"failed"`` if the clock reported that the update failed and
+    ``"not_confirmed"`` if nothing showed within the time that was given that
+    the new firmware runs. ``previous_version`` is the version before the upload
+    and ``version`` the last one that was seen afterwards, or ``None``. The
+    upload may have changed the clock all the same. ``update_error`` is the
+    error text that the clock reported, if any, and is left out of ``str`` and
+    ``repr``, as the clock can write anything into it. If the last attempt to
+    ask the clock failed, that error is the ``__cause__``.
+    """
+
+    def __init__(
+        self,
+        reason: str,
+        previous_version: str,
+        version: str | None = None,
+        update_error: str | None = None,
+    ) -> None:
+        super().__init__(reason, previous_version, version)
+        self.reason = reason
+        self.previous_version = previous_version
+        self.version = version
+        self.update_error = update_error
+
+    def __str__(self) -> str:
+        return _FIRMWARE_UPDATE_MESSAGES.get(self.reason, "the firmware update failed")

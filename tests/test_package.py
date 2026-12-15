@@ -29,3 +29,10 @@ def test_the_restore_names_are_exported() -> None:
     assert awtrixng.RestoreResult.__module__ == "awtrixng.models.restore"
     assert awtrixng.RestoreApplied.__module__ == "awtrixng.models.restore"
     assert awtrixng.RestoreRejectedError.__module__ == "awtrixng.exceptions"
+
+
+def test_the_firmware_names_are_exported() -> None:
+    for name in ("FirmwareUpdateResult", "FirmwareUpdateError"):
+        assert name in awtrixng.__all__
+    assert awtrixng.FirmwareUpdateResult.__module__ == "awtrixng.models.firmware"
+    assert awtrixng.FirmwareUpdateError.__module__ == "awtrixng.exceptions"
