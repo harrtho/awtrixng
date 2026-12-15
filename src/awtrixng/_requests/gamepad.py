@@ -4,7 +4,13 @@ import json
 from collections.abc import Mapping
 from typing import Final
 
-from awtrixng._requests.base import Operation, Requirement, model_parser, parse_ok
+from awtrixng._requests.base import (
+    Operation,
+    Requirement,
+    model_parser,
+    parse_ok,
+    quote_segment,
+)
 from awtrixng.models.gamepad import GamepadState
 
 _PATH: Final = "/api/v1/gamepad"
@@ -16,6 +22,7 @@ _PAIR_PATH: Final = "/api/v1/gamepad/pair"
 # beside the flag gamepad. Without ble the router answers 404.
 _BLUETOOTH: Final = frozenset({"gamepad", "ble"})
 _PAIR: Final = Requirement("pairing a gamepad", flags=_BLUETOOTH)
+_FORGET: Final = Requirement("forgetting a gamepad", flags=_BLUETOOTH)
 # The clock has two slots for controllers.
 _SLOTS: Final = (1, 2)
 
@@ -66,4 +73,26 @@ def pair_gamepad() -> Operation[int]:
         path=_PAIR_PATH,
         parse=_parse_pairing,
         requires=_PAIR,
+    )
+
+
+def forget_gamepad(slot: int) -> Operation[None]:
+    """Forget the controller in a slot, 1 or 2.
+
+    The request is a ``DELETE`` without a body. By the upstream description it
+    answers with success also for a slot that holds no controller, so nothing is
+    checked beforehand. ``ValueError`` is raised for a ``slot`` that is no ``int``
+    (a ``bool`` is none), or that is not 1 or 2; the message names the argument
+    and the type and never shows the value. The clock must report the capability
+    flags ``gamepad`` and ``ble``, and no platform is named.
+    """
+    if type(slot) is not int:
+        raise ValueError(f"slot must be an int, not {type(slot).__name__}")
+    if slot not in _SLOTS:
+        raise ValueError("slot must be 1 or 2")
+    return Operation(
+        method="DELETE",
+        path=f"{_PATH}/{quote_segment(str(slot))}",
+        parse=parse_ok,
+        requires=_FORGET,
     )

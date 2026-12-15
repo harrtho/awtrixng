@@ -62,10 +62,10 @@ clocks of a network by a UDP broadcast (`awtrixng.discovery.discover`) and by
 mDNS (`awtrixng.discovery.discover_mdns`, which needs the extra `awtrixng[mdns]`),
 and both have an asynchronous form.
 
-The status of the script host (`script_host.status`), the state of the gamepads
-(`gamepad.state`) and the search for a controller (`gamepad.pair`) belong to the
-next version. They are experimental, as they follow the upstream description and
-were seen on `awtrix-linux` only.
+The status of the script host (`script_host.status`) and the gamepads
+(`gamepad.state`, `gamepad.pair` and `gamepad.forget`) belong to the next version.
+They are experimental, as they follow the upstream description and were seen on
+`awtrix-linux` only.
 
 The rest of the API of the firmware is not covered yet, for example the gamepad
 and the features that are specific to a platform. By the rules of semantic
@@ -2275,6 +2275,8 @@ last column says where to read more.
 | A body of `scripts.update_data` or `scripts.update_config` of more than 2 MiB for a platform other than `linux`, or of more than 8192 bytes for the platforms `esp32` and `esp32s3` | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took a body of 8 MiB (8388608 bytes) and answered 413 for 8388609, so a body above 2 MiB is sent to it. | Connections, Data of a script and shared values |
 | **Script host** | | | |
 | An `include_secrets` of `script_host.status` that is no `bool`, such as `1`, `"yes"` or `None` | `ValueError` | A choice of this library: awtrix-linux took every value of `secrets` as a yes, so a value that only looks false must not be sent. | Script host |
+| **Gamepad** | | | |
+| A `slot` of `gamepad.forget` that is no `int`, such as `True`, `1.0` or `"1"`, or that is not 1 or 2 | `ValueError` | A choice of this library: the clock has two slots, and a `bool` or a text must not be read as a number in the path. | Gamepad |
 | **Size** | | | |
 | A request body of more than 2 MiB for a platform other than `linux`, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3`, but not an MP3 upload or a file upload, which have no limit here | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took bodies of 3 MiB and of 8 MiB and answered 413 for 16 MiB, so a body above 2 MiB is sent to it. | Connections |
 

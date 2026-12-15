@@ -304,6 +304,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F68",
         "F69",
         "F73",
+        "F74",
     }
 )
 # The features that only read, and that no request may ever reach: each is

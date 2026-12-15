@@ -56,7 +56,7 @@ from awtrixng._requests.display import (
 )
 from awtrixng._requests.files import delete_file, download_file, list_files, upload_file
 from awtrixng._requests.firmware import update_firmware
-from awtrixng._requests.gamepad import get_gamepad, pair_gamepad
+from awtrixng._requests.gamepad import forget_gamepad, get_gamepad, pair_gamepad
 from awtrixng._requests.icons import (
     delete_icon_origin,
     list_icon_origins,
@@ -396,4 +396,5 @@ ROUTES: Final = (
     ),
     Route("F72", "GET", "/api/v1/gamepad", get_gamepad),
     Route("F73", "POST", "/api/v1/gamepad/pair", pair_gamepad),
+    Route("F74", "DELETE", "/api/v1/gamepad/{id}", forget_gamepad, {"slot": 1}),
 )

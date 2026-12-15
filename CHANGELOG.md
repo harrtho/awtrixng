@@ -111,14 +111,24 @@ All notable changes to this package are listed here. The format follows
   the library raised `NotFoundError` when a transport forced the flag on in an
   integration test; by the upstream description the route exists only with `ble`.
   So nothing of the search was seen.
+- `gamepad.forget(slot)` on both clients forgets the controller in a slot, 1 or 2,
+  and returns `None`. `slot` must be an `int` that is 1 or 2 and no `bool`
+  (`ValueError` otherwise, with no value in the message). By the upstream
+  description a slot that holds no controller is answered with success as well,
+  so nothing is checked beforehand. The clock needs the capability flags `gamepad`
+  and `ble`, otherwise `UnsupportedFeatureError` is raised before the request is
+  sent. `awtrix-linux` answered 404 `unknown route` without `ble` to the route for
+  the slots 1 and 2 and for other ids, and the library raised `NotFoundError` when
+  a transport forced the flag on in an integration test; by the upstream
+  description the route exists only with `ble`. So nothing of forgetting was seen.
 - `awtrix-linux` reported `gamepad` and `gamepadRemote` and no `ble`, and
   answered two unpaired devices with an empty name and address and no player, and
   no remotes. A phone that connected was listed for about a second. The other
   states, a name, an address and a player are the upstream description and were
   not seen. Nothing was seen on a TC002 or with a real controller.
 - The hardware transport always refuses every request to a path that starts with
-  `/api/v1/gamepad`, with every option. No hardware test reads the state or
-  starts a search.
+  `/api/v1/gamepad`, with every option. No hardware test reads the state, starts a
+  search or forgets a controller.
 - The row of the route in the table of routes of `docs/platforms.md`.
 
 ### Changed

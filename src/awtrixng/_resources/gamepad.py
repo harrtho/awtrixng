@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.gamepad import get_gamepad, pair_gamepad
+from awtrixng._requests.gamepad import forget_gamepad, get_gamepad, pair_gamepad
 from awtrixng.models.gamepad import GamepadState
 
 if TYPE_CHECKING:
@@ -77,6 +77,35 @@ class GamepadResource:
         """
         return self._client._send(pair_gamepad())
 
+    def forget(self, slot: int) -> None:
+        """Forget the controller in a slot, 1 or 2.
+
+        EXPERIMENTAL: the route and its answer follow the upstream description,
+        and may still change.
+
+        ``slot`` must be an ``int`` that is 1 or 2, and no ``bool``, otherwise
+        ``ValueError`` is raised before anything is sent, with a message that
+        shows no value. Nothing is checked beforehand: by the upstream
+        description a slot that holds no controller is answered with success as
+        well, and nothing is returned.
+
+        The clock must report the capability flags ``gamepad`` and ``ble``,
+        otherwise ``UnsupportedFeatureError`` is raised before the request is
+        sent. No platform is named. ``AuthenticationError`` is raised for a wrong
+        login, ``UnavailableError`` is not asked again, and a busy clock
+        (``serviceBusy``) is asked again.
+
+        awtrix-linux reports no ``ble`` without Bluetooth, so the call raises
+        ``UnsupportedFeatureError`` there. Without ``ble`` its router answered
+        404 ``unknown route`` to the route for the slots 1 and 2, and for other
+        ids, and with the flag forced on by a transport in an integration test
+        the library raised ``NotFoundError``; by the upstream description the
+        route exists only with ``ble``. That a controller is forgotten, and the
+        answer for an empty slot, are the upstream description and were not
+        seen. Nothing was seen on a TC002 or with a real controller.
+        """
+        return self._client._send(forget_gamepad(slot))
+
 
 class AsyncGamepadResource:
     """The gamepads of the clock. Use it as ``client.gamepad``."""
@@ -143,3 +172,32 @@ class AsyncGamepadResource:
         were not seen. Nothing was seen on a TC002 or with a real controller.
         """
         return await self._client._send(pair_gamepad())
+
+    async def forget(self, slot: int) -> None:
+        """Forget the controller in a slot, 1 or 2.
+
+        EXPERIMENTAL: the route and its answer follow the upstream description,
+        and may still change.
+
+        ``slot`` must be an ``int`` that is 1 or 2, and no ``bool``, otherwise
+        ``ValueError`` is raised before anything is sent, with a message that
+        shows no value. Nothing is checked beforehand: by the upstream
+        description a slot that holds no controller is answered with success as
+        well, and nothing is returned.
+
+        The clock must report the capability flags ``gamepad`` and ``ble``,
+        otherwise ``UnsupportedFeatureError`` is raised before the request is
+        sent. No platform is named. ``AuthenticationError`` is raised for a wrong
+        login, ``UnavailableError`` is not asked again, and a busy clock
+        (``serviceBusy``) is asked again.
+
+        awtrix-linux reports no ``ble`` without Bluetooth, so the call raises
+        ``UnsupportedFeatureError`` there. Without ``ble`` its router answered
+        404 ``unknown route`` to the route for the slots 1 and 2, and for other
+        ids, and with the flag forced on by a transport in an integration test
+        the library raised ``NotFoundError``; by the upstream description the
+        route exists only with ``ble``. That a controller is forgotten, and the
+        answer for an empty slot, are the upstream description and were not
+        seen. Nothing was seen on a TC002 or with a real controller.
+        """
+        return await self._client._send(forget_gamepad(slot))

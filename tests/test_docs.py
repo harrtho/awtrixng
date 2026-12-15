@@ -95,6 +95,7 @@ from awtrixng._requests.files import (
     upload_file,
 )
 from awtrixng._requests.firmware import update_firmware
+from awtrixng._requests.gamepad import forget_gamepad
 from awtrixng._requests.icons import (
     delete_icon_origin,
     rename_icon,
@@ -1705,6 +1706,22 @@ _CASES: list[_Case] = [
             lambda: get_script_host(include_secrets=_bad(1)),
             lambda: get_script_host(include_secrets=_bad("yes")),
             lambda: get_script_host(include_secrets=_bad(None)),
+        )
+    ),
+    # Gamepad.
+    *(
+        (
+            "A `slot` of `gamepad.forget` that is no `int`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: forget_gamepad(_bad(True)),
+            lambda: forget_gamepad(_bad(1.0)),
+            lambda: forget_gamepad(_bad("1")),
+            lambda: forget_gamepad(_bad(None)),
+            lambda: forget_gamepad(_bad(0)),
+            lambda: forget_gamepad(_bad(3)),
         )
     ),
     # Size.

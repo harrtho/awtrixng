@@ -99,6 +99,7 @@ a restart of its container:
 | F70 | `GET /api/v1/scripthost` | reads the status of the script host that the clock is paired with: the mode, the address, the state of the link and the offers, and the pairing key for the query `secrets=1`; experimental; the hardware tests never send it |
 | F72 | `GET /api/v1/gamepad` | reads the state of the two slots for Bluetooth controllers and of the phones that play through the clock; experimental; needs the flag `gamepad`; the hardware tests never send it |
 | F73 | `POST /api/v1/gamepad/pair` | starts the search for a Bluetooth controller and answers with its slot; experimental; needs the flags `gamepad` and `ble`, which awtrix-linux does not report without Bluetooth; the hardware tests never send it |
+| F74 | `DELETE /api/v1/gamepad/{id}` | forgets the controller in the slot 1 or 2, also an empty one, by the upstream description; experimental; needs the flags `gamepad` and `ble`, which awtrix-linux does not report without Bluetooth; the hardware tests never send it |
 
 - Round trip of a script, checked by
   `tests/integration/test_scripts_round_trip.py`. A script with two settings
