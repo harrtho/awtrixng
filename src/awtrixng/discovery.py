@@ -3,6 +3,8 @@
 import ipaddress
 import socket
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Final
 
 from awtrixng.exceptions import DiscoveryError
@@ -140,6 +142,33 @@ def _send_error(port: int, error: OSError) -> DiscoveryError:
     )
 
 
+@contextmanager
+def _open_and_ask(
+    broadcast: str, request_port: int, reply_port: int
+) -> Iterator[socket.socket]:
+    """Bind the reply port, send the request once and give the socket.
+
+    The socket is closed when the block ends, and also if one of the steps fails.
+    """
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    except OSError as error:
+        raise DiscoveryError(
+            f"the discovery cannot open a UDP socket ({type(error).__name__})"
+        ) from error
+    with sock:
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            sock.bind(("", reply_port))
+        except OSError as error:
+            raise _listen_error(reply_port, error) from error
+        try:
+            sock.sendto(QUERY, (broadcast, request_port))
+        except OSError as error:
+            raise _send_error(request_port, error) from error
+        yield sock
+
+
 def discover(
     timeout: float = 2.0,
     broadcast: str = "255.255.255.255",
@@ -189,23 +218,8 @@ def discover(
     or the request cannot be sent. Nothing here was seen on a hardware clock.
     """
     _check_arguments(timeout, broadcast, request_port, reply_port)
-    try:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    except OSError as error:
-        raise DiscoveryError(
-            f"the discovery cannot open a UDP socket ({type(error).__name__})"
-        ) from error
     replies = _Replies()
-    with sock:
-        try:
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-            sock.bind(("", reply_port))
-        except OSError as error:
-            raise _listen_error(reply_port, error) from error
-        try:
-            sock.sendto(QUERY, (broadcast, request_port))
-        except OSError as error:
-            raise _send_error(request_port, error) from error
+    with _open_and_ask(broadcast, request_port, reply_port) as sock:
         deadline = time.monotonic() + timeout
         while (left := deadline - time.monotonic()) > 0:
             sock.settimeout(left)
