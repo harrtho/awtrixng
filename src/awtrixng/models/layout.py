@@ -1,16 +1,22 @@
 """Layouts in the payload of an app or a notification."""
 
 from collections.abc import Sequence
-from typing import Annotated, Literal, Self, TypeAlias
+from typing import Annotated, Any, Literal, Self, TypeAlias
 
-from pydantic import Field, model_serializer, model_validator
+from pydantic import (
+    BeforeValidator,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from awtrixng.models.base import RequestModel
 from awtrixng.models.colors import ColorValue
 from awtrixng.models.draw import DrawValue
 from awtrixng.models.palette import PaletteValue
 from awtrixng.models.text import Scroll, ScrollMode, TextAlign, TextCase, TextFragment
-from awtrixng.models.types import _PaletteSpeed
+from awtrixng.models.types import _PaletteSpeed, _SpeedFactor
 
 # The largest number that awtrix-linux took in a chart, as a value and as a
 # limit of the range. A larger one, a fraction, a ``str`` and a ``bool`` were
@@ -249,3 +255,87 @@ class LayoutRegion(RequestModel):
                 "color has no effect on an icon: awtrix-linux drew the same "
                 "picture for every color"
             )
+
+
+# The most regions of a layout. The clock tells its own limit in the capabilities.
+_MAX_REGIONS = 16
+
+
+def _reject_bool(value: object) -> object:
+    # True and 1.0 equal 1 as a literal, and the clock refused both as a version.
+    if type(value) is not int:
+        raise ValueError("the version must be the number 1")
+    return value
+
+
+class Layout(RequestModel):
+    """A picture that is put together from regions, for a pushed app or a notification.
+
+    ``regions`` holds 1 to 16 ``LayoutRegion`` with ids that differ. The other
+    fields are settings for the whole layout, which the regions can override
+    where they have a field of their own: ``background_color`` fills the
+    display, ``effect`` and ``effect_speed`` run an animated background,
+    ``overlay`` is a weather overlay, and ``palette``, ``palette_blend``,
+    ``palette_span`` and ``palette_speed`` are the palette that a region takes
+    with the color ``"palette"``. The format version is always sent as 1, and
+    ``version`` can be left out. A field that is not set is not sent.
+
+    The rules below are checked when a layout is built, copied with
+    ``model_copy(update=...)``, assigned to, and again when the request is
+    built. The clock answered each of them with 422:
+
+    - ``regions`` holds 1 to 16 entries, and no two have the same ``id``.
+    - ``palette_blend``, ``palette_span`` and ``palette_speed`` need a
+      ``palette``.
+    - ``effect_speed`` needs an ``effect``.
+    - ``background_color`` cannot be set together with an ``effect``.
+
+    Everything that depends on the clock is left to it and answered with 422,
+    and a layout that was refused leaves the earlier content in place: the
+    size of the display, which is 52 by 16 pixels on a TC001 and a TC002 with
+    (0, 0) at the top left, the names of fonts, effects, overlays and palettes,
+    the icons, the count of scrolling texts and icons, the length of the text
+    and the memory of the layout. The limits of a clock are in
+    ``capabilities.layouts.limits``. A layout is drawn on real pixels, not on
+    the grid of 26 by 8 that a drawing uses. ``palette`` cannot be ``None``;
+    leave it out instead.
+    """
+
+    version: Annotated[Literal[1], BeforeValidator(_reject_bool)] = 1
+    regions: Annotated[
+        Sequence[LayoutRegion], Field(min_length=1, max_length=_MAX_REGIONS)
+    ]
+    background_color: ColorValue | None = None
+    effect: str | None = None
+    effect_speed: _SpeedFactor | None = None
+    overlay: str | None = None
+    palette: PaletteValue | None = None
+    palette_blend: bool | None = None
+    palette_span: _Span | None = None
+    palette_speed: _PaletteSpeed | None = None
+
+    @model_serializer(mode="wrap")
+    def _with_version(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # The version is sent first and always, also when it was left at its
+        # default, which a dump of the set fields would leave out.
+        body: dict[str, Any] = handler(self)
+        body.pop("version", None)
+        return {"version": self.version, **body}
+
+    @model_validator(mode="after")
+    def _check_fields_together(self) -> Self:
+        ids = [region.id for region in self.regions]
+        if len(set(ids)) != len(ids):
+            raise ValueError("the ids of the regions must differ")
+        if self.palette is None:
+            for name in ("palette_blend", "palette_span", "palette_speed"):
+                if getattr(self, name) is not None:
+                    raise ValueError(f"{name} needs a palette in the layout")
+        if self.effect_speed is not None and self.effect is None:
+            raise ValueError("effect_speed needs an effect")
+        if self.background_color is not None and self.effect is not None:
+            raise ValueError(
+                "background_color cannot be set together with an effect: "
+                "the clock refused both"
+            )
+        return self
