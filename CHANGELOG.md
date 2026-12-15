@@ -8,6 +8,17 @@ All notable changes to this package are listed here. The format follows
 
 ### Added
 
+- `awtrixng.discovery.discover(timeout=2.0, broadcast="255.255.255.255")` finds the
+  clocks of the local network: it sends the UDP datagram `FIND_AWTRIXNG` once to
+  port 4210, listens on port 4211 for `timeout` seconds and returns the clocks that
+  answered as a list of `DiscoveredClock` (`hostname`, `address`, `port`), sorted
+  by address and port, without doubles and with at most 256 entries. The answers
+  are unauthenticated hints. A `timeout`, `broadcast` or port that cannot be used
+  raises `ValueError` before a socket is opened, and a port that cannot be bound
+  or a request that cannot be sent raises `DiscoveryError`. Nothing is logged.
+  `awtrix-linux` was asked on a published port of a container and its answers did
+  not reach the host. No hardware test, agent or CI job sends the broadcast, and
+  nothing was seen on a hardware clock.
 - `system.configure_wifi(ssid, password, *, hostname=None, reboot=True)` stores the
   Wi-Fi network of a clock in setup mode with one `PUT` to `/api/v1/system` that
   holds only `wifiSsid`, `wifiPass` and `hostname`, and then asks the clock to

@@ -2380,6 +2380,38 @@ every request below `/api/v1/device/`, with every option.
   in setup mode, that a clock of the ESP32 and S3 families only stores the values
   until it restarts, and that a TC002 starts to connect on its own.
 
+#### UDP discovery
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own that were
+started with `--lan`, one with the UDP port 4210 published on the loopback
+address of the host. The probes only sent datagrams to the loopback address or
+inside the network of the container, and none to a broadcast or another address
+of a network. The output of the probes is not part of the repository. Nothing was
+seen on a TC001 or a TC002, and no hardware test sends a broadcast.
+
+- The container answered `FIND_AWTRIXNG` and any datagram that began with it
+  (`FIND_AWTRIXNGX`, and the text with more words after it), with the text
+  `<hostname>:<port>` in 17 bytes, from its port 4210. It did not answer a
+  lowercase text, one with a space in front, `FIND_AWTRIXN`, an empty datagram, 200
+  bytes of another text, or `AWRH` and four more bytes.
+- Twenty requests in one burst were answered 20 times, and five in one burst 5
+  times. The hostname in the answer was the one of the operating system of the
+  container. A `hostname` that was stored with `PUT /api/v1/system`, also one of 32
+  and one of 100 characters, and a restart of the container did not change it.
+- With `--port 80` the answer held the hostname only. A container that was started
+  with the same arguments without `--lan` did not answer the same request from
+  the same listener, and its counters showed no datagram delivered to a socket.
+- With the UDP port 4210 published on `127.0.0.1` of the host, the counters of the
+  container showed one datagram in and one out for a request of the host, but no
+  answer reached a socket of the host on the port 4211, bound to the loopback
+  address and to all addresses. This
+  is a limit of this setup of Docker, so `discover` returned an empty list for it
+  and no integration test of the discovery was written.
+- Not seen, and as the upstream description says: that a clock answers only when
+  it is connected to a network and not in setup mode, the `:port` that the ESP32
+  and S3 families add when their web port is not 80 and a TC002 never, that a burst
+  of requests can lose some, and that the script host also uses port 4211.
+
 #### Reboot and sleep
 
 Seen on `awtrix-linux` 1.3.0 with probes in containers of their own with the

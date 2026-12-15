@@ -115,6 +115,7 @@ from awtrixng._resources.files import _read_source as read_file_source
 from awtrixng._resources.maintenance import _read_backup as read_backup
 from awtrixng._resources.maintenance import _resolve_image as resolve_image
 from awtrixng._waiting import check_arguments
+from awtrixng.discovery import discover
 
 _ROOT = Path(__file__).parent.parent
 _README = (_ROOT / "README.md").read_text(encoding="utf-8")
@@ -1420,6 +1421,35 @@ _CASES: list[_Case] = [
         "Values of `system.configure_wifi` of which the `PUT` body",
         lambda: wifi_setup_update("a", "p" * 1100, None),
         ValueError,
+    ),
+    *(
+        (
+            "A `timeout` of `discover()` that is no number",
+            lambda value=value: discover(timeout=_bad(value)),
+            ValueError,
+        )
+        for value in (0, -1, math.nan, math.inf, True, "2", 61)
+    ),
+    *(
+        (
+            "A `broadcast` of `discover()` that is no IPv4 address",
+            lambda value=value: discover(broadcast=_bad(value)),
+            ValueError,
+        )
+        for value in ("", "clock.example", "::1", 1)
+    ),
+    *(
+        (
+            "A `request_port` or `reply_port` of `discover()`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: discover(request_port=0),
+            lambda: discover(reply_port=65536),
+            lambda: discover(request_port=_bad(True)),
+            lambda: discover(request_port=5000, reply_port=5000),
+        )
     ),
     # Size.
     ("A request body of more than 2 MiB", _too_large, PayloadTooLargeError),

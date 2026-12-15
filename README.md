@@ -827,6 +827,48 @@ setup mode itself was not seen, and nothing here was seen on a hardware clock.
 The details are in
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
+### Finding a clock
+
+`awtrixng.discovery.discover(timeout=2.0, broadcast="255.255.255.255")` sends one
+UDP datagram, `FIND_AWTRIXNG`, to port 4210, listens on port 4211 for `timeout`
+seconds and returns a list of `DiscoveredClock`, sorted by address and port. By
+the upstream description a clock that is connected to a network answers with its
+hostname, and with `:port` if its web port is not 80. The whole time is waited,
+the request is sent once and not repeated, so call it again if nothing came, and
+no HTTP request is made. The call blocks. `discover` is not exported at the top
+of the package.
+
+```python
+from awtrixng.discovery import discover
+
+for found in discover():
+    print(found.hostname, found.address, found.port)
+```
+
+A `DiscoveredClock` has `hostname`, `address` (the IPv4 address that the answer
+came from) and `port` (80 if the clock named none), and is frozen and hashable.
+Build it with keyword arguments, as more fields may follow. The answer is one
+datagram that anybody on the network can send, so the values are hints: confirm
+a clock with `device.version()` before sending it anything private. The hostname
+is untrusted text, so it is not to be used unchecked in a path, a command or a
+page. At most 256 clocks are returned, an address and port once, and an answer
+that is not `host` or `host:port` of at most 127 bytes, or whose hostname holds
+a character that does not print, is ignored. That limit and the dropping of
+doubles are no defense against spoofing: anybody on the network can fill the
+list with made-up clocks. Nothing is logged, and the errors hold no address and
+no answer.
+
+The request is a broadcast that reaches every clock on the network. Hardware
+tests, agents and CI never run it. If a router drops `255.255.255.255`, pass the
+broadcast address of the subnet, such as `192.0.2.255`, and call once per subnet
+on a computer with several. Only IPv4 is used. Clocks in setup mode do not
+answer, a guest network or client isolation can block the broadcast, and a
+firewall has to let UDP port 4211 in. `DiscoveryError` is raised if that port
+cannot be bound, for example because the script host of the firmware holds it,
+or if the request cannot be sent. Nothing here was seen on a hardware clock. The
+details are in
+[`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
+
 ### Audio state and radio stations
 
 `audio.state()` reads the audio state of the clock and returns an `AudioState`.
@@ -1964,6 +2006,10 @@ last column says where to read more.
 | A `hostname` of `system.configure_wifi` that is empty, is no `str`, is longer than 32 characters, has a character other than `A-Z`, `a-z`, `0-9` and `-`, or has a hyphen at either end, such as `kitchen.local` | `ValueError` | A choice of this library: awtrix-linux stored every text that it was sent as it was, capitals, dots and spaces included, and upstream says that the clock does not check it. One DNS label is what a name for mDNS needs. | Setting up a new clock |
 | A `reboot` of `system.configure_wifi` that is no `bool`, such as `1`, `"yes"` or `None` | `ValueError` | A choice of this library: the restart changes what answers on the address, so a value that only looks true is not taken. | Setting up a new clock |
 | Values of `system.configure_wifi` of which the `PUT` body would have more than 1024 bytes | `ValueError` | By the upstream description, a clock in setup mode takes at most 1024 bytes. awtrix-linux has no setup mode and took a body of 2050 bytes. | Setting up a new clock |
+| **Finding a clock** | | | |
+| A `timeout` of `discover()` that is no number, is not finite, is 0 or less, or is above 60 seconds, such as a `bool` | `ValueError` | A choice of this library: the call always waits the whole time, so a value that never ends or is above a minute is refused. | Finding a clock |
+| A `broadcast` of `discover()` that is no IPv4 address as text, such as a hostname or an IPv6 address | `ValueError` | A choice of this library: the discovery uses IPv4 only, and a name would be looked up by the system before the datagram went out. | Finding a clock |
+| A `request_port` or `reply_port` of `discover()` that is no integer from 1 to 65535, such as a `bool`, or the same number for both | `ValueError` | A choice of this library: both are ports of UDP, and the reply port is bound, so it cannot be the one that the request goes to. | Finding a clock |
 | **Radio stations** | | | |
 | `stations` of `audio.stations.replace` that is no `list` or `tuple`, such as a `str`, `bytes`, a mapping, a `set`, a generator or `None` | `ValueError` | A choice of this library: a text would be read as a list of letters, and a set or a generator has no order that can be told. | Audio state and radio stations |
 | An entry of `stations` that is no `RadioStation`, and a name or URL that is no `str`, `None` included | `ValueError` | awtrix-linux answered 422 for a missing, `null` or non-text name or URL, and for an entry that is no object. | Audio state and radio stations |
