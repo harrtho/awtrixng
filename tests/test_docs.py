@@ -1846,3 +1846,104 @@ def test_the_scripts_calls_of_the_readme_are_among_those_checked() -> None:
         "scripts.sounds.delete_all",
         "scripts.remove",
     } <= paths
+
+
+_GUIDES = ("system", "maintenance", "discovery")
+_GUIDE_BLOCKS = [
+    (name, block)
+    for name in _GUIDES
+    if (_ROOT / "docs" / f"{name}.md").exists()
+    for block in _python_blocks((_ROOT / "docs" / f"{name}.md").read_text("utf-8"))
+]
+
+
+@pytest.mark.parametrize("block", [block for _, block in _GUIDE_BLOCKS])
+def test_every_python_block_of_a_guide_parses(block: str) -> None:
+    ast.parse(block)
+
+
+def _guide_clock_calls() -> list[tuple[str, int, tuple[str, ...]]]:
+    return sorted(
+        {
+            (".".join(chain), count, tuple(keywords))
+            for _, block in _GUIDE_BLOCKS
+            for chain, count, keywords in _called_names(block)
+        }
+    )
+
+
+@pytest.mark.parametrize(("path", "count", "keywords"), _guide_clock_calls())
+def test_a_call_on_the_clock_in_a_guide_exists_and_takes_its_arguments(
+    path: str, count: int, keywords: tuple[str, ...]
+) -> None:
+    with AwtrixClient("clock.invalid") as clock:
+        target: Any = clock
+        for name in path.split("."):
+            assert hasattr(target, name), path
+            target = getattr(target, name)
+
+        inspect.signature(target).bind(*[None] * count, **dict.fromkeys(keywords))
+
+
+def _guide_discovery_calls() -> list[tuple[str, int, tuple[str, ...]]]:
+    calls: set[tuple[str, int, tuple[str, ...]]] = set()
+    for _, block in _GUIDE_BLOCKS:
+        for node in ast.walk(ast.parse(block)):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id in _DISCOVERY_FUNCTIONS
+            ):
+                keywords = tuple(k.arg for k in node.keywords if k.arg is not None)
+                calls.add((node.func.id, len(node.args), keywords))
+    return sorted(calls)
+
+
+@pytest.mark.parametrize(("name", "count", "keywords"), _guide_discovery_calls())
+def test_a_discovery_call_in_a_guide_takes_its_arguments(
+    name: str, count: int, keywords: tuple[str, ...]
+) -> None:
+    # Only the signature is bound: nothing is called, and nothing reaches a network.
+    inspect.signature(_DISCOVERY_FUNCTIONS[name]).bind(
+        *[None] * count, **dict.fromkeys(keywords)
+    )
+
+
+def test_the_guides_import_only_names_that_exist() -> None:
+    for _, block in _GUIDE_BLOCKS:
+        for node in ast.walk(ast.parse(block)):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                module = __import__(node.module, fromlist=["*"])
+                for alias in node.names:
+                    assert hasattr(module, alias.name), alias.name
+
+
+_NEW_PAGES = (*_GUIDES, "manual-checks")
+
+
+def _page(name: str) -> Path:
+    return _ROOT / "docs" / f"{name}.md"
+
+
+def _slug(heading: str) -> str:
+    """Return the anchor that GitHub makes of a heading."""
+    text = re.sub(r"[`*_]", "", heading.strip().lower())
+    return re.sub(r"[^\w\- ]", "", text).replace(" ", "-")
+
+
+def _anchors(text: str) -> set[str]:
+    return {
+        _slug(m) for m in re.findall(r"^#{1,6} (.+)$", _prose(text), flags=re.MULTILINE)
+    }
+
+
+@pytest.mark.parametrize("name", [n for n in _NEW_PAGES if _page(n).exists()])
+def test_the_anchors_of_a_new_page_exist(name: str) -> None:
+    page = _page(name)
+    for target in _targets(page.read_text(encoding="utf-8")):
+        if target.startswith(("https://", "http://", "mailto:")):
+            continue
+        path, _, anchor = target.partition("#")
+        if anchor:
+            linked = page if not path else page.parent / path
+            assert anchor in _anchors(linked.read_text("utf-8")), target
