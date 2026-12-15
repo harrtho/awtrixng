@@ -28,9 +28,7 @@ notification, a sound.
 
 It also works with the apps: it pushes, deletes (`apps.delete`), lists, shows,
 switches and orders them, and reads and changes the settings of the built-in apps.
-It reads, changes and resets the settings of the clock, and reads the
-configuration of its system (`system.get`). It reads the log of the clock
-(`device.logs`) and follows it as it grows (`device.follow_logs`).
+It reads, changes and resets the settings of the clock.
 
 Version 0.3.0 adds the audio and the files. It reads the audio state and the
 radio stations, replaces the stations, and plays and stops sounds. It lists,
@@ -51,9 +49,21 @@ sounds of a script (`scripts.sounds.list`, `scripts.sounds.upload`,
 its sounds (`scripts.remove`). It can wait until a clock answers again
 (`device.wait_until_online`).
 
+Version 0.5.0 adds the system, the maintenance of a clock and the discovery. It
+reads and changes the configuration of the system (`system.get`,
+`system.update`), scans for Wi-Fi networks (`system.wifi_scan`) and stores the
+Wi-Fi network of a new clock (`system.configure_wifi`). It restarts a clock
+(`device.reboot`), puts an ESP32 into deep sleep (`device.sleep`), resets it to
+its factory state (`maintenance.factory_reset`), restores a backup
+(`maintenance.restore`) and uploads a firmware (`maintenance.update_firmware`),
+the last three only with `confirm=True`. It reads the log of the clock
+(`device.logs`) and follows it as it grows (`device.follow_logs`). It finds the
+clocks of a network by a UDP broadcast (`awtrixng.discovery.discover`) and by
+mDNS (`awtrixng.discovery.discover_mdns`, which needs the extra `awtrixng[mdns]`),
+and both have an asynchronous form.
+
 The rest of the API of the firmware is not covered yet, for example playing an
-audio clip, changing the system configuration and
-the features that are specific to a platform. By the rules of
+audio clip and the features that are specific to a platform. By the rules of
 semantic versioning, the interface can change between versions as long as the
 major version is 0.
 
@@ -66,19 +76,27 @@ changes or resets the settings of a clock, or changes the settings of a built-in
 app, so none of that was seen on a clock. Apart from those reads, everything
 about the audio and the files was seen on `awtrix-linux` only. It has no audio
 output, so no sound was played or heard, and no hardware test plays or stops a
-sound. Everything about the scripts was seen on `awtrix-linux` only, and no hardware test reads or
-writes a script. Six hardware tests that only read the audio, the melodies, the
-MP3 files, the files and the icons were run on 2026-12-13 with version 0.4.0, and the owner
-reported that they passed on a TC001 and a TC002, see Hardware tests below. See
+sound. Everything about the scripts was seen on `awtrix-linux` only, and no
+hardware test reads or writes a script. Everything about the system, the
+restart, the reset, the restore, the firmware upload and the log was seen on
+`awtrix-linux` only, and no hardware test reads or sends any of it, and nothing
+about the discovery was seen on a clock. Six hardware tests that only read the
+audio, the melodies, the MP3 files, the files and the icons were run on
+2026-12-13 with version 0.4.0, and the owner reported that they passed on a
+TC001 and a TC002, see Hardware tests below. See
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md)
 for what was seen on each. What the library refuses to send is listed under
 Inputs that the library refuses.
 
-Guides for the apps, the settings and the scripts are in
-[`docs/apps.md`](https://github.com/harrtho/awtrixng/blob/main/docs/apps.md),
-[`docs/settings.md`](https://github.com/harrtho/awtrixng/blob/main/docs/settings.md)
-and
-[`docs/scripts.md`](https://github.com/harrtho/awtrixng/blob/main/docs/scripts.md).
+Guides:
+
+- Apps: [`docs/apps.md`](https://github.com/harrtho/awtrixng/blob/main/docs/apps.md)
+- Settings: [`docs/settings.md`](https://github.com/harrtho/awtrixng/blob/main/docs/settings.md)
+- Scripts: [`docs/scripts.md`](https://github.com/harrtho/awtrixng/blob/main/docs/scripts.md)
+- System configuration: [`docs/system.md`](https://github.com/harrtho/awtrixng/blob/main/docs/system.md)
+- Maintenance: [`docs/maintenance.md`](https://github.com/harrtho/awtrixng/blob/main/docs/maintenance.md)
+- Discovery: [`docs/discovery.md`](https://github.com/harrtho/awtrixng/blob/main/docs/discovery.md)
+- Checks by hand on a TC001 and a TC002: [`docs/manual-checks.md`](https://github.com/harrtho/awtrixng/blob/main/docs/manual-checks.md)
 
 ## Requirements
 

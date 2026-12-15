@@ -6,7 +6,29 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
+This release adds the system and its maintenance: reading and changing the
+configuration of the system, scanning for Wi-Fi networks and storing the Wi-Fi
+network of a new clock, restarting, putting to sleep, resetting, restoring a
+backup and uploading a firmware, reading the log, and finding the clocks of a
+network by a UDP broadcast and by mDNS. It is alpha software.
+
+What is listed here was seen on `awtrix-linux` only, not on a clock, except that
+the answers of the UDP discovery did not reach the host from `awtrix-linux` and
+the mDNS discovery was seen on neither.
+
 ### Added
+
+#### Guides
+
+- The guides `docs/system.md`, `docs/maintenance.md` and `docs/discovery.md` show
+  the calls of this release and link to the README for the details. The page
+  `docs/manual-checks.md` is a checklist of the steps that the owner runs by hand
+  on a TC001 and a TC002, outside the hardware tests, which refuse these requests.
+  No agent and no CI job runs any of them. The tests bind the python blocks of
+  the guides to the code and check their links, and the examples of the discovery
+  are never run.
+
+#### Discovery, system and maintenance
 
 - `awtrixng.discovery.discover_mdns()` and its asynchronous form
   `awtrixng.discovery.discover_mdns_async()`, with `timeout=2.0`, find the clocks
