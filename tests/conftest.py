@@ -9,6 +9,7 @@ import pytest
 
 from tests.clients import AsyncDriver, Connect, Driver, Handler, SyncDriver, ok_answer
 from tests.discovery_fake import guard_sends
+from tests.mdns_fake import guard_zeroconf
 
 # A test with the integration marker runs only if one of these variables is set.
 _INTEGRATION_VARIABLES = ("AWTRIX_LINUX_URL",)
@@ -33,6 +34,19 @@ def refused_datagrams(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[object]]
     refused = guard_sends(monkeypatch)
     yield refused
     assert refused == [], "a test sent a datagram beyond the loopback network"
+
+
+@pytest.fixture(autouse=True)
+def refused_zeroconf(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """Fail any test that starts the real zeroconf.
+
+    Starting it binds UDP port 5353 and joins the multicast group of mDNS before
+    anything is sent, so the guard of the datagrams is not enough. A test that
+    provokes a refusal on purpose empties the list it is given.
+    """
+    refused = guard_zeroconf(monkeypatch)
+    yield refused
+    assert refused == [], "a test started the real zeroconf"
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

@@ -10,7 +10,12 @@ import pytest
 
 @pytest.mark.parametrize(
     "destination",
-    [("255.255.255.255", 4210), ("192.0.2.255", 4210), ("192.0.2.10", 9)],
+    [
+        ("255.255.255.255", 4210),
+        ("192.0.2.255", 4210),
+        ("192.0.2.10", 9),
+        ("224.0.0.251", 5353),
+    ],
 )
 def test_a_datagram_beyond_the_loopback_network_is_refused(
     refused_datagrams: list[object], destination: tuple[str, int]
