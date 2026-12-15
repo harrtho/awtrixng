@@ -28,6 +28,8 @@ _MP3_PATH: Final = "/api/v1/audio/mp3"
 _MP3_RENAME_PATH: Final = "/api/v1/audio/mp3/rename"
 _MP3_FIELD: Final = "file"
 _MP3_CONTENT_TYPE: Final = "audio/mpeg"
+_WAV_TYPE: Final = "audio/wav"
+_UNKNOWN_TYPE: Final = "application/octet-stream"
 # A new melody is answered with 201 and a replaced one with 200.
 _SAVED_NEW: Final = 201
 _SAVED_REPLACED: Final = 200
@@ -44,6 +46,26 @@ _STATIONS: Final = Requirement(
 class _StationsAnswer(ResponseModel):
     # Required, so that an unrelated answer never reads as an empty list.
     stations: list[RadioStation]
+
+
+def detect_clip_type(data: bytes | bytearray | memoryview) -> str:
+    """Return the content type that the first bytes of a clip stand for.
+
+    A WAV file starts with ``RIFF``, four bytes of size and ``WAVE``. An MP3 file
+    starts with an ID3 tag (``ID3``) or with the sync of a frame: a byte of 0xFF
+    and a second one with its top three bits set. Anything else is
+    ``application/octet-stream``, and the clock decides what to do with it. Only
+    the first 12 bytes are inspected (``data`` is a bytes-like object of single
+    byte items), and nothing else about the data is checked.
+    """
+    head = bytes(data[:12])
+    if head[:4] == b"RIFF" and head[8:12] == b"WAVE":
+        return _WAV_TYPE
+    if head[:3] == b"ID3" or (
+        len(head) >= 2 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0
+    ):
+        return _MP3_CONTENT_TYPE
+    return _UNKNOWN_TYPE
 
 
 def get_audio_state() -> Operation[AudioState]:
