@@ -39,6 +39,10 @@ from awtrixng import (
     Hsv,
     IconsResource,
     IndicatorsResource,
+    Layout,
+    LayoutBox,
+    LayoutChart,
+    LayoutRegion,
     MaintenanceResource,
     Notification,
     NotificationsResource,
@@ -218,6 +222,22 @@ def _too_many_values() -> None:
         update_script_data("a", {"k": value})
 
 
+_BOX = LayoutBox(x=0, y=0, width=4, height=4)
+
+
+def _region(**content: Any) -> LayoutRegion:
+    return LayoutRegion(id="a", box=_BOX, **content)
+
+
+def _regions(count: int, *, ids: bool = True) -> Layout:
+    return Layout(
+        regions=[
+            LayoutRegion(id=f"r{i}" if ids else "r", box=_BOX, progress=1)
+            for i in range(count)
+        ]
+    )
+
+
 # A phrase of a row of the table in the readme, a call that the row says is
 # refused, and the error that it raises.
 _Case = tuple[str, Callable[[], object], type[Exception]]
@@ -341,6 +361,138 @@ _CASES: list[_Case] = [
     (
         "`background_color` together with an `effect`",
         lambda: Payload(background_color="#FF0000", effect="Fade"),
+        ValueError,
+    ),
+    (
+        "A `layout` together with any field of a payload but `duration_ms`",
+        lambda: Payload(layout=_regions(1), text="x"),
+        ValueError,
+    ),
+    (
+        "A `LayoutRegion` with none or more than one of",
+        lambda: _region(text="x", icon="y"),
+        ValueError,
+    ),
+    (
+        "A `LayoutRegion` with none or more than one of",
+        lambda: LayoutRegion(id="a", box=_BOX),
+        ValueError,
+    ),
+    (
+        "an empty list of fragments, an empty drawing or an empty `id`",
+        lambda: _region(text=[]),
+        ValueError,
+    ),
+    (
+        "an empty list of fragments, an empty drawing or an empty `id`",
+        lambda: LayoutRegion(id="", box=_BOX, progress=1),
+        ValueError,
+    ),
+    (
+        "`text_case`, `text_blink_ms`, `text_fade_ms`, `scroll` or `repeat` in a",
+        lambda: _region(icon="x", scroll="loop"),
+        ValueError,
+    ),
+    (
+        "`font` on an icon, a chart or a progress bar, or `track_color`",
+        lambda: _region(icon="x", font="small"),
+        ValueError,
+    ),
+    (
+        "`font` on an icon, a chart or a progress bar, or `track_color`",
+        lambda: _region(text="x", track_color="#fff"),
+        ValueError,
+    ),
+    (
+        "A `palette`, `palette_blend`, `palette_span`, `palette_speed` or",
+        lambda: _region(icon="x", palette="Ocean"),
+        ValueError,
+    ),
+    (
+        "A `palette`, `palette_blend`, `palette_span`, `palette_speed` or",
+        lambda: _region(text="x", palette_span=3),
+        ValueError,
+    ),
+    (
+        "A `palette`, `palette_blend`, `palette_span`, `palette_speed` or",
+        lambda: Layout(regions=_regions(1).regions, palette_speed=1),
+        ValueError,
+    ),
+    (
+        "`effect_speed` without an `effect`, and a `background_color` with an",
+        lambda: Layout(regions=_regions(1).regions, effect_speed=2),
+        ValueError,
+    ),
+    (
+        "`effect_speed` without an `effect`, and a `background_color` with an",
+        lambda: Layout(
+            regions=_regions(1).regions, background_color="#fff", effect="Fade"
+        ),
+        ValueError,
+    ),
+    (
+        "`align` or `valign` on a chart, a progress bar or a drawing",
+        lambda: _region(progress=1, align="end"),
+        ValueError,
+    ),
+    (
+        "`align` or `valign` on a chart, a progress bar or a drawing",
+        lambda: _region(icon="x", color="#fff"),
+        ValueError,
+    ),
+    (
+        "`align` or `valign` on a chart, a progress bar or a drawing",
+        lambda: _region(text="x", text_blink_ms=1, text_fade_ms=1),
+        ValueError,
+    ),
+    (
+        "A `Layout` with no region, with more than 16 regions",
+        lambda: Layout(regions=[]),
+        ValueError,
+    ),
+    (
+        "A `Layout` with no region, with more than 16 regions",
+        lambda: _regions(17),
+        ValueError,
+    ),
+    (
+        "A `Layout` with no region, with more than 16 regions",
+        lambda: _regions(2, ids=False),
+        ValueError,
+    ),
+    (
+        "A `LayoutChart` with no value",
+        lambda: LayoutChart(values=[]),
+        ValueError,
+    ),
+    (
+        "A `LayoutChart` with no value",
+        lambda: LayoutChart(values=[1], min=0),
+        ValueError,
+    ),
+    (
+        "A `LayoutBox` with a position below 0",
+        lambda: LayoutBox(x=-1, y=0, width=1, height=1),
+        ValueError,
+    ),
+    (
+        "A `LayoutBox` with a position below 0",
+        lambda: LayoutBox(x=0, y=0, width=0, height=1),
+        ValueError,
+    ),
+    (
+        "`progress` of a region outside 0 to 100",
+        lambda: _region(progress=101),
+        ValueError,
+    ),
+    (
+        "`progress` of a region outside 0 to 100",
+        lambda: _region(text="x", repeat=1_000_001),
+        ValueError,
+    ),
+    (
+        "`scroll=None` in a `LayoutRegion`",
+        lambda: _region(text="x", scroll=None),
         ValueError,
     ),
     (

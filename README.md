@@ -2053,6 +2053,20 @@ last column says where to read more.
 | `color` together with `kelvin` in `set_moodlight` | `ValueError` | awtrix-linux ignored the color. | Mood light |
 | A `Sound.station` as the `sound` of a notification, alone or in a list | `ValueError` | awtrix-linux answered both with 422. | Notifications |
 | Colors and `PaletteStop` in one palette, and a `dict` in place of a stop | `ValueError` | A choice of this library: a palette is a list of colors or a list of stops. | Display, `docs/payload.md` |
+| **Layouts** | | | |
+| A `layout` together with any field of a payload but `duration_ms` and `repeat` | `ValueError` | awtrix-linux answered every other field with 422, "not allowed with layout". | `docs/payload.md` |
+| A `LayoutRegion` with none or more than one of `text`, `icon`, `chart`, `progress` and `draw` | `ValueError` | awtrix-linux answered both with 422. | `docs/payload.md` |
+| A `LayoutRegion` with an empty list of fragments, an empty drawing or an empty `id` | `ValueError` | awtrix-linux answered each with 422. The count of bytes of an `id` is left to the clock. | `docs/payload.md` |
+| `text_case`, `text_blink_ms`, `text_fade_ms`, `scroll` or `repeat` in a `LayoutRegion` that holds no text | `ValueError` | awtrix-linux answered them with 422. | `docs/payload.md` |
+| `font` on an icon, a chart or a progress bar, or `track_color` on a region that is no progress bar | `ValueError` | awtrix-linux answered both with 422. | `docs/payload.md` |
+| A `palette`, `palette_blend`, `palette_span`, `palette_speed` or a `color` of `"palette"` on an icon or a drawing, and a blend, span or speed of a palette without a `palette` on the same region or layout | `ValueError` | awtrix-linux answered each with 422. | `docs/payload.md` |
+| `effect_speed` without an `effect`, and a `background_color` with an `effect` in a `Layout` | `ValueError` | awtrix-linux answered both with 422. | `docs/payload.md` |
+| `align` or `valign` on a chart, a progress bar or a drawing, `color` on an icon, and `text_blink_ms` together with `text_fade_ms` in a region | `ValueError` | awtrix-linux took them and the screen did not change: the picture was the same with every alignment and every color, and the brightness faded without the steps of a blink. By the upstream description the fade wins. | `docs/payload.md` |
+| A `Layout` with no region, with more than 16 regions or with two regions of one `id` | `ValueError` | awtrix-linux answered each with 422. | `docs/payload.md` |
+| A `LayoutChart` with no value, more than 128, a number beyond 1000000000 or below -1000000000, only one of `min` and `max`, or a `min` that is not below `max` | `ValueError` | awtrix-linux answered each with 422. | `docs/payload.md` |
+| A `LayoutBox` with a position below 0, a size below 1, or a number above 32767 | `ValueError` | awtrix-linux answered each with 422. Whether a box lies inside the display is left to the clock. | `docs/payload.md` |
+| `progress` of a region outside 0 to 100, `palette_span` above 65535, and `text_blink_ms`, `text_fade_ms` and `repeat` of a region outside 0 to 1000000 | `ValueError` | awtrix-linux answered each with 422. | `docs/payload.md` |
+| `scroll=None` in a `LayoutRegion` | `ValueError` | A choice of this library: awtrix-linux took null, so the field is left out to take the setting of the layout. | `docs/payload.md` |
 | **Ranges** | | | |
 | `text_blink_ms`, `text_fade_ms` and `repeat` outside 0 to 2147483647, and `speed`, `gap` and `hold_ms` of a `Scroll` above 2147483647 | `ValueError` | awtrix-linux wrapped a larger number around: 4294967298 acted as 2. A negative period turned the effect off, and a negative repeat gave varying times. | `docs/payload.md` |
 | `duration_ms` and `lifetime_ms` below 0 | `ValueError` | awtrix-linux used the usual duration for a negative one and kept the app for good. There is no upper limit. | `docs/payload.md`, Pushed apps |
