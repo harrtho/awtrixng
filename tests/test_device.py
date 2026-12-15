@@ -14,7 +14,7 @@ from awtrixng import (
     ForbiddenError,
     InvalidResponseError,
 )
-from awtrixng._requests.device import get_plain_version
+from awtrixng._requests.device import get_plain_version, get_state
 from tests.answers import ESP32_STATE, TC002_STATE
 from tests.clients import Connect, error_answer, resolve
 
@@ -95,6 +95,28 @@ async def test_plain_version_is_sent_with_its_own_timeout(connect: Connect) -> N
 
     assert await clock.send(get_plain_version(timeout=2.5)) == "1.3.0"
     assert await clock.send(get_plain_version()) == "1.3.0"
+    assert [extension["read"] for extension in timeouts] == [2.5, 10.0]
+
+
+def test_state_uses_the_timeout_of_the_client_by_default() -> None:
+    assert get_state().timeout is None
+
+
+def test_state_can_set_its_own_timeout() -> None:
+    assert get_state(2.5).timeout == 2.5
+
+
+async def test_state_is_sent_with_its_own_timeout(connect: Connect) -> None:
+    timeouts: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        timeouts.append(request.extensions["timeout"])
+        return httpx.Response(200, json=ESP32_STATE)
+
+    clock = connect(handler, timeout=10.0)
+
+    await clock.send(get_state(2.5))
+    await clock.send(get_state())
     assert [extension["read"] for extension in timeouts] == [2.5, 10.0]
 
 

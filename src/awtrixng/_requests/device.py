@@ -36,10 +36,16 @@ def _parse_version(status: int, headers: Mapping[str, str], content: bytes) -> s
     return _Version.model_validate_json(content).version
 
 
-def get_state() -> Operation[DeviceState]:
-    """Read the state and the statistics."""
+def get_state(timeout: float | None = None) -> Operation[DeviceState]:
+    """Read the state and the statistics.
+
+    ``timeout`` is used instead of the timeout of the client, in seconds.
+    """
     return Operation(
-        method="GET", path="/api/v1/device", parse=model_parser(DeviceState)
+        method="GET",
+        path="/api/v1/device",
+        parse=model_parser(DeviceState),
+        timeout=timeout,
     )
 
 
