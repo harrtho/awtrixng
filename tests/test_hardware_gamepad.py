@@ -74,7 +74,12 @@ _SPELLINGS = [
 ]
 _REASON = "the gamepads are never read or changed"
 _CAPABILITIES = "/api/v1/capabilities"
-_WITH_GAMEPAD = {**LINUX_CAPABILITIES, "gamepad": True, "gamepadRemote": True}
+_WITH_GAMEPAD = {
+    **LINUX_CAPABILITIES,
+    "gamepad": True,
+    "gamepadRemote": True,
+    "ble": True,
+}
 
 
 def _check(
@@ -192,6 +197,20 @@ def test_the_state_is_decided_on_by_the_rule_of_the_gamepads() -> None:
     assert "F72" not in REFUSED_FEATURES | REVERSIBLE_FEATURES
 
 
+def test_pairing_is_refused_with_every_option_and_is_no_reversible_route() -> None:
+    assert "F73" in REFUSED_FEATURES
+    assert "F73" not in REVERSIBLE_FEATURES | NEVER_READ_FEATURES
+    assert "F73" not in {feature for _, _, feature in transport._WRITE_ROUTES}
+
+
+def test_pairing_is_one_route_of_the_table() -> None:
+    routes = [route for route in ROUTES if route.feature == "F73"]
+
+    assert [(route.method, route.path) for route in routes] == [
+        ("POST", "/api/v1/gamepad/pair")
+    ]
+
+
 def test_the_state_of_the_gamepads_is_one_route_of_the_table() -> None:
     routes = [route for route in ROUTES if route.feature == "F72"]
 
@@ -256,3 +275,35 @@ async def test_no_gamepad_state_call_reaches_the_transport_with_the_async_client
     assert inner.paths == [_CAPABILITIES]
     assert "/" not in str(error.value)
     assert "?" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_gamepad_pair_call_reaches_the_transport_below(writes: bool) -> None:
+    inner = _OnlyCapabilities()
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(inner, writes=writes)
+        ) as client,
+        pytest.raises(RefusedRequestError, match=_REASON) as error,
+    ):
+        client.gamepad.pair()
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "/" not in str(error.value)
+    assert "pair" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_gamepad_pair_call_reaches_the_transport_with_the_async_client(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    async with AsyncAwtrixClient(
+        "clock.invalid", transport=SafeAsyncTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_REASON) as error:
+            await client.gamepad.pair()
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "/" not in str(error.value)
+    assert "pair" not in str(error.value)

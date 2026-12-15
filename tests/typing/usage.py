@@ -1434,6 +1434,22 @@ def read_the_gamepads_with_an_argument(clock: AwtrixClient) -> None:
     clock.gamepad.state(1)  # type: ignore[call-arg]
 
 
+def pair_a_gamepad(clock: AwtrixClient) -> int:
+    slot = clock.gamepad.pair()
+    assert_type(slot, int)
+    return slot
+
+
+async def pair_a_gamepad_with_the_async_clock(clock: AsyncAwtrixClient) -> int:
+    slot = await clock.gamepad.pair()
+    assert_type(slot, int)
+    return slot
+
+
+def pair_a_gamepad_with_an_argument(clock: AwtrixClient) -> None:
+    clock.gamepad.pair(1)  # type: ignore[call-arg]
+
+
 def follow_the_log(clock: AwtrixClient) -> list[str]:
     seen: list[str] = []
     lines = clock.device.follow_logs(

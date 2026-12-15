@@ -8,12 +8,14 @@ import pytest
 from awtrixng import (
     ApiError,
     AuthenticationError,
+    ConflictError,
     GamepadState,
     InvalidResponseError,
     NotFoundError,
+    UnavailableError,
 )
 from awtrixng._requests.base import BodyLimit, read_answer
-from awtrixng._requests.gamepad import get_gamepad
+from awtrixng._requests.gamepad import get_gamepad, pair_gamepad
 from awtrixng._transport import client_config, request_arguments
 from awtrixng.models.base import UNSET
 
@@ -151,3 +153,121 @@ def test_the_errors_of_the_clock_are_mapped_as_for_every_route(
         read_answer(get_gamepad(), status, {}, _error(code))
 
     assert caught.value.status == status
+
+
+_PAIR_PATH = "/api/v1/gamepad/pair"
+
+
+def test_pairing_is_a_post_without_a_body_a_query_or_a_header() -> None:
+    operation = pair_gamepad()
+
+    assert operation.method == "POST"
+    assert operation.path == _PAIR_PATH
+    assert dict(operation.query) == {}
+    assert operation.json_body is UNSET
+    assert operation.content is None
+    assert operation.files == ()
+    assert dict(operation.headers) == {}
+    assert operation.drops_capabilities is False
+    assert operation.web_ui_header is None
+    arguments = request_arguments(_config(), operation)
+    assert arguments["method"] == "POST"
+    assert arguments["content"] is None
+    assert arguments["params"] is None
+    assert arguments.get("json") is None
+
+
+def test_pairing_needs_the_flags_gamepad_and_ble_and_no_platform() -> None:
+    requirement = pair_gamepad().requires
+
+    assert requirement is not None
+    assert requirement.feature == "pairing a gamepad"
+    assert requirement.flags == {"gamepad", "ble"}
+    assert requirement.platforms == frozenset()
+
+
+def test_pairing_takes_no_argument() -> None:
+    with pytest.raises(TypeError):
+        pair_gamepad(1)  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize("slot", [1, 2])
+def test_the_answer_is_the_slot(slot: int) -> None:
+    answer = _answer({"ok": True, "id": slot})
+
+    assert read_answer(pair_gamepad(), 200, {}, answer) == slot
+
+
+def test_an_answer_with_more_keys_is_read() -> None:
+    answer = _answer({"ok": True, "id": 2, "later": 1})
+
+    assert read_answer(pair_gamepad(), 200, {}, answer) == 2
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"ok": True},
+        {"ok": True, "id": None},
+        {"ok": True, "id": True},
+        {"ok": True, "id": False},
+        {"ok": True, "id": 0},
+        {"ok": True, "id": 3},
+        {"ok": True, "id": -1},
+        {"ok": True, "id": 1.0},
+        {"ok": True, "id": "1"},
+        {"ok": True, "id": [1]},
+        {"ok": False, "id": 1},
+        {"id": 1},
+        {"ok": "true", "id": 1},
+        {"ok": True, "id": f"{_MARK}-id"},
+        [],
+        None,
+        "text",
+        1,
+    ],
+)
+def test_an_answer_without_a_slot_of_one_or_two_is_an_invalid_response(
+    body: object,
+) -> None:
+    with pytest.raises(InvalidResponseError) as caught:
+        read_answer(pair_gamepad(), 200, {}, _answer(body))
+
+    assert _MARK not in str(caught.value)
+    assert _PAIR_PATH in str(caught.value)
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+
+
+@pytest.mark.parametrize("content", [b"", b"not json", b'{"ok": ', b"<html></html>"])
+def test_an_answer_that_is_no_json_is_an_invalid_response(content: bytes) -> None:
+    with pytest.raises(InvalidResponseError):
+        read_answer(pair_gamepad(), 200, {}, content)
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "error"),
+    [
+        (401, "unauthorized", AuthenticationError),
+        (404, "notFound", NotFoundError),
+        (409, "gamepadsFull", ConflictError),
+        (503, "unavailable", UnavailableError),
+        (500, "internal", ApiError),
+    ],
+)
+def test_the_errors_of_pairing_are_mapped_as_for_every_route(
+    status: int, code: str, error: type[ApiError]
+) -> None:
+    with pytest.raises(error) as caught:
+        read_answer(pair_gamepad(), status, {}, _error(code, "no free slot"))
+
+    assert type(caught.value) is error
+    assert caught.value.status == status
+    assert caught.value.code == code
+
+
+def test_a_full_clock_is_a_plain_conflict_error_with_its_code() -> None:
+    with pytest.raises(ConflictError) as caught:
+        read_answer(pair_gamepad(), 409, {}, _error("gamepadsFull", "no free slot"))
+
+    assert caught.value.code == "gamepadsFull"

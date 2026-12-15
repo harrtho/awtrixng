@@ -12,6 +12,7 @@ from awtrixng import (
     ApiError,
     AsyncGamepadResource,
     AuthenticationError,
+    ConflictError,
     GamepadResource,
     GamepadState,
     InvalidResponseError,
@@ -23,11 +24,15 @@ from tests.answers import LINUX_CAPABILITIES, TC002_CAPABILITIES
 from tests.clients import Connect, Driver, SyncDriver, error_answer, resolve
 
 _STATE_PATH = "/api/v1/gamepad"
+_PAIR_PATH = "/api/v1/gamepad/pair"
 _CAPABILITIES = "/api/v1/capabilities"
 _MARK = "MARKER-8842-vt"
 # What awtrix-linux reported: the gamepad and the remotes, and no ble.
 _GAMEPAD = {**LINUX_CAPABILITIES, "gamepad": True, "gamepadRemote": True}
 _NO_GAMEPAD = {**LINUX_CAPABILITIES, "gamepad": False}
+# A clock with Bluetooth, which awtrix-linux does not report.
+_BLUETOOTH = {**_GAMEPAD, "ble": True}
+_NO_BLE = {**_GAMEPAD, "ble": False}
 _EMPTY: dict[str, Any] = {
     "id": 1,
     "state": "unpaired",
@@ -278,3 +283,171 @@ async def test_an_answer_that_cannot_be_read_is_an_invalid_response_without_valu
 
     assert _MARK not in str(caught.value)
     assert _MARK not in repr(caught.value)
+
+
+_PAIRED = {"ok": True, "id": 2}
+
+
+class _Bluetooth(_Clock):
+    """A clock with Bluetooth, that pairs into the slot 2."""
+
+    def __init__(
+        self,
+        answer: httpx.Response | None = None,
+        capabilities: dict[str, Any] = _BLUETOOTH,
+    ) -> None:
+        super().__init__(answer, capabilities)
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and self.answer is None:
+            self.requests.append(request)
+            return httpx.Response(200, json=_PAIRED)
+        return super().__call__(request)
+
+
+async def _pair(clock: Driver) -> int:
+    return await resolve(clock.client.gamepad.pair())
+
+
+async def test_pairing_sends_one_post_without_a_body_or_a_query(
+    connect: Connect,
+) -> None:
+    handler = _Bluetooth()
+    clock = connect(handler)
+
+    slot = await _pair(clock)
+
+    assert slot == 2
+    (request,) = handler.sent
+    assert request.method == "POST"
+    assert request.url.path == _PAIR_PATH
+    assert request.url.query == b""
+    assert request.content == b""
+    assert "content-type" not in request.headers
+
+
+async def test_pairing_reads_the_capabilities_once_and_then_pairs_each_time(
+    connect: Connect,
+) -> None:
+    handler = _Bluetooth()
+    clock = connect(handler)
+
+    await _pair(clock)
+    await _pair(clock)
+
+    assert handler.paths == [_CAPABILITIES, _PAIR_PATH, _PAIR_PATH]
+
+
+@pytest.mark.parametrize(
+    "capabilities",
+    [_GAMEPAD, _NO_BLE, {**_BLUETOOTH, "gamepad": False}, LINUX_CAPABILITIES],
+    ids=["no-ble", "ble-false", "gamepad-false", "linux"],
+)
+async def test_a_clock_without_both_flags_is_refused_before_the_request(
+    connect: Connect, capabilities: dict[str, Any]
+) -> None:
+    handler = _Bluetooth(capabilities=capabilities)
+    clock = connect(handler)
+
+    with pytest.raises(UnsupportedFeatureError) as caught:
+        await _pair(clock)
+
+    assert handler.paths == [_CAPABILITIES]
+    assert caught.value.feature == "pairing a gamepad"
+
+
+async def test_no_platform_is_named_for_pairing(connect: Connect) -> None:
+    handler = _Bluetooth(capabilities={**TC002_CAPABILITIES, **_BLUETOOTH})
+    clock = connect(handler)
+
+    assert await _pair(clock) == 2
+
+
+async def test_a_404_after_ble_was_dropped_is_an_unsupported_feature(
+    connect: Connect,
+) -> None:
+    capabilities = [_BLUETOOTH, _NO_BLE]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == _CAPABILITIES:
+            return httpx.Response(200, json=capabilities.pop(0))
+        return error_answer(404, "notFound")
+
+    clock = connect(handler)
+
+    with pytest.raises(UnsupportedFeatureError):
+        await _pair(clock)
+
+
+async def test_a_404_with_the_flags_still_set_is_a_not_found_error(
+    connect: Connect,
+) -> None:
+    # The answer of awtrix-linux without ble, with the flag forced on by a transport.
+    clock = connect(_Bluetooth(error_answer(404, "notFound")))
+
+    with pytest.raises(NotFoundError):
+        await _pair(clock)
+
+
+async def test_a_full_clock_raises_a_conflict_error_that_is_not_asked_again(
+    connect: Connect,
+) -> None:
+    handler = _Bluetooth(error_answer(409, "gamepadsFull"))
+    clock = connect(handler)
+
+    with pytest.raises(ConflictError) as caught:
+        await _pair(clock)
+
+    assert caught.value.status == 409
+    assert caught.value.code == "gamepadsFull"
+    assert type(caught.value) is ConflictError
+    assert len(handler.sent) == 1
+
+
+async def test_a_clock_without_bluetooth_running_is_not_asked_again(
+    connect: Connect,
+) -> None:
+    handler = _Bluetooth(error_answer(503, "unavailable"))
+    clock = connect(handler)
+
+    with pytest.raises(UnavailableError) as caught:
+        await _pair(clock)
+
+    assert caught.value.code == "unavailable"
+    assert len(handler.sent) == 1
+    assert clock.sleeps == []
+
+
+async def test_a_busy_clock_is_asked_again_for_the_pairing(connect: Connect) -> None:
+    answers = [error_answer(503, "serviceBusy")]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == _CAPABILITIES:
+            return httpx.Response(200, json=_BLUETOOTH)
+        return answers.pop(0) if answers else httpx.Response(200, json=_PAIRED)
+
+    clock = connect(handler)
+
+    assert await _pair(clock) == 2
+    assert len(clock.sleeps) == 1
+
+
+async def test_a_wrong_login_is_an_authentication_error(connect: Connect) -> None:
+    clock = connect(_Bluetooth(error_answer(401, "unauthorized")))
+
+    with pytest.raises(AuthenticationError):
+        await _pair(clock)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"ok": True}, {"ok": True, "id": 3}, {"ok": True, "id": True}, {"id": 1}],
+    ids=["no-id", "id-3", "bool", "no-ok"],
+)
+async def test_an_answer_without_a_slot_is_an_invalid_response(
+    connect: Connect, body: dict[str, Any]
+) -> None:
+    clock = connect(_Bluetooth(httpx.Response(200, json=body)))
+
+    with pytest.raises(InvalidResponseError):
+        await _pair(clock)

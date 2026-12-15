@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 import pytest
 
-from awtrixng import AwtrixError, InvalidResponseError
+from awtrixng import ApiError, AwtrixError, InvalidResponseError
 from tests.clients import Connect, resolve
 
 _MARK = "MARKER-8842-vt"
@@ -92,5 +92,61 @@ async def test_the_text_of_an_error_of_the_clock_is_not_logged(
     with pytest.raises(AwtrixError):
         await resolve(clock.client.gamepad.state())
 
+    assert _MARK not in caplog.text
+    assert _ADDRESS not in caplog.text
+
+
+def _bluetooth(answer: httpx.Response) -> Any:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == _CAPABILITIES:
+            return httpx.Response(
+                200, json={"platform": {"id": "tc002"}, "gamepad": True, "ble": True}
+            )
+        return answer
+
+    return handler
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"ok": True, "id": f"{_MARK}-{_ADDRESS}"},
+        {"ok": True, "id": 7},
+        {"ok": True, "id": True},
+        {"ok": True},
+    ],
+    ids=["text", "out-of-range", "bool", "missing"],
+)
+async def test_a_bad_slot_in_the_answer_of_pairing_is_neither_logged_nor_shown(
+    connect: Connect, caplog: pytest.LogCaptureFixture, body: dict[str, Any]
+) -> None:
+    clock = connect(_bluetooth(httpx.Response(200, json=body)))
+    _levels(caplog)
+
+    with pytest.raises(InvalidResponseError) as caught:
+        await resolve(clock.client.gamepad.pair())
+
+    assert _MARK not in str(caught.value)
+    assert _MARK not in repr(caught.value)
+    assert _ADDRESS not in str(caught.value)
+    assert _MARK not in caplog.text
+    assert _ADDRESS not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("status", "code"), [(409, "gamepadsFull"), (503, "unavailable")]
+)
+async def test_the_message_of_a_refused_pairing_is_shown_but_not_logged(
+    connect: Connect, caplog: pytest.LogCaptureFixture, status: int, code: str
+) -> None:
+    body = {"error": {"code": code, "message": f"{_MARK} {_ADDRESS}"}}
+    clock = connect(_bluetooth(httpx.Response(status, json=body)))
+    _levels(caplog)
+
+    with pytest.raises(ApiError) as caught:
+        await resolve(clock.client.gamepad.pair())
+
+    assert caught.value.code == code
+    assert _MARK in str(caught.value)
     assert _MARK not in caplog.text
     assert _ADDRESS not in caplog.text
