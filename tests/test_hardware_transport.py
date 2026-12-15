@@ -11,7 +11,18 @@ from collections.abc import Callable
 import httpx
 import pytest
 
-from awtrixng import AsyncAwtrixClient, AwtrixClient
+from awtrixng import (
+    AsyncAwtrixClient,
+    AwtrixClient,
+    Layout,
+    LayoutBox,
+    LayoutRegion,
+    Notification,
+    PushedApp,
+)
+from awtrixng._requests.apps import push_app, push_apps
+from awtrixng._requests.base import Operation, encode_json
+from awtrixng._requests.notifications import send_notification
 from tests.hardware.transport import (
     NEVER_READ_FEATURES,
     READ_METHODS,
@@ -401,6 +412,71 @@ def test_a_body_without_a_sound_is_passed(
     method: str, path: str, content: bytes
 ) -> None:
     check_request(_request_with(method, path, content=content), writes=True)
+
+
+def _layout() -> Layout:
+    box = LayoutBox(x=0, y=0, width=52, height=16)
+    return Layout(regions=[LayoutRegion(id="a", box=box, text="Hi")])
+
+
+def _layout_body(operation: Operation[None]) -> bytes:
+    return encode_json(operation.json_body)
+
+
+_LAYOUT_APP = _layout_body(push_app("awtrixng-hw-a", PushedApp(layout=_layout())))
+_LAYOUT_APPS = _layout_body(
+    push_apps("awtrixng-hw-a", [PushedApp(layout=_layout()), PushedApp(text="x")])
+)
+_LAYOUT_NOTE = _layout_body(
+    send_notification(Notification(layout=_layout(), name="awtrixng-hw-a"))
+)
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "content"),
+    [
+        ("PUT", "/api/v1/apps/pushed/awtrixng-hw-a", _LAYOUT_APP),
+        ("PUT", "/api/v1/apps/pushed/awtrixng-hw-a", _LAYOUT_APPS),
+        ("POST", "/api/v1/notifications", _LAYOUT_NOTE),
+    ],
+)
+def test_a_layout_of_the_tests_is_passed(
+    method: str, path: str, content: bytes
+) -> None:
+    check_request(_request_with(method, path, content=content), writes=True)
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "content"),
+    [
+        ("PUT", "/api/v1/apps/pushed/other", _LAYOUT_APP),
+        ("PUT", "/api/v1/apps/pushed/a", _LAYOUT_APPS),
+    ],
+)
+def test_a_layout_under_a_name_without_the_prefix_is_refused(
+    method: str, path: str, content: bytes
+) -> None:
+    with pytest.raises(RefusedRequestError):
+        check_request(_request_with(method, path, content=content), writes=True)
+
+
+@pytest.mark.parametrize("key", ["sound", "wakeup"])
+@pytest.mark.parametrize(
+    "template",
+    [
+        b'{"layout": {"version": 1, "regions": [], "%s": 1}}',
+        b'{"layout": {"version": 1, "regions": [{"id": "a", "%s": 1}]}}',
+        b'{"layout": {"version": 1}, "%s": 1}',
+    ],
+)
+def test_a_sound_or_a_wake_up_beside_or_inside_a_layout_is_refused(
+    key: str, template: bytes
+) -> None:
+    content = template % key.encode()
+
+    for method, path in _BODY_ROUTES:
+        with pytest.raises(RefusedRequestError, match="sound or a wake-up"):
+            check_request(_request_with(method, path, content=content), writes=True)
 
 
 _NOT_OBJECTS = [
