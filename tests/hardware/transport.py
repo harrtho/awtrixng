@@ -161,6 +161,14 @@ The rules, in this order:
    that the clock is paired with and, if asked for the secrets, the pairing key,
    and the actions below the path (F71) change the pairing. The message of such
    a refusal never holds the path or a query.
+19. The gamepads. Any request, with any method, whose normalized path starts with
+   ``/api/v1/gamepad``, whatever follows, such as a slash, a dot, a space, a
+   semicolon or more letters, is refused by a rule of its own, with every option,
+   before the table of routes and the list of forbidden words are looked at.
+   Reading the state (F72) is refused, as it names the controllers and the
+   phones with their addresses, and pairing (F73) and forgetting (F74) change
+   what is paired with the clock. The message of such a refusal never holds the
+   path, a query or a body.
 """
 
 import json
@@ -386,6 +394,8 @@ _DEVICE_PATH: Final = "/api/v1/device"
 _LOGS_PATH: Final = "/api/v1/logs"
 # The script host, and everything else that starts like it.
 _SCRIPT_HOST_PATH: Final = "/api/v1/scripthost"
+# The gamepads, and everything else that starts like it.
+_GAMEPAD_PATH: Final = "/api/v1/gamepad"
 _MAX_DECODINGS: Final = 5
 # The first segments of the paths that are served outside of the API and that
 # hold files of the owner, in the form of a normalized path (F48).
@@ -704,6 +714,11 @@ def _is_script_host_path(path: str) -> bool:
     return path.startswith(_SCRIPT_HOST_PATH)
 
 
+def _is_gamepad_path(path: str) -> bool:
+    """Tell whether a normalized path is that of the gamepads, or starts like it."""
+    return path.startswith(_GAMEPAD_PATH)
+
+
 def check_request(request: httpx.Request, *, writes: bool) -> None:
     """Raise ``RefusedRequestError`` unless the request may be sent."""
     method = request.method.upper()
@@ -760,6 +775,12 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
     if _is_script_host_path(path):
         raise RefusedRequestError(
             f"{method}: refused, the script host is never read or changed"
+        )
+    # Before the table of routes and the forbidden words. Neither the path nor the
+    # query is part of the message.
+    if _is_gamepad_path(path):
+        raise RefusedRequestError(
+            f"{method}: refused, the gamepads are never read or changed"
         )
     # First, so that no message under the icons can hold a path with a name.
     if path == _ICONS_PATH or path.startswith(_ICONS_PATH + "/"):

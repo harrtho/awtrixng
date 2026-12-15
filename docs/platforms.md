@@ -3550,6 +3550,11 @@ refuses every request to a path that starts with `/api/v1/scripthost` (F70) with
 every option, whatever its method, body or query. What is known about the script
 host was seen on `awtrix-linux` only.
 
+No hardware test reads or changes the gamepads: the hardware transport refuses
+every request to a path that starts with `/api/v1/gamepad` (F72 to F74) with
+every option, whatever its method, body or query. What is known about the
+gamepads was seen on `awtrix-linux` only, and without Bluetooth.
+
 What no hardware test does on a clock, as the hardware transport refuses it with
 every option:
 

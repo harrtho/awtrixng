@@ -321,6 +321,14 @@ _SCRIPT_HOST_SENTENCE = (
 )
 
 
+_GAMEPAD_SENTENCE = (
+    "No hardware test reads or changes the gamepads: the hardware transport refuses "
+    "every request to a path that starts with `/api/v1/gamepad` (F72 to F74) with "
+    "every option, whatever its method, body or query. What is known about the "
+    "gamepads was seen on `awtrix-linux` only, and without Bluetooth."
+)
+
+
 @pytest.mark.parametrize("page", _PAGES)
 def test_the_sentence_about_the_scripts_follows_the_block_on_every_page(
     page: str,
@@ -380,3 +388,14 @@ def test_the_sentence_about_the_script_host_follows_the_one_about_the_log(
     start = text.index(_LOGS_SENTENCE) + len(_LOGS_SENTENCE)
 
     assert text[start:].lstrip().startswith(_SCRIPT_HOST_SENTENCE)
+
+
+@pytest.mark.parametrize("page", _PAGES)
+def test_the_sentence_about_the_gamepads_follows_the_one_about_the_script_host(
+    page: str,
+) -> None:
+    """Check that no hardware test reads the gamepads, beside the script host."""
+    text = " ".join((_ROOT / page).read_text(encoding="utf-8").split())
+    start = text.index(_SCRIPT_HOST_SENTENCE) + len(_SCRIPT_HOST_SENTENCE)
+
+    assert text[start:].lstrip().startswith(_GAMEPAD_SENTENCE)

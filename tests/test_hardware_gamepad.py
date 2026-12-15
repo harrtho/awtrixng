@@ -1,0 +1,174 @@
+"""Tests for what the safe transport does with the gamepads.
+
+Nothing here opens a socket.
+"""
+
+import httpx
+import pytest
+
+from tests.hardware import transport
+from tests.hardware.transport import RefusedRequestError, check_request
+
+_HOST = "http://clock.invalid"
+_MARK = "MARKER-7731-qd"
+_METHODS = ["GET", "HEAD", "PUT", "POST", "PATCH", "DELETE", "OPTIONS"]
+_BODIES = [None, b"", b"{}", b'{"name":"x","player":2}']
+_PATHS = [
+    "/api/v1/gamepad",
+    "/api/v1/gamepad/",
+    "/api/v1/gamepad/pair",
+    "/api/v1/gamepad/pair/",
+    "/api/v1/gamepad/1",
+    "/api/v1/gamepad/2",
+    "/api/v1/gamepad/3",
+    "/api/v1/gamepad/abc",
+    "/api/v1/gamepad/remote",
+    "/api/v1/gamepad/anything/deeper",
+    "/api/v1/gamepad?x=1",
+    "/api/v1/gamepad?player=2",
+    "/api/v1/gamepad/?x=1",
+    "/api/v1/gamepad/pair?x=1",
+    "/api/v1/gamepad/1?x=1",
+]
+_SPELLINGS = [
+    "/API/V1/Gamepad",
+    "/api/v1/GAMEPAD/Pair",
+    "/api/v1/%67amepad",
+    "/api/v1/%67amepad/pair",
+    "/api/v1/game%70ad",
+    "/api/v1/%2567amepad",
+    "/api/v1/%25%36%37amepad",
+    "/api/v1//gamepad",
+    "//api/v1/gamepad",
+    "/api/v1/./gamepad",
+    "/api/v1/x/../gamepad",
+    "/api/v1/gamepad/.",
+    "/api/v1/gamepad/../gamepad",
+    "/api/v1/gamepad//",
+    "/api/v1%2fgamepad",
+    "/api/v1/gamepad%2fpair",
+    "/api/v1/gamepad%2f1",
+    "/api/v1/gamepad?%78=1",
+    "/api/v1/gamepad?x=%31#fragment",
+    # What follows the name does not take the path out of the rule.
+    "/api/v1/gamepad;a=b",
+    "/api/v1/gamepad;a=b?x=1",
+    "/api/v1/gamepad.",
+    "/api/v1/gamepad./pair",
+    "/api/v1/gamepad%20",
+    "/api/v1/gamepad%2e",
+    "/api/v1/gamepads",
+    "/api/v1/gamepadx",
+    "/api/v1/gamepad-2",
+]
+_REASON = "the gamepads are never read or changed"
+
+
+def _check(
+    method: str,
+    path: str,
+    *,
+    writes: bool,
+    content: bytes | None = None,
+    headers: dict[str, str] | None = None,
+) -> None:
+    check_request(
+        httpx.Request(method, f"{_HOST}{path}", content=content, headers=headers),
+        writes=writes,
+    )
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", _METHODS)
+@pytest.mark.parametrize("content", _BODIES)
+@pytest.mark.parametrize("path", _PATHS)
+def test_every_request_to_the_gamepads_is_refused(
+    path: str, content: bytes | None, method: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=_REASON):
+        _check(method, path, writes=writes, content=content)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", ["GET", "HEAD", "POST", "DELETE"])
+@pytest.mark.parametrize("path", _SPELLINGS)
+def test_every_spelling_of_the_path_of_the_gamepads_is_refused(
+    path: str, method: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=_REASON):
+        _check(method, path, writes=writes, content=b"x")
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("header", ["X-HTTP-Method-Override", "x-method-override"])
+def test_a_read_with_an_override_header_is_refused_as_well(
+    header: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=_REASON):
+        _check("GET", "/api/v1/gamepad", writes=writes, headers={header: "DELETE"})
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", _METHODS)
+@pytest.mark.parametrize("path", [*_PATHS, *_SPELLINGS])
+def test_no_refusal_of_the_gamepads_shows_the_path_the_query_or_the_body(
+    path: str, method: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError) as error:
+        _check(
+            method,
+            f"{path}&{_MARK}=1" if "?" in path else path,
+            writes=writes,
+            content=_MARK.encode(),
+        )
+
+    message = str(error.value)
+    assert _MARK not in message
+    assert "/" not in message
+    assert "pair" not in message.casefold()
+    assert "?" not in message
+    assert "v1" not in message
+
+
+# What the guard says to a path that is near the gamepads but does not start
+# like it: the rule of the gamepads does not catch these, and the table of routes
+# decides.
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("path", ["/api/v1/x/gamepad", "/api/v1/game-pad"])
+def test_the_paths_near_the_gamepads_are_not_caught_by_the_rule(
+    path: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match="not a route to use") as error:
+        _check("GET", path, writes=writes)
+
+    assert _REASON not in str(error.value)
+
+
+def test_the_gamepads_are_refused_if_they_were_routes_that_are_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pattern = transport._template_pattern("/api/v1/gamepad")
+    monkeypatch.setattr(transport, "_READ_ROUTES", (pattern,))
+    monkeypatch.setattr(transport, "_FORBIDDEN_WORDS", ())
+
+    for writes in (False, True):
+        with pytest.raises(RefusedRequestError, match=_REASON):
+            _check("GET", "/api/v1/gamepad", writes=writes)
+        with pytest.raises(RefusedRequestError, match=_REASON):
+            _check("GET", "/api/v1/gamepad?x=1", writes=writes)
+
+
+def test_the_gamepads_are_refused_if_they_were_routes_that_change(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    routes = (
+        ("POST", transport._template_pattern("/api/v1/gamepad/pair"), "F73"),
+        ("DELETE", transport._template_pattern("/api/v1/gamepad/{slot}"), "F74"),
+    )
+    monkeypatch.setattr(transport, "_WRITE_ROUTES", routes)
+    monkeypatch.setattr(transport, "_FORBIDDEN_WORDS", ())
+
+    with pytest.raises(RefusedRequestError, match=_REASON):
+        _check("POST", "/api/v1/gamepad/pair", writes=True)
+    with pytest.raises(RefusedRequestError, match=_REASON):
+        _check("DELETE", "/api/v1/gamepad/1", writes=True)
