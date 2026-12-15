@@ -21,3 +21,11 @@ def test_version_is_exported() -> None:
 def test_the_log_page_is_exported() -> None:
     assert "LogPage" in awtrixng.__all__
     assert awtrixng.LogPage.__module__ == "awtrixng.models.logs"
+
+
+def test_the_restore_names_are_exported() -> None:
+    for name in ("RestoreResult", "RestoreApplied", "RestoreRejectedError"):
+        assert name in awtrixng.__all__
+    assert awtrixng.RestoreResult.__module__ == "awtrixng.models.restore"
+    assert awtrixng.RestoreApplied.__module__ == "awtrixng.models.restore"
+    assert awtrixng.RestoreRejectedError.__module__ == "awtrixng.exceptions"

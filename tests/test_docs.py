@@ -90,7 +90,7 @@ from awtrixng._requests.icons import (
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.limits import LARGE_LIMIT, check_size, payload_too_large
 from awtrixng._requests.logs import get_logs
-from awtrixng._requests.maintenance import factory_reset_device
+from awtrixng._requests.maintenance import factory_reset_device, restore_backup
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.scripts import (
     delete_script_sound,
@@ -108,6 +108,7 @@ from awtrixng._requests.scripts import (
 from awtrixng._requests.settings import reset_settings, update_settings
 from awtrixng._resources.audio import read_source
 from awtrixng._resources.files import _read_source as read_file_source
+from awtrixng._resources.maintenance import _read_backup as read_backup
 from awtrixng._waiting import check_arguments
 
 _ROOT = Path(__file__).parent.parent
@@ -731,6 +732,39 @@ _CASES: list[_Case] = [
             lambda: factory_reset_device(confirm=_bad(1)),
             lambda: factory_reset_device(confirm=_bad("yes")),
             lambda: factory_reset_device(confirm=_bad(None)),
+        )
+    ),
+    *(
+        (
+            "`maintenance.restore()` without `confirm=True`",
+            call,
+            ConfirmationRequiredError,
+        )
+        for call in (
+            lambda: restore_backup(b"x", "backup.zip"),
+            lambda: restore_backup(b"x", "backup.zip", confirm=False),
+            lambda: restore_backup(b"x", "backup.zip", confirm=_bad(1)),
+            lambda: restore_backup(b"x", "backup.zip", confirm=_bad("yes")),
+            lambda: restore_backup(b"x", "backup.zip", confirm=_bad(None)),
+        )
+    ),
+    *(
+        (
+            "A `maintenance.restore` of a `backup` that is neither a path",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: read_backup(_bad(5)),
+            lambda: read_backup(_bad(None)),
+            lambda: read_backup(_bad(["a"])),
+            lambda: read_backup(Path()),
+            lambda: read_backup("a\nb.zip"),
+            lambda: read_backup('a"b.zip'),
+            lambda: read_backup("a\\b.zip"),
+            lambda: restore_backup(_bad("text"), "backup.zip", confirm=True),
+            lambda: restore_backup(b"x", "", confirm=True),
+            lambda: restore_backup(b"x", _bad(None), confirm=True),
         )
     ),
     # Radio stations.

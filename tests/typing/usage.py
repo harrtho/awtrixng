@@ -21,6 +21,7 @@ from awtrixng import (
     AudioGroupState,
     AudioState,
     AwtrixClient,
+    BadRequestError,
     BuiltinAppConfig,
     BuiltinAppField,
     Color,
@@ -58,6 +59,9 @@ from awtrixng import (
     RadioStation,
     RequestModel,
     ResponseModel,
+    RestoreApplied,
+    RestoreRejectedError,
+    RestoreResult,
     Screen,
     ScriptConfig,
     ScriptConfigField,
@@ -1222,6 +1226,59 @@ async def reset_the_async_clock_with_a_positional_confirmation(
 
 def reset_the_clock_with_a_number(clock: AwtrixClient) -> None:
     clock.maintenance.factory_reset(confirm=1)  # type: ignore[arg-type]
+
+
+def restore_a_backup(clock: AwtrixClient) -> None:
+    result = clock.maintenance.restore("backup.zip", confirm=True)
+    assert_type(result, RestoreResult)
+    assert_type(result.ok, bool)
+    assert_type(result.error, str | None)
+    assert_type(result.applied, RestoreApplied)
+    assert_type(result.applied.icons, int | None)
+    assert_type(result.applied.app_loop, int | None)
+    assert_type(result.warnings, list[str])
+    assert_type(
+        clock.maintenance.restore(Path("backup.zip"), confirm=True), RestoreResult
+    )
+    assert_type(clock.maintenance.restore(b"PK", confirm=True), RestoreResult)
+    assert_type(
+        clock.maintenance.restore(bytearray(b"PK"), confirm=True), RestoreResult
+    )
+    assert_type(
+        clock.maintenance.restore(memoryview(b"PK"), confirm=True), RestoreResult
+    )
+    assert_type(clock.maintenance.restore("backup.zip"), RestoreResult)
+
+
+async def restore_a_backup_on_the_async_clock(clock: AsyncAwtrixClient) -> None:
+    result = await clock.maintenance.restore("backup.zip", confirm=True)
+    assert_type(result, RestoreResult)
+    assert_type(result.applied.skipped, int | None)
+    assert_type(await clock.maintenance.restore(b"PK", confirm=True), RestoreResult)
+
+
+def read_why_a_backup_was_rejected(clock: AwtrixClient) -> None:
+    try:
+        clock.maintenance.restore("backup.zip", confirm=True)
+    except RestoreRejectedError as error:
+        assert_type(error.result, RestoreResult)
+        assert_type(error.status, int)
+        assert_type(error.message, str | None)
+    except BadRequestError:
+        pass
+
+
+def restore_a_backup_with_a_positional_confirmation(clock: AwtrixClient) -> None:
+    clock.maintenance.restore("backup.zip", True)  # type: ignore[call-arg]
+
+
+def restore_a_backup_with_a_number(clock: AwtrixClient) -> None:
+    clock.maintenance.restore("backup.zip", confirm=1)  # type: ignore[arg-type]
+
+
+def restore_a_backup_that_is_no_path_or_bytes(clock: AwtrixClient) -> None:
+    clock.maintenance.restore(5, confirm=True)  # type: ignore[arg-type]
+    clock.maintenance.restore(None, confirm=True)  # type: ignore[arg-type]
 
 
 def restart_the_clock(clock: AwtrixClient) -> None:
