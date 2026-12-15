@@ -1,7 +1,8 @@
-"""Tests that keep the UDP discovery away from the hardware tests.
+"""Tests that keep the discoveries away from the hardware tests.
 
-The discovery is a broadcast that reaches every clock of the network, so no
-hardware test may send it. Nothing here is sent anywhere.
+The UDP discovery is a broadcast and the mDNS discovery a multicast query, and
+both reach every host of the network, so no hardware test may send them. Nothing
+here is sent anywhere.
 """
 
 import ast
@@ -48,3 +49,12 @@ def test_no_hardware_module_reaches_the_discovery_by_name() -> None:
     for path in _modules():
         text = path.read_text(encoding="utf-8").lower()
         assert "discovery" not in text, path.name
+
+
+def test_no_hardware_module_mentions_the_mdns_discovery() -> None:
+    # The query of mDNS goes to the multicast group that every host reads, so it
+    # is kept away from the hardware tests like the broadcast of the UDP one.
+    for path in _modules():
+        text = path.read_text(encoding="utf-8").lower()
+        for word in ("zeroconf", "mdns", "discover_mdns", "_awtrixng._tcp"):
+            assert word not in text, (path.name, word)

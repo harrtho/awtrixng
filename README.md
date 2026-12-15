@@ -2018,6 +2018,9 @@ last column says where to read more.
 | A `timeout` of `discover()` or `discover_async()` that is no number, is not finite, is 0 or less, or is above 60 seconds, such as a `bool` | `ValueError` | A choice of this library: the call always waits the whole time, so a value that never ends or is above a minute is refused. | Finding a clock |
 | A `broadcast` of `discover()` or `discover_async()` that is no IPv4 address as text, such as a hostname or an IPv6 address | `ValueError` | A choice of this library: the discovery uses IPv4 only, and a name would be looked up by the system before the datagram went out. | Finding a clock |
 | A `request_port` or `reply_port` of `discover()` or `discover_async()` that is no integer from 1 to 65535, such as a `bool`, or the same number for both | `ValueError` | A choice of this library: both are ports of UDP, and the reply port is bound, so it cannot be the one that the request goes to. | Finding a clock |
+| A `timeout` of `discover_mdns()` or `discover_mdns_async()` that is no number, is not finite, is 0 or less, or is above 60 seconds, such as a `bool` | `ValueError` | A choice of this library: the call always waits the whole time, so a value that never ends or is above a minute is refused, before any zeroconf object is created. | Finding a clock by mDNS |
+| `discover_mdns()` called in a thread that already runs an event loop | `DiscoveryError` | A choice of this library: the blocking form needs an event loop of its own, so async code calls `discover_mdns_async()`. | Finding a clock by mDNS |
+| `discover_mdns()` or `discover_mdns_async()` without the package `zeroconf` | `ImportError` | A choice of this library: the package is optional, the error names `pip install "awtrixng[mdns]"`, and no zeroconf object is created before it is raised. | Finding a clock by mDNS |
 | **Radio stations** | | | |
 | `stations` of `audio.stations.replace` that is no `list` or `tuple`, such as a `str`, `bytes`, a mapping, a `set`, a generator or `None` | `ValueError` | A choice of this library: a text would be read as a list of letters, and a set or a generator has no order that can be told. | Audio state and radio stations |
 | An entry of `stations` that is no `RadioStation`, and a name or URL that is no `str`, `None` included | `ValueError` | awtrix-linux answered 422 for a missing, `null` or non-text name or URL, and for an entry that is no object. | Audio state and radio stations |
@@ -2850,6 +2853,12 @@ it is a broadcast that reaches every clock of the network, so no hardware test
 imports or sends it, and no agent or CI job runs it against a network. Its tests
 use the loopback address only, and a fixture of theirs fails any datagram to
 another address.
+
+The mDNS discovery (`awtrixng.discovery.discover_mdns`) is not one of them
+either: its query is sent to the multicast group of mDNS, which every host of the
+network reads, so no hardware test mentions or runs it, and no agent or CI job
+runs it against a network. Its tests replace zeroconf, and a fixture of the
+suite fails any test that starts the real one.
 
 The clients of these tests send through a transport that checks every request
 before a byte leaves the computer, whatever the options. It passes only the

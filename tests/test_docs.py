@@ -6,10 +6,12 @@ import builtins
 import inspect
 import math
 import re
+import sys
 from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from pydantic import BaseModel, ValidationError
@@ -25,6 +27,7 @@ from awtrixng import (
     Color,
     ConfirmationRequiredError,
     DeviceResource,
+    DiscoveryError,
     DisplayResource,
     DrawBitmap,
     DrawCommand,
@@ -116,7 +119,12 @@ from awtrixng._resources.files import _read_source as read_file_source
 from awtrixng._resources.maintenance import _read_backup as read_backup
 from awtrixng._resources.maintenance import _resolve_image as resolve_image
 from awtrixng._waiting import check_arguments
-from awtrixng.discovery import discover, discover_async
+from awtrixng.discovery import (
+    discover,
+    discover_async,
+    discover_mdns,
+    discover_mdns_async,
+)
 
 _ROOT = Path(__file__).parent.parent
 _README = (_ROOT / "README.md").read_text(encoding="utf-8")
@@ -132,6 +140,17 @@ def _remove(name: str, sounds: object) -> None:
 def _bad(value: object) -> Any:
     """Return a value that the type checker takes for any type."""
     return value
+
+
+async def _discover_mdns_in_a_loop() -> object:
+    """Call the blocking mDNS discovery from inside a running event loop."""
+    return discover_mdns(0.1)
+
+
+def _discover_mdns_without_zeroconf() -> object:
+    """Call the mDNS discovery while the package zeroconf cannot be imported."""
+    with patch.dict(sys.modules, {"zeroconf": None, "zeroconf.asyncio": None}):
+        return discover_mdns(0.1)
 
 
 _STATION = RadioStation(name="A", url="http://a.invalid/")
@@ -1466,6 +1485,30 @@ _CASES: list[_Case] = [
         "A `request_port` or `reply_port` of `discover()` or `discover_async()`",
         lambda: asyncio.run(discover_async(request_port=5000, reply_port=5000)),
         ValueError,
+    ),
+    *(
+        (
+            "A `timeout` of `discover_mdns()` or `discover_mdns_async()`",
+            call,
+            ValueError,
+        )
+        for call in (
+            *(
+                lambda value=value: discover_mdns(timeout=_bad(value))
+                for value in (0, -1, math.nan, math.inf, True, "2", 61, 10**400)
+            ),
+            lambda: asyncio.run(discover_mdns_async(timeout=_bad(0))),
+        )
+    ),
+    (
+        "`discover_mdns()` called in a thread that already runs an event loop",
+        lambda: asyncio.run(_discover_mdns_in_a_loop()),
+        DiscoveryError,
+    ),
+    (
+        "`discover_mdns()` or `discover_mdns_async()` without the package `zeroconf`",
+        lambda: _discover_mdns_without_zeroconf(),
+        ImportError,
     ),
     # Size.
     ("A request body of more than 2 MiB", _too_large, PayloadTooLargeError),

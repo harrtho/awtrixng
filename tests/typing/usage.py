@@ -96,7 +96,12 @@ from awtrixng import (
     WeekdayBarUpdate,
     icon_data_url,
 )
-from awtrixng.discovery import discover, discover_async
+from awtrixng.discovery import (
+    discover,
+    discover_async,
+    discover_mdns,
+    discover_mdns_async,
+)
 
 
 class Login(RequestModel):
@@ -2093,6 +2098,27 @@ async def find_clocks_without_blocking() -> list[DiscoveredClock]:
     return found
 
 
+def find_clocks_by_mdns() -> list[str]:
+    # Only checked by the type checker: it would send a multicast query.
+    found = discover_mdns()
+    assert_type(found, list[DiscoveredClock])
+    assert_type(found[0].id, str | None)
+    assert_type(discover_mdns(0.5), list[DiscoveredClock])
+    return [clock.hostname for clock in found]
+
+
+async def find_clocks_by_mdns_without_blocking() -> list[DiscoveredClock]:
+    found = await discover_mdns_async(timeout=1)
+    assert_type(found, list[DiscoveredClock])
+    return found
+
+
+def find_clocks_by_mdns_with_the_wrong_types() -> None:
+    discover_mdns("2")  # type: ignore[arg-type]
+    discover_mdns(2.0, "192.0.2.255")  # type: ignore[call-arg]
+    discover_mdns(interfaces=["192.0.2.1"])  # type: ignore[call-arg]
+
+
 def find_clocks_and_handle_the_error() -> None:
     try:
         discover()
@@ -2110,4 +2136,11 @@ def find_clocks_with_the_wrong_types() -> None:
 def build_a_clock_by_hand() -> DiscoveredClock:
     clock = DiscoveredClock(hostname="clock.example", address="192.0.2.10")
     assert_type(clock.port, int)
+    assert_type(clock.id, str | None)
     return clock
+
+
+def build_a_clock_with_an_id_by_hand() -> DiscoveredClock:
+    return DiscoveredClock(
+        hostname="clock.example", address="192.0.2.10", port=8080, id="0123456789ab"
+    )

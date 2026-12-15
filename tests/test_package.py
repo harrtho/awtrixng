@@ -48,3 +48,16 @@ def test_the_discovery_names_are_exported() -> None:
 def test_the_discovery_functions_are_not_exported_at_the_root() -> None:
     assert "discover" not in awtrixng.__all__
     assert "discover_async" not in awtrixng.__all__
+    assert "discover_mdns" not in awtrixng.__all__
+    assert "discover_mdns_async" not in awtrixng.__all__
+
+
+def test_the_discovery_module_lists_the_four_functions() -> None:
+    import awtrixng.discovery
+
+    assert {
+        "discover",
+        "discover_async",
+        "discover_mdns",
+        "discover_mdns_async",
+    } <= set(awtrixng.discovery.__all__)
