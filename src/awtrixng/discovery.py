@@ -4,7 +4,7 @@ import asyncio
 import ipaddress
 import socket
 import time
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any, Final
 
@@ -25,7 +25,14 @@ MAX_REPLY_BYTES: Final = 127
 MAX_RESULTS: Final = 256
 # The longest time that a call waits for answers, in seconds.
 MAX_TIMEOUT: Final = 60.0
+# The service that a clock advertises by mDNS, by the upstream description.
+MDNS_SERVICE: Final = "_awtrixng._tcp.local."
 _DEFAULT_WEB_PORT: Final = 80
+# The longest hostname that a service may carry: a label of a DNS name.
+_MAX_MDNS_HOSTNAME: Final = 63
+# The longest device id that is kept. A device id is 12 hexadecimal characters.
+_MAX_DEVICE_ID: Final = 32
+_LIMITED_BROADCAST: Final = ipaddress.IPv4Address("255.255.255.255")
 _MAX_PORT: Final = 65535
 
 
@@ -84,6 +91,110 @@ def _is_hostname(text: str) -> bool:
     the plain one. It is still text that anybody can send.
     """
     return bool(text) and ":" not in text and text.isprintable()
+
+
+def _txt_text(txt: Mapping[bytes, bytes | None], key: bytes) -> str | None:
+    """Return the value of an entry of the text record, or None if it is unusable."""
+    value = txt.get(key)
+    if not isinstance(value, bytes):
+        return None
+    try:
+        return value.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def _without_suffix(text: str, suffix: str) -> str:
+    """Return ``text`` without ``suffix``, which is found whatever its case."""
+    if text.lower().endswith(suffix):
+        return text[: -len(suffix)]
+    return text
+
+
+def _mdns_hostname(
+    txt: Mapping[bytes, bytes | None], server: str | None, instance: str
+) -> str | None:
+    """Pick the hostname of a service, or None if none of the sources will do.
+
+    The sources are, in this order, the ``name`` entry of the text record, the
+    target of the service without its final dot and its ``.local``, which is
+    found whatever its case, and the instance name without the service type,
+    which is all of the instance name and not only its first label. Each is
+    stripped of spaces and must be a hostname by ``_is_hostname``, at most 63
+    characters, and more than dots, so ``.`` is not a name.
+    """
+    candidates = [
+        _txt_text(txt, b"name"),
+        _without_suffix(server.removesuffix("."), ".local") if server else None,
+        _without_suffix(instance, "." + MDNS_SERVICE),
+    ]
+    for candidate in candidates:
+        if candidate is None:
+            continue
+        text = candidate.strip()
+        if _is_hostname(text) and len(text) <= _MAX_MDNS_HOSTNAME and text.strip("."):
+            return text
+    return None
+
+
+def _device_id(txt: Mapping[bytes, bytes | None]) -> str | None:
+    """Return the ``id`` entry if it is a short text of printable ASCII."""
+    text = _txt_text(txt, b"id")
+    if (
+        text is None
+        or not text
+        or len(text) > _MAX_DEVICE_ID
+        or not (text.isascii() and text.isprintable())
+    ):
+        return None
+    return text
+
+
+def _clock_from_service(
+    port: object,
+    addresses: Iterable[str],
+    txt: Mapping[bytes, bytes | None],
+    server: str | None,
+    instance: str,
+) -> list[DiscoveredClock]:
+    """Return one clock for each usable IPv4 address of a resolved service.
+
+    Nothing is returned if the port is not an integer from 1 to 65535 or no
+    hostname can be found. An address is dropped if it is not IPv4 text, or is
+    unspecified, a multicast address, a loopback address or the limited broadcast
+    address 255.255.255.255. Every entry of the
+    text record is optional and untrusted: an entry that is missing, not bytes or
+    not UTF-8 is ignored, and ``type`` is not read. The keys ``id`` and ``name``
+    are matched as lowercase text only, although RFC 6763 compares keys without
+    regard to case, which is the conservative reading of what upstream sends.
+    """
+    if (
+        isinstance(port, bool)
+        or not isinstance(port, int)
+        or not 1 <= port <= _MAX_PORT
+    ):
+        return []
+    hostname = _mdns_hostname(txt, server, instance)
+    if hostname is None:
+        return []
+    device_id = _device_id(txt)
+    clocks: list[DiscoveredClock] = []
+    for text in addresses:
+        if not isinstance(text, str):
+            continue
+        try:
+            address = ipaddress.IPv4Address(text)
+        except ValueError:
+            continue
+        if (
+            address.is_unspecified
+            or address.is_multicast
+            or address.is_loopback
+            or address == _LIMITED_BROADCAST
+        ):
+            continue
+        clocks.append(DiscoveredClock(hostname, str(address), port, device_id))
+    return clocks
 
 
 def _parse_reply(data: bytes) -> tuple[str, int] | None:
