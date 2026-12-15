@@ -2043,3 +2043,30 @@ def a_system_update_with_a_wrong_panel_word() -> SystemUpdate:
 
 def a_system_update_with_an_unknown_field() -> SystemUpdate:
     return SystemUpdate(wifiPas="x")  # type: ignore[call-arg]
+
+
+def set_up_a_new_clock(clock: AwtrixClient) -> None:
+    assert_type(clock.system.configure_wifi("net-a", "text"), None)
+    clock.system.configure_wifi("net-a", SecretStr("text"), hostname="kitchen")
+    clock.system.configure_wifi("net-a", None, reboot=False)
+
+
+async def set_up_a_new_clock_with_the_async_client(clock: AsyncAwtrixClient) -> None:
+    assert_type(await clock.system.configure_wifi("net-a", "text"), None)
+    await clock.system.configure_wifi("net-a", None, hostname="kitchen", reboot=False)
+
+
+def set_up_a_new_clock_without_a_password(clock: AwtrixClient) -> None:
+    clock.system.configure_wifi("net-a")  # type: ignore[call-arg]
+
+
+def set_up_a_new_clock_with_a_hostname_by_position(clock: AwtrixClient) -> None:
+    clock.system.configure_wifi("net-a", None, "kitchen")  # type: ignore[call-arg]
+
+
+def set_up_a_new_clock_with_a_number_as_the_password(clock: AwtrixClient) -> None:
+    clock.system.configure_wifi("net-a", 5)  # type: ignore[arg-type]
+
+
+def set_up_a_new_clock_with_a_text_as_the_reboot(clock: AwtrixClient) -> None:
+    clock.system.configure_wifi("net-a", None, reboot="yes")  # type: ignore[arg-type]
