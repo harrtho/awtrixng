@@ -1375,6 +1375,22 @@ def test_forwarded_icons_leave_out_what_is_not_given() -> None:
     ) == {"icon": "lamp", "iconMode": "fixed", "icons": [{"icon": "door"}]}
 
 
+def test_payload_layout_is_sent() -> None:
+    sent = [_wire_dump(payload) for payload in usage.payload_layout()]
+
+    assert sent[0]["durationMs"] == 3000
+    assert sent[0]["repeat"] == 2
+    assert sent[0]["layout"] == sent[1]["layout"]
+    assert sent[1]["layout"]["version"] == 1
+    assert [r["id"] for r in sent[1]["layout"]["regions"]] == ["title", "chart"]
+    assert sent[1]["layout"]["regions"][1]["chart"] == {
+        "values": [1, 2, 3],
+        "type": "bar",
+        "min": 0,
+        "max": 5,
+    }
+
+
 def test_payload_charts_are_sent() -> None:
     sent = [_wire_dump(payload) for payload in usage.payload_charts()]
 

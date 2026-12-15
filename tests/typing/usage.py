@@ -46,6 +46,10 @@ from awtrixng import (
     Hsv,
     IconMode,
     IconOrigin,
+    Layout,
+    LayoutBox,
+    LayoutChart,
+    LayoutRegion,
     LogPage,
     Melody,
     MelodyList,
@@ -1689,6 +1693,24 @@ def payload_icons() -> list[Payload]:
         Payload(icons=[]),
         assigned,
     ]
+
+
+def payload_layout() -> list[Payload]:
+    box = LayoutBox(x=0, y=0, width=26, height=16)
+    regions: Sequence[LayoutRegion] = (
+        LayoutRegion(id="title", box=box, text="Hi", color="palette", palette="Ocean"),
+        LayoutRegion(
+            id="chart",
+            box=LayoutBox(x=26, y=0, width=26, height=16),
+            chart=LayoutChart(values=[1, 2, 3], type="bar", min=0, max=5),
+        ),
+    )
+    layout = Layout(regions=regions, effect="Plasma", effect_speed=2)
+    assert_type(layout.regions, Sequence[LayoutRegion])
+    assert_type(layout.version, Literal[1])
+    assigned = Payload()
+    assigned.layout = layout
+    return [Payload(layout=layout, duration_ms=3000, repeat=2), assigned]
 
 
 def payload_data_url(path: Path, data: bytes) -> list[Payload]:
