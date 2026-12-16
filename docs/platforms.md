@@ -5,8 +5,49 @@ its platform in `client.device.capabilities().platform.id`: `esp32`, `esp32s3`,
 `tc002` or `linux`.
 
 This page records what has been observed. `linux` was observed in a container.
-Of the clocks, a TC001 and a TC002 were only read, with `GET` requests, for the
-screen capture; nothing else has been checked on a clock.
+On a TC001 and a TC002, the owner reported that the hardware tests passed, on
+2026-12-07, 2026-12-09 and, for six tests that only read, 2026-12-13; the
+sections of the two clocks below give the details. Nothing of version 0.6.0 was
+seen on a clock.
+
+## Which platform offers what
+
+The table lists the features of version 0.6.0 that depend on the platform or on a
+capability flag of the clock. The numbers in the first column are the feature
+numbers of [`feature-specification.md`](../feature-specification.md). A cell says
+what the library does for that platform before it sends anything: "yes" means
+that the platform is not refused, "refused" that `UnsupportedFeatureError` is
+raised, and "flag" that the library does not look at the platform and asks only
+whether the clock reports the capability flag of the row. Whether a real clock of
+a platform reports the flag is not recorded here unless the last column says so.
+A platform that is not known is let through where the platform is checked.
+
+Every row except layouts and the audio clip is experimental: the routes follow
+the upstream description and may still change. The column "Seen" says where a
+row was seen: on `awtrix-linux`, "not seen" if no clock or container answered
+it, and "upstream description" for what the library relies on without having
+seen it. Nothing in the table was seen on a TC001 or a TC002.
+
+| Features | Subject | esp32 | esp32s3 | tc002 | linux | Needs | Experimental | Seen |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| F35 | Audio clip, makes a noise | flag | flag | flag | flag | flag `audio.clip` | no | `awtrix-linux` answered 503, as it has no audio; the playing is the upstream description |
+| Layouts | Layout in a pushed app and a notification | refused | refused | yes | yes | platform `tc002` or `linux`, a choice of this library | no | `awtrix-linux` only |
+| F70 | Script host status | yes | yes | refused | yes | platform `esp32`, `esp32s3` or `linux` | yes | `awtrix-linux` only |
+| F72 | Gamepad state | flag | flag | flag | flag | flag `gamepad` | yes | `awtrix-linux` only |
+| F73, F74 | Gamepad pairing and forgetting | flag | flag | flag | flag | flags `gamepad` and `ble` | yes | not seen, as `awtrix-linux` reports no `ble` |
+| F77 to F79 | MQTT trust | flag | flag | flag | flag | flag `mqttTls` | yes | `awtrix-linux` only; the upstream pages mark it for the `tc002` |
+| F80 to F82 | Voice assistant | flag | flag | flag | flag | flag `voice`; F81 and F82 also `allow_web_ui_routes` | yes | not seen |
+| F83 to F85 | Speech voice | refused | refused | yes | refused | platform `tc002`, no flag | yes | not seen |
+| F86, F87 | Activation | flag | flag | flag | flag | flag `activation` | yes | not seen; a plain `awtrix-linux` container answered 404 |
+| F88 to F93 | Script sign-in | flag | flag | flag | flag | flag `oauth`; F90 to F93 also `allow_web_ui_routes` | yes | `awtrix-linux` only |
+| F94 to F97 | API keys | flag | flag | flag | flag | flag `secret`; F96 and F97 also `allow_web_ui_routes` | yes | `awtrix-linux` only |
+| F71 | Actions of the script host | not implemented | not implemented | not implemented | not implemented | | | not seen |
+| F75, F76 | Virtual gamepad of a phone | not implemented | not implemented | not implemented | not implemented | | | not seen |
+
+The routes of F71, F75 and F76 are left out of the package on purpose. The hardware
+transport of the tests refuses the paths of the script host, the gamepads, the
+MQTT trust, the voice assistant, the speech voice, the activation, the sign-ins,
+the API keys and the audio clip.
 
 ## awtrix-linux
 
@@ -4100,6 +4141,12 @@ Still to check by hand on this clock, which no test has done yet:
   tests of the audio, the files and the icons"; the stations are refused locally
   on this platform with `UnsupportedFeatureError`, which was seen with mock data
   only;
+- the status of the script host (`script_host.status`), which the library lets
+  through for this platform, and the flags of the gamepad, the MQTT trust, the
+  voice assistant, the activation, the sign-in and the API keys, which nothing
+  has read from this clock;
+- the audio clip (take care, it makes a noise), if the clock reports the flag
+  `audio.clip`;
 - the sound, as far as the capabilities say that the clock has audio (take care,
   it can be loud).
 
@@ -4168,6 +4215,12 @@ Still to check by hand on this clock, which no test has done yet:
 - the reads of phase 4 and the calls of the audio, the melodies, the MP3 files,
   the files and the icons, apart from the six read tests, see "Hardware read
   tests of the audio, the files and the icons";
+- the layouts, which the library lets through for this platform and which
+  nothing has shown on this clock;
+- the audio clip (take care, it makes a noise), the gamepads, the MQTT trust, the
+  voice assistant, the speech voice, the activation, the sign-ins and the API
+  keys, which were seen on `awtrix-linux` at most, and not at all for the voice
+  assistant, the speech voice and the activation;
 - the sound, as far as the capabilities say that the clock has audio (take care,
   it can be loud).
 
