@@ -18,6 +18,7 @@ from tests.hardware.transport import (
     SafeTransport,
     check_request,
 )
+from tests.pems import CA
 from tests.routes import ROUTES
 
 _HOST = "http://clock.invalid"
@@ -190,11 +191,36 @@ def test_the_state_is_decided_on_by_the_rule_of_the_mqtt_trust() -> None:
     assert "F77" not in REFUSED_FEATURES | REVERSIBLE_FEATURES
 
 
+@pytest.mark.parametrize("feature", ["F78", "F79"])
+def test_a_change_of_the_mqtt_trust_is_refused_with_every_option(
+    feature: str,
+) -> None:
+    assert feature in REFUSED_FEATURES
+    assert feature not in REVERSIBLE_FEATURES | NEVER_READ_FEATURES
+    assert feature not in {name for _, _, name in transport._WRITE_ROUTES}
+
+
 def test_the_state_of_the_mqtt_trust_is_one_route_of_the_table() -> None:
     routes = [route for route in ROUTES if route.feature == "F77"]
 
     assert [(route.method, route.path) for route in routes] == [
         ("GET", "/api/v1/mqtt/tls")
+    ]
+
+
+def test_uploading_the_authority_is_one_route_of_the_table() -> None:
+    routes = [route for route in ROUTES if route.feature == "F78"]
+
+    assert [(route.method, route.path) for route in routes] == [
+        ("PUT", "/api/v1/mqtt/tls/ca")
+    ]
+
+
+def test_deleting_the_authority_is_one_route_of_the_table() -> None:
+    routes = [route for route in ROUTES if route.feature == "F79"]
+
+    assert [(route.method, route.path) for route in routes] == [
+        ("DELETE", "/api/v1/mqtt/tls/ca")
     ]
 
 
@@ -249,6 +275,73 @@ async def test_no_mqtt_trust_state_call_reaches_the_transport_with_the_async_cli
     ) as client:
         with pytest.raises(RefusedRequestError, match=_REASON) as error:
             await client.mqtt_tls.state()
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "/" not in str(error.value)
+    assert "?" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_upload_of_the_authority_reaches_the_transport_below(writes: bool) -> None:
+    inner = _OnlyCapabilities()
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(inner, writes=writes)
+        ) as client,
+        pytest.raises(RefusedRequestError, match=_REASON) as error,
+    ):
+        client.mqtt_tls.set_ca(CA)
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "/" not in str(error.value)
+    assert "BEGIN" not in str(error.value)
+    assert "certificate" not in str(error.value).casefold()
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_upload_of_the_authority_reaches_the_transport_with_the_async_client(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    async with AsyncAwtrixClient(
+        "clock.invalid", transport=SafeAsyncTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_REASON) as error:
+            await client.mqtt_tls.set_ca(CA)
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "/" not in str(error.value)
+    assert "BEGIN" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_deletion_of_the_authority_reaches_the_transport_below(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(inner, writes=writes)
+        ) as client,
+        pytest.raises(RefusedRequestError, match=_REASON) as error,
+    ):
+        client.mqtt_tls.delete_ca()
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "/" not in str(error.value)
+    assert "?" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_deletion_of_the_authority_reaches_the_transport_with_the_async_client(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    async with AsyncAwtrixClient(
+        "clock.invalid", transport=SafeAsyncTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_REASON) as error:
+            await client.mqtt_tls.delete_ca()
 
     assert inner.paths == [_CAPABILITIES]
     assert "/" not in str(error.value)
