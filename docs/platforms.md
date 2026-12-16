@@ -3080,6 +3080,43 @@ library sends them only for a client with `allow_web_ui_routes=True`.
 - Not seen: any of this on a TC001 or a TC002, and what a clock with another
   firmware answers.
 
+#### Speech voice
+
+Seen on `awtrix-linux` 1.3.0 in containers of their own, and checked by
+`tests/integration/test_speech.py`. Nothing here was seen on a TC001, an ESP32 or
+a TC002. By the upstream description the route `/api/v1/speech/voice` is for the
+platform `tc002` and exists only on a clock with a speaker, which answers 404
+without one. The library sends `speech.voice()`, `speech.upload_voice()` and
+`speech.delete_voice()` to the platform `tc002` and to a platform that it does not
+know, and raises `UnsupportedFeatureError` for `esp32`, `esp32s3` and `linux`. No
+capability flag is asked for.
+
+- The capabilities of a plain container named the platform `linux`, had
+  `audio.speech` as `false` and had no other key for a speech voice.
+- `GET`, `PUT`, `DELETE` and a `POST` with a multipart file in a field `voice`
+  called `voice.atts`, and a `POST` with a raw body of type
+  `application/octet-stream`, were answered with 404, the code `notFound` and the
+  message `unknown route`. The test asserts the code only.
+- The three calls of the library raised `UnsupportedFeatureError` and sent only the
+  request for the capabilities.
+- The tests also read the capabilities with the platform id replaced by `tc002`,
+  which is a change of the answer by the test and not an observation of a TC002.
+  The calls were then sent once each and answered with 404, which the library
+  raised as `NotFoundError`.
+- A container that was started with `--board tc002`, a socket pair in place of the
+  speaker helper and the built-in voice pack of the upstream source stopped at
+  once with the message
+  `Display startup failed: open TC002 SPI: No such file or directory`. The answers
+  of the route were therefore not seen on `awtrix-linux` either.
+- Upstream description only, and not seen: the answer with `name`, `language`,
+  `version`, `bytes`, `uploaded` and `maxBytes` (2000000), a `name` of `null` and
+  only `maxBytes` without a pack, a body of at most 2 MiB as multipart or raw, a
+  pack of 1 to 2000000 bytes whose `pack.info` has a `name` and a `language` of at
+  most 64 bytes each, the answers 400 `validationFailed` with a message, 413 and
+  507, a delete that also answers 200 when nothing was uploaded, the storage of the
+  pack in the private folder of the clock where it stays across restarts and
+  updates, and the new voice from the next speech on.
+
 ### Observed by hand
 
 No test checks the following.

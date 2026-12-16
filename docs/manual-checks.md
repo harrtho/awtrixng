@@ -3,8 +3,8 @@
 This page is a checklist for the owner of a TC001 and a TC002 who wants to run
 the read-only steps of the system configuration, the Wi-Fi scan, the log, the
 status of the script host, the MQTT trust and the discovery by hand, one reboot
-and, on a TC002, the steps of the gamepad that change the clock. It is not run by
-any test, agent or CI job.
+and, on a TC002, the steps of the gamepad and of the speech voice that change the
+clock. It is not run by any test, agent or CI job.
 *Upstream* is the documentation of the firmware.
 
 Nothing on this page was seen on a TC001 or a TC002. What each step is expected
@@ -17,10 +17,10 @@ in [platforms.md](platforms.md).
 - No agent and no CI job runs any step of this page. A person runs each one, with
   the clock in sight.
 - The hardware transport of the hardware tests refuses the system configuration,
-  the Wi-Fi scan, the log, the script host, the gamepads, the MQTT trust and the
-  device routes with every option, and that is intended. These steps are run by
-  hand with an ordinary `AwtrixClient` in a session of Python, outside
-  `tests/hardware` and outside its guard, one clock at a time.
+  the Wi-Fi scan, the log, the script host, the gamepads, the MQTT trust, the
+  speech voice and the device routes with every option, and that is intended.
+  These steps are run by hand with an ordinary `AwtrixClient` in a session of
+  Python, outside `tests/hardware` and outside its guard, one clock at a time.
 - Never run a factory reset, a firmware upload, a restore or a change of the system
   configuration from automation. This page contains none of them. The steps of the
   gamepad change the pairing of the clock and are run by hand only. The upload
@@ -165,6 +165,47 @@ stops the MQTT connection until another one is uploaded or the CA is deleted, an
 clock never returns what was uploaded, so the earlier state cannot be read back. No
 manual hardware test of either has been run, and no step on this page uploads or
 deletes a CA.
+
+## Speech voice
+
+**These steps make a noise and change the voice of the clock.** They are run by hand
+on a TC002 that has a speaker, never by an agent, a test or a CI job, and never with
+`pytest --hardware`. The hardware transport refuses every request to a path that
+starts with `/api/v1/speech`, with every option, so the steps use an ordinary
+`AwtrixClient` in a session of Python, outside `tests/hardware`. By the upstream
+description the route exists on a clock with a speaker only, and an uploaded pack
+replaces an uploaded one that is already there, so the steps are run on a clock
+that holds no pack of a person, or with a copy of the pack that is kept elsewhere.
+
+What is expected comes from the upstream description only. A plain `awtrix-linux`
+container answered 404 to the route, and a container with the board `tc002` did not
+start there, so nothing of the answers was seen, and nothing was seen on a TC002.
+
+14. The platform check. Note `device.capabilities().platform.id` of the TC002. The
+    library sends the speech calls to the platform `tc002` and to a platform that it
+    does not know, and raises `UnsupportedFeatureError` for `esp32`, `esp32s3` and
+    `linux`. If the id differs from `tc002`, the check of the library is wrong for
+    that clock and the steps below are not run.
+15. `speech.voice()`. By the upstream description the answer holds `name`,
+    `language`, `version`, `size_bytes`, `uploaded` and `max_bytes` (2000000), or
+    only `max_bytes` with a `name` of `None` if there is no pack. Note whether
+    `uploaded` was `False` (the built-in pack), the language, the version and the
+    size. `NotFoundError` is expected on a clock without a speaker. Note which was
+    raised.
+16. `speech.upload_voice()` with a pack that is known to be good, such as the
+    built-in pack of the firmware, kept as a file. By the upstream description the
+    answer describes the new pack with `uploaded` as `True`, and the clock speaks
+    with it from the next speech on. Note the answer, then read `speech.voice()`
+    again and note whether it agrees. A pack of more than 2000000 bytes, an empty
+    file and a file that is no pack are not uploaded by this step.
+17. Make the clock speak a short text, for example with a script or an app that
+    does so, and note whether the voice that spoke was the uploaded one. This
+    makes a noise, and it is done with the clock in sight.
+18. `speech.delete_voice()`. By the upstream description the clock removes the
+    uploaded pack and loads the built-in one, and the answer shows `uploaded` as
+    `False`. Note the answer, make the clock speak again and note whether the
+    built-in voice came back. Calling `delete_voice()` a second time is expected to
+    answer 200 again; note whether it did.
 
 ## Web UI routes
 

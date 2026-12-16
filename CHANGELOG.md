@@ -321,7 +321,12 @@ All notable changes to this package are listed here. The format follows
   the voice. The sentence about the hardware tests in the README, in
   `docs/platforms.md` and in `docs/releasing.md` names the speech voice, and a
   test keeps it on the three pages.
-- The row of the route in the table of routes of `docs/platforms.md`.
+- The section Speech voice (experimental) in the README, the rows of the table
+  under Inputs that the library refuses, the rows of the routes and the notes of
+  the probe of `awtrix-linux` in `docs/platforms.md`, and a by-hand check on a
+  TC002 in `docs/manual-checks.md` that includes the platform id. A container with
+  the board `tc002` did not start without a display device, so the answers of the
+  route were not seen.
 
 ### Changed
 

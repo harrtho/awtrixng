@@ -3199,6 +3199,78 @@ and the code `notFound`. Nothing else about the voice assistant was seen, and
 nothing on a TC002. The hardware transport refuses every request to a path that
 starts with `/api/v1/voice`, with every option.
 
+### Speech voice (experimental)
+
+**EXPERIMENTAL.** `speech.voice()` reads the voice pack that the clock speaks
+with, `speech.upload_voice(source)` replaces it with a pack of your own, and
+`speech.delete_voice()` removes the uploaded pack so that the built-in one is used
+again. All three return a `SpeechVoice`. The routes and their answers follow the
+upstream description, were not seen on a TC002, and may still change.
+
+```python
+from pathlib import Path
+
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    voice = clock.speech.voice()  # SpeechVoice
+    voice.name, voice.language, voice.version  # None when there is no pack
+    voice.uploaded  # False for the built-in pack
+    voice.max_bytes  # the largest pack that the clock takes
+    clock.speech.upload_voice(Path("voice.atts"))  # a path, or the bytes of a pack
+    clock.speech.delete_voice()  # the built-in pack again
+```
+
+`name` and `max_bytes` are always part of a `SpeechVoice`, and `name` is `None`
+when the clock has no pack, in which case the clock gives only `max_bytes` by the
+upstream description. `language`, `version`, `size_bytes` and `uploaded` are `None`
+when the clock leaves them out; nothing is filled in for them, and a `version` of
+`""` is kept. An answer that cannot be read raises `InvalidResponseError` with a
+message that shows no value.
+
+`upload_voice` takes a path (`str` or `os.PathLike`) or the pack itself as
+`bytes`, `bytearray` or `memoryview`; a `str` is always a path, never the content.
+The pack is sent as a multipart file in the field `voice`, with the file name
+`"voice.atts"`, and nothing about its content is checked here. A body of more than
+2 MiB, counted with its multipart framing, raises `PayloadTooLargeError` before it
+is sent, and a file is read for at most one byte more than that. By the upstream
+description the clock takes a pack of 1 to 2000000 bytes and a request of at most
+2 MiB, so the limit that `max_bytes` reports is the one that counts. The body is
+built in memory, so a pack read from a path or `bytes` is held twice, and a
+`bytearray` or `memoryview` three times, which is up to about 2 MiB for each copy.
+`ValueError` is raised for empty data, a `memoryview` that is not one-dimensional
+and a source of another type, with a message that shows neither the path nor the
+data. A missing file raises `FileNotFoundError`.
+
+By the upstream description a pack that the clock cannot read is answered with 400,
+the code `validationFailed` and a message that says why (`BadRequestError`), a body
+that is too large with 413 (`PayloadTooLargeError`), and a pack that does not fit in
+the storage with 507 (`InsufficientStorageError`); 500 (`ApiError`) means that the
+clock could not store or remove the file. A busy clock (503) is asked again with the
+same bytes. A request that times out is never asked again, and the pack may have
+been stored all the same. The longer `upload_timeout` of the client applies.
+
+No confirmation is asked for. By the upstream description an uploaded pack replaces
+an uploaded one that is already there, the new voice speaks from the next speech
+on, and `delete_voice()` also answers 200 when nothing was uploaded, so that it
+can be repeated. The pack is kept by the clock across restarts and updates. The
+calls do not speak.
+
+The platform of the clock must be `tc002`: `UnsupportedFeatureError` is raised
+before the request is sent for `esp32`, `esp32s3` and `linux`, and a platform that
+is not known sends the request. No capability flag is asked for, as the clock
+reports none for it. By the upstream description the route exists only on a clock
+with a speaker, and the clock answers 404 without one, which raises
+`NotFoundError`.
+
+A plain `awtrix-linux` container reported the platform `linux`, and a `GET`, a
+`PUT`, a `DELETE` and a `POST`, the last with a multipart or a raw body, were
+answered with 404 and the code `notFound`. A container that was started with the
+board `tc002` stopped at once with the message "Display startup failed: open TC002
+SPI: No such file or directory". Nothing else about the speech voice was seen, and
+nothing on a TC002. The hardware transport refuses every request to a path that
+starts with `/api/v1/speech`, with every option.
+
 ### Waiting until the clock is online
 
 `device.wait_until_online()` polls `GET /version` until the clock answers, and
