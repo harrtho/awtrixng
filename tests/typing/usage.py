@@ -1655,6 +1655,18 @@ def read_one_sign_in_with_a_number(clock: AwtrixClient) -> None:
     clock.oauth.get(1)  # type: ignore[arg-type]
 
 
+def sign_a_script_out(clock: AwtrixClient) -> None:
+    assert_type(clock.oauth.sign_out("script"), None)
+
+
+async def sign_a_script_out_of_the_async_clock(clock: AsyncAwtrixClient) -> None:
+    assert_type(await clock.oauth.sign_out("script"), None)
+
+
+def sign_a_script_out_with_a_number(clock: AwtrixClient) -> None:
+    clock.oauth.sign_out(1)  # type: ignore[arg-type]
+
+
 def list_the_sign_ins_with_an_argument(clock: AwtrixClient) -> None:
     clock.oauth.list(1)  # type: ignore[call-arg]
 

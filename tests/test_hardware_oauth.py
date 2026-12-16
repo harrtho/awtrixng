@@ -6,7 +6,7 @@ Nothing here opens a socket.
 import httpx
 import pytest
 
-from awtrixng import AsyncAwtrixClient, AwtrixClient
+from awtrixng import AsyncAwtrixClient, AwtrixClient, WebUiRoutesDisabledError
 from tests.answers import TC002_CAPABILITIES
 from tests.hardware import transport
 from tests.hardware.transport import (
@@ -77,6 +77,7 @@ _SPELLINGS = [
 _PATH = "/api/v1/oauth"
 _CAPABILITIES = "/api/v1/capabilities"
 _REASON = "the script sign-ins are never read or changed"
+_WEB_UI_REASON = "the routes of the web UI are never used"
 
 
 def _check(
@@ -327,3 +328,84 @@ async def test_no_read_of_one_sign_in_reaches_the_transport_with_the_async_clien
     assert inner.paths == [_CAPABILITIES]
     assert "script-a" not in str(error.value)
     assert "/" not in str(error.value)
+
+
+def test_signing_out_is_refused_with_every_option_and_is_no_other_route() -> None:
+    assert "F93" in REFUSED_FEATURES
+    assert "F93" not in REVERSIBLE_FEATURES | NEVER_READ_FEATURES
+    assert "F93" not in {feature for _, _, feature in transport._WRITE_ROUTES}
+
+
+def test_signing_out_is_one_route_of_the_table() -> None:
+    routes = [route for route in ROUTES if route.feature == "F93"]
+
+    assert [(route.method, route.path) for route in routes] == [
+        ("DELETE", f"{_PATH}/{{name}}")
+    ]
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("option", [True, False])
+def test_signing_out_is_refused_with_and_without_the_headers_of_the_web_ui(
+    option: bool, writes: bool
+) -> None:
+    headers = {"X-Awtrix-OAuth": "1", "Origin": _HOST} if option else None
+
+    with pytest.raises(RefusedRequestError) as error:
+        _check("DELETE", f"{_PATH}/name", writes=writes, headers=headers)
+
+    assert str(error.value) in {
+        f"DELETE: refused, {_REASON}",
+        f"DELETE: refused, {_WEB_UI_REASON}",
+    }
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_sign_out_reaches_the_transport_below(writes: bool) -> None:
+    inner = _OnlyCapabilities()
+    with (
+        AwtrixClient(
+            "clock.invalid",
+            transport=SafeTransport(inner, writes=writes),
+            allow_web_ui_routes=True,
+        ) as client,
+        pytest.raises(RefusedRequestError, match=_WEB_UI_REASON) as error,
+    ):
+        client.oauth.sign_out("script-a")
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "script-a" not in str(error.value)
+    assert "/" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_sign_out_reaches_the_transport_with_the_async_client(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    async with AsyncAwtrixClient(
+        "clock.invalid",
+        transport=SafeAsyncTransport(inner, writes=writes),
+        allow_web_ui_routes=True,
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_WEB_UI_REASON) as error:
+            await client.oauth.sign_out("script-a")
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "script-a" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_a_client_without_the_option_does_not_even_read_the_capabilities(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(inner, writes=writes)
+        ) as client,
+        pytest.raises(WebUiRoutesDisabledError),
+    ):
+        client.oauth.sign_out("script-a")
+
+    assert inner.paths == []

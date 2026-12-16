@@ -16,8 +16,8 @@ All notable changes to this package are listed here. The format follows
   `1` and an `Origin` header that is `http://` and the address of the clock, built
   from the host and the port, as awtrix-linux took them in the checks. Without the
   option such an operation raises `WebUiRoutesDisabledError` before anything is
-  sent, also before the capabilities are read. `voice.update` and `voice.start`
-  need the option. The hardware tests refuse every request that has an `Origin`
+  sent, also before the capabilities are read. `voice.update`, `voice.start` and
+  `oauth.sign_out` need the option. The hardware tests refuse every request that has an `Origin`
   header or a header that starts with `x-awtrix-`, with every option.
 
 #### Layouts
@@ -402,7 +402,21 @@ All notable changes to this package are listed here. The format follows
   `NotFoundError`; a line that could not be used was answered with 200 and
   `invalid`, with `provider` and `scope` empty. A `NotFoundError` makes the next
   call read the capabilities again.
-- The rows of the two routes in the table of routes of `docs/platforms.md`.
+- `oauth.sign_out(name)` on both clients signs a script out and returns nothing.
+  By the upstream description it clears the tokens and a sign-in that is pending,
+  keeps the client ID and the client secret, and answers `{"ok": true}` also when
+  nothing was signed in. The route acts like the web UI, so the call needs
+  `allow_web_ui_routes=True` and raises `WebUiRoutesDisabledError` before anything
+  is sent without it; the marker header is `X-Awtrix-OAuth`. No confirmation is
+  asked for, and the docstring and the README say that the tokens cannot be
+  brought back without a new sign-in at the provider. On `awtrix-linux` the answer
+  was 200 and `{"ok": true}`, also when nothing was signed in and for a line that
+  could not be used, the client ID and the flag of a saved secret were still
+  there, and a sign-in that was started could no longer be finished. Without the
+  header or the `Origin` header the answer was 403 with the code `forbiddenOrigin`,
+  and for a name without a line 404 came first.
+- The rows of the three routes in the table of routes of `docs/platforms.md`.
+- The rows of the table under Inputs that the library refuses in the README.
 
 ### Changed
 

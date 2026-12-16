@@ -346,6 +346,9 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # the client IDs: it is refused by the rule for the script sign-ins, with every option,
 # and is in neither of the two sets. F89 reads one of them, with the host of the provider
 # and the client ID, and is decided in the same way.
+# F93 signs a script out, which clears the tokens that a login at the provider gave: it
+# acts like the web UI and is refused with every option, whatever its method, body or
+# query, by the same rule.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
@@ -389,6 +392,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F84",
         "F85",
         "F87",
+        "F93",
     }
 )
 # The features that only read, and that no request may ever reach: each is

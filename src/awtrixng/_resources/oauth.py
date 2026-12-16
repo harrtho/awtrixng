@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.oauth import get_sign_in, list_sign_ins
+from awtrixng._requests.oauth import get_sign_in, list_sign_ins, sign_out
 from awtrixng.models.oauth import OAuthList, OAuthStatus
 
 if TYPE_CHECKING:
@@ -85,6 +85,54 @@ class OAuthResource:
         """
         return self._client._send(get_sign_in(name))
 
+    def sign_out(self, name: str) -> None:
+        """Sign the script ``name`` out, and drop a sign-in that was started.
+
+        EXPERIMENTAL: the routes follow the upstream description, were seen on
+        awtrix-linux only, and may still change.
+
+        By the upstream description the tokens and a sign-in that is pending are
+        cleared, while the client ID and the client secret are kept, and the
+        clock answers ``{"ok": true}`` also when nothing was signed in, so that
+        the call can be repeated. Nothing is returned. Nothing here asks for a
+        confirmation: ``allow_web_ui_routes=True`` is the decision, and the
+        tokens that are cleared cannot be brought back without a new sign-in at
+        the provider.
+
+        The route acts like the web UI of the clock. The client must have been
+        created with ``allow_web_ui_routes=True``, otherwise
+        ``WebUiRoutesDisabledError`` is raised before anything is sent, also
+        before the capabilities are read. The request then carries the header
+        ``X-Awtrix-OAuth: 1`` and an ``Origin`` header that names the clock as
+        the client was given it. The clock answers 403 (``ForbiddenError``, code
+        ``forbiddenOrigin``) if the ``Origin`` header does not name the address
+        that the request was sent to as text, which a client behind a proxy or
+        with another spelling of the host can cause.
+
+        ``name`` must follow the rule of the name of an app: 1 to 32 letters,
+        digits, underscores or hyphens, and none of ``active``, ``next``,
+        ``previous`` and ``order``. ``ValueError`` is raised for any other name,
+        before anything is sent; the message never holds the name, except one of
+        the four reserved words.
+
+        The clock must report the capability flag ``oauth``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. No
+        platform is named. A script that does not exist and a script without an
+        ``@oauth`` line are answered alike with 404 (``NotFoundError``), which
+        makes the next call read the capabilities again. ``AuthenticationError``
+        is raised for a wrong login, and a busy clock (503) is asked again.
+
+        Seen on awtrix-linux in a plain container: a script with a line was
+        answered with 200 and ``{"ok": true}``, also when nothing was signed in
+        and for a line that could not be used. The client ID and the information
+        that a client secret was saved were still there afterwards, and a sign-in
+        that was started could no longer be finished. Without the header or
+        without the ``Origin`` header the answer was 403 with the code
+        ``forbiddenOrigin``, and for a name without a line 404 came first.
+        Nothing was seen on a TC002.
+        """
+        self._client._send(sign_out(name))
+
 
 class AsyncOAuthResource:
     """The sign-ins of the scripts with a provider. Use it as ``client.oauth``."""
@@ -159,3 +207,51 @@ class AsyncOAuthResource:
         ``scope`` empty. Nothing was seen on a TC002.
         """
         return await self._client._send(get_sign_in(name))
+
+    async def sign_out(self, name: str) -> None:
+        """Sign the script ``name`` out, and drop a sign-in that was started.
+
+        EXPERIMENTAL: the routes follow the upstream description, were seen on
+        awtrix-linux only, and may still change.
+
+        By the upstream description the tokens and a sign-in that is pending are
+        cleared, while the client ID and the client secret are kept, and the
+        clock answers ``{"ok": true}`` also when nothing was signed in, so that
+        the call can be repeated. Nothing is returned. Nothing here asks for a
+        confirmation: ``allow_web_ui_routes=True`` is the decision, and the
+        tokens that are cleared cannot be brought back without a new sign-in at
+        the provider.
+
+        The route acts like the web UI of the clock. The client must have been
+        created with ``allow_web_ui_routes=True``, otherwise
+        ``WebUiRoutesDisabledError`` is raised before anything is sent, also
+        before the capabilities are read. The request then carries the header
+        ``X-Awtrix-OAuth: 1`` and an ``Origin`` header that names the clock as
+        the client was given it. The clock answers 403 (``ForbiddenError``, code
+        ``forbiddenOrigin``) if the ``Origin`` header does not name the address
+        that the request was sent to as text, which a client behind a proxy or
+        with another spelling of the host can cause.
+
+        ``name`` must follow the rule of the name of an app: 1 to 32 letters,
+        digits, underscores or hyphens, and none of ``active``, ``next``,
+        ``previous`` and ``order``. ``ValueError`` is raised for any other name,
+        before anything is sent; the message never holds the name, except one of
+        the four reserved words.
+
+        The clock must report the capability flag ``oauth``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. No
+        platform is named. A script that does not exist and a script without an
+        ``@oauth`` line are answered alike with 404 (``NotFoundError``), which
+        makes the next call read the capabilities again. ``AuthenticationError``
+        is raised for a wrong login, and a busy clock (503) is asked again.
+
+        Seen on awtrix-linux in a plain container: a script with a line was
+        answered with 200 and ``{"ok": true}``, also when nothing was signed in
+        and for a line that could not be used. The client ID and the information
+        that a client secret was saved were still there afterwards, and a sign-in
+        that was started could no longer be finished. Without the header or
+        without the ``Origin`` header the answer was 403 with the code
+        ``forbiddenOrigin``, and for a name without a line 404 came first.
+        Nothing was seen on a TC002.
+        """
+        await self._client._send(sign_out(name))

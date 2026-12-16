@@ -6,6 +6,7 @@ from awtrixng._requests.base import (
     Operation,
     Requirement,
     model_parser,
+    parse_ok,
     quote_segment,
 )
 from awtrixng.models.names import check_app_name
@@ -17,6 +18,10 @@ _PATH: Final = "/api/v1/oauth"
 # description they need scripting, and the flag is true only while it is on. The
 # upstream pages mark the routes for the tc002 only.
 _OAUTH: Final = Requirement("the script sign-ins", flags=frozenset({"oauth"}))
+# By the upstream description every route that changes a sign-in accepts only
+# requests with this marker header and an Origin header that names the clock, as
+# the web UI sends them.
+_MARKER: Final = "X-Awtrix-OAuth"
 
 
 def _sign_in_path(name: str) -> str:
@@ -61,4 +66,31 @@ def get_sign_in(name: str) -> Operation[OAuthStatus]:
         path=_sign_in_path(name),
         parse=model_parser(OAuthStatus),
         requires=_OAUTH,
+    )
+
+
+def sign_out(name: str) -> Operation[None]:
+    """Sign the script ``name`` out, and drop a sign-in that was started.
+
+    The request is a ``DELETE`` without a body and without a query. By the
+    upstream description it clears the tokens and a sign-in that is pending, keeps
+    the client ID and the client secret, and answers ``{"ok": true}`` also when
+    nothing was signed in, so that it can be repeated. The answer must be
+    ``{"ok": true}``, and nothing is returned.
+
+    The route acts like the web UI: the operation has the marker header
+    ``X-Awtrix-OAuth``, so a client sends the header with the value ``1`` and an
+    ``Origin`` header only with ``allow_web_ui_routes=True``, and raises
+    ``WebUiRoutesDisabledError`` without it, before anything is sent. The clock
+    must report the capability flag ``oauth``, and no platform is named. The
+    cached capabilities are kept.
+
+    ``name`` must follow the rule of the name of an app, as for ``get_sign_in``.
+    """
+    return Operation(
+        method="DELETE",
+        path=_sign_in_path(name),
+        parse=parse_ok,
+        requires=_OAUTH,
+        web_ui_header=_MARKER,
     )

@@ -69,7 +69,8 @@ the next version, and so do the state, the settings and the start of the voice
 assistant (`voice.state`, `voice.update` and `voice.start`) and the voice pack of
 the speech (`speech.voice`, `speech.upload_voice` and `speech.delete_voice`), the
 answer to the activation question (`activation.get` and `activation.set`) and the
-sign-ins of scripts with an OAuth provider (`oauth.list` and `oauth.get`). They are
+sign-ins of scripts with an OAuth provider (`oauth.list`, `oauth.get` and
+`oauth.sign_out`). They are
 experimental, as they follow the upstream description. The script host, the
 gamepads, the MQTT trust and the sign-ins were seen on `awtrix-linux` only. The
 routes of the voice assistant, of the speech voice and of the activation were not
@@ -2317,6 +2318,9 @@ last column says where to read more.
 | A `token` of a `VoiceUpdate` that is empty, that has more than 4096 characters, or that is set together with `clear_token` | `ValidationError` | By the upstream description the clock takes an empty token as a command to delete it, which `clear_token=True` does, and it takes at most 4096 characters. A `token` together with `clear_token` is a choice of this library. | Voice assistant |
 | A `voice.update` whose body has more than 8192 bytes, such as a token of 4096 quotation marks | `PayloadTooLargeError` | By the upstream description the clock reads at most 8192 bytes of the body. | Voice assistant |
 | `voice.update` or `voice.start` with a client that was made without `allow_web_ui_routes=True` | `WebUiRoutesDisabledError` | A choice of this library: by the upstream description the route accepts only requests that look like those of the web page of the clock, and the client does not present itself as that page unless it is told to. | Voice assistant |
+| **Script sign-in** | | | |
+| A `name` of `oauth.get` or `oauth.sign_out` that is no `str`, or does not follow the rule of the name of an app (1 to 32 ASCII letters, digits, `_` or `-`, and none of `active`, `next`, `previous` and `order`), such as `""`, `"a/b"`, `".."` and `"a.b"` | `ValueError` | A choice of this library, as the names of the scripts follow that rule and a name with a dot or a slash would name another path. The message never holds the name, except one of the four reserved words. | Script sign-in |
+| `oauth.sign_out` with a client that was made without `allow_web_ui_routes=True` | `WebUiRoutesDisabledError` | A choice of this library: by the upstream description the route accepts only requests that look like those of the web page of the clock, and the client does not present itself as that page unless it is told to. | Script sign-in |
 | **Speech voice** | | | |
 | A `source` of `speech.upload_voice` that is empty (empty `bytes`, `bytearray` or `memoryview`, or an empty file), or is neither a path nor `bytes`, `bytearray` or `memoryview`, `None` and a number included | `ValueError` | A choice of this library: nothing is sent for a pack that has no data, and a `str` is always a path, never the content. By the upstream description the clock takes a pack of 1 to 2000000 bytes. | Speech voice |
 | A `speech.upload_voice` whose body, counted with its multipart framing, has more than 2 MiB (2097152 bytes) | `PayloadTooLargeError` | By the upstream description the clock takes a request of at most 2 MiB, and the pack is held in memory here; the clock reports the size of a pack that it takes as `max_bytes`, which is 2000000 by the same description. | Speech voice |
@@ -3505,10 +3509,12 @@ with a closed client raises `RuntimeError`.
   `WebUiRoutesDisabledError` before anything is sent, also before the capabilities
   of the clock are read. The option is opt-in because it makes the client present
   itself as the page of the clock to a route that is closed to other programs, so
-  it should stay off for code that handles input that is not trusted. The two
+  it should stay off for code that handles input that is not trusted. The
   operations of this kind are the two `POST` routes of the voice assistant,
   `voice.update` and `voice.start`, which can change the settings, the address
-  and the token of the assistant and can open the microphone of the clock.
+  and the token of the assistant and can open the microphone of the clock, and
+  `oauth.sign_out`, which clears the tokens of the sign-in of a script. No
+  confirmation is asked for: the option is the decision.
 
 ## Development
 

@@ -122,6 +122,7 @@ from awtrixng._requests.logs import get_logs
 from awtrixng._requests.maintenance import factory_reset_device, restore_backup
 from awtrixng._requests.mqtt_tls import set_mqtt_tls_ca
 from awtrixng._requests.notifications import dismiss_notification, send_notification
+from awtrixng._requests.oauth import get_sign_in, sign_out
 from awtrixng._requests.script_host import get_script_host
 from awtrixng._requests.scripts import (
     delete_script_sound,
@@ -250,6 +251,10 @@ def _voice_without_the_option() -> None:
 
 def _voice_start_without_the_option() -> None:
     check_web_ui(_client_without_the_option(), start_voice())
+
+
+def _sign_out_without_the_option() -> None:
+    check_web_ui(_client_without_the_option(), sign_out("script"))
 
 
 def _nested(levels: int) -> object:
@@ -1206,6 +1211,33 @@ _CASES: list[_Case] = [
             lambda: set_activation(_bad("true")),
             lambda: set_activation(_bad(None)),
         )
+    ),
+    # The script sign-in.
+    *(
+        (
+            "A `name` of `oauth.get` or `oauth.sign_out` that is no `str`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: get_sign_in(""),
+            lambda: get_sign_in("a/b"),
+            lambda: get_sign_in(".."),
+            lambda: get_sign_in("a.b"),
+            lambda: get_sign_in("a" * 33),
+            lambda: get_sign_in("active"),
+            lambda: get_sign_in(_bad(None)),
+            lambda: get_sign_in(_bad(5)),
+            lambda: sign_out(""),
+            lambda: sign_out("a/b"),
+            lambda: sign_out("order"),
+            lambda: sign_out(_bad(None)),
+        )
+    ),
+    (
+        "`oauth.sign_out` with a client that was made without `allow_web_ui_routes=True`",
+        _sign_out_without_the_option,
+        WebUiRoutesDisabledError,
     ),
     # Melodies.
     *(
