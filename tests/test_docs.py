@@ -144,7 +144,7 @@ from awtrixng._requests.scripts import (
     update_script_data,
     upload_script_sound,
 )
-from awtrixng._requests.secrets import delete_secret, get_secret_keys
+from awtrixng._requests.secrets import delete_secret, get_secret_keys, set_secrets
 from awtrixng._requests.settings import reset_settings, update_settings
 from awtrixng._requests.speech import upload_speech_voice
 from awtrixng._requests.system import wifi_setup_update
@@ -284,6 +284,18 @@ def _finish_without_the_option() -> None:
     check_web_ui(
         _client_without_the_option(), finish_sign_in("script", code="c", state="s")
     )
+
+
+def _set_secrets_without_the_option() -> None:
+    check_web_ui(_client_without_the_option(), set_secrets("script", {"key": "v"}))
+
+
+def _secrets_too_large() -> None:
+    values = {f"k{index}": "v" * 512 for index in range(40)}
+    operation = set_secrets("script", values)
+    size = len(encode_json(operation.json_body))
+    assert check_size(operation.body_limit, size).name == "REFUSE"
+    raise payload_too_large(operation.body_limit, size)
 
 
 def _delete_secret_without_the_option() -> None:
@@ -1386,7 +1398,7 @@ _CASES: list[_Case] = [
     # The API keys.
     *(
         (
-            "A `name` of `secrets.get` or `secrets.delete` that is no `str`",
+            "A `name` of `secrets.get`, `secrets.set` or `secrets.delete` that is no `str`",
             call,
             ValueError,
         )
@@ -1403,11 +1415,15 @@ _CASES: list[_Case] = [
             lambda: delete_secret("a/b", "k"),
             lambda: delete_secret("order", "k"),
             lambda: delete_secret(_bad(None), "k"),
+            lambda: set_secrets("", {"k": "v"}),
+            lambda: set_secrets("a/b", {"k": "v"}),
+            lambda: set_secrets("next", {"k": "v"}),
+            lambda: set_secrets(_bad(None), {"k": "v"}),
         )
     ),
     *(
         (
-            "A `key` of `secrets.delete` that is no `str`",
+            "A `key` of `secrets.delete`, or a key of the `values` of `secrets.set`, that is no `str`",
             call,
             ValueError,
         )
@@ -1420,10 +1436,57 @@ _CASES: list[_Case] = [
             lambda: delete_secret("a", "a-b"),
             lambda: delete_secret("a", _bad(None)),
             lambda: delete_secret("a", _bad(5)),
+            lambda: set_secrets("a", {"": "v"}),
+            lambda: set_secrets("a", {"1a": "v"}),
+            lambda: set_secrets("a", {"a" * 25: "v"}),
+            lambda: set_secrets("a", {"a.b": "v"}),
+            lambda: set_secrets("a", {"a/b": "v"}),
+            lambda: set_secrets("a", {_bad(5): "v"}),
+        )
+    ),
+    *(
+        (
+            "A `values` of `secrets.set` that is no mapping",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: set_secrets("a", _bad(None)),
+            lambda: set_secrets("a", _bad([("k", "v")])),
+            lambda: set_secrets("a", _bad("k")),
+            lambda: set_secrets("a", {}),
+        )
+    ),
+    *(
+        (
+            "A value in the `values` of `secrets.set` that is no `str`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: set_secrets("a", {"k": _bad(5)}),
+            lambda: set_secrets("a", {"k": _bad(None)}),
+            lambda: set_secrets("a", {"k": "a" * 513}),
+            lambda: set_secrets("a", {"k": "ä" * 257}),
+            lambda: set_secrets("a", {"k": "a\tb"}),
+            lambda: set_secrets("a", {"k": "a\nb"}),
+            lambda: set_secrets("a", {"k": "a\x7fb"}),
+            lambda: set_secrets("a", {"k": "\ud800"}),
+            lambda: set_secrets("a", {"k": "**********"}),
         )
     ),
     (
-        "`secrets.delete` with a client that was made without `allow_web_ui_routes=True`",
+        "A `secrets.set` whose body has more than 16384 bytes",
+        _secrets_too_large,
+        PayloadTooLargeError,
+    ),
+    (
+        "`secrets.set` or `secrets.delete` with a client that was made without `allow_web_ui_routes=True`",
+        _set_secrets_without_the_option,
+        WebUiRoutesDisabledError,
+    ),
+    (
+        "`secrets.set` or `secrets.delete` with a client that was made without `allow_web_ui_routes=True`",
         _delete_secret_without_the_option,
         WebUiRoutesDisabledError,
     ),

@@ -36,6 +36,7 @@ from awtrixng._requests.scripts import (
     update_script,
     upload_script_sound,
 )
+from awtrixng._requests.secrets import set_secrets
 from awtrixng._requests.speech import upload_speech_voice
 from awtrixng._requests.voice import update_voice
 from awtrixng._transport import client_config, request_arguments
@@ -241,6 +242,7 @@ _BODY_LIMITS: dict[Callable[..., Operation[object]], BodyLimit | int] = {
     set_mqtt_tls_ca: 6 * 65536 + 64,
     finish_sign_in: 8192,
     set_client: 8192,
+    set_secrets: 16384,
     update_voice: 8192,
     upload_speech_voice: LARGE_LIMIT,
     install_script: BodyLimit.NONE,

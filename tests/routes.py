@@ -100,6 +100,7 @@ from awtrixng._requests.secrets import (
     delete_secret,
     get_secret_keys,
     list_secret_apps,
+    set_secrets,
 )
 from awtrixng._requests.settings import get_settings, reset_settings, update_settings
 from awtrixng._requests.speech import (
@@ -497,6 +498,15 @@ ROUTES: Final = (
     Route("F94", "GET", "/api/v1/secrets", list_secret_apps),
     # The hardware transport never reads the keys of one script, either.
     Route("F95", "GET", "/api/v1/secrets/{name}", get_secret_keys, {"name": "x"}),
+    # F96 saves the values of API keys of a script. The hardware transport refuses it
+    # with every option.
+    Route(
+        "F96",
+        "PUT",
+        "/api/v1/secrets/{name}",
+        set_secrets,
+        {"name": "x", "values": {"x": "x"}},
+    ),
     # F97 erases the value of an API key of a script. The hardware transport refuses it
     # with every option.
     Route(
@@ -517,5 +527,6 @@ WEB_UI_ROUTES: Final[Mapping[Callable[..., Operation[object]], str]] = {
     start_sign_in: "X-Awtrix-OAuth",
     finish_sign_in: "X-Awtrix-OAuth",
     sign_out: "X-Awtrix-OAuth",
+    set_secrets: "X-Awtrix-Secret",
     delete_secret: "X-Awtrix-Secret",
 }

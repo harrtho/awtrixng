@@ -5,6 +5,8 @@ import re
 from collections.abc import Mapping
 from typing import Final
 
+from pydantic import SecretStr
+
 from awtrixng._requests.base import (
     Operation,
     Requirement,
@@ -12,6 +14,7 @@ from awtrixng._requests.base import (
     parse_ok,
     quote_segment,
 )
+from awtrixng.models.base import _parse_secret
 from awtrixng.models.names import check_app_name
 from awtrixng.models.secrets import SecretStatus
 
@@ -28,6 +31,13 @@ _MARKER: Final = "X-Awtrix-Secret"
 # The name of a key as the upstream description gives it: a letter or an
 # underscore, then up to 23 letters, digits or underscores.
 _KEY: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,23}", re.ASCII)
+# By the upstream description the route reads at most 16384 bytes of the body, and
+# takes at most 512 UTF-8 bytes in a value. The limits are the same for every
+# platform, so no platform is looked up to check them.
+_BODY_LIMIT: Final = 16384
+_VALUE_LIMIT: Final = 512
+_SPACE: Final = 0x20
+_DELETE: Final = 0x7F
 
 
 def _secrets_path(name: str) -> str:
@@ -35,21 +45,52 @@ def _secrets_path(name: str) -> str:
     return f"{_PATH}/{quote_segment(check_app_name(name))}"
 
 
-def _check_key(key: object) -> str:
+def _check_key(key: object, field: str = "key") -> str:
     """Return the name of a key after it has been checked.
 
     The message names the argument and the rule, and never the key.
     """
     if not isinstance(key, str):
         raise ValueError(  # noqa: TRY004
-            f"key must be a str, not {type(key).__name__}"
+            f"{field} must be a str, not {type(key).__name__}"
         )
     if _KEY.fullmatch(key) is None:
         raise ValueError(
-            "key must be 1 to 24 ASCII letters, digits or underscores, "
+            f"{field} must be 1 to 24 ASCII letters, digits or underscores, "
             "and must not begin with a digit"
         )
     return key
+
+
+def _check_value(value: object) -> str:
+    """Return the text of a value of a key, after it has been checked.
+
+    An empty text is the erase of the key and is allowed. The message names the
+    argument and the rule, and never a key or a value.
+    """
+    try:
+        text = _parse_secret(value).get_secret_value()
+    except ValueError:
+        failed = True
+    else:
+        failed = False
+    if failed:
+        raise ValueError(
+            "a value of values must be a str or a SecretStr that is not the mask "
+            "of a secret"
+        )
+    try:
+        size = len(text.encode())
+    except UnicodeEncodeError:
+        size = -1
+    # Raised outside of the handler, which holds the text.
+    if size < 0:
+        raise ValueError("a value of values must be text that can be written as UTF-8")
+    if size > _VALUE_LIMIT:
+        raise ValueError(f"a value of values must be at most {_VALUE_LIMIT} bytes")
+    if any(ord(char) < _SPACE or ord(char) == _DELETE for char in text):
+        raise ValueError("a value of values must hold no control character")
+    return text
 
 
 def _parse_apps(status: int, headers: Mapping[str, str], content: bytes) -> list[str]:
@@ -138,5 +179,57 @@ def delete_secret(name: str, key: str) -> Operation[None]:
         path=f"{_secrets_path(name)}/{quote_segment(_check_key(key))}",
         parse=parse_ok,
         requires=_SECRETS,
+        web_ui_header=_MARKER,
+    )
+
+
+def set_secrets(name: str, values: Mapping[str, str | SecretStr]) -> Operation[None]:
+    """Save the values of API keys of the script ``name``, all or none.
+
+    The request is a ``PUT`` whose body is the JSON object of ``values``, compact
+    and in the order of the mapping. The body is built here, so a later change of
+    the mapping is not seen. By the upstream description the clock checks every
+    key before it saves any, so that a request that it refuses changes nothing,
+    and a key that is not in the body keeps its value. A value of ``""`` erases
+    the key. The answer must be ``{"ok": true}``, and nothing is returned. The
+    values are written as text here and nowhere else: not in ``repr`` of the
+    operation, and not in an error.
+
+    ``values`` must be a mapping that is not empty, from the names of keys to a
+    ``str`` or a ``SecretStr``. A key follows the rule of ``delete_secret``. A
+    value is text that can be written as UTF-8, has at most 512 bytes, holds no
+    control character (below U+0020, or U+007F), and is not the text of the mask
+    of a secret; ``""`` is allowed and erases the key. These limits are those of
+    the clock, which answers 422 for a value that breaks them. ``ValueError`` is
+    raised for any other input, before anything is sent, with a message that
+    names the argument and the rule, and never a name, a key or a value. The body
+    is limited to 16384 bytes for every platform, and ``PayloadTooLargeError`` is
+    raised for a larger one before it is sent.
+
+    The route acts like the web UI: the operation has the marker header
+    ``X-Awtrix-Secret``, so a client sends the header with the value ``1`` and an
+    ``Origin`` header only with ``allow_web_ui_routes=True``, and raises
+    ``WebUiRoutesDisabledError`` without it. The clock must report the capability
+    flag ``secret``, and no platform is named. ``name`` must follow the rule of
+    the name of an app, as for ``get_secret_keys``.
+    """
+    path = _secrets_path(name)
+    if not isinstance(values, Mapping):
+        raise ValueError(  # noqa: TRY004
+            f"values must be a mapping, not {type(values).__name__}"
+        )
+    if not values:
+        raise ValueError("values must not be empty")
+    body = {
+        _check_key(key, "a key of values"): _check_value(value)
+        for key, value in values.items()
+    }
+    return Operation(
+        method="PUT",
+        path=path,
+        json_body=body,
+        parse=parse_ok,
+        requires=_SECRETS,
+        body_limit=_BODY_LIMIT,
         web_ui_header=_MARKER,
     )

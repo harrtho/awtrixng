@@ -418,3 +418,94 @@ def test_a_client_without_the_option_does_not_erase_or_read_anything(
         client.secrets.delete("script-a", "api_key")
 
     assert inner.paths == []
+
+
+def test_saving_keys_is_refused_with_every_option_and_is_no_other_route() -> None:
+    assert "F96" in REFUSED_FEATURES
+    assert "F96" not in REVERSIBLE_FEATURES | NEVER_READ_FEATURES
+    assert "F96" not in {feature for _, _, feature in transport._WRITE_ROUTES}
+
+
+def test_saving_keys_is_one_route_of_the_table() -> None:
+    routes = [route for route in ROUTES if route.feature == "F96"]
+
+    assert [(route.method, route.path) for route in routes] == [
+        ("PUT", f"{_PATH}/{{name}}")
+    ]
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("option", [True, False])
+def test_saving_keys_is_refused_with_and_without_the_headers_of_the_web_ui(
+    option: bool, writes: bool
+) -> None:
+    headers = {"X-Awtrix-Secret": "1", "Origin": _HOST} if option else None
+
+    with pytest.raises(RefusedRequestError) as error:
+        _check(
+            "PUT",
+            f"{_PATH}/name",
+            writes=writes,
+            content=b'{"api_key":"v"}',
+            headers=headers,
+        )
+
+    assert str(error.value) in {
+        f"PUT: refused, {_REASON}",
+        f"PUT: refused, {_WEB_UI_REASON}",
+    }
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_saving_of_keys_reaches_the_transport_below(writes: bool) -> None:
+    inner = _OnlyCapabilities()
+    with (
+        AwtrixClient(
+            "clock.invalid",
+            transport=SafeTransport(inner, writes=writes),
+            allow_web_ui_routes=True,
+        ) as client,
+        pytest.raises(RefusedRequestError, match=_WEB_UI_REASON) as error,
+    ):
+        client.secrets.set("script-a", {"api_key": _MARK})
+
+    assert inner.paths == [_CAPABILITIES]
+    assert _MARK not in str(error.value)
+    assert "script-a" not in str(error.value)
+    assert "api_key" not in str(error.value)
+    assert "/" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_saving_of_keys_reaches_the_transport_with_the_async_client(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    async with AsyncAwtrixClient(
+        "clock.invalid",
+        transport=SafeAsyncTransport(inner, writes=writes),
+        allow_web_ui_routes=True,
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_WEB_UI_REASON) as error:
+            await client.secrets.set("script-a", {"api_key": _MARK})
+
+    assert inner.paths == [_CAPABILITIES]
+    assert _MARK not in str(error.value)
+    assert "script-a" not in str(error.value)
+    assert "api_key" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_a_client_without_the_option_does_not_save_or_read_anything(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(inner, writes=writes)
+        ) as client,
+        pytest.raises(WebUiRoutesDisabledError),
+    ):
+        client.secrets.set("script-a", {"api_key": _MARK})
+
+    assert inner.paths == []

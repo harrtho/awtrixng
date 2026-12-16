@@ -546,9 +546,40 @@ All notable changes to this package are listed here. The format follows
   before the headers were checked. Without the header, with another value than `1` or without the
   `Origin` header the answer was 403 with the code `forbiddenOrigin`
   (`ForbiddenError`).
-- The rows of the three routes in the table of routes of `docs/platforms.md`, and
-  the rows of the names, of the key and of the option in the table under Inputs
-  that the library refuses in the README.
+- `secrets.set(name, values)` on both clients saves the values of API keys of a
+  script and returns nothing. `values` is a mapping that is not empty, from the
+  names of keys to a `str` or a `SecretStr`; the body is the compact JSON object
+  in the order of the mapping. It is built when the call is made on the
+  synchronous client and when the call is awaited on the asynchronous one, so
+  that a change of the mapping before the await is seen there. A key follows the
+  rule of `secrets.delete`, and a value is text that can be written as UTF-8,
+  has at most 512 bytes, holds no control character (below U+0020, or U+007F)
+  and is not the text of the mask of a secret; `""` is allowed and erases the
+  key. Any other input raises `ValueError` before anything is sent, with a
+  message that names the argument and never a name, a key or a value. By the
+  upstream description the clock reads at most 16384 bytes of the body, so the
+  body is limited to that for every platform, and `PayloadTooLargeError` is
+  raised for a larger one before it is sent; the program answered a body of
+  17027 characters with 400. The values are written to the body and nowhere
+  else: not in `repr`, in an error or in a log record. The route acts like the
+  web UI and needs `allow_web_ui_routes=True`; no confirmation is asked for, and
+  the docstring and the README say that an erased key has to be typed in again.
+  On `awtrix-linux` a plain container answered every save with 422 and
+  `storage failed` and saved nothing, which by the upstream source is because
+  its private store lies beside the data folder, while a container whose data
+  folder lay below a folder that the program could write to saved the values and
+  answered 200. A request in which one key or value was refused changed nothing,
+  and no route, no source of a script and no log returned a value. A value of
+  512 bytes was taken and one of 513 was answered with 422 and `value too long`;
+  a control character, a number, `null`, a key that the script does not declare
+  and a script whose lines could not be used were answered with 422
+  (`InvalidValueError`) too. A reinstall of the script with a changed `hosts=`,
+  with a renamed key or with a line that was not valid left the key without a
+  value, a new label or help kept it, and the value was there after a restart of
+  the program. Nothing was seen on a TC002.
+- The rows of the four routes in the table of routes of `docs/platforms.md`, and
+  the rows of the names, of the key, of the values, of the size and of the option
+  in the table under Inputs that the library refuses in the README.
 
 ### Changed
 
