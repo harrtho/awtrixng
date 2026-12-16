@@ -150,6 +150,7 @@ from awtrixng.models.pushed_app import LifetimeExpiry, PushedApp
 from awtrixng.models.restore import RestoreApplied, RestoreResult
 from awtrixng.models.screen import Screen
 from awtrixng.models.script_host import ScriptHostOffer, ScriptHostStatus
+from awtrixng.models.secrets import SecretKeyStatus, SecretStatus
 from awtrixng.models.settings import ScrollSettings, Settings, WeekdayBar
 from awtrixng.models.settings_update import (
     ClockFace,
@@ -352,6 +353,8 @@ __all__ = [
     "ScrollMode",
     "ScrollSettings",
     "ScrollWhenFits",
+    "SecretKeyStatus",
+    "SecretStatus",
     "SecretValue",
     "SensorCapabilities",
     "Settings",

@@ -90,6 +90,8 @@ from awtrixng import (
     ScrollMode,
     ScrollSettings,
     ScrollWhenFits,
+    SecretKeyStatus,
+    SecretStatus,
     SecretValue,
     Settings,
     SettingsUpdate,
@@ -1727,6 +1729,21 @@ def sign_a_script_out_with_a_number(clock: AwtrixClient) -> None:
 
 def list_the_sign_ins_with_an_argument(clock: AwtrixClient) -> None:
     clock.oauth.list(1)  # type: ignore[call-arg]
+
+
+def read_the_keys_of_a_script(status: SecretStatus) -> SecretStatus:
+    assert_type(status.keys, list[SecretKeyStatus])
+    assert_type(status.invalid, str | None)
+    return status
+
+
+def read_an_api_key(key: SecretKeyStatus) -> SecretKeyStatus:
+    assert_type(key.key, str)
+    assert_type(key.label, str)
+    assert_type(key.help, str)
+    assert_type(key.is_set, bool)
+    assert_type(key.hosts, list[str])
+    return key
 
 
 def read_the_activation(clock: AwtrixClient) -> Activation:
