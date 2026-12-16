@@ -338,10 +338,10 @@ _MQTT_TLS_SENTENCE = (
 
 
 _VOICE_SENTENCE = (
-    "No hardware test reads the voice assistant: the hardware transport refuses "
-    "every request to a path that starts with `/api/v1/voice` (F80) with every "
-    "option, whatever its method, body or query. The routes of the voice assistant "
-    "were not seen on a clock."
+    "No hardware test reads or changes the voice assistant: the hardware transport "
+    "refuses every request to a path that starts with `/api/v1/voice` (F80 to F82) "
+    "with every option, whatever its method, body or query. The routes of the voice "
+    "assistant were not seen on a clock."
 )
 
 
@@ -432,7 +432,7 @@ def test_the_sentence_about_the_mqtt_trust_follows_the_one_about_the_gamepads(
 def test_the_sentence_about_the_voice_assistant_follows_the_one_about_the_mqtt_trust(
     page: str,
 ) -> None:
-    """Check that no hardware test reads the voice assistant, beside the MQTT trust."""
+    """Check that no hardware test uses the voice assistant, beside the MQTT trust."""
     text = " ".join((_ROOT / page).read_text(encoding="utf-8").split())
     start = text.index(_MQTT_TLS_SENTENCE) + len(_MQTT_TLS_SENTENCE)
 

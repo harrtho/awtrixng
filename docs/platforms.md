@@ -105,6 +105,7 @@ a restart of its container:
 | F79 | `DELETE /api/v1/mqtt/tls/ca` | deletes the uploaded CA, also one that cannot be read, so that the clock trusts the public authorities again, and answers with the new state; experimental; needs the flag `mqttTls`; seen on awtrix-linux only, so that the TC002 is the upstream description; the hardware tests never send it |
 | F80 | `GET /api/v1/voice` | reads the settings of the voice assistant and whether it is ready; experimental; needs the flag `voice`, which a plain awtrix-linux container does not report and which answers 404 there; by the upstream description the route is not part of the routes that act like the web UI; not seen on a TC002, so that all of it is the upstream description; the hardware tests never send it |
 | F81 | `POST /api/v1/voice` | changes the settings of the voice assistant, with a body of at most 8192 bytes that holds only the fields that are set, and answers `{"ok": true}`; experimental; needs the flag `voice`, and the marker header `X-Awtrix-Voice` and an `Origin` header, which the client sends only with `allow_web_ui_routes=True`; a plain awtrix-linux container did not report the flag, and answered a request that was built by hand with 404; not seen on a TC002, so that all of it is the upstream description; the hardware tests never send it |
+| F82 | `POST /api/v1/voice/start` | starts the voice assistant as if the knob were held, by the upstream description: Home Assistant Voice, or the app that the setting `assistant` names; answers `{"ok": true}`, or 409 `voiceUnavailable` if nothing started; experimental; needs the flag `voice`, and the marker header `X-Awtrix-Voice` and an `Origin` header, which the client sends only with `allow_web_ui_routes=True`; a plain awtrix-linux container did not report the flag, and answered a request that was built by hand with 404; not seen on a TC002, so that all of it is the upstream description; the hardware tests never send it |
 
 - Round trip of a script, checked by
   `tests/integration/test_scripts_round_trip.py`. A script with two settings
@@ -3742,10 +3743,10 @@ every request to a path that starts with `/api/v1/mqtt` (F77 to F79) with every
 option, whatever its method, body or query. What is known about it was seen on
 `awtrix-linux` only.
 
-No hardware test reads the voice assistant: the hardware transport refuses
-every request to a path that starts with `/api/v1/voice` (F80) with every option,
-whatever its method, body or query. The routes of the voice assistant were not
-seen on a clock.
+No hardware test reads or changes the voice assistant: the hardware transport
+refuses every request to a path that starts with `/api/v1/voice` (F80 to F82) with
+every option, whatever its method, body or query. The routes of the voice
+assistant were not seen on a clock.
 
 What no hardware test does on a clock, as the hardware transport refuses it with
 every option:

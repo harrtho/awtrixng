@@ -12,6 +12,8 @@ _PATH: Final = "/api/v1/voice"
 # description the routes are those of the tc002, and awtrix-linux reports the flag
 # only where it can listen and speak.
 _STATE: Final = Requirement("the voice assistant state", flags=frozenset({"voice"}))
+_START_PATH: Final = "/api/v1/voice/start"
+_START: Final = Requirement("starting the voice assistant", flags=frozenset({"voice"}))
 _UPDATE: Final = Requirement("changing the voice assistant", flags=frozenset({"voice"}))
 # By the upstream description the route accepts only requests with this marker
 # header and an Origin header that names the clock, as the web UI sends them.
@@ -74,5 +76,29 @@ def update_voice(update: VoiceUpdate) -> Operation[None]:
         parse=parse_ok,
         requires=_UPDATE,
         body_limit=_UPDATE_BODY_LIMIT,
+        web_ui_header=_MARKER,
+    )
+
+
+def start_voice() -> Operation[None]:
+    """Start the voice assistant, as if the knob of the clock were held.
+
+    The request is a ``POST`` without a body and without a query. By the
+    upstream description it starts Home Assistant Voice, or opens the app that
+    ``assistant`` names, and the clock answers ``{"ok": true}`` once that was
+    done, so nothing is returned. The route acts like the web UI, so the
+    operation has the marker header ``X-Awtrix-Voice`` and a client sends it with
+    an ``Origin`` header only with ``allow_web_ui_routes=True``, and raises
+    ``WebUiRoutesDisabledError`` without it. The clock must report the
+    capability flag ``voice``, and no platform is named. By the upstream
+    description 409 with the code ``voiceUnavailable`` says that nothing was
+    started, such as while the assistant is off, not connected or busy, and 405
+    that the method was not ``POST``.
+    """
+    return Operation(
+        method="POST",
+        path=_START_PATH,
+        parse=parse_ok,
+        requires=_START,
         web_ui_header=_MARKER,
     )

@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.voice import get_voice, update_voice
+from awtrixng._requests.voice import get_voice, start_voice, update_voice
 from awtrixng.models.voice import VoiceState, VoiceUpdate
 
 if TYPE_CHECKING:
@@ -89,6 +89,40 @@ class VoiceResource:
         """
         return self._client._send(update_voice(update))
 
+    def start(self) -> None:
+        """Start the voice assistant, as if the knob of the clock were held.
+
+        EXPERIMENTAL: the route and its answer follow the upstream description,
+        were not seen on a TC002, and may still change.
+
+        By the upstream description this starts Home Assistant Voice, or opens
+        the app that ``assistant`` names, which hears ``on_assistant`` with the
+        source ``"api"``. The call has effects on the clock: it can open the
+        microphone and play sound. Nothing is returned. A ``ConflictError`` with
+        the code ``voiceUnavailable`` is raised when nothing was started, such as
+        while the assistant is off, not connected or busy, while an app records
+        or plays, while the clock shows its start animation, installs an update
+        or is in setup mode. It is not asked again.
+
+        The route acts like the web UI of the clock, by the upstream description.
+        The client must have been created with ``allow_web_ui_routes=True``,
+        otherwise ``WebUiRoutesDisabledError`` is raised before anything is
+        sent, also before the capabilities are read. The client then sends the
+        marker header ``X-Awtrix-Voice`` with the value ``1`` and an ``Origin``
+        header that names the clock, and only on this route and on ``update()``.
+        The clock must report the capability flag ``voice``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. No
+        platform is named. ``ForbiddenError`` with the code ``forbiddenOrigin``
+        is raised if the clock does not take the headers, and a busy clock
+        (``serviceBusy``) is asked again.
+
+        The answers are the upstream description and were not seen. A plain
+        awtrix-linux container did not report the flag ``voice``, and a request
+        that was built by hand for the route, with the headers, was answered with
+        404 and the code ``notFound``. Nothing was seen on a TC002.
+        """
+        return self._client._send(start_voice())
+
 
 class AsyncVoiceResource:
     """The voice assistant of the clock. Use it as ``client.voice``."""
@@ -167,3 +201,37 @@ class AsyncVoiceResource:
         ``notFound``. Nothing was seen on a TC002.
         """
         return await self._client._send(update_voice(update))
+
+    async def start(self) -> None:
+        """Start the voice assistant, as if the knob of the clock were held.
+
+        EXPERIMENTAL: the route and its answer follow the upstream description,
+        were not seen on a TC002, and may still change.
+
+        By the upstream description this starts Home Assistant Voice, or opens
+        the app that ``assistant`` names, which hears ``on_assistant`` with the
+        source ``"api"``. The call has effects on the clock: it can open the
+        microphone and play sound. Nothing is returned. A ``ConflictError`` with
+        the code ``voiceUnavailable`` is raised when nothing was started, such as
+        while the assistant is off, not connected or busy, while an app records
+        or plays, while the clock shows its start animation, installs an update
+        or is in setup mode. It is not asked again.
+
+        The route acts like the web UI of the clock, by the upstream description.
+        The client must have been created with ``allow_web_ui_routes=True``,
+        otherwise ``WebUiRoutesDisabledError`` is raised before anything is
+        sent, also before the capabilities are read. The client then sends the
+        marker header ``X-Awtrix-Voice`` with the value ``1`` and an ``Origin``
+        header that names the clock, and only on this route and on ``update()``.
+        The clock must report the capability flag ``voice``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. No
+        platform is named. ``ForbiddenError`` with the code ``forbiddenOrigin``
+        is raised if the clock does not take the headers, and a busy clock
+        (``serviceBusy``) is asked again.
+
+        The answers are the upstream description and were not seen. A plain
+        awtrix-linux container did not report the flag ``voice``, and a request
+        that was built by hand for the route, with the headers, was answered with
+        404 and the code ``notFound``. Nothing was seen on a TC002.
+        """
+        return await self._client._send(start_voice())

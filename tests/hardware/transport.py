@@ -307,7 +307,8 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # every option, and is in neither of the two sets. F81 changes the settings of the
 # assistant, with the address of Home Assistant and an access token, from a route that
 # acts like the web UI: it is refused with every option, whatever its method, body or
-# query, by the same rule.
+# query, by the same rule. F82 starts the assistant, as if the knob were held, which can
+# open the microphone and play sound: it is refused in the same way.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
@@ -347,6 +348,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F78",
         "F79",
         "F81",
+        "F82",
     }
 )
 # The features that only read, and that no request may ever reach: each is

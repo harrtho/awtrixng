@@ -133,7 +133,7 @@ from awtrixng._requests.scripts import (
 )
 from awtrixng._requests.settings import reset_settings, update_settings
 from awtrixng._requests.system import wifi_setup_update
-from awtrixng._requests.voice import update_voice
+from awtrixng._requests.voice import start_voice, update_voice
 from awtrixng._resources.audio import _read_clip, read_source
 from awtrixng._resources.files import _read_source as read_file_source
 from awtrixng._resources.maintenance import _read_backup as read_backup
@@ -216,8 +216,8 @@ def _voice_too_large() -> None:
     raise payload_too_large(operation.body_limit, size)
 
 
-def _voice_without_the_option() -> None:
-    config = client_config(
+def _client_without_the_option() -> Any:
+    return client_config(
         "clock.invalid",
         port=None,
         username=None,
@@ -227,7 +227,16 @@ def _voice_without_the_option() -> None:
         max_retries=0,
         allow_web_ui_routes=False,
     )
-    check_web_ui(config, update_voice(VoiceUpdate(wake_word=True)))
+
+
+def _voice_without_the_option() -> None:
+    check_web_ui(
+        _client_without_the_option(), update_voice(VoiceUpdate(wake_word=True))
+    )
+
+
+def _voice_start_without_the_option() -> None:
+    check_web_ui(_client_without_the_option(), start_voice())
 
 
 def _nested(levels: int) -> object:
@@ -1900,8 +1909,13 @@ _CASES: list[_Case] = [
         PayloadTooLargeError,
     ),
     (
-        "`voice.update` with a client that was made without `allow_web_ui_routes=True`",
+        "`voice.update` or `voice.start` with a client that was made without `allow_web_ui_routes=True`",
         _voice_without_the_option,
+        WebUiRoutesDisabledError,
+    ),
+    (
+        "`voice.update` or `voice.start` with a client that was made without `allow_web_ui_routes=True`",
+        _voice_start_without_the_option,
         WebUiRoutesDisabledError,
     ),
     # Size.

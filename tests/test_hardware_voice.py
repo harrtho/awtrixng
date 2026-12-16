@@ -214,6 +214,55 @@ def test_the_voice_assistant_is_refused_if_it_were_a_route_that_changes(
         _check("POST", "/api/v1/voice", writes=True)
 
 
+def test_starting_is_refused_with_every_option_and_is_no_other_route() -> None:
+    assert "F82" in REFUSED_FEATURES
+    assert "F82" not in REVERSIBLE_FEATURES | NEVER_READ_FEATURES
+    assert "F82" not in {feature for _, _, feature in transport._WRITE_ROUTES}
+
+
+def test_the_start_is_one_route_of_the_table() -> None:
+    routes = [route for route in ROUTES if route.feature == "F82"]
+
+    assert [(route.method, route.path) for route in routes] == [
+        ("POST", "/api/v1/voice/start")
+    ]
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", _METHODS)
+@pytest.mark.parametrize("content", _BODIES)
+@pytest.mark.parametrize("option", [True, False])
+def test_the_start_is_refused_for_every_method_body_and_option(
+    option: bool, content: bytes | None, method: str, writes: bool
+) -> None:
+    headers = {"X-Awtrix-Voice": "1", "Origin": _HOST} if option else None
+
+    with pytest.raises(RefusedRequestError) as error:
+        _check(
+            method,
+            "/api/v1/voice/start",
+            writes=writes,
+            content=content,
+            headers=headers,
+        )
+
+    assert str(error.value) in {
+        f"{method}: refused, {_REASON}",
+        f"{method}: refused, {_WEB_UI_REASON}",
+    }
+
+
+def test_the_voice_assistant_is_refused_if_the_start_were_a_route_that_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    routes = (("POST", transport._template_pattern("/api/v1/voice/start"), "F82"),)
+    monkeypatch.setattr(transport, "_WRITE_ROUTES", routes)
+    monkeypatch.setattr(transport, "_FORBIDDEN_WORDS", ())
+
+    with pytest.raises(RefusedRequestError, match=_REASON):
+        _check("POST", "/api/v1/voice/start", writes=True)
+
+
 def test_no_route_of_the_voice_assistant_is_among_the_routes_that_are_read() -> None:
     for pattern in transport._READ_ROUTES:
         assert pattern.fullmatch("/api/v1/voice") is None
@@ -318,5 +367,55 @@ def test_a_client_without_the_option_does_not_even_read_the_capabilities(
         pytest.raises(WebUiRoutesDisabledError),
     ):
         client.voice.update(VoiceUpdate(token=_MARK))
+
+    assert inner.paths == []
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_voice_start_call_reaches_the_transport_below(writes: bool) -> None:
+    inner = _OnlyCapabilities()
+    with (
+        AwtrixClient(
+            "clock.invalid",
+            transport=SafeTransport(inner, writes=writes),
+            allow_web_ui_routes=True,
+        ) as client,
+        pytest.raises(RefusedRequestError, match=_WEB_UI_REASON) as error,
+    ):
+        client.voice.start()
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "/" not in str(error.value)
+    assert "start" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_voice_start_call_reaches_the_transport_with_the_async_client(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    async with AsyncAwtrixClient(
+        "clock.invalid",
+        transport=SafeAsyncTransport(inner, writes=writes),
+        allow_web_ui_routes=True,
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_WEB_UI_REASON):
+            await client.voice.start()
+
+    assert inner.paths == [_CAPABILITIES]
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_a_client_without_the_option_does_not_start_or_read_anything(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(inner, writes=writes)
+        ) as client,
+        pytest.raises(WebUiRoutesDisabledError),
+    ):
+        client.voice.start()
 
     assert inner.paths == []

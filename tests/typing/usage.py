@@ -1573,6 +1573,20 @@ def change_the_voice_assistant_with_the_wrong_types(clock: AwtrixClient) -> None
     VoiceUpdate(wake_sensitivity="loud")  # type: ignore[arg-type]
 
 
+def start_the_voice_assistant(clock: AwtrixClient) -> None:
+    assert_type(clock.voice.start(), None)
+
+
+async def start_the_voice_assistant_with_the_async_clock(
+    clock: AsyncAwtrixClient,
+) -> None:
+    assert_type(await clock.voice.start(), None)
+
+
+def start_the_voice_assistant_with_an_argument(clock: AwtrixClient) -> None:
+    clock.voice.start(1)  # type: ignore[call-arg]
+
+
 def follow_the_log(clock: AwtrixClient) -> list[str]:
     seen: list[str] = []
     lines = clock.device.follow_logs(

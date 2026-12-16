@@ -16,8 +16,8 @@ All notable changes to this package are listed here. The format follows
   `1` and an `Origin` header that is `http://` and the address of the clock, built
   from the host and the port, as awtrix-linux took them in the checks. Without the
   option such an operation raises `WebUiRoutesDisabledError` before anything is
-  sent, also before the capabilities are read. `voice.update` needs the option.
-  The hardware tests refuse every request that has an `Origin`
+  sent, also before the capabilities are read. `voice.update` and `voice.start`
+  need the option. The hardware tests refuse every request that has an `Origin`
   header or a header that starts with `x-awtrix-`, with every option.
 
 #### Layouts
@@ -256,9 +256,17 @@ All notable changes to this package are listed here. The format follows
 - An `Operation` raises `ValueError` at its construction if `web_ui_header` is not
   a header name that starts with `X-Awtrix-` in any case, so that the marker can
   be neither `Origin` nor a header of the transport.
+- `voice.start()` on both clients starts the assistant, as if the knob of the
+  clock were held, by the upstream description: Home Assistant Voice, or the app
+  that the setting `assistant` names. It sends a `POST` without a body and returns
+  nothing. It can open the microphone and play sound. The clock answers 409 with
+  the code `voiceUnavailable` if nothing was started, which raises
+  `ConflictError` and is not asked again. Like `voice.update` it needs
+  `allow_web_ui_routes=True` and the capability flag `voice`, and nothing of its
+  answers was seen.
 - The hardware transport always refuses every request to a path that starts with
-  `/api/v1/voice`, with every option. No hardware test reads the state or changes
-  the settings.
+  `/api/v1/voice`, with every option. No hardware test reads the state, changes
+  the settings or starts the assistant.
 - The rows of the routes in the table of routes of `docs/platforms.md`, the
   section Voice assistant (experimental) in the README, and the rows of the table
   under Inputs that the library refuses.

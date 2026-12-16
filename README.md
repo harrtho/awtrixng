@@ -65,11 +65,11 @@ and both have an asynchronous form.
 The status of the script host (`script_host.status`), the gamepads
 (`gamepad.state`, `gamepad.pair` and `gamepad.forget`) and the trust in the MQTT
 broker (`mqtt_tls.state`, `mqtt_tls.set_ca` and `mqtt_tls.delete_ca`) belong to
-the next version, and so do the state and the settings of the voice assistant
-(`voice.state` and `voice.update`). They are experimental, as they follow the
-upstream description and were seen on `awtrix-linux` only. The routes of the voice
-assistant were not seen at all, as a plain `awtrix-linux` container does not offer
-them.
+the next version, and so do the state, the settings and the start of the voice
+assistant (`voice.state`, `voice.update` and `voice.start`). They are
+experimental, as they follow the upstream description and were seen on
+`awtrix-linux` only. The routes of the voice assistant were not seen at all, as a
+plain `awtrix-linux` container does not offer them.
 
 The rest of the API of the firmware is not covered yet, for example the actions
 of the script host (`POST /api/v1/scripthost/act`), the virtual gamepad of a phone
@@ -2296,7 +2296,7 @@ last column says where to read more.
 | A `url` of more than 512 characters, a `pipeline` of more than 128, a `device` of more than 64 or with a character that is no ASCII letter or digit, and a `url`, `pipeline` or `token` with a character that is not printable ASCII or is a backslash | `ValidationError` | By the upstream description for the limits and for the characters of each field; that they are checked before anything is sent is a choice of this library. The form of the address is left to the clock. | Voice assistant |
 | A `token` of a `VoiceUpdate` that is empty, that has more than 4096 characters, or that is set together with `clear_token` | `ValidationError` | By the upstream description the clock takes an empty token as a command to delete it, which `clear_token=True` does, and it takes at most 4096 characters. A `token` together with `clear_token` is a choice of this library. | Voice assistant |
 | A `voice.update` whose body has more than 8192 bytes, such as a token of 4096 quotation marks | `PayloadTooLargeError` | By the upstream description the clock reads at most 8192 bytes of the body. | Voice assistant |
-| `voice.update` with a client that was made without `allow_web_ui_routes=True` | `WebUiRoutesDisabledError` | A choice of this library: by the upstream description the route accepts only requests that look like those of the web page of the clock, and the client does not present itself as that page unless it is told to. | Voice assistant |
+| `voice.update` or `voice.start` with a client that was made without `allow_web_ui_routes=True` | `WebUiRoutesDisabledError` | A choice of this library: by the upstream description the route accepts only requests that look like those of the web page of the clock, and the client does not present itself as that page unless it is told to. | Voice assistant |
 | **Size** | | | |
 | A request body of more than 2 MiB for a platform other than `linux`, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3`, but not an MP3 upload or a file upload, which have no limit here | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took bodies of 3 MiB and of 8 MiB and answered 413 for 16 MiB, so a body above 2 MiB is sent to it. | Connections |
 
@@ -3098,7 +3098,8 @@ and the findings are in
 ### Voice assistant (experimental)
 
 **EXPERIMENTAL.** `voice.state()` reads the state of the voice assistant, and
-`voice.update(update)` changes its settings with a `VoiceUpdate`. The routes and
+`voice.update(update)` changes its settings with a `VoiceUpdate`, and
+`voice.start()` starts it as if the knob of the clock were held. The routes and
 their answers follow the upstream description, were not seen on a TC002, and may
 still change.
 
@@ -3111,16 +3112,18 @@ with AwtrixClient("awtrix.local", allow_web_ui_routes=True) as clock:
     state.config.assistant  # "off", "ha" or "app:<name>"
     clock.voice.update(VoiceUpdate(assistant="ha", wake_word=True))
     state = clock.voice.state()  # update() returns nothing
+    clock.voice.start()  # the clock listens, so the microphone is open
 ```
 
-`state()` needs no option. `update()` acts like the web page of the clock, by the
-upstream description, so the client must have been created with
+`state()` needs no option. `update()` and `start()` act like the web page of the
+clock, by the upstream description, so the client must have been created with
 `allow_web_ui_routes=True`: otherwise `WebUiRoutesDisabledError` is raised before
-anything is sent. Both need the capability flag `voice`, with no platform named,
-and raise `UnsupportedFeatureError` before the request is sent without it. The
-state names the address of Home Assistant, the device, the pipelines and the apps
-of a home, so `repr` leaves them out, and an answer that cannot be read raises
-`InvalidResponseError` with a message that shows no value.
+anything is sent. `state()`, `update()` and `start()` all need the capability flag
+`voice`, with no platform named, and raise `UnsupportedFeatureError` before the
+request is sent without it. The state names the address of Home Assistant, the
+device, the pipelines and the apps of a home, so `repr` leaves them out, and an
+answer that cannot be read raises `InvalidResponseError` with a message that
+shows no value.
 
 A `VoiceUpdate` sets only the fields that are given, and at least one. The
 `token` is a secret, masked in `repr` and dumps, and it is sent only in the
@@ -3551,10 +3554,10 @@ every request to a path that starts with `/api/v1/mqtt` (F77 to F79) with every
 option, whatever its method, body or query. What is known about it was seen on
 `awtrix-linux` only.
 
-No hardware test reads the voice assistant: the hardware transport refuses
-every request to a path that starts with `/api/v1/voice` (F80) with every option,
-whatever its method, body or query. The routes of the voice assistant were not
-seen on a clock.
+No hardware test reads or changes the voice assistant: the hardware transport
+refuses every request to a path that starts with `/api/v1/voice` (F80 to F82) with
+every option, whatever its method, body or query. The routes of the voice
+assistant were not seen on a clock.
 
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.
