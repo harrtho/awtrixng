@@ -168,8 +168,9 @@ deletes a CA.
 
 ## Web UI routes
 
-The routes of the voice assistant exist on a TC002 only by the upstream description,
-and none was seen on any clock: a check on a TC002 is still needed. The hardware
+The routes of the voice assistant exist on a TC002 only by the upstream description.
+On a plain awtrix-linux container they were answered with 404, and nothing of them
+was seen on a TC002: a check on a TC002 is still needed. The hardware
 transport refuses every request that has an `Origin` header or a header that starts
 with `x-awtrix-`, with every option, and no file under `tests/hardware` passes
 `allow_web_ui_routes`. A check of these routes therefore uses an ordinary

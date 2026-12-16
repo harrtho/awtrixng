@@ -242,10 +242,17 @@ All notable changes to this package are listed here. The format follows
   `wake_cutoff` (0.3 to 0.99, and `None` removes it), `url`, `pipeline`,
   `device`, `token` and `clear_token`, and at least one of them. The values are
   checked against the limits of the upstream description before anything is sent,
-  and the messages show no value. The `token` is a secret, held as a `SecretStr`,
-  and an empty one is refused, as the clock takes it as a command to delete the
-  token: `clear_token=True` does that. A body of more than 8192 bytes raises
-  `PayloadTooLargeError` before it is sent.
+  and the messages show no value. The `token` is a secret, held as a `SecretStr`.
+  A `ValidationError` of a `VoiceUpdate` holds a mask as the `input` of every
+  error in `errors()` and `json()`, so that the token is not in it, also with a
+  field that is misspelled and with `model_validate_json` and
+  `model_validate_strings`, also for text that is not valid JSON. Not covered:
+  `pydantic.TypeAdapter(VoiceUpdate).validate_json` and a parent model that
+  embeds the update, with malformed JSON text, and `model_construct`, which keeps
+  a plain `str` for the token, so that `repr` and `str` show it while
+  `model_dump` and `model_dump_json` show a mask. An empty token is refused, as
+  the clock takes it as a command to delete the token: `clear_token=True` does that. A body of more
+  than 8192 bytes raises `PayloadTooLargeError` before it is sent.
 - The route acts like the web UI of the clock by the upstream description, so it
   is the first operation that needs `allow_web_ui_routes=True`: the marker header
   `X-Awtrix-Voice` and an `Origin` header are sent only then, and only on this

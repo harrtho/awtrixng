@@ -3125,13 +3125,55 @@ device, the pipelines and the apps of a home, so `repr` leaves them out, and an
 answer that cannot be read raises `InvalidResponseError` with a message that
 shows no value.
 
-A `VoiceUpdate` sets only the fields that are given, and at least one. The
-`token` is a secret, masked in `repr` and dumps, and it is sent only in the
-request. An empty `token` is refused, as the clock takes it as a command to
-delete the token: use `clear_token=True` for that. A body of more than 8192 bytes
-raises `PayloadTooLargeError`. By the upstream description a new `url` that
-differs in host, port or scheme needs the `token` in the same update, otherwise
-the clock answers 422 for the field `token`.
+A `VoiceUpdate` sets only the fields that are given, and at least one. Every
+limit below is the upstream description, which the library checks before
+anything is sent; the clock judges the rest.
+
+- `assistant` is `"off"`, `"ha"` or `"app:<name>"` with a name of 1 to 32 ASCII
+  letters, digits, `_` or `-` that is not `active`, `next`, `previous` or
+  `order`. `enabled` sets `assistant` to `"ha"` for `True` and to `"off"` for
+  `False`, and when both are given, `assistant` counts.
+- `wake_word` is a `bool`, `wake_sensitivity` is `"low"`, `"normal"` or
+  `"high"`, and `wake_cutoff` is a number from 0.3 to 0.99. `wake_cutoff=None`
+  is sent as `null` and removes the cutoff, so that `wake_sensitivity` counts
+  again. It is the only field that takes `None`.
+- `url` has at most 512 characters, `pipeline` at most 128 and `device` at most
+  64 ASCII letters and digits, and each can be empty. `url`, `pipeline` and
+  `token` hold printable ASCII characters without a backslash. The clock judges
+  whether `url` is an address only, without a path and without a user name, and
+  answers 422 for the field `url` otherwise.
+- The whole body has at most 8192 bytes, otherwise `PayloadTooLargeError` is
+  raised before anything is sent.
+
+The `token` is a secret. It is held as a `SecretStr`, masked in `repr`, `str` and
+dumps, and written only into the body of the request. It has 1 to 4096
+characters. An empty `token` is refused, as the clock takes it as a command to
+delete the stored token: `clear_token=True` is the way to do that, and it cannot
+be given together with a `token`. By the upstream description a new `url` that
+differs in host, port or scheme from the stored one needs the `token` in the same
+update, otherwise the clock answers 422 for the field `token` and saves nothing.
+The state never holds the token, only `config.token_set`.
+
+A `ValidationError` of a `VoiceUpdate` shows no value, the `token` included. Its
+messages name fields and limits, and `errors()` and `json()` hold a mask as the
+`input` of every error, so that only the `loc` and the `type` tell what was
+wrong. This holds for the constructor, assignments, `model_copy(update=...)`,
+`model_validate`, `model_validate_json` and `model_validate_strings`, the last
+two also for text that is not valid JSON or not valid UTF-8. Not covered:
+`pydantic.TypeAdapter(VoiceUpdate).validate_json` and a parent model that
+embeds the update, with malformed JSON text, as that fails before any validator
+runs; `model_construct` validates nothing and keeps a plain `str` for the token,
+so `repr` and `str` show it, while `model_dump` and `model_dump_json` show a
+mask. An error that an answer of the clock raises carries the
+message of the clock as it was sent.
+
+`update()` returns nothing, and the state that the clock holds afterwards is read
+with `state()`. The clock answers 409 with the code `voiceUnavailable` to
+`start()` if nothing was started, such as while the assistant is off, not
+connected or busy, which raises `ConflictError` and is not asked again. By the
+upstream description it opens the microphone, plays sound, and starts Home
+Assistant Voice or opens the app that `assistant` names, so it has an effect
+that can be heard and seen on the clock.
 
 A plain `awtrix-linux` container did not report the flag `voice`, and a request
 to the routes, also one with the headers of the web page, was answered with 404
@@ -3305,7 +3347,10 @@ with a closed client raises `RuntimeError`.
   `WebUiRoutesDisabledError` before anything is sent, also before the capabilities
   of the clock are read. The option is opt-in because it makes the client present
   itself as the page of the clock to a route that is closed to other programs, so
-  it should stay off for code that handles input that is not trusted.
+  it should stay off for code that handles input that is not trusted. The two
+  operations of this kind are the two `POST` routes of the voice assistant,
+  `voice.update` and `voice.start`, which can change the settings, the address
+  and the token of the assistant and can open the microphone of the clock.
 
 ## Development
 

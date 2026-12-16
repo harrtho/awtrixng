@@ -3060,8 +3060,20 @@ library sends them only for a client with `allow_web_ui_routes=True`.
 - The comparison was one of text. A request with `Host: other.invalid` and
   `Origin: http://other.invalid` was taken, and the same `Host` with the real
   address as `Origin` was refused.
-- Routes of the voice assistant. None was sent. By the upstream description they
-  exist on a TC002 only, so they were not seen.
+- Routes of the voice assistant. The capabilities of the container did not hold
+  the flag `voice`. `GET /api/v1/voice`, `POST /api/v1/voice`,
+  `POST /api/v1/voice/start`, `GET /api/v1/voice/start` and
+  `DELETE /api/v1/voice` were answered with 404 and the code `notFound`, with
+  and without the marker header `X-Awtrix-Voice` and an `Origin` header, so a
+  403 was not seen before it. The output of the probe that sent them shows the
+  message `unknown route`; the test asserts the code only. An operation that was
+  built by hand and sent by a client with `allow_web_ui_routes=True` was
+  answered with 404 and the code `notFound` too, although the headers on the
+  wire were not recorded, and `voice.state()`, `voice.update()` and
+  `voice.start()` raised `UnsupportedFeatureError`. By the upstream description
+  the routes are on a TC002 only; the library decides by the flag `voice`.
+  Nothing of them was seen on a TC002: not the answers, the limits, the codes of
+  errors, the 409, the 422 or the headers of the answers.
 - Not seen: any of this on a TC001 or a TC002, and what a clock with another
   firmware answers.
 
