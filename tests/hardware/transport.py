@@ -210,6 +210,15 @@ read, and the others follow in the order of their numbers:
    report once to a third party, which cannot be taken back, and answering no
    changes a choice that a test cannot restore. The message of such a refusal never
    holds the path, a query or a body.
+25. The script sign-ins. Any request, with any method, whose normalized path starts
+   with ``/api/v1/oauth``, whatever follows, such as a name, ``/start``, ``/code``,
+   a slash or more letters, is refused by a rule of its own, with every option,
+   after the activation and before the table of routes and the list of forbidden
+   words are looked at. Reading the sign-ins (F88 and F89) names scripts, the
+   hosts of providers and client IDs, and saving a client (F90), starting (F91),
+   finishing (F92) and signing out (F93) change a login to a third party or send
+   a code to it, which a test cannot restore. The message of such a refusal never
+   holds the path, a query or a body.
 """
 
 import json
@@ -496,6 +505,8 @@ _VOICE_PATH: Final = "/api/v1/voice"
 _SPEECH_PATH: Final = "/api/v1/speech"
 # The activation answer, and everything else that starts like it.
 _ACTIVATION_PATH: Final = "/api/v1/activation"
+# The script sign-ins, and everything else that starts like it.
+_OAUTH_PATH: Final = "/api/v1/oauth"
 _MAX_DECODINGS: Final = 5
 # The first segments of the paths that are served outside of the API and that
 # hold files of the owner, in the form of a normalized path (F48).
@@ -839,6 +850,11 @@ def _is_activation_path(path: str) -> bool:
     return path.startswith(_ACTIVATION_PATH)
 
 
+def _is_oauth_path(path: str) -> bool:
+    """Tell whether a normalized path is that of the sign-ins, or starts like it."""
+    return path.startswith(_OAUTH_PATH)
+
+
 def _is_web_ui_header(name: str) -> bool:
     lower = name.casefold()
     return lower == "origin" or lower.startswith("x-awtrix-")
@@ -936,6 +952,12 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
     if _is_activation_path(path):
         raise RefusedRequestError(
             f"{method}: refused, the activation answer is never read or changed"
+        )
+    # Before the table of routes and the forbidden words. Neither the path nor the
+    # query is part of the message.
+    if _is_oauth_path(path):
+        raise RefusedRequestError(
+            f"{method}: refused, the script sign-ins are never read or changed"
         )
     # First, so that no message under the icons can hold a path with a name.
     if path == _ICONS_PATH or path.startswith(_ICONS_PATH + "/"):
