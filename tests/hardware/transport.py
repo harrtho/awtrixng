@@ -317,7 +317,10 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # query, by the same rule. F82 starts the assistant, as if the knob were held, which can
 # open the microphone and play sound: it is refused in the same way.
 # F83 reads the speech voice of the clock: it is refused by the rule for the speech
-# voice, with every option, and is in neither of the two sets.
+# voice, with every option, and is in neither of the two sets. F85 removes the voice
+# pack that was uploaded and loads the built-in one, which changes what the clock says
+# aloud: it is refused with every option, whatever its method, body or query, by the
+# same rule.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
@@ -358,6 +361,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F79",
         "F81",
         "F82",
+        "F85",
     }
 )
 # The features that only read, and that no request may ever reach: each is

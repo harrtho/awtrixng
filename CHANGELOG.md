@@ -294,11 +294,17 @@ All notable changes to this package are listed here. The format follows
   container, whose platform is `linux`, answered 404 with the code `notFound`,
   and the calls raised `UnsupportedFeatureError` with only the capabilities
   request sent. Nothing was seen on a TC001 or a TC002.
+- `speech.delete_voice()` on both clients removes the uploaded voice pack, so that
+  the built-in one is used again, and returns the `SpeechVoice` that is in use
+  afterwards. By the upstream description the clock answers 200 also when nothing
+  was uploaded, so the call can be repeated, and the new voice speaks from the
+  next speech on. It takes no confirmation. It needs the same platform as
+  `speech.voice()`. The answers were not seen.
 - The hardware transport always refuses every request to a path that starts with
-  `/api/v1/speech`, with every option. No hardware test reads the voice. The
-  sentence about the hardware tests in the README, in `docs/platforms.md` and in
-  `docs/releasing.md` names the speech voice, and a test keeps it on the three
-  pages.
+  `/api/v1/speech`, with every option. No hardware test reads or removes the
+  voice. The sentence about the hardware tests in the README, in
+  `docs/platforms.md` and in `docs/releasing.md` names the speech voice, and a
+  test keeps it on the three pages.
 - The row of the route in the table of routes of `docs/platforms.md`.
 
 ### Changed

@@ -1569,6 +1569,20 @@ async def read_the_speech_voice_of_the_async_clock(
     return voice
 
 
+def remove_the_uploaded_speech_voice(clock: AwtrixClient) -> SpeechVoice:
+    voice = clock.speech.delete_voice()
+    assert_type(voice, SpeechVoice)
+    return voice
+
+
+async def remove_the_uploaded_speech_voice_of_the_async_clock(
+    clock: AsyncAwtrixClient,
+) -> SpeechVoice:
+    voice = await clock.speech.delete_voice()
+    assert_type(voice, SpeechVoice)
+    return voice
+
+
 def read_the_speech_voice_with_an_argument(clock: AwtrixClient) -> None:
     clock.speech.voice(1)  # type: ignore[call-arg]
 

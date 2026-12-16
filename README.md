@@ -67,7 +67,7 @@ The status of the script host (`script_host.status`), the gamepads
 broker (`mqtt_tls.state`, `mqtt_tls.set_ca` and `mqtt_tls.delete_ca`) belong to
 the next version, and so do the state, the settings and the start of the voice
 assistant (`voice.state`, `voice.update` and `voice.start`) and the voice pack of
-the speech (`speech.voice`). They are experimental, as they follow the upstream
+the speech (`speech.voice` and `speech.delete_voice`). They are experimental, as they follow the upstream
 description and were seen on `awtrix-linux` only. The routes of the voice
 assistant and of the speech voice were not seen at all, as a plain `awtrix-linux`
 container does not offer them.

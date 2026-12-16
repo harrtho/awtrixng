@@ -27,3 +27,21 @@ def get_speech_voice() -> Operation[SpeechVoice]:
         parse=model_parser(SpeechVoice),
         requires=_VOICE,
     )
+
+
+def delete_speech_voice() -> Operation[SpeechVoice]:
+    """Remove the uploaded voice pack, so that the built-in one is used again.
+
+    The request is a ``DELETE`` without a body or a query, and the answer is
+    read as a ``SpeechVoice`` that describes the voice that is in use after
+    the delete. By the upstream description the clock removes the file of the
+    uploaded pack, loads the built-in pack, and also answers 200 if no pack was
+    uploaded, so that the request can be repeated. The platform must be
+    ``tc002``, as for ``get_speech_voice``.
+    """
+    return Operation(
+        method="DELETE",
+        path=_PATH,
+        parse=model_parser(SpeechVoice),
+        requires=_VOICE,
+    )

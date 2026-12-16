@@ -14,7 +14,7 @@ from awtrixng import (
 )
 from awtrixng._requests.base import BodyLimit, read_answer
 from awtrixng._requests.requirements import is_met
-from awtrixng._requests.speech import get_speech_voice
+from awtrixng._requests.speech import delete_speech_voice, get_speech_voice
 from awtrixng._transport import client_config, request_arguments
 from awtrixng.models.base import UNSET
 from awtrixng.models.capabilities import Capabilities
@@ -198,5 +198,84 @@ def test_the_errors_of_the_clock_are_mapped_as_for_every_route(
 ) -> None:
     with pytest.raises(error) as caught:
         read_answer(get_speech_voice(), status, {}, _error(code))
+
+    assert caught.value.status == status
+
+
+# The removal.
+
+
+def test_the_removal_is_a_delete_without_a_body_and_without_a_query() -> None:
+    operation = delete_speech_voice()
+
+    assert operation.method == "DELETE"
+    assert operation.path == _PATH
+    assert dict(operation.query) == {}
+    assert operation.json_body is UNSET
+    assert operation.content is None
+    assert operation.files == ()
+    assert dict(operation.headers) == {}
+    assert operation.drops_capabilities is False
+    assert operation.web_ui_header is None
+    assert operation.body_limit is BodyLimit.PLATFORM
+    arguments = request_arguments(_config(), operation)
+    assert arguments["method"] == "DELETE"
+    assert arguments["content"] is None
+    assert arguments["params"] is None
+    assert arguments["headers"] == {}
+
+
+def test_the_removal_needs_the_platform_tc002_and_no_flag() -> None:
+    requirement = delete_speech_voice().requires
+
+    assert requirement is not None
+    assert requirement.feature == "a speech voice"
+    assert requirement.platforms == {"tc002"}
+    assert requirement.flags == frozenset()
+
+
+def test_the_removal_takes_no_argument() -> None:
+    with pytest.raises(TypeError):
+        delete_speech_voice(1)  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize("platform", ["esp32", "esp32s3", "linux"])
+def test_a_known_platform_other_than_tc002_cannot_remove(platform: str) -> None:
+    requirement = delete_speech_voice().requires
+
+    assert requirement is not None
+    assert not is_met(requirement, _capabilities(platform))
+
+
+def test_the_answer_of_the_removal_is_the_voice_in_use() -> None:
+    body = {**_BODY, "uploaded": False, "name": "built-in"}
+
+    voice = read_answer(delete_speech_voice(), 200, {}, _answer(body))
+
+    assert isinstance(voice, SpeechVoice)
+    assert voice.name == "built-in"
+    assert voice.uploaded is False
+
+
+def test_an_answer_of_the_removal_that_is_no_voice_is_an_invalid_response() -> None:
+    for content in (b"", b"{}", b'{"ok": true}', b"[]", b"<html></html>"):
+        with pytest.raises(InvalidResponseError):
+            read_answer(delete_speech_voice(), 200, {}, content)
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "error"),
+    [
+        (401, "unauthorized", AuthenticationError),
+        (404, "notFound", NotFoundError),
+        (405, "methodNotAllowed", ApiError),
+        (500, "internalError", ApiError),
+    ],
+)
+def test_the_errors_of_the_removal_are_mapped_as_for_every_route(
+    status: int, code: str, error: type[ApiError]
+) -> None:
+    with pytest.raises(error) as caught:
+        read_answer(delete_speech_voice(), status, {}, _error(code))
 
     assert caught.value.status == status
