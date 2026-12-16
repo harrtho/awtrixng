@@ -8,6 +8,18 @@ All notable changes to this package are listed here. The format follows
 
 ### Added
 
+#### Web UI routes
+
+- `AwtrixClient` and `AsyncAwtrixClient` take `allow_web_ui_routes`, which is
+  `False` by default and must be a `bool`. For an operation that acts like the web
+  UI of the clock, a client with the option sends a marker header with the value
+  `1` and an `Origin` header that is `http://` and the address of the clock, built
+  from the host and the port, as awtrix-linux took them in the checks. Without the
+  option such an operation raises `WebUiRoutesDisabledError` before anything is
+  sent, also before the capabilities are read. No operation of the library needs
+  the option yet. The hardware tests refuse every request that has an `Origin`
+  header or a header that starts with `x-awtrix-`, with every option.
+
 #### Layouts
 
 - `Layout`, `LayoutRegion`, `LayoutChart` and `LayoutBox` describe a picture that

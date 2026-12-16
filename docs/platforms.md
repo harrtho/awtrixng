@@ -3016,6 +3016,52 @@ every request to a path that starts with `/api/v1/mqtt`, with every option.
   CA, 507 on a clock, and what a TC002 answers for a text that `awtrix-linux` took.
   They are as the upstream description says.
 
+#### Web UI routes
+
+Seen on `awtrix-linux` 1.3.0 in containers of their own, and checked by
+`tests/integration/test_web_ui.py`. Nothing here was seen on a TC001, an ESP32 or a
+TC002. Some routes of the program accept a change only from its own web page. The
+program decides by a marker header, which has its own name for each feature (the
+sign-in with a provider and the keys of scripts), and by the header `Origin`. The
+library sends them only for a client with `allow_web_ui_routes=True`.
+
+- What was sent. The marker header with the value `1` and an `Origin` that was
+  `http://` followed by the host and the port that the client sent as its `Host`
+  header. The port was left out of both for port 80. A client without the option
+  raised `WebUiRoutesDisabledError` for an operation that needs the headers, and
+  the tests with a recording transport saw no request at all, so the library sends
+  neither header unless it is allowed.
+- The answers of the program to the client, with an operation that was built by
+  hand for `/api/v1/scripthost?secrets=1`, which the program answers to its own web
+  page and to a request without `Origin`: 200 on a port that is not 80, and a
+  foreign `Origin` was answered with 403 and the code `forbiddenOrigin`. The
+  integration test sends the same operation with the host name `localhost`.
+- Names that no script holds. For a name that no script held, every request to the
+  routes of the sign-in and of the keys was answered with 404 and the code
+  `notFound`, whatever its headers, so a 403 was not seen before it. Reads of the
+  list of both features were answered with 200 without any of the headers.
+- A script with the lines `@oauth` and `@secret` that was installed for the checks
+  and removed afterwards. Reads by its name were answered with 200 without the
+  headers. A change was answered with 403 and the code `forbiddenOrigin` without
+  headers, with the marker alone, with `Origin` alone, with the marker and a
+  foreign `Origin`, with the marker of the other feature, with two `Origin`
+  headers, with an `Origin` without the port or with `:80` for a `Host` that had
+  another port, and with an `Origin` that had the scheme in upper case. The marker
+  value `2` and an empty marker value were refused on the change of the keys and
+  the delete of the sign-in only. It was taken with the marker `1` and an `Origin`
+  that was `http://` followed by the `Host` text, with `https://` as well and with
+  the name of the marker in lower case. The change and the delete of the keys and
+  the delete of the sign-in were answered with 200, and the start and the code of
+  the sign-in with 422 and `validationFailed` for the body `{}`, which means that
+  the gate was passed.
+- The comparison was one of text. A request with `Host: other.invalid` and
+  `Origin: http://other.invalid` was taken, and the same `Host` with the real
+  address as `Origin` was refused.
+- Routes of the voice assistant. None was sent. By the upstream description they
+  exist on a TC002 only, so they were not seen.
+- Not seen: any of this on a TC001 or a TC002, and what a clock with another
+  firmware answers.
+
 ### Observed by hand
 
 No test checks the following.

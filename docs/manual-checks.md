@@ -166,6 +166,17 @@ clock never returns what was uploaded, so the earlier state cannot be read back.
 manual hardware test of either has been run, and no step on this page uploads or
 deletes a CA.
 
+## Web UI routes
+
+The routes of the voice assistant exist on a TC002 only by the upstream description,
+and none was seen on any clock: a check on a TC002 is still needed. The hardware
+transport refuses every request that has an `Origin` header or a header that starts
+with `x-awtrix-`, with every option, and no file under `tests/hardware` passes
+`allow_web_ui_routes`. A check of these routes therefore uses an ordinary
+`AwtrixClient` with `allow_web_ui_routes=True` in a session of Python, outside
+`tests/hardware`. No step for it is written here yet, and no manual hardware test of
+these routes has been run.
+
 ## Writing the results down
 
 The results go into the sections of the TC001 and the TC002 in

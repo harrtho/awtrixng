@@ -3239,6 +3239,18 @@ with a closed client raises `RuntimeError`.
   request, with its query, at level `INFO`, and `httpcore` records connection
   details and the headers of answers at level `DEBUG`. Check where these records
   go before you enable them, also through the level of the root logger.
+- `allow_web_ui_routes` is off by default. Some operations act like the web page
+  of the clock: the clock accepts them only with a marker header that is
+  specific to the operation and an Origin header that matches its own address,
+  as awtrix-linux was seen to do to tell its page from other programs. With
+  `allow_web_ui_routes=True` the client sends the marker header with the value `1`
+  and an Origin that is `http://` followed by the address of the clock, built
+  from the host and the port that the client was given, and it does so only on
+  these operations. Without the option such an operation raises
+  `WebUiRoutesDisabledError` before anything is sent, also before the capabilities
+  of the clock are read. The option is opt-in because it makes the client present
+  itself as the page of the clock to a route that is closed to other programs, so
+  it should stay off for code that handles input that is not trusted.
 
 ## Development
 

@@ -70,8 +70,13 @@ class AwtrixClient:
     waiting for the next part of the answer, not the request as a whole. A busy
     clock is asked again up to ``max_retries`` times; nothing else is retried.
     ``allow_web_ui_routes`` permits the operations that act like the web UI of
-    the clock. ``transport`` replaces the network transport of httpx, for
-    example in tests.
+    the clock. It is off by default. For such an operation the client then sends
+    a marker header with the value ``1`` and an ``Origin`` header made of
+    ``http://`` and the address of the clock, built from the host and the port.
+    Without it the operation raises ``WebUiRoutesDisabledError`` before anything
+    is sent, also before the capabilities are read. It should stay off for code
+    that handles input that is not trusted. ``transport`` replaces the network
+    transport of httpx, for example in tests.
 
     Redirects are not followed, cookies are ignored and proxy settings of the
     environment are not used. Only one request at a time is sent, also if several
