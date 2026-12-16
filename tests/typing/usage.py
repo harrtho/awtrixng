@@ -102,6 +102,7 @@ from awtrixng import (
     Unset,
     VoiceConfig,
     VoiceState,
+    VoiceUpdate,
     WeekdayBar,
     WeekdayBarUpdate,
     icon_data_url,
@@ -1551,6 +1552,25 @@ async def read_the_voice_assistant_of_the_async_clock(
 
 def read_the_voice_assistant_with_an_argument(clock: AwtrixClient) -> None:
     clock.voice.state(1)  # type: ignore[call-arg]
+
+
+def change_the_voice_assistant(clock: AwtrixClient) -> None:
+    update = VoiceUpdate(assistant="ha", wake_sensitivity="high", wake_cutoff=None)
+    assert_type(update.wake_cutoff, float | None)
+    assert_type(clock.voice.update(update), None)
+    assert_type(clock.voice.update(update=VoiceUpdate(token="abc")), None)
+
+
+async def change_the_voice_assistant_with_the_async_clock(
+    clock: AsyncAwtrixClient,
+) -> None:
+    assert_type(await clock.voice.update(VoiceUpdate(clear_token=True)), None)
+
+
+def change_the_voice_assistant_with_the_wrong_types(clock: AwtrixClient) -> None:
+    clock.voice.update({"wake_word": True})  # type: ignore[arg-type]
+    clock.voice.update()  # type: ignore[call-arg]
+    VoiceUpdate(wake_sensitivity="loud")  # type: ignore[arg-type]
 
 
 def follow_the_log(clock: AwtrixClient) -> list[str]:

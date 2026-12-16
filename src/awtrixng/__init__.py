@@ -178,7 +178,7 @@ from awtrixng.models.text import (
     TextFragment,
 )
 from awtrixng.models.types import DurationValue
-from awtrixng.models.voice import VoiceConfig, VoiceState
+from awtrixng.models.voice import VoiceConfig, VoiceState, VoiceUpdate
 
 __all__ = [
     "UNSET",
@@ -363,6 +363,7 @@ __all__ = [
     "VoiceConfig",
     "VoiceResource",
     "VoiceState",
+    "VoiceUpdate",
     "WebUiRoutesDisabledError",
     "WeekdayBar",
     "WeekdayBarUpdate",

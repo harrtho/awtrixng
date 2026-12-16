@@ -16,8 +16,8 @@ All notable changes to this package are listed here. The format follows
   `1` and an `Origin` header that is `http://` and the address of the clock, built
   from the host and the port, as awtrix-linux took them in the checks. Without the
   option such an operation raises `WebUiRoutesDisabledError` before anything is
-  sent, also before the capabilities are read. No operation of the library needs
-  the option yet. The hardware tests refuse every request that has an `Origin`
+  sent, also before the capabilities are read. `voice.update` needs the option.
+  The hardware tests refuse every request that has an `Origin`
   header or a header that starts with `x-awtrix-`, with every option.
 
 #### Layouts
@@ -235,9 +235,33 @@ All notable changes to this package are listed here. The format follows
   report `voice` and answered 404 with the code `notFound` to the route, so the
   state, the settings and the codes of errors are the upstream description only.
   Nothing was seen on a TC001 or a TC002.
+- `voice.update(update)` on both clients changes the settings with a
+  `VoiceUpdate` and returns nothing: `voice.state()` reads what the clock holds
+  afterwards. A `VoiceUpdate` sets `assistant` (`off`, `ha` or `app:<name>`),
+  `enabled`, `wake_word`, `wake_sensitivity` (`low`, `normal` or `high`),
+  `wake_cutoff` (0.3 to 0.99, and `None` removes it), `url`, `pipeline`,
+  `device`, `token` and `clear_token`, and at least one of them. The values are
+  checked against the limits of the upstream description before anything is sent,
+  and the messages show no value. The `token` is a secret, held as a `SecretStr`,
+  and an empty one is refused, as the clock takes it as a command to delete the
+  token: `clear_token=True` does that. A body of more than 8192 bytes raises
+  `PayloadTooLargeError` before it is sent.
+- The route acts like the web UI of the clock by the upstream description, so it
+  is the first operation that needs `allow_web_ui_routes=True`: the marker header
+  `X-Awtrix-Voice` and an `Origin` header are sent only then, and only on this
+  route, and `WebUiRoutesDisabledError` is raised without the option before
+  anything is sent. The clock needs the capability flag `voice`. Nothing of the
+  settings was seen, as a plain `awtrix-linux` container did not report the flag
+  and answered a request that was built by hand with 404.
+- An `Operation` raises `ValueError` at its construction if `web_ui_header` is not
+  a header name that starts with `X-Awtrix-` in any case, so that the marker can
+  be neither `Origin` nor a header of the transport.
 - The hardware transport always refuses every request to a path that starts with
-  `/api/v1/voice`, with every option. No hardware test reads the state.
-- The row of the route in the table of routes of `docs/platforms.md`.
+  `/api/v1/voice`, with every option. No hardware test reads the state or changes
+  the settings.
+- The rows of the routes in the table of routes of `docs/platforms.md`, the
+  section Voice assistant (experimental) in the README, and the rows of the table
+  under Inputs that the library refuses.
 
 ### Changed
 

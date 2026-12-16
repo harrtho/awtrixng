@@ -304,7 +304,10 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # changes whom the clock trusts as well: it is refused in the same way.
 # F80 reads the state of the voice assistant, with the address of Home Assistant, the
 # device and the apps of a home: it is refused by the rule for the voice assistant, with
-# every option, and is in neither of the two sets.
+# every option, and is in neither of the two sets. F81 changes the settings of the
+# assistant, with the address of Home Assistant and an access token, from a route that
+# acts like the web UI: it is refused with every option, whatever its method, body or
+# query, by the same rule.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
@@ -343,6 +346,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F74",
         "F78",
         "F79",
+        "F81",
     }
 )
 # The features that only read, and that no request may ever reach: each is

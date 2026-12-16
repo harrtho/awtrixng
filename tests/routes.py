@@ -89,12 +89,13 @@ from awtrixng._requests.scripts import (
 )
 from awtrixng._requests.settings import get_settings, reset_settings, update_settings
 from awtrixng._requests.system import get_system, get_wifi_scan, update_system
-from awtrixng._requests.voice import get_voice
+from awtrixng._requests.voice import get_voice, update_voice
 from awtrixng.models.audio import RadioStation
 from awtrixng.models.notification import Notification
 from awtrixng.models.pushed_app import PushedApp
 from awtrixng.models.settings_update import SettingsUpdate
 from awtrixng.models.system import SystemUpdate
+from awtrixng.models.voice import VoiceUpdate
 from tests.pems import CA
 
 
@@ -414,8 +415,20 @@ ROUTES: Final = (
     # The settings name a home and its services. The hardware transport never reads
     # the state.
     Route("F80", "GET", "/api/v1/voice", get_voice),
+    # F81 changes the settings of the assistant and takes a token, and the clock
+    # takes it only from the web UI. The hardware transport refuses it with every
+    # option.
+    Route(
+        "F81",
+        "POST",
+        "/api/v1/voice",
+        update_voice,
+        {"update": VoiceUpdate(wake_word=True)},
+    ),
 )
 
 # The builders of the routes that act like the web UI of the clock, with the header
 # that marks each of them. A route that is not listed sends no such header.
-WEB_UI_ROUTES: Final[Mapping[Callable[..., Operation[object]], str]] = {}
+WEB_UI_ROUTES: Final[Mapping[Callable[..., Operation[object]], str]] = {
+    update_voice: "X-Awtrix-Voice",
+}

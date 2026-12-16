@@ -65,10 +65,11 @@ and both have an asynchronous form.
 The status of the script host (`script_host.status`), the gamepads
 (`gamepad.state`, `gamepad.pair` and `gamepad.forget`) and the trust in the MQTT
 broker (`mqtt_tls.state`, `mqtt_tls.set_ca` and `mqtt_tls.delete_ca`) belong to
-the next version, and so does the state of the voice assistant (`voice.state`).
-They are experimental, as they follow the upstream description and were seen on
-`awtrix-linux` only. The routes of the voice assistant were not seen at all, as
-a plain `awtrix-linux` container does not offer them.
+the next version, and so do the state and the settings of the voice assistant
+(`voice.state` and `voice.update`). They are experimental, as they follow the
+upstream description and were seen on `awtrix-linux` only. The routes of the voice
+assistant were not seen at all, as a plain `awtrix-linux` container does not offer
+them.
 
 The rest of the API of the firmware is not covered yet, for example the actions
 of the script host (`POST /api/v1/scripthost/act`), the virtual gamepad of a phone
@@ -2288,6 +2289,14 @@ last column says where to read more.
 | A `pem` of `mqtt_tls.set_ca` of more than 65536 bytes in UTF-8 | `ValueError` | awtrix-linux took 65536 bytes and answered 422 `at most 65536 bytes` for 65537, and it counted bytes, not characters. | MQTT TLS |
 | A `pem` of `mqtt_tls.set_ca` that holds the text `PRIVATE KEY`, in upper, lower or mixed case | `ValueError` | A choice of this library: awtrix-linux refused a private key alone with 422, but took and stored one that stood beside a certificate, also with its text in lower case, so none is sent. | MQTT TLS |
 | A `pem` of `mqtt_tls.set_ca` without a block of a certificate: a line `-----BEGIN CERTIFICATE-----` or `-----BEGIN X509 CERTIFICATE-----`, lines after it that hold base64 and white space only, with at least one character of base64, and a line `-----END ...-----` with the same label, both markers at the start of their line | `ValueError` | A choice of this library that is not stricter than awtrix-linux, which answered 422 `invalid certificate` for a block on one line, with spaces for line ends, with the label `TRUSTED CERTIFICATE`, for an empty block or one of line ends only, for a character that is no base64, for a marker that did not start its line, and for markers with different labels. White space after a marker or inside the body and CRLF line ends were taken. Whether the content is a certificate is left to the clock. | MQTT TLS |
+| **Voice assistant** | | | |
+| An `update` of `voice.update` that is no `VoiceUpdate`, such as `None` or a `dict`, and one that sets nothing | `ValueError` | A choice of this library: nothing would be sent, and nothing is converted. | Voice assistant |
+| An `assistant` of a `VoiceUpdate` that is not `off`, `ha` or `app:` and a name of 1 to 32 ASCII letters, digits, `_` or `-`, or whose name is `active`, `next`, `previous` or `order` | `ValidationError` | By the upstream description for the form and for the names that are refused for an app. The upstream source compares them exactly as written, so `app:Active` is not refused, here as there. | Voice assistant |
+| A `wake_sensitivity` of a `VoiceUpdate` that is not `low`, `normal` or `high`, and a `wake_cutoff` below 0.3, above 0.99, NaN or infinite | `ValidationError` | By the upstream description for the three words and the range from 0.3 to 0.99; that NaN and infinity are refused is a choice of this library. | Voice assistant |
+| A `url` of more than 512 characters, a `pipeline` of more than 128, a `device` of more than 64 or with a character that is no ASCII letter or digit, and a `url`, `pipeline` or `token` with a character that is not printable ASCII or is a backslash | `ValidationError` | By the upstream description for the limits and for the characters of each field; that they are checked before anything is sent is a choice of this library. The form of the address is left to the clock. | Voice assistant |
+| A `token` of a `VoiceUpdate` that is empty, that has more than 4096 characters, or that is set together with `clear_token` | `ValidationError` | By the upstream description the clock takes an empty token as a command to delete it, which `clear_token=True` does, and it takes at most 4096 characters. A `token` together with `clear_token` is a choice of this library. | Voice assistant |
+| A `voice.update` whose body has more than 8192 bytes, such as a token of 4096 quotation marks | `PayloadTooLargeError` | By the upstream description the clock reads at most 8192 bytes of the body. | Voice assistant |
+| `voice.update` with a client that was made without `allow_web_ui_routes=True` | `WebUiRoutesDisabledError` | A choice of this library: by the upstream description the route accepts only requests that look like those of the web page of the clock, and the client does not present itself as that page unless it is told to. | Voice assistant |
 | **Size** | | | |
 | A request body of more than 2 MiB for a platform other than `linux`, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3`, but not an MP3 upload or a file upload, which have no limit here | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took bodies of 3 MiB and of 8 MiB and answered 413 for 16 MiB, so a body above 2 MiB is sent to it. | Connections |
 
@@ -3085,6 +3094,47 @@ TC002 is in
 [`docs/manual-checks.md`](https://github.com/harrtho/awtrixng/blob/main/docs/manual-checks.md),
 and the findings are in
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
+
+### Voice assistant (experimental)
+
+**EXPERIMENTAL.** `voice.state()` reads the state of the voice assistant, and
+`voice.update(update)` changes its settings with a `VoiceUpdate`. The routes and
+their answers follow the upstream description, were not seen on a TC002, and may
+still change.
+
+```python
+from awtrixng import AwtrixClient, VoiceUpdate
+
+with AwtrixClient("awtrix.local", allow_web_ui_routes=True) as clock:
+    state = clock.voice.state()  # VoiceState
+    state.state  # "ready", "listening", ...
+    state.config.assistant  # "off", "ha" or "app:<name>"
+    clock.voice.update(VoiceUpdate(assistant="ha", wake_word=True))
+    state = clock.voice.state()  # update() returns nothing
+```
+
+`state()` needs no option. `update()` acts like the web page of the clock, by the
+upstream description, so the client must have been created with
+`allow_web_ui_routes=True`: otherwise `WebUiRoutesDisabledError` is raised before
+anything is sent. Both need the capability flag `voice`, with no platform named,
+and raise `UnsupportedFeatureError` before the request is sent without it. The
+state names the address of Home Assistant, the device, the pipelines and the apps
+of a home, so `repr` leaves them out, and an answer that cannot be read raises
+`InvalidResponseError` with a message that shows no value.
+
+A `VoiceUpdate` sets only the fields that are given, and at least one. The
+`token` is a secret, masked in `repr` and dumps, and it is sent only in the
+request. An empty `token` is refused, as the clock takes it as a command to
+delete the token: use `clear_token=True` for that. A body of more than 8192 bytes
+raises `PayloadTooLargeError`. By the upstream description a new `url` that
+differs in host, port or scheme needs the `token` in the same update, otherwise
+the clock answers 422 for the field `token`.
+
+A plain `awtrix-linux` container did not report the flag `voice`, and a request
+to the routes, also one with the headers of the web page, was answered with 404
+and the code `notFound`. Nothing else about the voice assistant was seen, and
+nothing on a TC002. The hardware transport refuses every request to a path that
+starts with `/api/v1/voice`, with every option.
 
 ### Waiting until the clock is online
 

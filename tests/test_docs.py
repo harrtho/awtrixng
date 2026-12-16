@@ -61,6 +61,8 @@ from awtrixng import (
     Sound,
     TextFragment,
     VoiceResource,
+    VoiceUpdate,
+    WebUiRoutesDisabledError,
     WeekdayBarUpdate,
     icon_data_url,
 )
@@ -131,10 +133,12 @@ from awtrixng._requests.scripts import (
 )
 from awtrixng._requests.settings import reset_settings, update_settings
 from awtrixng._requests.system import wifi_setup_update
+from awtrixng._requests.voice import update_voice
 from awtrixng._resources.audio import _read_clip, read_source
 from awtrixng._resources.files import _read_source as read_file_source
 from awtrixng._resources.maintenance import _read_backup as read_backup
 from awtrixng._resources.maintenance import _resolve_image as resolve_image
+from awtrixng._transport import check_web_ui, client_config
 from awtrixng._waiting import check_arguments
 from awtrixng.discovery import (
     discover,
@@ -203,6 +207,27 @@ def _origin_too_large() -> None:
     size = len(encode_json(operation.json_body))
     assert check_size(operation.body_limit, size).name == "REFUSE"
     raise payload_too_large(operation.body_limit, size)
+
+
+def _voice_too_large() -> None:
+    operation = update_voice(VoiceUpdate(token='"' * 4096))
+    size = len(encode_json(operation.json_body))
+    assert check_size(operation.body_limit, size).name == "REFUSE"
+    raise payload_too_large(operation.body_limit, size)
+
+
+def _voice_without_the_option() -> None:
+    config = client_config(
+        "clock.invalid",
+        port=None,
+        username=None,
+        password=None,
+        timeout=1.0,
+        upload_timeout=1.0,
+        max_retries=0,
+        allow_web_ui_routes=False,
+    )
+    check_web_ui(config, update_voice(VoiceUpdate(wake_word=True)))
 
 
 def _nested(levels: int) -> object:
@@ -1793,6 +1818,91 @@ _CASES: list[_Case] = [
             lambda: set_mqtt_tls_ca(_CA.replace("-----END", "x-----END")),
             lambda: set_mqtt_tls_ca(_CA.replace("-----END C", "-----END X509 C")),
         )
+    ),
+    # Voice assistant.
+    *(
+        (
+            "An `update` of `voice.update` that is no `VoiceUpdate`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: update_voice(_bad(None)),
+            lambda: update_voice(_bad({"wake_word": True})),
+            lambda: update_voice(VoiceUpdate()),
+        )
+    ),
+    *(
+        (
+            "An `assistant` of a `VoiceUpdate` that is not `off`, `ha` or `app:`",
+            call,
+            ValidationError,
+        )
+        for call in (
+            lambda: VoiceUpdate(assistant=""),
+            lambda: VoiceUpdate(assistant="on"),
+            lambda: VoiceUpdate(assistant="app:"),
+            lambda: VoiceUpdate(assistant="app:" + "a" * 33),
+            lambda: VoiceUpdate(assistant="app:a b"),
+            lambda: VoiceUpdate(assistant="app:active"),
+            lambda: VoiceUpdate(assistant="app:next"),
+            lambda: VoiceUpdate(assistant="app:previous"),
+            lambda: VoiceUpdate(assistant="app:order"),
+        )
+    ),
+    *(
+        (
+            "A `wake_sensitivity` of a `VoiceUpdate` that is not `low`, `normal` or `high`",
+            call,
+            ValidationError,
+        )
+        for call in (
+            lambda: VoiceUpdate(wake_sensitivity=_bad("Low")),
+            lambda: VoiceUpdate(wake_sensitivity=_bad("loud")),
+            lambda: VoiceUpdate(wake_cutoff=0.29),
+            lambda: VoiceUpdate(wake_cutoff=0.991),
+            lambda: VoiceUpdate(wake_cutoff=math.nan),
+            lambda: VoiceUpdate(wake_cutoff=math.inf),
+        )
+    ),
+    *(
+        (
+            "A `url` of more than 512 characters, a `pipeline` of more than 128",
+            call,
+            ValidationError,
+        )
+        for call in (
+            lambda: VoiceUpdate(url="a" * 513),
+            lambda: VoiceUpdate(url="a b"),
+            lambda: VoiceUpdate(url="a\\b"),
+            lambda: VoiceUpdate(pipeline="a" * 129),
+            lambda: VoiceUpdate(pipeline="\u00e4"),
+            lambda: VoiceUpdate(device="a" * 65),
+            lambda: VoiceUpdate(device="a-b"),
+            lambda: VoiceUpdate(token="a b"),
+        )
+    ),
+    *(
+        (
+            "A `token` of a `VoiceUpdate` that is empty",
+            call,
+            ValidationError,
+        )
+        for call in (
+            lambda: VoiceUpdate(token=""),
+            lambda: VoiceUpdate(token="a" * 4097),
+            lambda: VoiceUpdate(token="a", clear_token=True),
+        )
+    ),
+    (
+        "A `voice.update` whose body has more than 8192 bytes",
+        _voice_too_large,
+        PayloadTooLargeError,
+    ),
+    (
+        "`voice.update` with a client that was made without `allow_web_ui_routes=True`",
+        _voice_without_the_option,
+        WebUiRoutesDisabledError,
     ),
     # Size.
     ("A request body of more than 2 MiB", _too_large, PayloadTooLargeError),

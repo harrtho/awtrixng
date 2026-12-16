@@ -2,8 +2,9 @@
 
 from typing import Final
 
-from awtrixng._requests.base import Operation, Requirement, model_parser
-from awtrixng.models.voice import VoiceState
+from awtrixng._requests.base import Operation, Requirement, model_parser, parse_ok
+from awtrixng.models.base import _wire_dump
+from awtrixng.models.voice import VoiceState, VoiceUpdate
 
 _PATH: Final = "/api/v1/voice"
 # The route exists only where the capability flag voice is true, and no platform
@@ -11,6 +12,13 @@ _PATH: Final = "/api/v1/voice"
 # description the routes are those of the tc002, and awtrix-linux reports the flag
 # only where it can listen and speak.
 _STATE: Final = Requirement("the voice assistant state", flags=frozenset({"voice"}))
+_UPDATE: Final = Requirement("changing the voice assistant", flags=frozenset({"voice"}))
+# By the upstream description the route accepts only requests with this marker
+# header and an Origin header that names the clock, as the web UI sends them.
+_MARKER: Final = "X-Awtrix-Voice"
+# By the upstream description the route reads at most 8192 bytes of the body. The
+# limit is the same for every platform, so no platform is looked up to check it.
+_UPDATE_BODY_LIMIT: Final = 8192
 
 
 def get_voice() -> Operation[VoiceState]:
@@ -27,4 +35,44 @@ def get_voice() -> Operation[VoiceState]:
         path=_PATH,
         parse=model_parser(VoiceState),
         requires=_STATE,
+    )
+
+
+def update_voice(update: VoiceUpdate) -> Operation[None]:
+    """Change the settings of the voice assistant of the clock.
+
+    The request is a ``POST`` with only the fields that ``update`` sets, as
+    compact JSON in the wire names. The body is built here, so a later change of
+    ``update`` is not seen, and the models in it are validated again. The token
+    is written as text here and nowhere else: not in ``repr`` of the operation,
+    and not in an error. ``None`` is sent as ``null`` for ``wake_cutoff`` only.
+    ``ValueError`` is raised for an ``update`` that is no ``VoiceUpdate``, one
+    that sets nothing, and one that holds an invalid value, such as an empty
+    token that was put in without validation. The messages name fields and types
+    and never values.
+
+    By the upstream description the route acts like the web UI: the operation
+    has the marker header ``X-Awtrix-Voice``, so a client sends the header with
+    the value ``1`` and an ``Origin`` header only with ``allow_web_ui_routes=True``,
+    and raises ``WebUiRoutesDisabledError`` without it. The body is limited to
+    8192 bytes, for every platform, and ``PayloadTooLargeError`` is raised for a
+    larger one before it is sent. The answer must be ``{"ok": true}``, and nothing
+    is returned. The clock must report the capability flag ``voice``, and no
+    platform is named. The cached capabilities are kept.
+    """
+    if not isinstance(update, VoiceUpdate):
+        raise ValueError(  # noqa: TRY004
+            f"update must be a VoiceUpdate, not {type(update).__name__}"
+        )
+    body = _wire_dump(update, reveal_secrets=True)
+    if not body:
+        raise ValueError("update sets nothing: set at least one field")
+    return Operation(
+        method="POST",
+        path=_PATH,
+        json_body=body,
+        parse=parse_ok,
+        requires=_UPDATE,
+        body_limit=_UPDATE_BODY_LIMIT,
+        web_ui_header=_MARKER,
     )
