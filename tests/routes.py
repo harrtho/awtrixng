@@ -66,6 +66,7 @@ from awtrixng._requests.icons import (
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.logs import get_logs
 from awtrixng._requests.maintenance import factory_reset_device, restore_backup
+from awtrixng._requests.mqtt_tls import get_mqtt_tls
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.script_host import get_script_host
 from awtrixng._requests.scripts import (
@@ -397,4 +398,7 @@ ROUTES: Final = (
     Route("F72", "GET", "/api/v1/gamepad", get_gamepad),
     Route("F73", "POST", "/api/v1/gamepad/pair", pair_gamepad),
     Route("F74", "DELETE", "/api/v1/gamepad/{id}", forget_gamepad, {"slot": 1}),
+    # The fingerprint of a refused broker identifies it. The hardware transport
+    # never reads the state.
+    Route("F77", "GET", "/api/v1/mqtt/tls", get_mqtt_tls),
 )

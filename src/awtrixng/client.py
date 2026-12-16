@@ -27,6 +27,7 @@ from awtrixng._resources.gamepad import GamepadResource
 from awtrixng._resources.icons import IconsResource
 from awtrixng._resources.indicators import IndicatorsResource
 from awtrixng._resources.maintenance import MaintenanceResource
+from awtrixng._resources.mqtt_tls import MqttTlsResource
 from awtrixng._resources.notifications import NotificationsResource
 from awtrixng._resources.script_host import ScriptHostResource
 from awtrixng._resources.scripts import ScriptsResource
@@ -120,6 +121,7 @@ class AwtrixClient:
         self.icons = IconsResource(self)
         self.indicators = IndicatorsResource(self)
         self.maintenance = MaintenanceResource(self)
+        self.mqtt_tls = MqttTlsResource(self)
         self.notifications = NotificationsResource(self)
         self.script_host = ScriptHostResource(self)
         self.scripts = ScriptsResource(self)

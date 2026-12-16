@@ -23,6 +23,7 @@ from awtrixng._resources.maintenance import (
     AsyncMaintenanceResource,
     MaintenanceResource,
 )
+from awtrixng._resources.mqtt_tls import AsyncMqttTlsResource, MqttTlsResource
 from awtrixng._resources.notifications import (
     AsyncNotificationsResource,
     NotificationsResource,
@@ -134,6 +135,7 @@ from awtrixng.models.icon_origins import IconOrigin
 from awtrixng.models.icons import IconMode, PlacedIcon, icon_data_url
 from awtrixng.models.layout import Layout, LayoutBox, LayoutChart, LayoutRegion
 from awtrixng.models.logs import LogPage
+from awtrixng.models.mqtt_tls import MqttTlsState
 from awtrixng.models.names import AppName, MelodyName, Mp3Name
 from awtrixng.models.notification import Notification
 from awtrixng.models.palette import PaletteStop, PaletteValue
@@ -195,6 +197,7 @@ __all__ = [
     "AsyncIconsResource",
     "AsyncIndicatorsResource",
     "AsyncMaintenanceResource",
+    "AsyncMqttTlsResource",
     "AsyncNotificationsResource",
     "AsyncScriptHostResource",
     "AsyncScriptSoundsResource",
@@ -285,6 +288,8 @@ __all__ = [
     "Mp3List",
     "Mp3Name",
     "Mp3Script",
+    "MqttTlsResource",
+    "MqttTlsState",
     "MusicSource",
     "NotFoundError",
     "NotPersistedError",

@@ -166,6 +166,7 @@ def test_the_log_is_a_feature_that_is_never_read() -> None:
         "F67",
         "F70",
         "F72",
+        "F77",
     }
     assert "F08" not in REFUSED_FEATURES | REVERSIBLE_FEATURES
     assert "F08" not in {feature for _, _, feature in transport._WRITE_ROUTES}

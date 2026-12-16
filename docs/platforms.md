@@ -100,6 +100,7 @@ a restart of its container:
 | F72 | `GET /api/v1/gamepad` | reads the state of the two slots for Bluetooth controllers and of the phones that play through the clock; experimental; needs the flag `gamepad`; the hardware tests never send it |
 | F73 | `POST /api/v1/gamepad/pair` | starts the search for a Bluetooth controller and answers with its slot; experimental; needs the flags `gamepad` and `ble`, which awtrix-linux does not report without Bluetooth; the hardware tests never send it |
 | F74 | `DELETE /api/v1/gamepad/{id}` | forgets the controller in the slot 1 or 2, also an empty one, by the upstream description; experimental; needs the flags `gamepad` and `ble`, which awtrix-linux does not report without Bluetooth; the hardware tests never send it |
+| F77 | `GET /api/v1/mqtt/tls` | reads which authorities the clock trusts for its MQTT broker (`public`, `uploaded` or `unusable`) and the fingerprint of a refused broker, if there is one; experimental; needs the flag `mqttTls`; seen on awtrix-linux only, so that the TC002 is the upstream description; the hardware tests never send it |
 
 - Round trip of a script, checked by
   `tests/integration/test_scripts_round_trip.py`. A script with two settings

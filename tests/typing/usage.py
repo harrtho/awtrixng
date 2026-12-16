@@ -60,6 +60,7 @@ from awtrixng import (
     Mp3File,
     Mp3List,
     Mp3Name,
+    MqttTlsState,
     Notification,
     PaletteStop,
     PaletteValue,
@@ -1463,6 +1464,26 @@ def forget_a_gamepad_with_the_wrong_types(clock: AwtrixClient) -> None:
     clock.gamepad.forget("1")  # type: ignore[arg-type]
     clock.gamepad.forget(1.0)  # type: ignore[arg-type]
     clock.gamepad.forget()  # type: ignore[call-arg]
+
+
+def read_the_mqtt_trust(clock: AwtrixClient) -> MqttTlsState:
+    state = clock.mqtt_tls.state()
+    assert_type(state, MqttTlsState)
+    assert_type(state.ca, str)
+    assert_type(state.pending, str | None)
+    return state
+
+
+async def read_the_mqtt_trust_of_the_async_clock(
+    clock: AsyncAwtrixClient,
+) -> MqttTlsState:
+    state = await clock.mqtt_tls.state()
+    assert_type(state, MqttTlsState)
+    return state
+
+
+def read_the_mqtt_trust_with_an_argument(clock: AwtrixClient) -> None:
+    clock.mqtt_tls.state(1)  # type: ignore[call-arg]
 
 
 def follow_the_log(clock: AwtrixClient) -> list[str]:

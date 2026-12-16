@@ -45,6 +45,7 @@ from awtrixng import (
     LayoutChart,
     LayoutRegion,
     MaintenanceResource,
+    MqttTlsResource,
     Notification,
     NotificationsResource,
     PaletteStop,
@@ -1844,6 +1845,7 @@ _RESOURCES = {
     "icons": IconsResource,
     "indicators": IndicatorsResource,
     "maintenance": MaintenanceResource,
+    "mqtt_tls": MqttTlsResource,
     "notifications": NotificationsResource,
     "settings": SettingsResource,
 }

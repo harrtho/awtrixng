@@ -136,6 +136,28 @@ All notable changes to this package are listed here. The format follows
   and the virtual gamepad of a phone (`POST /api/v1/gamepad/remote` and its end) is
   not covered.
 
+#### MQTT TLS trust (experimental)
+
+- `mqtt_tls.state()` on both clients reads the trust of the clock in its MQTT
+  broker and returns a `MqttTlsState`: `ca`, a plain text that is `"public"`,
+  `"uploaded"` or `"unusable"`, and `pending`, the fingerprint (64 lower case
+  hexadecimal digits) of the certificate of a broker that the clock refused, or
+  `None`. Both keys are required, the types are strict, and an error of the
+  validation shows no value, as the fingerprint identifies the broker. The route
+  and its answer follow the upstream description and may still change.
+- The clock needs the capability flag `mqttTls`, with no platform named:
+  `UnsupportedFeatureError` is raised before the request is sent without it. The
+  upstream pages mark the route for the TC002 only, and `awtrix-linux` reports
+  the flag, also after its scripting was switched off.
+- `awtrix-linux` answered `{"ca": "public", "pending": null}` for a clock that had
+  no upload, and `"uploaded"` after one. A stored file that cannot be read gave
+  `"unusable"`. A `pending` that equals the SHA-256 of the certificate of a broker
+  with an unknown authority was seen, and it went to `null` after the
+  fingerprint was set as `mqtt_tls_pin`. Nothing was seen on a TC001 or a TC002.
+- The hardware transport always refuses every request to a path that starts with
+  `/api/v1/mqtt`, with every option. No hardware test reads the state.
+- The row of the route in the table of routes of `docs/platforms.md`.
+
 ### Changed
 
 - A JSON or raw body of more than 2 MiB is sent to a clock of the platform `linux`

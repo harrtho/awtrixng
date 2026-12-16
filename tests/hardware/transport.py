@@ -169,6 +169,14 @@ The rules, in this order:
    phones with their addresses, and pairing (F73) and forgetting (F74) change
    what is paired with the clock. The message of such a refusal never holds the
    path, a query or a body.
+20. The MQTT trust. Any request, with any method, whose normalized path starts
+   with ``/api/v1/mqtt``, whatever follows, such as a slash, a dot, a space, a
+   semicolon or more letters, is refused by a rule of its own, with every option,
+   before the table of routes and the list of forbidden words are looked at.
+   Reading the state (F77) is refused, as the fingerprint of a refused broker
+   identifies it, and uploading (F78) and deleting (F79) the certificate of the
+   authority change whom the clock trusts, which cannot be undone. The message
+   of such a refusal never holds the path, a query or a body.
 """
 
 import json
@@ -311,7 +319,7 @@ REFUSED_FEATURES: Final = frozenset(
 # refused with every option by a rule of its own, and no route of them is let
 # through the table of the routes that are read.
 NEVER_READ_FEATURES: Final = frozenset(
-    {"F08", "F56", "F58", "F60", "F64", "F65", "F67", "F70", "F72"}
+    {"F08", "F56", "F58", "F60", "F64", "F65", "F67", "F70", "F72", "F77"}
 )
 # Apps and notifications of the tests have this prefix, and no others may be
 # pushed, deleted or dismissed. The path is lower case when it is compared.
@@ -403,6 +411,8 @@ _LOGS_PATH: Final = "/api/v1/logs"
 _SCRIPT_HOST_PATH: Final = "/api/v1/scripthost"
 # The gamepads, and everything else that starts like it.
 _GAMEPAD_PATH: Final = "/api/v1/gamepad"
+# The MQTT trust, and everything else that starts like it.
+_MQTT_TLS_PATH: Final = "/api/v1/mqtt"
 _MAX_DECODINGS: Final = 5
 # The first segments of the paths that are served outside of the API and that
 # hold files of the owner, in the form of a normalized path (F48).
@@ -726,6 +736,11 @@ def _is_gamepad_path(path: str) -> bool:
     return path.startswith(_GAMEPAD_PATH)
 
 
+def _is_mqtt_tls_path(path: str) -> bool:
+    """Tell whether a normalized path is that of the MQTT trust, or starts like it."""
+    return path.startswith(_MQTT_TLS_PATH)
+
+
 def check_request(request: httpx.Request, *, writes: bool) -> None:
     """Raise ``RefusedRequestError`` unless the request may be sent."""
     method = request.method.upper()
@@ -788,6 +803,12 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
     if _is_gamepad_path(path):
         raise RefusedRequestError(
             f"{method}: refused, the gamepads are never read or changed"
+        )
+    # Before the table of routes and the forbidden words. Neither the path nor the
+    # query is part of the message.
+    if _is_mqtt_tls_path(path):
+        raise RefusedRequestError(
+            f"{method}: refused, the MQTT trust is never read or changed"
         )
     # First, so that no message under the icons can hold a path with a name.
     if path == _ICONS_PATH or path.startswith(_ICONS_PATH + "/"):

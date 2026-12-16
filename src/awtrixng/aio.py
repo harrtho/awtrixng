@@ -27,6 +27,7 @@ from awtrixng._resources.gamepad import AsyncGamepadResource
 from awtrixng._resources.icons import AsyncIconsResource
 from awtrixng._resources.indicators import AsyncIndicatorsResource
 from awtrixng._resources.maintenance import AsyncMaintenanceResource
+from awtrixng._resources.mqtt_tls import AsyncMqttTlsResource
 from awtrixng._resources.notifications import AsyncNotificationsResource
 from awtrixng._resources.script_host import AsyncScriptHostResource
 from awtrixng._resources.scripts import AsyncScriptsResource
@@ -131,6 +132,7 @@ class AsyncAwtrixClient:
         self.icons = AsyncIconsResource(self)
         self.indicators = AsyncIndicatorsResource(self)
         self.maintenance = AsyncMaintenanceResource(self)
+        self.mqtt_tls = AsyncMqttTlsResource(self)
         self.notifications = AsyncNotificationsResource(self)
         self.script_host = AsyncScriptHostResource(self)
         self.scripts = AsyncScriptsResource(self)
