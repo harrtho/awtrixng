@@ -35,6 +35,7 @@ from awtrixng._requests.scripts import (
     update_script,
     upload_script_sound,
 )
+from awtrixng._requests.speech import upload_speech_voice
 from awtrixng._requests.voice import update_voice
 from awtrixng._transport import client_config, request_arguments
 from tests.routes import ROUTES, WEB_UI_ROUTES, Route
@@ -238,6 +239,7 @@ _BODY_LIMITS: dict[Callable[..., Operation[object]], BodyLimit | int] = {
     set_icon_origin: 1024,
     set_mqtt_tls_ca: 6 * 65536 + 64,
     update_voice: 8192,
+    upload_speech_voice: LARGE_LIMIT,
     install_script: BodyLimit.NONE,
     update_script: BodyLimit.NONE,
     upload_script_sound: BodyLimit.NONE,

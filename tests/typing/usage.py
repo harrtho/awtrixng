@@ -1569,6 +1569,28 @@ async def read_the_speech_voice_of_the_async_clock(
     return voice
 
 
+def upload_a_speech_voice(clock: AwtrixClient) -> SpeechVoice:
+    clock.speech.upload_voice("voice.atts")
+    clock.speech.upload_voice(Path("voice.atts"))
+    clock.speech.upload_voice(bytearray(b"pack"))
+    voice = clock.speech.upload_voice(b"pack")
+    assert_type(voice, SpeechVoice)
+    return voice
+
+
+async def upload_a_speech_voice_with_the_async_clock(
+    clock: AsyncAwtrixClient,
+) -> SpeechVoice:
+    voice = await clock.speech.upload_voice(memoryview(b"pack"))
+    assert_type(voice, SpeechVoice)
+    return voice
+
+
+def upload_a_speech_voice_of_another_type(clock: AwtrixClient) -> None:
+    clock.speech.upload_voice(5)  # type: ignore[arg-type]
+    clock.speech.upload_voice()  # type: ignore[call-arg]
+
+
 def remove_the_uploaded_speech_voice(clock: AwtrixClient) -> SpeechVoice:
     voice = clock.speech.delete_voice()
     assert_type(voice, SpeechVoice)

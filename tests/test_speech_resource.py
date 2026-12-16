@@ -86,7 +86,7 @@ def test_the_resources_have_the_documented_methods() -> None:
             if not name.startswith("_") and callable(member)
         }
 
-        assert methods == {"voice", "delete_voice"}
+        assert methods == {"voice", "upload_voice", "delete_voice"}
 
 
 def test_voice_takes_no_argument_and_returns_the_voice() -> None:

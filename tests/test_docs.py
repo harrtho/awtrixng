@@ -70,6 +70,7 @@ from awtrixng import (
 from awtrixng._firmware import check_arguments as check_firmware_arguments
 from awtrixng._firmware import check_image_size, firmware_name
 from awtrixng._following import check_arguments as check_follow_arguments
+from awtrixng._multipart import encode_multipart
 from awtrixng._requests.apps import (
     delete_app,
     get_builtin_config,
@@ -133,6 +134,7 @@ from awtrixng._requests.scripts import (
     upload_script_sound,
 )
 from awtrixng._requests.settings import reset_settings, update_settings
+from awtrixng._requests.speech import upload_speech_voice
 from awtrixng._requests.system import wifi_setup_update
 from awtrixng._requests.voice import start_voice, update_voice
 from awtrixng._resources.audio import _read_clip, read_source
@@ -201,6 +203,13 @@ def _clip_too_large() -> None:
     operation = play_clip(bytes(LARGE_LIMIT + 1))
     assert check_size(operation.body_limit, LARGE_LIMIT + 1).name == "REFUSE"
     raise payload_too_large(operation.body_limit, LARGE_LIMIT + 1)
+
+
+def _speech_voice_too_large() -> None:
+    operation = upload_speech_voice(bytes(LARGE_LIMIT))
+    size = len(encode_multipart(operation.files)[0])
+    assert check_size(operation.body_limit, size).name == "REFUSE"
+    raise payload_too_large(operation.body_limit, size)
 
 
 def _origin_too_large() -> None:
@@ -1162,6 +1171,25 @@ _CASES: list[_Case] = [
         )
     ),
     ("An `audio.play_clip` of more than 2 MiB", _clip_too_large, PayloadTooLargeError),
+    # The speech voice.
+    *(
+        ("A `source` of `speech.upload_voice` that is empty", call, ValueError)
+        for call in (
+            lambda: upload_speech_voice(b""),
+            lambda: upload_speech_voice(bytearray()),
+            lambda: upload_speech_voice(memoryview(b"")),
+            lambda: upload_speech_voice(_bad("RIFF")),
+            lambda: upload_speech_voice(_bad(None)),
+            lambda: upload_speech_voice(_bad(5)),
+            lambda: _read_clip(_bad(5)),
+            lambda: _read_clip(_bad(None)),
+        )
+    ),
+    (
+        "A `speech.upload_voice` whose body, counted with its multipart framing",
+        _speech_voice_too_large,
+        PayloadTooLargeError,
+    ),
     # Melodies.
     *(
         (

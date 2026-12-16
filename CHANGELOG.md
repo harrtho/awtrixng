@@ -294,6 +294,22 @@ All notable changes to this package are listed here. The format follows
   container, whose platform is `linux`, answered 404 with the code `notFound`,
   and the calls raised `UnsupportedFeatureError` with only the capabilities
   request sent. Nothing was seen on a TC001 or a TC002.
+- `speech.upload_voice(source)` on both clients uploads a voice pack and returns the
+  `SpeechVoice` that the clock describes afterwards. `source` is a path (`str` or
+  `os.PathLike`) or the pack as `bytes`, `bytearray` or `memoryview`; a `str` is
+  always a path, never the content. The pack is sent as a multipart file in the
+  field `voice` that is called `voice.atts`, and nothing about its content is
+  checked. `ValueError` is raised for empty data and a source of another type, and
+  `PayloadTooLargeError` for a body of more than 2 MiB, counted with its multipart
+  framing, before it is sent; a file is read for at most one byte more than 2 MiB.
+  By the upstream description the clock takes a pack of at most 2000000 bytes,
+  answers 400 with the code `validationFailed` and a message that says why
+  (`BadRequestError`), 413 (`PayloadTooLargeError`) or 507
+  (`InsufficientStorageError`), and speaks with the new voice from the next speech
+  on. It takes no confirmation. A busy clock is asked again with the same bytes,
+  and a request that times out is not, as the pack may have been stored. The
+  longer `upload_timeout` applies. It needs the same platform as `speech.voice()`.
+  The answers were not seen.
 - `speech.delete_voice()` on both clients removes the uploaded voice pack, so that
   the built-in one is used again, and returns the `SpeechVoice` that is in use
   afterwards. By the upstream description the clock answers 200 also when nothing
@@ -301,8 +317,8 @@ All notable changes to this package are listed here. The format follows
   next speech on. It takes no confirmation. It needs the same platform as
   `speech.voice()`. The answers were not seen.
 - The hardware transport always refuses every request to a path that starts with
-  `/api/v1/speech`, with every option. No hardware test reads or removes the
-  voice. The sentence about the hardware tests in the README, in
+  `/api/v1/speech`, with every option. No hardware test reads, uploads or removes
+  the voice. The sentence about the hardware tests in the README, in
   `docs/platforms.md` and in `docs/releasing.md` names the speech voice, and a
   test keeps it on the three pages.
 - The row of the route in the table of routes of `docs/platforms.md`.

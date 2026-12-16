@@ -192,6 +192,20 @@ def test_the_read_is_one_route_of_the_table() -> None:
     ]
 
 
+def test_the_upload_is_refused_with_every_option_and_is_no_other_route() -> None:
+    assert "F84" in REFUSED_FEATURES
+    assert "F84" not in REVERSIBLE_FEATURES | NEVER_READ_FEATURES
+    assert "F84" not in {feature for _, _, feature in transport._WRITE_ROUTES}
+
+
+def test_the_upload_is_one_route_of_the_table() -> None:
+    routes = [route for route in ROUTES if route.feature == "F84"]
+
+    assert [(route.method, route.path) for route in routes] == [
+        ("POST", "/api/v1/speech/voice")
+    ]
+
+
 def test_the_removal_is_refused_with_every_option_and_is_no_other_route() -> None:
     assert "F85" in REFUSED_FEATURES
     assert "F85" not in REVERSIBLE_FEATURES | NEVER_READ_FEATURES
@@ -287,3 +301,39 @@ async def test_no_speech_voice_removal_reaches_the_transport_with_the_async_clie
     assert inner.paths == [_CAPABILITIES]
     assert "/" not in str(error.value)
     assert "?" not in str(error.value)
+
+
+_PACK = b"PACK-" + _MARK.encode()
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_speech_voice_upload_reaches_the_transport_below(writes: bool) -> None:
+    inner = _OnlyCapabilities()
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(inner, writes=writes)
+        ) as client,
+        pytest.raises(RefusedRequestError, match=_REASON) as error,
+    ):
+        client.speech.upload_voice(_PACK)
+
+    assert inner.paths == [_CAPABILITIES]
+    assert _MARK not in str(error.value)
+    assert "voice.atts" not in str(error.value)
+    assert "/" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_speech_voice_upload_reaches_the_transport_with_the_async_client(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    async with AsyncAwtrixClient(
+        "clock.invalid", transport=SafeAsyncTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_REASON) as error:
+            await client.speech.upload_voice(_PACK)
+
+    assert inner.paths == [_CAPABILITIES]
+    assert _MARK not in str(error.value)
+    assert "voice.atts" not in str(error.value)

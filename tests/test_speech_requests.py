@@ -1,5 +1,6 @@
 """Tests for the requests about the speech voice of the clock."""
 
+import ctypes
 import json
 from typing import Any
 
@@ -8,13 +9,22 @@ import pytest
 from awtrixng import (
     ApiError,
     AuthenticationError,
+    BadRequestError,
+    InsufficientStorageError,
     InvalidResponseError,
     NotFoundError,
+    PayloadTooLargeError,
     SpeechVoice,
 )
+from awtrixng._multipart import encode_multipart
 from awtrixng._requests.base import BodyLimit, read_answer
+from awtrixng._requests.limits import LARGE_LIMIT
 from awtrixng._requests.requirements import is_met
-from awtrixng._requests.speech import delete_speech_voice, get_speech_voice
+from awtrixng._requests.speech import (
+    delete_speech_voice,
+    get_speech_voice,
+    upload_speech_voice,
+)
 from awtrixng._transport import client_config, request_arguments
 from awtrixng.models.base import UNSET
 from awtrixng.models.capabilities import Capabilities
@@ -279,3 +289,133 @@ def test_the_errors_of_the_removal_are_mapped_as_for_every_route(
         read_answer(delete_speech_voice(), status, {}, _error(code))
 
     assert caught.value.status == status
+
+
+# The upload.
+
+
+def test_the_upload_is_a_multipart_post_with_the_file_in_the_field_voice() -> None:
+    operation = upload_speech_voice(b"pack")
+
+    assert operation.method == "POST"
+    assert operation.path == _PATH
+    assert dict(operation.query) == {}
+    assert operation.json_body is UNSET
+    assert operation.content is None
+    (part,) = operation.files
+    assert part.field_name == "voice"
+    assert part.filename == "voice.atts"
+    assert part.content == b"pack"
+    assert part.content_type == "application/octet-stream"
+    assert operation.web_ui_header is None
+    assert operation.drops_capabilities is False
+
+
+def test_the_upload_counts_the_whole_body_against_two_mib() -> None:
+    operation = upload_speech_voice(b"pack")
+
+    assert operation.body_limit == LARGE_LIMIT == 2 * 1024 * 1024
+
+
+def test_the_body_is_built_for_the_wire_with_its_own_content_type() -> None:
+    operation = upload_speech_voice(b"pack")
+
+    arguments = request_arguments(_config(), operation)
+
+    content = arguments["content"]
+    assert arguments["method"] == "POST"
+    assert content is not None
+    assert b'name="voice"; filename="voice.atts"' in content
+    assert b"pack" in content
+    assert arguments["headers"]["Content-Type"].startswith("multipart/form-data")
+
+
+def test_a_pack_of_the_limit_of_the_clock_fits_with_its_framing() -> None:
+    operation = upload_speech_voice(bytes(2000000))
+
+    assert len(encode_multipart(operation.files)[0]) < LARGE_LIMIT
+
+
+@pytest.mark.parametrize("kind", [bytes, bytearray, memoryview])
+def test_every_kind_of_data_is_sent_as_bytes(kind: Any) -> None:
+    (part,) = upload_speech_voice(kind(b"pack")).files
+
+    assert type(part.content) is bytes
+    assert part.content == b"pack"
+
+
+def test_the_upload_needs_the_platform_tc002_and_no_flag() -> None:
+    requirement = upload_speech_voice(b"x").requires
+
+    assert requirement is not None
+    assert requirement.feature == "a speech voice"
+    assert requirement.platforms == {"tc002"}
+    assert requirement.flags == frozenset()
+
+
+@pytest.mark.parametrize("platform", ["esp32", "esp32s3", "linux"])
+def test_a_known_platform_other_than_tc002_cannot_upload(platform: str) -> None:
+    requirement = upload_speech_voice(b"x").requires
+
+    assert requirement is not None
+    assert not is_met(requirement, _capabilities(platform))
+
+
+@pytest.mark.parametrize("data", [None, "text", 5, ["a"], {"a": 1}, 1.5])
+def test_data_that_is_no_bytes_is_refused_without_showing_it(data: Any) -> None:
+    with pytest.raises(ValueError, match="data must be bytes") as caught:
+        upload_speech_voice(data)
+
+    assert "text" not in str(caught.value).replace("data must be bytes", "")
+
+
+@pytest.mark.parametrize("data", [b"", bytearray(), memoryview(b"")])
+def test_empty_data_is_refused(data: Any) -> None:
+    with pytest.raises(ValueError, match="a voice pack needs data"):
+        upload_speech_voice(data)
+
+
+def test_a_memoryview_that_is_not_one_dimensional_is_refused() -> None:
+    with pytest.raises(ValueError, match="one-dimensional"):
+        upload_speech_voice(memoryview(ctypes.c_ubyte(1)))
+
+
+def test_a_message_never_holds_the_data() -> None:
+    with pytest.raises(ValueError) as caught:
+        upload_speech_voice([_MARK])  # type: ignore[arg-type]
+
+    assert _MARK not in str(caught.value)
+
+
+def test_the_representation_of_the_operation_shows_nothing_of_the_pack() -> None:
+    assert _MARK not in repr(upload_speech_voice(_MARK.encode()))
+
+
+def test_the_answer_of_the_upload_is_the_new_voice() -> None:
+    voice = read_answer(upload_speech_voice(b"x"), 200, {}, _answer(_BODY))
+
+    assert isinstance(voice, SpeechVoice)
+    assert voice.uploaded is True
+    assert voice.size_bytes == 1000
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "error"),
+    [
+        (400, "validationFailed", BadRequestError),
+        (401, "unauthorized", AuthenticationError),
+        (404, "notFound", NotFoundError),
+        (405, "methodNotAllowed", ApiError),
+        (413, "payloadTooLarge", PayloadTooLargeError),
+        (500, "internalError", ApiError),
+        (507, "insufficientStorage", InsufficientStorageError),
+    ],
+)
+def test_the_errors_of_the_upload_are_mapped(
+    status: int, code: str, error: type[ApiError]
+) -> None:
+    with pytest.raises(error) as caught:
+        read_answer(upload_speech_voice(b"x"), status, {}, _error(code, "the reason"))
+
+    assert caught.value.status == status
+    assert "the reason" in str(caught.value)
