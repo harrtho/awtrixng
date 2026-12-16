@@ -37,6 +37,7 @@ from awtrixng._resources.scripts import (
 )
 from awtrixng._resources.settings import AsyncSettingsResource, SettingsResource
 from awtrixng._resources.system import AsyncSystemResource, SystemResource
+from awtrixng._resources.voice import AsyncVoiceResource, VoiceResource
 from awtrixng.aio import AsyncAwtrixClient
 from awtrixng.client import AwtrixClient
 from awtrixng.exceptions import (
@@ -177,6 +178,7 @@ from awtrixng.models.text import (
     TextFragment,
 )
 from awtrixng.models.types import DurationValue
+from awtrixng.models.voice import VoiceConfig, VoiceState
 
 __all__ = [
     "UNSET",
@@ -204,6 +206,7 @@ __all__ = [
     "AsyncScriptsResource",
     "AsyncSettingsResource",
     "AsyncSystemResource",
+    "AsyncVoiceResource",
     "AudioCapabilities",
     "AudioGroupState",
     "AudioMelodiesResource",
@@ -357,6 +360,9 @@ __all__ = [
     "Unset",
     "UnsupportedFeatureError",
     "UpdateStatus",
+    "VoiceConfig",
+    "VoiceResource",
+    "VoiceState",
     "WebUiRoutesDisabledError",
     "WeekdayBar",
     "WeekdayBarUpdate",

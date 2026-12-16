@@ -337,6 +337,14 @@ _MQTT_TLS_SENTENCE = (
 )
 
 
+_VOICE_SENTENCE = (
+    "No hardware test reads the voice assistant: the hardware transport refuses "
+    "every request to a path that starts with `/api/v1/voice` (F80) with every "
+    "option, whatever its method, body or query. The routes of the voice assistant "
+    "were not seen on a clock."
+)
+
+
 @pytest.mark.parametrize("page", _PAGES)
 def test_the_sentence_about_the_scripts_follows_the_block_on_every_page(
     page: str,
@@ -418,3 +426,14 @@ def test_the_sentence_about_the_mqtt_trust_follows_the_one_about_the_gamepads(
     start = text.index(_GAMEPAD_SENTENCE) + len(_GAMEPAD_SENTENCE)
 
     assert text[start:].lstrip().startswith(_MQTT_TLS_SENTENCE)
+
+
+@pytest.mark.parametrize("page", _PAGES)
+def test_the_sentence_about_the_voice_assistant_follows_the_one_about_the_mqtt_trust(
+    page: str,
+) -> None:
+    """Check that no hardware test reads the voice assistant, beside the MQTT trust."""
+    text = " ".join((_ROOT / page).read_text(encoding="utf-8").split())
+    start = text.index(_MQTT_TLS_SENTENCE) + len(_MQTT_TLS_SENTENCE)
+
+    assert text[start:].lstrip().startswith(_VOICE_SENTENCE)

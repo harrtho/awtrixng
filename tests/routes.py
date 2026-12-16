@@ -89,6 +89,7 @@ from awtrixng._requests.scripts import (
 )
 from awtrixng._requests.settings import get_settings, reset_settings, update_settings
 from awtrixng._requests.system import get_system, get_wifi_scan, update_system
+from awtrixng._requests.voice import get_voice
 from awtrixng.models.audio import RadioStation
 from awtrixng.models.notification import Notification
 from awtrixng.models.pushed_app import PushedApp
@@ -410,6 +411,9 @@ ROUTES: Final = (
     # returns what was uploaded. The hardware transport refuses both with every option.
     Route("F78", "PUT", "/api/v1/mqtt/tls/ca", set_mqtt_tls_ca, {"pem": CA}),
     Route("F79", "DELETE", "/api/v1/mqtt/tls/ca", delete_mqtt_tls_ca),
+    # The settings name a home and its services. The hardware transport never reads
+    # the state.
+    Route("F80", "GET", "/api/v1/voice", get_voice),
 )
 
 # The builders of the routes that act like the web UI of the clock, with the header

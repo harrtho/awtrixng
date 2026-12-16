@@ -65,8 +65,10 @@ and both have an asynchronous form.
 The status of the script host (`script_host.status`), the gamepads
 (`gamepad.state`, `gamepad.pair` and `gamepad.forget`) and the trust in the MQTT
 broker (`mqtt_tls.state`, `mqtt_tls.set_ca` and `mqtt_tls.delete_ca`) belong to
-the next version. They are experimental, as they follow the upstream description
-and were seen on `awtrix-linux` only.
+the next version, and so does the state of the voice assistant (`voice.state`).
+They are experimental, as they follow the upstream description and were seen on
+`awtrix-linux` only. The routes of the voice assistant were not seen at all, as
+a plain `awtrix-linux` container does not offer them.
 
 The rest of the API of the firmware is not covered yet, for example the actions
 of the script host (`POST /api/v1/scripthost/act`), the virtual gamepad of a phone
@@ -3498,6 +3500,11 @@ No hardware test reads or changes the MQTT trust: the hardware transport refuses
 every request to a path that starts with `/api/v1/mqtt` (F77 to F79) with every
 option, whatever its method, body or query. What is known about it was seen on
 `awtrix-linux` only.
+
+No hardware test reads the voice assistant: the hardware transport refuses
+every request to a path that starts with `/api/v1/voice` (F80) with every option,
+whatever its method, body or query. The routes of the voice assistant were not
+seen on a clock.
 
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.

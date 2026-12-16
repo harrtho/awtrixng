@@ -187,6 +187,15 @@ read, and the others follow in the order of their numbers:
    clock, never for a test that is run by the hardware transport, and no file under
    ``tests/hardware`` passes that option. The message of such a refusal never holds
    the name or the value of a header, the path, a query or a body.
+22. The voice assistant. Any request, with any method, whose normalized path starts
+   with ``/api/v1/voice``, whatever follows, such as a slash, a dot, a space, a
+   semicolon or more letters, is refused by a rule of its own, with every option,
+   before the table of routes and the list of forbidden words are looked at.
+   Reading the state (F80) is refused, as it names the address of Home Assistant,
+   the devices and the apps of a home, and changing the settings (F81) and
+   starting the assistant (F82) change or start an assistant that listens through
+   the microphone of the clock. The message of such a refusal never holds the path,
+   a query, a body or a token.
 """
 
 import json
@@ -293,6 +302,9 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # broker, which cannot be undone as the clock never returns it: it is refused with every
 # option, whatever its method, body or query, by the same rule. F79 deletes it, which
 # changes whom the clock trusts as well: it is refused in the same way.
+# F80 reads the state of the voice assistant, with the address of Home Assistant, the
+# device and the apps of a home: it is refused by the rule for the voice assistant, with
+# every option, and is in neither of the two sets.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
@@ -337,7 +349,7 @@ REFUSED_FEATURES: Final = frozenset(
 # refused with every option by a rule of its own, and no route of them is let
 # through the table of the routes that are read.
 NEVER_READ_FEATURES: Final = frozenset(
-    {"F08", "F56", "F58", "F60", "F64", "F65", "F67", "F70", "F72", "F77"}
+    {"F08", "F56", "F58", "F60", "F64", "F65", "F67", "F70", "F72", "F77", "F80"}
 )
 # Apps and notifications of the tests have this prefix, and no others may be
 # pushed, deleted or dismissed. The path is lower case when it is compared.
@@ -431,6 +443,8 @@ _SCRIPT_HOST_PATH: Final = "/api/v1/scripthost"
 _GAMEPAD_PATH: Final = "/api/v1/gamepad"
 # The MQTT trust, and everything else that starts like it.
 _MQTT_TLS_PATH: Final = "/api/v1/mqtt"
+# The voice assistant, and everything else that starts like it.
+_VOICE_PATH: Final = "/api/v1/voice"
 _MAX_DECODINGS: Final = 5
 # The first segments of the paths that are served outside of the API and that
 # hold files of the owner, in the form of a normalized path (F48).
@@ -759,6 +773,11 @@ def _is_mqtt_tls_path(path: str) -> bool:
     return path.startswith(_MQTT_TLS_PATH)
 
 
+def _is_voice_path(path: str) -> bool:
+    """Tell whether a normalized path is that of the voice assistant, or starts like it."""
+    return path.startswith(_VOICE_PATH)
+
+
 def _is_web_ui_header(name: str) -> bool:
     lower = name.casefold()
     return lower == "origin" or lower.startswith("x-awtrix-")
@@ -838,6 +857,12 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
     if _is_mqtt_tls_path(path):
         raise RefusedRequestError(
             f"{method}: refused, the MQTT trust is never read or changed"
+        )
+    # Before the table of routes and the forbidden words. Neither the path nor the
+    # query is part of the message.
+    if _is_voice_path(path):
+        raise RefusedRequestError(
+            f"{method}: refused, the voice assistant is never read or changed"
         )
     # First, so that no message under the icons can hold a path with a name.
     if path == _ICONS_PATH or path.startswith(_ICONS_PATH + "/"):

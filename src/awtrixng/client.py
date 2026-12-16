@@ -33,6 +33,7 @@ from awtrixng._resources.script_host import ScriptHostResource
 from awtrixng._resources.scripts import ScriptsResource
 from awtrixng._resources.settings import SettingsResource
 from awtrixng._resources.system import SystemResource
+from awtrixng._resources.voice import VoiceResource
 from awtrixng._transport import (
     RequestArguments,
     check_web_ui,
@@ -133,6 +134,7 @@ class AwtrixClient:
         self.scripts = ScriptsResource(self)
         self.settings = SettingsResource(self)
         self.system = SystemResource(self)
+        self.voice = VoiceResource(self)
 
     def __enter__(self) -> Self:
         return self

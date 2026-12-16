@@ -100,6 +100,8 @@ from awtrixng import (
     TextCase,
     TextFragment,
     Unset,
+    VoiceConfig,
+    VoiceState,
     WeekdayBar,
     WeekdayBarUpdate,
     icon_data_url,
@@ -1523,6 +1525,32 @@ async def delete_the_mqtt_authority_with_the_async_clock(
 
 def delete_the_mqtt_authority_with_an_argument(clock: AwtrixClient) -> None:
     clock.mqtt_tls.delete_ca(1)  # type: ignore[call-arg]
+
+
+def read_the_voice_assistant(clock: AwtrixClient) -> VoiceState:
+    state = clock.voice.state()
+    assert_type(state, VoiceState)
+    assert_type(state.config, VoiceConfig)
+    assert_type(state.config.assistant, str)
+    assert_type(state.config.wake_cutoff, float | None)
+    assert_type(state.config.token_set, bool)
+    assert_type(state.state, str)
+    assert_type(state.last_error, str)
+    assert_type(state.assistant_apps, list[str])
+    assert_type(state.pipelines, list[dict[str, Any]])
+    return state
+
+
+async def read_the_voice_assistant_of_the_async_clock(
+    clock: AsyncAwtrixClient,
+) -> VoiceState:
+    state = await clock.voice.state()
+    assert_type(state, VoiceState)
+    return state
+
+
+def read_the_voice_assistant_with_an_argument(clock: AwtrixClient) -> None:
+    clock.voice.state(1)  # type: ignore[call-arg]
 
 
 def follow_the_log(clock: AwtrixClient) -> list[str]:

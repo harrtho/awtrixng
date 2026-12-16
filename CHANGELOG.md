@@ -217,6 +217,28 @@ All notable changes to this package are listed here. The format follows
   README, in `docs/platforms.md` and in `docs/releasing.md` names the MQTT
   trust, and a test keeps it on the three pages.
 
+#### Voice assistant (experimental)
+
+- `voice.state()` on both clients reads the state of the voice assistant and
+  returns a `VoiceState`: `config` (a `VoiceConfig` with `enabled`, `wake_word`,
+  `wake_sensitivity`, `wake_cutoff`, `assistant`, `url`, `pipeline`, `device` and
+  `token_set`), `state`, `error`, `last_error`, `wake_word_available`,
+  `wake_listening`, `assistant_apps` and `pipelines`. All fields are required and
+  the types are strict; `state`, the codes and the choices are plain texts, so
+  that a new value does not break the parsing. The token itself is never part of
+  it. `assistant`, `url`, `pipeline`, `device`, `assistant_apps` and `pipelines`
+  are left out of `repr` and `str`, and an error of the validation shows no value.
+  The route and its answer follow the upstream description and may still change.
+- The clock needs the capability flag `voice`, with no platform named:
+  `UnsupportedFeatureError` is raised before the request is sent without it. The
+  route needs no `allow_web_ui_routes`. A plain `awtrix-linux` container did not
+  report `voice` and answered 404 with the code `notFound` to the route, so the
+  state, the settings and the codes of errors are the upstream description only.
+  Nothing was seen on a TC001 or a TC002.
+- The hardware transport always refuses every request to a path that starts with
+  `/api/v1/voice`, with every option. No hardware test reads the state.
+- The row of the route in the table of routes of `docs/platforms.md`.
+
 ### Changed
 
 - A JSON or raw body of more than 2 MiB is sent to a clock of the platform `linux`

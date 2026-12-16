@@ -60,6 +60,7 @@ from awtrixng import (
     SettingsUpdate,
     Sound,
     TextFragment,
+    VoiceResource,
     WeekdayBarUpdate,
     icon_data_url,
 )
@@ -1915,6 +1916,7 @@ _RESOURCES = {
     "mqtt_tls": MqttTlsResource,
     "notifications": NotificationsResource,
     "settings": SettingsResource,
+    "voice": VoiceResource,
 }
 
 
