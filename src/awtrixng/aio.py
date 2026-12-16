@@ -35,6 +35,7 @@ from awtrixng._resources.settings import AsyncSettingsResource
 from awtrixng._resources.system import AsyncSystemResource
 from awtrixng._transport import (
     RequestArguments,
+    check_web_ui,
     client_config,
     drop_location,
     log_answer,
@@ -162,6 +163,8 @@ class AsyncAwtrixClient:
             await self._http.aclose()
 
     async def _send(self, operation: Operation[_T]) -> _T:
+        # First of all, so that a refused operation reads no capabilities.
+        check_web_ui(self._config, operation)
         # No lock is held here, as the check can send a request of its own.
         if operation.requires is not None:
             await self._require(operation.requires)

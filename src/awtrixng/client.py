@@ -35,6 +35,7 @@ from awtrixng._resources.settings import SettingsResource
 from awtrixng._resources.system import SystemResource
 from awtrixng._transport import (
     RequestArguments,
+    check_web_ui,
     client_config,
     drop_location,
     log_answer,
@@ -139,6 +140,8 @@ class AwtrixClient:
         self._http.close()
 
     def _send(self, operation: Operation[_T]) -> _T:
+        # First of all, so that a refused operation reads no capabilities.
+        check_web_ui(self._config, operation)
         # No lock is held here, as the check can send a request of its own.
         if operation.requires is not None:
             self._require(operation.requires)
