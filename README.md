@@ -3350,6 +3350,116 @@ answers were not seen. Nothing was seen on a TC002. No test and no probe sent a
 `consent` of `true` to any clock or container, and the hardware transport refuses
 every request to a path that starts with `/api/v1/activation`, with every option.
 
+### Script sign-in (experimental)
+
+**EXPERIMENTAL.** A script can declare an `@oauth` line, and the clock then signs
+it in with an OAuth provider. `oauth.list()` and `oauth.get(name)` read the
+state of the sign-ins, `oauth.set_client(...)` saves the client ID and the
+client secret that the provider gave, `oauth.start(name)` returns the address
+of the page of the provider, `oauth.finish(name, code=..., state=...)` hands
+the answer of the provider to the clock, and `oauth.sign_out(name)` takes the
+tokens away. The routes and their answers follow the upstream description,
+were seen on `awtrix-linux` only, were not seen on a TC002, and may still
+change.
+
+**The address that `start` returns and the `code` and `state` that `finish`
+takes are secrets of the sign-in.** They are never part of an error, of `repr` or
+of a log record here, and they must not be logged, shown to others or kept
+longer than the 10 minutes that a started sign-in lasts. `start`, `finish`,
+`set_client` and `sign_out` act like the web page of the clock and need a client
+that was made with `allow_web_ui_routes=True`; without it
+`WebUiRoutesDisabledError` is raised before anything is sent. No confirmation
+is asked for, as the option is the decision. `finish` is the one call that makes
+the clock send a request of its own: by the upstream description it exchanges
+the code with the token address of the script.
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local", allow_web_ui_routes=True) as clock:
+    answer = clock.oauth.list()  # OAuthList
+    answer.redirect_uri  # to be entered as the redirect address at the provider
+    status = clock.oauth.get("my-script")  # OAuthStatus
+    status.state  # "signedOut", "pending", "signedIn" or "error"
+
+    clock.oauth.set_client("my-script", client_id="...", client_secret="...")
+    address = clock.oauth.start("my-script")  # open it in a browser
+
+    # The provider sends the browser to the redirect address with a code and a
+    # state in it. Both are handed to the clock as they stand.
+    clock.oauth.finish("my-script", code="...", state="...")
+    clock.oauth.get("my-script").state  # read again: nothing waits for it
+
+    clock.oauth.sign_out("my-script")  # the client ID and the secret are kept
+```
+
+The flow has four steps.
+
+1. The provider is told the redirect address. `oauth.list().redirect_uri` is the
+   address that the provider has to send the browser back to, and it is entered
+   as the redirect address of the client at the provider. On `awtrix-linux` it
+   was an `https` address of the project and not one of the clock.
+2. `set_client` saves the client ID and, for a script without `pkce`, the client
+   secret. Fields that are left out keep their value. A secret that is given
+   replaces the saved one. `clear_secret=True` removes it, and an empty
+   `client_secret` is refused, as the clock would keep the saved secret for it. A
+   client ID that differs from the saved one drops the tokens and the last error.
+3. `start` returns the address of the page of the provider, which has to be
+   opened in a browser. By the upstream description it holds the client ID, the
+   redirect address and a state that names the Origin that the request sent,
+   the name of the script and a random value. It is valid for 10 minutes, and a
+   second `start` replaces it, so that the state of the earlier address is no
+   longer taken.
+4. After the person has agreed at the provider, the browser is sent to the
+   redirect address, and the address bar shows the `code` and the `state` as
+   query parameters. They are copied as they stand and handed to `finish`, within
+   the 10 minutes. By the upstream description the clock checks the state first
+   and answers 422 with the message `sign-in expired or unknown` for one that is
+   not the pending state (`InvalidValueError`), and 422 with `invalid code` for a
+   code that is empty, longer than 2048 characters or not printable ASCII. It
+   answers 202 and then exchanges the code with the provider in the background.
+
+Nothing waits for the exchange. `finish` returns once the clock has taken the
+code, and `oauth.get(name).state` is read again to see where the sign-in is: by
+the upstream description `"pending"` while the code is exchanged, then
+`"signedIn"`, or `"error"` with the reason in `error`. `sign_out` clears the
+tokens and a sign-in that is pending, and the clock answers the same for a
+script that was not signed in.
+
+Each string that is sent is a `str` that can be written as UTF-8, is not empty
+and has at most 4096 bytes, and the whole body has at most 8192 bytes, as far as
+the upstream description limits them. Anything else raises `ValueError` or
+`PayloadTooLargeError` before the request is sent, with a message that names the
+field and never the value. The clock is stricter for some fields, such as a
+client ID of at most 256 and a secret of at most 512 printable ASCII
+characters, and answers 422 `invalid client id` or `invalid client secret` for
+the rest. A `client_secret` can be a `str` or a `SecretStr`, and it is shown as
+a mask in `repr`. The client ID is left out of the `repr` of an `OAuthStatus`,
+and the clock never returns the client secret or a token: `client_secret_set`
+only says that a secret is saved.
+
+The clock must report the capability flag `oauth`, otherwise
+`UnsupportedFeatureError` is raised before the request is sent, and no platform
+is named. By the upstream description the flag is true only while scripting is
+on. A script without an `@oauth` line is answered with 404 (`NotFoundError`),
+which makes the next call read the capabilities again. A script whose line cannot
+be used is listed with `invalid` set, and the clock answers 422 with `no @oauth
+line` to a change or a start for it.
+
+A plain `awtrix-linux` container reported `oauth` as true while scripting was on,
+and no such flag after a restart with scripting off, when every route was
+answered with 404. It answered the list and the read with 200 and
+`Cache-Control: no-store`, and a made up client ID with the host `.invalid` in
+the line was accepted, returned in the next read, and used in the address of
+`start`. **Such a container could not save a client, however: every valid
+`set_client` was answered with 422 and the message `storage failed`**, because
+the private store of the program lies beside its data folder, which was not
+writable. A container that was started with a data folder below a folder that the
+program could write to saved the client. Whether a saved client survives a
+restart of the program was not observed. Nothing was seen on a TC002, and a real
+provider and a real code were never used. The hardware transport refuses every
+request to a path that starts with `/api/v1/oauth`, with every option.
+
 ### Waiting until the clock is online
 
 `device.wait_until_online()` polls `GET /version` until the clock answers, and

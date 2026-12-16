@@ -479,6 +479,18 @@ All notable changes to this package are listed here. The format follows
   to the loopback address of the container. A real code was never sent.
 - The rows of the six routes in the table of routes of `docs/platforms.md`.
 - The rows of the table under Inputs that the library refuses in the README.
+- The section Script sign-in (experimental) in the README, with the flow from
+  the redirect address to the state that is read after `finish`, the warnings
+  that the address, the code and the state are secrets and that
+  `allow_web_ui_routes=True` is needed, and the finding that a plain
+  `awtrix-linux` container could not save a client (422 `storage failed`) while
+  one with a writable data folder could. The notes of the probe in
+  `docs/platforms.md` separate what was seen on `awtrix-linux` from the upstream
+  description, and the sentence about the hardware tests in the README, in
+  `docs/platforms.md` and in `docs/releasing.md` names the routes. A by-hand
+  check on a TC002 with a real provider is in `docs/manual-checks.md`. Whether a
+  saved client survives a restart of the program was not observed, and nothing
+  was seen on a TC002.
 
 ### Changed
 

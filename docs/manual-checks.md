@@ -245,6 +245,62 @@ was seen, and nothing was seen on a TC002.
     deletes the answer, so that the web UI asks again, and a clock that reports
     again after a reset still counts once. This is the upstream text only.
 
+## Script sign-in
+
+**These steps are run by hand on a TC002, never by an agent, a test or a CI job,
+and never with `pytest --hardware`.** They need an account at a real provider of
+the person who runs them, which is the only reason that they are not part of an
+automatic check. The hardware transport refuses every request to a path that
+starts with `/api/v1/oauth`, with every option, and every request that has an
+`Origin` header or a header that starts with `x-awtrix-`. The steps therefore use
+an ordinary `AwtrixClient` made with `allow_web_ui_routes=True` in a session of
+Python, outside `tests/hardware`. The address that `start` returns, and the code
+and the state of the provider, are secrets of the sign-in: they are not written
+into notes, tickets or logs, and the client ID and the client secret are not
+either. By the upstream description a started sign-in lasts 10 minutes.
+
+What is expected comes from the upstream description, except where the page
+[platforms.md](platforms.md) names `awtrix-linux`. A plain `awtrix-linux`
+container could not save a client (422 `storage failed`), and nothing was seen on
+a TC002.
+
+24. The flag check. Note whether `device.capabilities()` reports `oauth` as `True`.
+    By the upstream description it is true only while scripting is on. If it is
+    not, the library raises `UnsupportedFeatureError` for the steps below, and
+    they are not run.
+25. Install a script with an `@oauth` line for the provider that is used, with
+    `scripts.install`, and note the answer. A script without such a line is
+    answered with 404, and one with a line that cannot be used is listed with
+    `invalid` set.
+26. `oauth.list()` and `oauth.get(name)`. Note the redirect address, enter it as
+    the redirect address of the client at the provider, and note whether the
+    script is listed with the right provider and scope, with the state
+    `signedOut`, an empty client ID and no secret. Nothing is changed by this step.
+27. `oauth.set_client(name, client_id=..., client_secret=...)`, with the client
+    secret left out for a script with `pkce`. Then `oauth.get(name)` again, and
+    note whether the client ID and the flag `client_secret_set` are as saved and
+    whether the secret is not part of the answer. Note whether they are still
+    there after a restart of the clock.
+28. `oauth.start(name)`, and open the address that it returns in a browser by hand.
+    Note whether the page of the provider shows the right client and scope. A
+    second `start` is expected to replace the first address, so only the newest
+    one is used.
+29. After the person has agreed at the provider, note the address that the browser
+    was sent to. `oauth.finish(name, code=..., state=...)` is called by hand with
+    the `code` and the `state` that the address holds, within the 10 minutes. Note
+    that the call returns at once, without a result. A wrong state is expected to
+    be answered with 422 and `sign-in expired or unknown`, and the sign-in then
+    has to be started again.
+30. `oauth.get(name)` again until the state is no longer `pending`. Note whether it
+    became `signedIn`, or `error` with the reason, and whether the script can use
+    the tokens as its line says.
+31. `oauth.sign_out(name)`, then `oauth.get(name)`. By the upstream description the
+    state is `signedOut`, and the client ID and the flag of the saved secret are
+    kept. Note whether that is so, and that a second `sign_out` is answered as well.
+32. Remove the script and the client again if they are no longer needed: the client
+    secret is removed with `oauth.set_client(name, clear_secret=True)`. Revoke the
+    access at the provider if the account is used for anything else.
+
 ## Web UI routes
 
 The routes of the voice assistant exist on a TC002 only by the upstream description.
@@ -254,8 +310,9 @@ transport refuses every request that has an `Origin` header or a header that sta
 with `x-awtrix-`, with every option, and no file under `tests/hardware` passes
 `allow_web_ui_routes`. A check of these routes therefore uses an ordinary
 `AwtrixClient` with `allow_web_ui_routes=True` in a session of Python, outside
-`tests/hardware`. No step for it is written here yet, and no manual hardware test of
-these routes has been run.
+`tests/hardware`. The steps of the sign-in of scripts are written under Script
+sign-in above. No step for the voice assistant is written here yet, and no manual
+hardware test of these routes has been run.
 
 ## Writing the results down
 

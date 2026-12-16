@@ -3159,6 +3159,75 @@ and the clock answers 404 otherwise. The library sends `activation.get()` and
   `methodNotAllowed` for any other method than `GET` and `PUT`, which the library
   never sends. No test sent `true`.
 
+#### Script sign-in
+
+Seen on `awtrix-linux` 1.3.0 in containers of their own, and checked by
+`tests/integration/test_oauth.py`. Nothing here was seen on a TC001, an ESP32 or a
+TC002. The routes F88 to F93 follow the upstream description, and the library
+sends them only to a clock that reports the capability flag `oauth`, without
+naming a platform. Only hosts that end in `.invalid` and made up client IDs and
+codes were used, and no real provider and no real code was ever sent.
+
+- Capabilities. With scripting on, a plain container reported `oauth` and `secret`
+  as true and the platform `linux`. After a restart with scripting off the flag
+  was absent, and every route below was answered with 404 and the message
+  `unknown route`.
+- The list was answered with 200, `Cache-Control: no-store` and
+  `{"redirectUri": ..., "apps": [...]}`. The redirect address was an `https`
+  address of the project and not one of the container. Only scripts with an
+  `@oauth` line were listed, in an order of the clock's own, and a line that could
+  not be used was listed with `invalid` set, `provider` and `scope` empty and
+  `pkce` false.
+- A read of a script without a line, of a name that no script had and of a name
+  with a dot was answered with 404 and `no @oauth line`. A path with a further
+  segment other than `start` and `code`, and the name `a%2Fb`, were answered with
+  404 and `unknown route`. The clock decodes `%2F`: a `POST` to
+  `/api/v1/oauth/{name}%2Fstart` was answered with 200 as the start of the
+  script, so that the library refuses such a name before it is sent.
+- Saving a client. **A plain container answered every valid change with 422, the
+  code `validationFailed` and the message `storage failed`**, as the private store
+  of the program lies in the parent of its data folder, which was `/` and not
+  writable. A container that was started with `--data /tmp/data`, and one with a
+  data folder on a memory file system, answered 200. The integration test starts
+  such a container of its own. What follows was seen on a container of that kind.
+- Limits. A client ID of 256 characters was taken and one of 257, an empty one, one
+  with a non-ASCII character and one with a tab were refused with `invalid client
+  id`, while a space was taken. A secret of 512 characters was taken, and one of
+  513 and one with a non-ASCII character were refused with `invalid client
+  secret`. A value of another type, `null` and a string of 5000 characters were
+  refused with `invalid field`, as was a `clearSecret` that was no boolean. An
+  unknown key, `{}`, an empty body and `clearSecret: false` were taken. A secret
+  together with `clearSecret: true` left no secret. An empty secret kept the saved
+  one. A body above 8192 bytes and a body that was no object were answered with
+  400 and `invalid JSON`.
+- State. The same client ID kept an error that was set, and a new one dropped it,
+  so that the state was `signedOut` again. A sign-out kept the client ID and the
+  flag of a saved secret, and answered 200 also when nothing was signed in.
+- Start. See the table row of F91. Every start gave a new state and made the
+  earlier one unknown, and the state decoded as base64url to an object with the
+  keys `r`, `a` and `n`.
+- Finish. See the table row of F92. A made up code with the pending state was
+  answered with 202, and the next read showed the state `error` with the reason
+  `no connection`, as the container was started with the host of the token
+  address pointing to its own loopback address.
+- Headers. Without the marker header or without the `Origin` header, and with a
+  foreign `Origin`, the changes were answered with 403 and the code
+  `forbiddenOrigin`. A request to a script without a line was answered with 404
+  before that.
+- Methods. On the list, every method other than `GET` that was probed (`POST`,
+  `PUT`, `PATCH`, `DELETE` and `HEAD`) was answered with 405, and with the message
+  `allowed: GET` except for `HEAD`, which has no body. On `/{name}`, `PUT`, `PATCH`
+  and `HEAD` were answered with 405 and `allowed: GET, POST, DELETE`, and on
+  `/start` and `/code` `GET`, `PUT`, `PATCH`, `DELETE` and `HEAD` with 405 and
+  `allowed: POST`. `OPTIONS` was answered with 204, and a trailing slash on
+  `/start` and `/code` with 404.
+- Upstream description only, and not seen: the behaviour on a TC002, to which the
+  upstream pages limit the routes, the values that are kept over a restart of the
+  program (the memory file system of the container was lost with it, so that
+  this was not observable), the exchange with a real provider, the states
+  `pending` and `signedIn`, and the answers 401 and 403 of a clock in the setup
+  mode. The hardware tests never send any of the routes.
+
 ### Observed by hand
 
 No test checks the following.
