@@ -219,6 +219,14 @@ read, and the others follow in the order of their numbers:
    finishing (F92) and signing out (F93) change a login to a third party or send
    a code to it, which a test cannot restore. The message of such a refusal never
    holds the path, a query or a body.
+26. The API keys. Any request, with any method, whose normalized path starts with
+   ``/api/v1/secrets``, whatever follows, such as a name of a script, a key, a slash
+   or more letters, is refused by a rule of its own, with every option, after the
+   script sign-ins and before the table of routes and the list of forbidden words are
+   looked at. Listing the scripts with keys (F94) and reading the keys of one (F95)
+   name scripts and keys, and saving (F96) and deleting (F97) change what a script
+   sends to a host as its login, which a test cannot restore. The message of such a
+   refusal never holds the path, a query, a body or the name of a key.
 """
 
 import json
@@ -529,6 +537,8 @@ _SPEECH_PATH: Final = "/api/v1/speech"
 _ACTIVATION_PATH: Final = "/api/v1/activation"
 # The script sign-ins, and everything else that starts like it.
 _OAUTH_PATH: Final = "/api/v1/oauth"
+# The API keys of the scripts, and everything else that starts like it.
+_SECRETS_PATH: Final = "/api/v1/secrets"
 _MAX_DECODINGS: Final = 5
 # The first segments of the paths that are served outside of the API and that
 # hold files of the owner, in the form of a normalized path (F48).
@@ -877,6 +887,11 @@ def _is_oauth_path(path: str) -> bool:
     return path.startswith(_OAUTH_PATH)
 
 
+def _is_secrets_path(path: str) -> bool:
+    """Tell whether a normalized path is that of the API keys, or starts like it."""
+    return path.startswith(_SECRETS_PATH)
+
+
 def _is_web_ui_header(name: str) -> bool:
     lower = name.casefold()
     return lower == "origin" or lower.startswith("x-awtrix-")
@@ -980,6 +995,12 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
     if _is_oauth_path(path):
         raise RefusedRequestError(
             f"{method}: refused, the script sign-ins are never read or changed"
+        )
+    # Before the table of routes and the forbidden words, which hold the word
+    # secret. Neither the path nor the query is part of the message.
+    if _is_secrets_path(path):
+        raise RefusedRequestError(
+            f"{method}: refused, the API keys are never read or changed"
         )
     # First, so that no message under the icons can hold a path with a name.
     if path == _ICONS_PATH or path.startswith(_ICONS_PATH + "/"):
