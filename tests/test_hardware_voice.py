@@ -145,17 +145,24 @@ def test_no_refusal_of_the_voice_assistant_shows_the_path_the_query_or_the_body(
 
 
 # What the guard says to a path that is near the voice assistant but does not start
-# like it: the rule does not catch these, and the table of routes decides. The path
-# of the voice of the speech is one of them.
+# like it: the rule does not catch these, and the table of routes decides.
 @pytest.mark.parametrize("writes", [False, True])
-@pytest.mark.parametrize(
-    "path", ["/api/v1/x/voice", "/api/v1/speech/voice", "/api/v1/vo-ice"]
-)
+@pytest.mark.parametrize("path", ["/api/v1/x/voice", "/api/v1/vo-ice"])
 def test_the_paths_near_the_voice_assistant_are_not_caught_by_the_rule(
     path: str, writes: bool
 ) -> None:
     with pytest.raises(RefusedRequestError) as error:
         _check("GET", path, writes=writes)
+
+    assert _REASON not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_the_voice_of_the_speech_is_not_refused_as_the_voice_assistant(
+    writes: bool,
+) -> None:
+    with pytest.raises(RefusedRequestError) as error:
+        _check("GET", "/api/v1/speech/voice", writes=writes)
 
     assert _REASON not in str(error.value)
 

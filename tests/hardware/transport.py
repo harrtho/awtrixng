@@ -196,6 +196,13 @@ read, and the others follow in the order of their numbers:
    starting the assistant (F82) change or start an assistant that listens through
    the microphone of the clock. The message of such a refusal never holds the path,
    a query, a body or a token.
+23. The speech voice. Any request, with any method, whose normalized path starts
+   with ``/api/v1/speech``, whatever follows, is refused by a rule of its own, with
+   every option, before the table of routes and the list of forbidden words are
+   looked at. Reading the voice, uploading a voice pack and removing the uploaded
+   one, which by the upstream description brings the built-in pack back, would
+   read or change what the clock says aloud. The message of such a refusal never
+   holds the path, a query or a body.
 """
 
 import json
@@ -451,6 +458,8 @@ _GAMEPAD_PATH: Final = "/api/v1/gamepad"
 _MQTT_TLS_PATH: Final = "/api/v1/mqtt"
 # The voice assistant, and everything else that starts like it.
 _VOICE_PATH: Final = "/api/v1/voice"
+# The speech voice, and everything else that starts like it.
+_SPEECH_PATH: Final = "/api/v1/speech"
 _MAX_DECODINGS: Final = 5
 # The first segments of the paths that are served outside of the API and that
 # hold files of the owner, in the form of a normalized path (F48).
@@ -784,6 +793,11 @@ def _is_voice_path(path: str) -> bool:
     return path.startswith(_VOICE_PATH)
 
 
+def _is_speech_path(path: str) -> bool:
+    """Tell whether a normalized path is that of the speech voice, or starts like it."""
+    return path.startswith(_SPEECH_PATH)
+
+
 def _is_web_ui_header(name: str) -> bool:
     lower = name.casefold()
     return lower == "origin" or lower.startswith("x-awtrix-")
@@ -869,6 +883,12 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
     if _is_voice_path(path):
         raise RefusedRequestError(
             f"{method}: refused, the voice assistant is never read or changed"
+        )
+    # Before the table of routes and the forbidden words. Neither the path nor the
+    # query is part of the message.
+    if _is_speech_path(path):
+        raise RefusedRequestError(
+            f"{method}: refused, the speech voice is never read or changed"
         )
     # First, so that no message under the icons can hold a path with a name.
     if path == _ICONS_PATH or path.startswith(_ICONS_PATH + "/"):
