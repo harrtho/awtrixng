@@ -10,7 +10,9 @@ remove in a ``finally`` block, as no route of these exists for a name that no
 script holds: the program answers 404 for every request then, whatever its
 headers. Only what was seen on awtrix-linux is asserted, not what a clock does. A
 TC002 was not asked. By the upstream description the routes of the voice assistant
-exist on a TC002 only, so none of them is sent here.
+exist where the capability flag ``voice`` is true, which a plain container did not
+report, so they are not used here: ``test_voice.py`` checks that they are answered
+with 404 there, with and without the headers.
 
 The tests that change the clock carry the comment ``WRITE``, as a convention of
 this folder. They send an empty change to the script of the tests and nothing
