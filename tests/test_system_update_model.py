@@ -194,7 +194,7 @@ def test_the_mask_of_a_secret_is_refused_as_a_secret(name: str) -> None:
 
 
 @pytest.mark.parametrize("name", _SECRET_FIELDS)
-def test_the_errors_of_an_empty_secret_carry_the_input_as_pydantic_does(
+def test_the_errors_of_an_empty_secret_hold_a_mask_as_the_input(
     name: str,
 ) -> None:
     with pytest.raises(ValidationError) as caught:
@@ -202,7 +202,7 @@ def test_the_errors_of_an_empty_secret_carry_the_input_as_pydantic_does(
 
     (error,) = caught.value.errors()
     assert error["loc"] == (name,)
-    assert "input" in error
+    assert error["input"] == "**********"
     assert str(caught.value).count("input_value") == 0
 
 
