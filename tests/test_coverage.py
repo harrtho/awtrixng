@@ -353,6 +353,14 @@ _SPEECH_SENTENCE = (
 )
 
 
+_ACTIVATION_SENTENCE = (
+    "No hardware test reads or changes the activation answer: the hardware "
+    "transport refuses every request to a path that starts with "
+    "`/api/v1/activation` (F86 and F87) with every option, whatever its method, "
+    "body or query. The routes of the activation were not seen on a clock."
+)
+
+
 @pytest.mark.parametrize("page", _PAGES)
 def test_the_sentence_about_the_scripts_follows_the_block_on_every_page(
     page: str,
@@ -456,3 +464,14 @@ def test_the_sentence_about_the_speech_voice_follows_the_one_about_the_voice_ass
     start = text.index(_VOICE_SENTENCE) + len(_VOICE_SENTENCE)
 
     assert text[start:].lstrip().startswith(_SPEECH_SENTENCE)
+
+
+@pytest.mark.parametrize("page", _PAGES)
+def test_the_sentence_about_the_activation_follows_the_one_about_the_speech_voice(
+    page: str,
+) -> None:
+    """Check that no hardware test reads the activation, beside the speech voice."""
+    text = " ".join((_ROOT / page).read_text(encoding="utf-8").split())
+    start = text.index(_SPEECH_SENTENCE) + len(_SPEECH_SENTENCE)
+
+    assert text[start:].lstrip().startswith(_ACTIVATION_SENTENCE)

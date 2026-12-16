@@ -3119,6 +3119,40 @@ capability flag is asked for.
   pack in the private folder of the clock where it stays across restarts and
   updates, and the new voice from the next speech on.
 
+#### Activation
+
+Seen on `awtrix-linux` 1.3.0 in containers of their own, and checked by
+`tests/integration/test_activation.py`. Nothing here was seen on a TC001, an ESP32
+or a TC002. By the upstream description the routes `GET` and `PUT`
+`/api/v1/activation` exist only while the capabilities say `"activation": true`,
+and the clock answers 404 otherwise. The library sends `activation.get()` and
+`activation.set()` only to a clock that reports the flag, and names no platform.
+
+- The capabilities of a plain container named the platform `linux` and had no key
+  `activation`.
+- `GET`, `DELETE`, `POST` and `PUT` with the body `{"consent": false}` were answered
+  with 404 and the body `{"error":{"code":"notFound","message":"unknown route"}}`.
+  The body of the `PUT` never held `true`.
+- `activation.get()` and `activation.set(False)` raised `UnsupportedFeatureError`
+  (feature "the activation answer", platform `linux`) and sent only the request for
+  the capabilities.
+- `awtrix-linux` was started with `--activation-id` and 64 hexadecimal digits, once
+  without and once with `--supervisor-fd 103`, with the network switched off. The
+  first start wrote `--activation-id requires --supervisor-fd` to its error output
+  and the second, as the container has no such descriptor, wrote `Supervisor
+  channel refused: descriptor is not a SOCK_SEQPACKET socket`. Both exited with the
+  status 2, and no supervisor channel was available, so no route was probed. The
+  usage text, which the program prints for an unknown option, describes the option
+  as `supervised only: reported once to the AWTRIX Hub as the clock's activation`.
+- Upstream description only, and not seen: `{"consent": null}` while the question
+  is unanswered, a `PUT` that answers with the same body as the `GET`, 400
+  `invalidJson`, 422 `validationFailed` for a `consent` that is no boolean, 507
+  `insufficientStorage`, the one report to the AWTRIX Hub as soon as the clock is
+  online after a `true`, the stop of a report that was not sent yet after a
+  `false`, the deletion of the answer by a factory reset, and 405
+  `methodNotAllowed` for any other method than `GET` and `PUT`, which the library
+  never sends. No test sent `true`.
+
 ### Observed by hand
 
 No test checks the following.
@@ -3806,6 +3840,11 @@ No hardware test reads or changes the speech voice: the hardware transport
 refuses every request to a path that starts with `/api/v1/speech` (F83 to F85) with
 every option, whatever its method, body or query. The routes of the speech voice
 were not seen on a clock.
+
+No hardware test reads or changes the activation answer: the hardware transport
+refuses every request to a path that starts with `/api/v1/activation` (F86 and F87)
+with every option, whatever its method, body or query. The routes of the
+activation were not seen on a clock.
 
 What no hardware test does on a clock, as the hardware transport refuses it with
 every option:

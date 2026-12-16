@@ -3,8 +3,8 @@
 This page is a checklist for the owner of a TC001 and a TC002 who wants to run
 the read-only steps of the system configuration, the Wi-Fi scan, the log, the
 status of the script host, the MQTT trust and the discovery by hand, one reboot
-and, on a TC002, the steps of the gamepad and of the speech voice that change the
-clock. It is not run by any test, agent or CI job.
+and, on a TC002, the steps of the gamepad, of the speech voice and of the
+activation that change the clock. It is not run by any test, agent or CI job.
 *Upstream* is the documentation of the firmware.
 
 Nothing on this page was seen on a TC001 or a TC002. What each step is expected
@@ -18,9 +18,10 @@ in [platforms.md](platforms.md).
   the clock in sight.
 - The hardware transport of the hardware tests refuses the system configuration,
   the Wi-Fi scan, the log, the script host, the gamepads, the MQTT trust, the
-  speech voice and the device routes with every option, and that is intended.
-  These steps are run by hand with an ordinary `AwtrixClient` in a session of
-  Python, outside `tests/hardware` and outside its guard, one clock at a time.
+  speech voice, the activation and the device routes with every option, and that
+  is intended. These steps are run by hand with an ordinary `AwtrixClient` in a
+  session of Python, outside `tests/hardware` and outside its guard, one clock at
+  a time.
 - Never run a factory reset, a firmware upload, a restore or a change of the system
   configuration from automation. This page contains none of them. The steps of the
   gamepad change the pairing of the clock and are run by hand only. The upload
@@ -206,6 +207,43 @@ start there, so nothing of the answers was seen, and nothing was seen on a TC002
     `False`. Note the answer, make the clock speak again and note whether the
     built-in voice came back. Calling `delete_voice()` a second time is expected to
     answer 200 again; note whether it did.
+
+## Activation
+
+**Step 22 would report the clock to a third party, which cannot be taken back, and
+it is not part of the check.** These steps are run by hand on a TC002, never by an
+agent, a test or a CI job, and never with `pytest --hardware`. The hardware
+transport refuses every request to a path that starts with `/api/v1/activation`,
+with every option, so the steps use an ordinary `AwtrixClient` in a session of
+Python, outside `tests/hardware`. By the upstream description the routes exist
+only while the capabilities say `"activation": true`.
+
+What is expected comes from the upstream description only. A plain `awtrix-linux`
+container reported no flag and answered 404 to the route, so nothing of the answers
+was seen, and nothing was seen on a TC002.
+
+19. The flag check. Note whether `device.capabilities()` reports `activation` as
+    `True`. If it does not, the library raises `UnsupportedFeatureError` for the
+    steps below, and they are not run.
+20. `activation.get()`. By the upstream description the answer is `True` or `False`
+    once the question was answered, and `None` while it was not. Note the answer and
+    compare it with the question **Help AWTRIX** in the web UI, which is shown under
+    System. Nothing is changed by this step.
+21. `activation.set(False)`, then `activation.get()` again. By the upstream
+    description nothing is reported and the answer is `False` afterwards. Note
+    whether both answers agree, and whether the web UI shows the same. Optionally
+    restart the clock and read the answer again, and note whether it is kept. This
+    changes a privacy choice of the clock, so the earlier answer is noted first. An
+    earlier `None` cannot be set again by this library, as `set` takes `True` or
+    `False` only.
+22. `activation.set(True)` is not run unless the person who runs these steps decides
+    that the clock may be counted. By the upstream description the clock then sends
+    one code to the AWTRIX Hub, a third party, as soon as it is online, and a report
+    that was sent cannot be taken back; `set(False)` afterwards does not take it
+    back. Nothing on this page needs it.
+23. A factory reset is not run for this check. By the upstream description it
+    deletes the answer, so that the web UI asks again, and a clock that reports
+    again after a reset still counts once. This is the upstream text only.
 
 ## Web UI routes
 

@@ -3277,6 +3277,67 @@ SPI: No such file or directory". Nothing else about the speech voice was seen, a
 nothing on a TC002. The hardware transport refuses every request to a path that
 starts with `/api/v1/speech`, with every option.
 
+### Activation (experimental)
+
+**EXPERIMENTAL.** `activation.get()` reads the answer to the question whether the
+clock may be counted, and `activation.set(consent)` answers it. Both return an
+`Activation`. The routes and their answers follow the upstream description, were
+not seen on a TC002, and may still change.
+
+**`activation.set(True)` makes the clock report to a third party, and by the
+upstream description a report that was sent cannot be taken back.** No
+confirmation is asked for: the call is the decision, and nothing in this library
+undoes it.
+
+```python
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local") as clock:
+    answer = clock.activation.get()  # Activation
+    answer.consent  # True, False, or None while the question is unanswered
+    clock.activation.set(False)  # the clock does not report
+```
+
+`consent` is always part of an `Activation`, and it is `None` while the question is
+unanswered, which is not `False`. A missing key or a value that is no boolean raises
+`InvalidResponseError` with a message that shows no value. `set` takes exactly
+`True` or `False`: `1`, `0`, `"true"`, `None` and a NumPy boolean raise `ValueError`
+before anything is sent, with a message that names the type and never the value.
+
+By the upstream description the question is the one that the web UI asks as **Help
+AWTRIX**, and it serves to count the clocks that run AWTRIX NG. With `True` the
+clock sends one code to the AWTRIX Hub as soon as it is online, normally right
+after the answer, and it tries again later by itself if the Hub cannot be reached.
+The code is made from an identifier of the clock and cannot be turned back into it,
+and no name, account, Wi-Fi detail, location, setting or usage data is sent. With
+`False` nothing is sent, and a report that was not sent yet is stopped. A report
+that was sent stays sent. A factory reset deletes the answer, and the web UI asks
+again; a clock that reports again after a factory reset still counts once. No
+feature of the clock depends on the answer.
+
+By the upstream description the clock answers 422 with the code `validationFailed`
+to a body that holds no boolean (`InvalidValueError`) and 507 with the code
+`insufficientStorage` if the answer could not be saved (`InsufficientStorageError`,
+which is not a `NotPersistedError`). A busy clock (503) is asked again with the
+same body, which is safe as the answer is set and not added.
+
+The clock must report the capability flag `activation`, otherwise
+`UnsupportedFeatureError` is raised before the request is sent, and no platform is
+named. By the upstream description the routes exist only while the flag is true, and
+the clock answers 404 otherwise, which raises `NotFoundError`.
+
+A plain `awtrix-linux` container reported the platform `linux` and no flag
+`activation`, and a `GET`, a `PUT` with `{"consent": false}`, a `POST` and a
+`DELETE` were answered with 404 and the code `notFound`. The library raised
+`UnsupportedFeatureError` for `get` and `set(False)` and sent only the request for
+the capabilities. A program that was started with `--activation-id` and no
+`--supervisor-fd` wrote an error and exited with the status 2, and one that was
+started with a `--supervisor-fd` that is no supervisor channel did the same. No
+supervisor channel was available, so the routes could not be probed and their
+answers were not seen. Nothing was seen on a TC002. No test and no probe sent a
+`consent` of `true` to any clock or container, and the hardware transport refuses
+every request to a path that starts with `/api/v1/activation`, with every option.
+
 ### Waiting until the clock is online
 
 `device.wait_until_online()` polls `GET /version` until the clock answers, and
@@ -3704,6 +3765,11 @@ No hardware test reads or changes the speech voice: the hardware transport
 refuses every request to a path that starts with `/api/v1/speech` (F83 to F85) with
 every option, whatever its method, body or query. The routes of the speech voice
 were not seen on a clock.
+
+No hardware test reads or changes the activation answer: the hardware transport
+refuses every request to a path that starts with `/api/v1/activation` (F86 and F87)
+with every option, whatever its method, body or query. The routes of the
+activation were not seen on a clock.
 
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.

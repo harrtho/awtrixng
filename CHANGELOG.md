@@ -359,8 +359,17 @@ All notable changes to this package are listed here. The format follows
   answers were not seen, and the call was sent to no clock.
 - The hardware transport always refuses every request to a path that starts with
   `/api/v1/activation`, with every option. No hardware test reads or changes the
-  answer.
+  answer. The sentence about the hardware tests in the README, in
+  `docs/platforms.md` and in `docs/releasing.md` names the activation, and a test
+  keeps it on the three pages.
 - The rows of the two routes in the table of routes of `docs/platforms.md`.
+- The section Activation (experimental) in the README, the row of the table under
+  Inputs that the library refuses, the notes of the probe of `awtrix-linux` in
+  `docs/platforms.md`, and a by-hand check on a TC002 in `docs/manual-checks.md`
+  that does not send `true`. A program that was started with `--activation-id`
+  wrote an error and exited with the status 2, with and without a
+  `--supervisor-fd` that is no supervisor channel, so the routes could not be
+  probed and their answers were not seen.
 
 ### Changed
 
