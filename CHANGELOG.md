@@ -341,9 +341,26 @@ All notable changes to this package are listed here. The format follows
   answers 404 elsewhere. A plain `awtrix-linux` container reported no flag and
   answered a request to the route with 404 and the code `notFound`. The answer
   itself was not seen on a clock.
+- `activation.set(consent)` on both clients answers the question and returns the
+  stored `Activation`. `consent` must be exactly `True` or `False`: `1`, `0`,
+  `"true"`, `None` and a NumPy boolean raise `ValueError` before anything is sent,
+  with a message that names the type and never the value. By the upstream
+  description `True` makes the clock report one code to the AWTRIX Hub as soon as
+  it is online, normally right after the answer, and a report that was sent cannot
+  be taken back; the clock tries again later by itself if the Hub cannot be
+  reached. `False` sends nothing and stops a report that was not sent yet, a
+  report that was sent stays sent, and a factory reset deletes the answer, so
+  that the web UI asks again; a clock that reports again after a factory reset
+  still counts once. It takes no confirmation, and the docstring and the README
+  carry the warning instead. It needs the same flag as `activation.get()`. By the
+  upstream description the clock answers 422 for a body that holds no boolean
+  (`InvalidValueError`) and 507 (`InsufficientStorageError`, not
+  `NotPersistedError`); a busy clock is asked again with the same body. The
+  answers were not seen, and the call was sent to no clock.
 - The hardware transport always refuses every request to a path that starts with
-  `/api/v1/activation`, with every option. No hardware test reads the answer.
-- The row of the route in the table of routes of `docs/platforms.md`.
+  `/api/v1/activation`, with every option. No hardware test reads or changes the
+  answer.
+- The rows of the two routes in the table of routes of `docs/platforms.md`.
 
 ### Changed
 

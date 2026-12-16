@@ -28,3 +28,28 @@ def get_activation() -> Operation[Activation]:
         parse=model_parser(Activation),
         requires=_ACTIVATION,
     )
+
+
+def set_activation(consent: bool) -> Operation[Activation]:
+    """Answer the activation question with ``True`` or ``False``.
+
+    The request is a ``PUT`` whose body is exactly ``{"consent": consent}``, as
+    JSON. The answer is read as an ``Activation`` that holds the stored answer.
+    ``consent`` must be exactly ``True`` or ``False``: ``1``, ``0``, ``"true"``,
+    ``None`` and a NumPy boolean raise ``ValueError`` before anything is sent,
+    with a message that names the type and never the value.
+
+    By the upstream description ``True`` makes the clock report one code to the
+    AWTRIX Hub as soon as it is online, and a report that was sent cannot be
+    taken back. The clock must report the capability flag ``activation``, and no
+    platform is named.
+    """
+    if type(consent) is not bool:
+        raise ValueError(f"consent must be True or False, not {type(consent).__name__}")
+    return Operation(
+        method="PUT",
+        path=_PATH,
+        json_body={"consent": consent},
+        parse=model_parser(Activation),
+        requires=_ACTIVATION,
+    )

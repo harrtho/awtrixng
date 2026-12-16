@@ -1621,6 +1621,24 @@ async def read_the_activation_of_the_async_clock(
     return activation
 
 
+def answer_the_activation_question(clock: AwtrixClient) -> Activation:
+    activation = clock.activation.set(False)
+    assert_type(activation, Activation)
+    return activation
+
+
+async def answer_the_activation_question_of_the_async_clock(
+    clock: AsyncAwtrixClient,
+) -> Activation:
+    activation = await clock.activation.set(False)
+    assert_type(activation, Activation)
+    return activation
+
+
+def answer_the_activation_question_with_a_number(clock: AwtrixClient) -> None:
+    clock.activation.set(1)  # type: ignore[arg-type]
+
+
 def read_the_activation_with_an_argument(clock: AwtrixClient) -> None:
     clock.activation.get(1)  # type: ignore[call-arg]
 

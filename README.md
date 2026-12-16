@@ -68,11 +68,14 @@ broker (`mqtt_tls.state`, `mqtt_tls.set_ca` and `mqtt_tls.delete_ca`) belong to
 the next version, and so do the state, the settings and the start of the voice
 assistant (`voice.state`, `voice.update` and `voice.start`) and the voice pack of
 the speech (`speech.voice`, `speech.upload_voice` and `speech.delete_voice`) and
-the answer to the activation question (`activation.get`). They are experimental,
-as they follow the upstream description. The script host, the gamepads and the
-MQTT trust were seen on `awtrix-linux` only. The routes of the voice assistant, of
-the speech voice and of the activation were not seen at all, as a plain
-`awtrix-linux` container does not offer them.
+the answer to the activation question (`activation.get` and `activation.set`).
+They are experimental, as they follow the upstream description. The script host,
+the gamepads and the MQTT trust were seen on `awtrix-linux` only. The routes of
+the voice assistant, of the speech voice and of the activation were not seen at
+all, as a plain `awtrix-linux` container does not offer them.
+`activation.set(True)` makes the clock report to the AWTRIX Hub, and by the
+upstream description a report that was sent cannot be taken back. No
+confirmation is asked for.
 
 The rest of the API of the firmware is not covered yet, for example the actions
 of the script host (`POST /api/v1/scripthost/act`), the virtual gamepad of a phone
@@ -2316,6 +2319,8 @@ last column says where to read more.
 | **Speech voice** | | | |
 | A `source` of `speech.upload_voice` that is empty (empty `bytes`, `bytearray` or `memoryview`, or an empty file), or is neither a path nor `bytes`, `bytearray` or `memoryview`, `None` and a number included | `ValueError` | A choice of this library: nothing is sent for a pack that has no data, and a `str` is always a path, never the content. By the upstream description the clock takes a pack of 1 to 2000000 bytes. | Speech voice |
 | A `speech.upload_voice` whose body, counted with its multipart framing, has more than 2 MiB (2097152 bytes) | `PayloadTooLargeError` | By the upstream description the clock takes a request of at most 2 MiB, and the pack is held in memory here; the clock reports the size of a pack that it takes as `max_bytes`, which is 2000000 by the same description. | Speech voice |
+| **Activation** | | | |
+| A `consent` of `activation.set` that is not exactly `True` or `False`, such as `1`, `0`, `"true"`, `None` and a NumPy boolean | `ValueError` | A choice of this library: nothing is sent for a value that is no `bool`, as by the upstream description `True` makes the clock report once to a third party, and a report that was sent cannot be taken back, so that the answer must be a decision. The message names the type and never the value. | Activation |
 | **Size** | | | |
 | A request body of more than 2 MiB for a platform other than `linux`, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3`, but not an MP3 upload or a file upload, which have no limit here | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took bodies of 3 MiB and of 8 MiB and answered 413 for 16 MiB, so a body above 2 MiB is sent to it. | Connections |
 

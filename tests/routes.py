@@ -9,7 +9,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Final
 
-from awtrixng._requests.activation import get_activation
+from awtrixng._requests.activation import get_activation, set_activation
 from awtrixng._requests.apps import (
     delete_app,
     get_builtin_config,
@@ -446,6 +446,10 @@ ROUTES: Final = (
     # The hardware transport never reads the activation answer, and refuses every
     # request to a path that starts with /api/v1/activation.
     Route("F86", "GET", "/api/v1/activation", get_activation),
+    # F87 answers the activation question. True makes the clock report once to a third
+    # party, which cannot be taken back. The hardware transport refuses it with every
+    # option.
+    Route("F87", "PUT", "/api/v1/activation", set_activation, {"consent": True}),
 )
 
 # The builders of the routes that act like the web UI of the clock, with the header

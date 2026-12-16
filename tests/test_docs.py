@@ -72,6 +72,7 @@ from awtrixng._firmware import check_arguments as check_firmware_arguments
 from awtrixng._firmware import check_image_size, firmware_name
 from awtrixng._following import check_arguments as check_follow_arguments
 from awtrixng._multipart import encode_multipart
+from awtrixng._requests.activation import set_activation
 from awtrixng._requests.apps import (
     delete_app,
     get_builtin_config,
@@ -1190,6 +1191,20 @@ _CASES: list[_Case] = [
         "A `speech.upload_voice` whose body, counted with its multipart framing",
         _speech_voice_too_large,
         PayloadTooLargeError,
+    ),
+    # The activation.
+    *(
+        (
+            "A `consent` of `activation.set` that is not exactly `True` or `False`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: set_activation(_bad(1)),
+            lambda: set_activation(_bad(0)),
+            lambda: set_activation(_bad("true")),
+            lambda: set_activation(_bad(None)),
+        )
     ),
     # Melodies.
     *(

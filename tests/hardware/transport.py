@@ -329,7 +329,10 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # removes it and loads the built-in one: both are refused with every option, whatever
 # their method, body or query, by the same rule.
 # F86 reads the activation answer of the clock: it is refused by the rule for the
-# activation answer, with every option, and is in neither of the two sets.
+# activation answer, with every option, and is in neither of the two sets. F87 answers
+# the activation question: true makes the clock report once to a third party, which
+# cannot be taken back, and false changes a choice that a test cannot restore. It is
+# refused with every option, whatever its method, body or query, by the same rule.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
@@ -372,6 +375,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F82",
         "F84",
         "F85",
+        "F87",
     }
 )
 # The features that only read, and that no request may ever reach: each is

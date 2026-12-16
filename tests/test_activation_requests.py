@@ -8,10 +8,13 @@ import pytest
 from awtrixng import (
     ApiError,
     AuthenticationError,
+    InsufficientStorageError,
     InvalidResponseError,
+    InvalidValueError,
     NotFoundError,
+    NotPersistedError,
 )
-from awtrixng._requests.activation import get_activation
+from awtrixng._requests.activation import get_activation, set_activation
 from awtrixng._requests.base import BodyLimit, read_answer
 from awtrixng._requests.requirements import is_met
 from awtrixng._transport import client_config, request_arguments
@@ -157,5 +160,143 @@ def test_the_errors_of_the_clock_are_raised(
 ) -> None:
     with pytest.raises(error) as caught:
         read_answer(get_activation(), status, {}, _error(code))
+
+    assert caught.value.status == status
+
+
+# The answer to the question.
+
+
+@pytest.mark.parametrize("consent", [True, False])
+def test_the_answer_is_a_put_with_exactly_the_consent(consent: bool) -> None:
+    operation = set_activation(consent)
+
+    assert operation.method == "PUT"
+    assert operation.path == _PATH
+    assert operation.json_body == {"consent": consent}
+    assert dict(operation.query) == {}
+    assert operation.content is None
+    assert operation.files == ()
+    assert dict(operation.headers) == {}
+    assert operation.drops_capabilities is False
+    assert operation.web_ui_header is None
+    assert operation.body_limit is BodyLimit.PLATFORM
+    arguments = request_arguments(_config(), operation)
+    assert arguments["method"] == "PUT"
+    assert arguments["params"] is None
+    assert arguments["headers"]["Content-Type"] == "application/json"
+    assert (
+        arguments["content"]
+        == json.dumps({"consent": consent}, separators=(",", ":")).encode()
+    )
+
+
+def test_the_answer_needs_the_flag_activation_and_no_platform() -> None:
+    requirement = set_activation(False).requires
+
+    assert requirement is not None
+    assert requirement.feature == "the activation answer"
+    assert requirement.platforms == frozenset()
+    assert requirement.flags == {"activation"}
+
+
+@pytest.mark.parametrize(
+    "consent",
+    [1, 0, 1.0, "true", "false", "", None, [True], {"consent": True}, b"1", object()],
+)
+def test_a_value_that_is_no_bool_is_refused_before_a_request_is_built(
+    consent: object,
+) -> None:
+    with pytest.raises(ValueError, match="consent must be True or False") as caught:
+        set_activation(consent)  # type: ignore[arg-type]
+
+    assert type(consent).__name__ in str(caught.value)
+    assert caught.value.__cause__ is None
+
+
+def test_a_bool_subclass_stand_in_is_refused() -> None:
+    class _Truthy(int):
+        pass
+
+    with pytest.raises(ValueError, match="_Truthy"):
+        set_activation(_Truthy(1))  # type: ignore[arg-type]
+
+
+def test_the_message_of_a_refusal_never_shows_the_value() -> None:
+    for consent in (_MARK, [_MARK], {"k": _MARK}, (_MARK,)):
+        with pytest.raises(ValueError) as caught:
+            set_activation(consent)  # type: ignore[arg-type]
+
+        assert _MARK not in str(caught.value)
+        assert _MARK not in repr(caught.value)
+
+
+def test_the_answer_takes_one_argument() -> None:
+    with pytest.raises(TypeError):
+        set_activation()  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        set_activation(True, False)  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize("consent", [True, False, None])
+def test_the_answer_of_the_clock_is_an_activation(consent: bool | None) -> None:
+    activation = read_answer(
+        set_activation(False), 200, {}, _answer({"consent": consent})
+    )
+
+    assert isinstance(activation, Activation)
+    assert activation.consent is consent
+
+
+@pytest.mark.parametrize("content", [b"", b"[]", b"{}", _answer({"consent": 1})])
+def test_an_answer_to_the_question_that_is_no_activation_is_invalid(
+    content: bytes,
+) -> None:
+    with pytest.raises(InvalidResponseError):
+        read_answer(set_activation(True), 200, {}, content)
+
+
+def test_a_422_is_an_invalid_value_with_the_field_consent() -> None:
+    body = json.dumps(
+        {
+            "error": {
+                "code": "validationFailed",
+                "message": "expected true or false",
+                "field": "consent",
+            }
+        }
+    ).encode()
+
+    with pytest.raises(InvalidValueError) as caught:
+        read_answer(set_activation(True), 422, {}, body)
+
+    assert caught.value.field == "consent"
+
+
+def test_a_507_is_an_insufficient_storage_error_and_no_not_persisted_error() -> None:
+    body = json.dumps(
+        {"error": {"code": "insufficientStorage", "message": "not saved"}}
+    ).encode()
+
+    with pytest.raises(InsufficientStorageError) as caught:
+        read_answer(set_activation(False), 507, {}, body)
+
+    assert not isinstance(caught.value, NotPersistedError)
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "error"),
+    [
+        (401, "unauthorized", AuthenticationError),
+        (404, "notFound", NotFoundError),
+        (405, "methodNotAllowed", ApiError),
+        (400, "invalidJson", ApiError),
+    ],
+)
+def test_the_other_errors_of_the_clock_are_raised(
+    status: int, code: str, error: type[ApiError]
+) -> None:
+    with pytest.raises(error) as caught:
+        read_answer(set_activation(True), status, {}, _error(code))
 
     assert caught.value.status == status
