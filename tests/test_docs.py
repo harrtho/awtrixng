@@ -123,6 +123,7 @@ from awtrixng._requests.maintenance import factory_reset_device, restore_backup
 from awtrixng._requests.mqtt_tls import set_mqtt_tls_ca
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.oauth import (
+    finish_sign_in,
     get_sign_in,
     set_client,
     sign_out,
@@ -275,6 +276,19 @@ def _set_client_without_the_option() -> None:
 
 def _start_without_the_option() -> None:
     check_web_ui(_client_without_the_option(), start_sign_in("script"))
+
+
+def _finish_without_the_option() -> None:
+    check_web_ui(
+        _client_without_the_option(), finish_sign_in("script", code="c", state="s")
+    )
+
+
+def _finish_too_large() -> None:
+    operation = finish_sign_in("script", code="a" * 4096, state="b" * 4096)
+    size = len(encode_json(operation.json_body))
+    assert check_size(operation.body_limit, size).name == "REFUSE"
+    raise payload_too_large(operation.body_limit, size)
 
 
 def _nested(levels: int) -> object:
@@ -1235,7 +1249,7 @@ _CASES: list[_Case] = [
     # The script sign-in.
     *(
         (
-            "A `name` of `oauth.get`, `oauth.set_client`, `oauth.start` or `oauth.sign_out` that is no `str`",
+            "A `name` of `oauth.get`, `oauth.set_client`, `oauth.start`, `oauth.finish` or `oauth.sign_out` that is no `str`",
             call,
             ValueError,
         )
@@ -1259,7 +1273,35 @@ _CASES: list[_Case] = [
             lambda: start_sign_in("a/b"),
             lambda: start_sign_in("next"),
             lambda: start_sign_in(_bad(None)),
+            lambda: finish_sign_in("", code="c", state="s"),
+            lambda: finish_sign_in("a/b", code="c", state="s"),
+            lambda: finish_sign_in("order", code="c", state="s"),
+            lambda: finish_sign_in(_bad(None), code="c", state="s"),
         )
+    ),
+    *(
+        (
+            "A `code` or `state` of `oauth.finish` that is no `str`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: finish_sign_in("a", code=_bad(5), state="s"),
+            lambda: finish_sign_in("a", code="c", state=_bad(None)),
+            lambda: finish_sign_in("a", code="", state="s"),
+            lambda: finish_sign_in("a", code="c", state=SecretStr("")),
+            lambda: finish_sign_in("a", code="a" * 4097, state="s"),
+            lambda: finish_sign_in("a", code="c", state="a" * 4097),
+            lambda: finish_sign_in("a", code="\ud800", state="s"),
+            lambda: finish_sign_in("a", code="c", state="\ud800"),
+            lambda: finish_sign_in("a", code="**********", state="s"),
+            lambda: finish_sign_in("a", code="c", state=SecretStr("**********")),
+        )
+    ),
+    (
+        "An `oauth.finish` whose body has more than 8192 bytes",
+        _finish_too_large,
+        PayloadTooLargeError,
     ),
     *(
         (
@@ -1316,18 +1358,23 @@ _CASES: list[_Case] = [
         PayloadTooLargeError,
     ),
     (
-        "`oauth.set_client`, `oauth.start` or `oauth.sign_out` with a client that was made without `allow_web_ui_routes=True`",
+        "`oauth.set_client`, `oauth.start`, `oauth.finish` or `oauth.sign_out` with a client that was made without `allow_web_ui_routes=True`",
         _sign_out_without_the_option,
         WebUiRoutesDisabledError,
     ),
     (
-        "`oauth.set_client`, `oauth.start` or `oauth.sign_out` with a client that was made without `allow_web_ui_routes=True`",
+        "`oauth.set_client`, `oauth.start`, `oauth.finish` or `oauth.sign_out` with a client that was made without `allow_web_ui_routes=True`",
         _set_client_without_the_option,
         WebUiRoutesDisabledError,
     ),
     (
-        "`oauth.set_client`, `oauth.start` or `oauth.sign_out` with a client that was made without `allow_web_ui_routes=True`",
+        "`oauth.set_client`, `oauth.start`, `oauth.finish` or `oauth.sign_out` with a client that was made without `allow_web_ui_routes=True`",
         _start_without_the_option,
+        WebUiRoutesDisabledError,
+    ),
+    (
+        "`oauth.set_client`, `oauth.start`, `oauth.finish` or `oauth.sign_out` with a client that was made without `allow_web_ui_routes=True`",
+        _finish_without_the_option,
         WebUiRoutesDisabledError,
     ),
     # Melodies.

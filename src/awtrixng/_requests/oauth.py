@@ -36,6 +36,10 @@ _BODY_LIMIT: Final = 8192
 _STRING_LIMIT: Final = 4096
 _SPACE: Final = 0x20
 _DELETE: Final = 0x7F
+_EMPTY_SECRET: Final = (
+    "client_secret must not be empty, as the clock keeps the saved secret "
+    "for an empty one: use clear_secret=True to remove it"
+)
 
 
 def _sign_in_path(name: str) -> str:
@@ -110,7 +114,7 @@ def sign_out(name: str) -> Operation[None]:
     )
 
 
-def _check_text(value: object, field: str) -> str:
+def _check_text(value: object, field: str, empty: str | None = None) -> str:
     """Return a client ID or a client secret, after it has been checked.
 
     The message names the field and the type or the rule, and never the value.
@@ -127,14 +131,17 @@ def _check_text(value: object, field: str) -> str:
     if size < 0:
         raise ValueError(f"{field} must be text that can be written as UTF-8")
     if size == 0:
-        raise ValueError(f"{field} must not be empty")
+        raise ValueError(empty or f"{field} must not be empty")
     if size > _STRING_LIMIT:
         raise ValueError(f"{field} must be at most {_STRING_LIMIT} bytes as UTF-8")
     return value
 
 
-def _check_secret(value: object) -> str:
-    """Return the text of a client secret that is a ``str`` or a ``SecretStr``."""
+def _secret_text(value: object, field: str, empty: str | None = None) -> str:
+    """Return the text of a ``str`` or a ``SecretStr`` that is no mask, checked.
+
+    The message names the field and the rule, and never the value.
+    """
     try:
         secret = _parse_secret(value)
     except ValueError:
@@ -143,15 +150,9 @@ def _check_secret(value: object) -> str:
         failed = False
     if failed:
         raise ValueError(
-            "client_secret must be a str or a SecretStr that is not the mask of a secret"
+            f"{field} must be a str or a SecretStr that is not the mask of a secret"
         )
-    text = secret.get_secret_value()
-    if text == "":
-        raise ValueError(
-            "client_secret must not be empty, as the clock keeps the saved secret "
-            "for an empty one: use clear_secret=True to remove it"
-        )
-    return _check_text(text, "client_secret")
+    return _check_text(secret.get_secret_value(), field, empty)
 
 
 def set_client(
@@ -197,7 +198,9 @@ def set_client(
     if client_id is not None:
         body["clientId"] = _check_text(client_id, "client_id")
     if client_secret is not None:
-        body["clientSecret"] = _check_secret(client_secret)
+        body["clientSecret"] = _secret_text(
+            client_secret, "client_secret", _EMPTY_SECRET
+        )
     if clear_secret is not None:
         if clear_secret is not True:
             raise ValueError("clear_secret must be True or None")
@@ -280,5 +283,53 @@ def start_sign_in(name: str) -> Operation[str]:
         json_body={},
         parse=_parse_authorize_url,
         requires=_OAUTH,
+        web_ui_header=_MARKER,
+    )
+
+
+def finish_sign_in(
+    name: str, *, code: str | SecretStr, state: str | SecretStr
+) -> Operation[None]:
+    """Hand the code and the state that the provider returned to the clock.
+
+    The request is a ``POST`` whose body is exactly ``{"code": code, "state":
+    state}``, as compact JSON. By the upstream description the clock checks the
+    state first and answers 422 for one that is not the state of the sign-in that
+    is pending, and then takes a code of 1 to 2048 printable ASCII characters. It
+    answers 202 and ``{"ok": true}``, and then exchanges the code with the
+    provider in the background, which is the one route that makes the clock send a
+    request of its own to the provider. Nothing is returned, and the exchange is
+    not waited for: read the state of the sign-in with ``get_sign_in``. Any other
+    status than 202, a 200 included, raises ``ApiError``.
+
+    ``code`` and ``state`` are required and must each be a ``str`` or a
+    ``SecretStr`` that can be written as UTF-8 and holds 1 to 4096 bytes, as
+    far as the upstream description limits a string, and neither can be the text
+    of the mask of a secret. ``ValueError`` is raised for any other input, before
+    anything is sent, with a message that names the field and never the value.
+    Both are secrets of the sign-in: they are written to the body and nowhere
+    else, not in ``repr`` of the operation, not in an error and not in a log
+    record. The body is limited to 8192 bytes for every platform.
+
+    The route acts like the web UI: the operation has the marker header
+    ``X-Awtrix-OAuth``, so a client sends the header with the value ``1`` and an
+    ``Origin`` header only with ``allow_web_ui_routes=True``, and raises
+    ``WebUiRoutesDisabledError`` without it. The clock must report the capability
+    flag ``oauth``, and no platform is named. ``name`` must follow the rule of the
+    name of an app, as for ``get_sign_in``.
+    """
+    path = f"{_sign_in_path(name)}/code"
+    body = {
+        "code": _secret_text(code, "code"),
+        "state": _secret_text(state, "state"),
+    }
+    return Operation(
+        method="POST",
+        path=path,
+        json_body=body,
+        parse=parse_ok,
+        success=frozenset({202}),
+        requires=_OAUTH,
+        body_limit=_BODY_LIMIT,
         web_ui_header=_MARKER,
     )

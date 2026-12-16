@@ -1693,6 +1693,26 @@ def start_a_sign_in_with_a_number(clock: AwtrixClient) -> None:
     clock.oauth.start(1)  # type: ignore[arg-type]
 
 
+def finish_a_sign_in(clock: AwtrixClient) -> None:
+    assert_type(clock.oauth.finish("script", code="code", state="state"), None)
+    assert_type(
+        clock.oauth.finish("script", code=SecretStr("code"), state=SecretStr("state")),
+        None,
+    )
+
+
+async def finish_a_sign_in_of_the_async_clock(clock: AsyncAwtrixClient) -> None:
+    assert_type(await clock.oauth.finish("script", code="code", state="state"), None)
+
+
+def finish_a_sign_in_without_the_state(clock: AwtrixClient) -> None:
+    clock.oauth.finish("script", code="code")  # type: ignore[call-arg]
+
+
+def finish_a_sign_in_with_positional_values(clock: AwtrixClient) -> None:
+    clock.oauth.finish("script", "code", "state")  # type: ignore[call-arg]
+
+
 def sign_a_script_out(clock: AwtrixClient) -> None:
     assert_type(clock.oauth.sign_out("script"), None)
 

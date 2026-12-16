@@ -352,6 +352,9 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # F91 starts a sign-in and returns an address that holds the client ID and the state of
 # the login: it acts like the web UI and is refused with every option, whatever its
 # method, body or query, by the same rule.
+# F92 hands a code and a state to the clock, which sends the code to a provider: it acts
+# like the web UI and is refused with every option, whatever its method, body or query,
+# by the same rule.
 # F93 signs a script out, which clears the tokens that a login at the provider gave: it
 # acts like the web UI and is refused with every option, whatever its method, body or
 # query, by the same rule.
@@ -400,6 +403,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F87",
         "F90",
         "F91",
+        "F92",
         "F93",
     }
 )

@@ -17,7 +17,8 @@ All notable changes to this package are listed here. The format follows
   from the host and the port, as awtrix-linux took them in the checks. Without the
   option such an operation raises `WebUiRoutesDisabledError` before anything is
   sent, also before the capabilities are read. `voice.update`, `voice.start`,
-  `oauth.sign_out`, `oauth.set_client` and `oauth.start` need the option. The hardware tests refuse every request that has an `Origin`
+  `oauth.sign_out`, `oauth.set_client`, `oauth.start` and `oauth.finish` need the
+  option. The hardware tests refuse every request that has an `Origin`
   header or a header that starts with `x-awtrix-`, with every option.
 
 #### Layouts
@@ -456,7 +457,27 @@ All notable changes to this package are listed here. The format follows
   earlier state. Without a saved client ID the answer was 422 with `client id
   missing`, and for a script without `pkce` and without a saved secret `client
   secret missing`.
-- The rows of the five routes in the table of routes of `docs/platforms.md`.
+- `oauth.finish(name, *, code, state)` on both clients hands the code and the state
+  that the provider returned to the clock, and returns nothing. Both are a `str`
+  or a `SecretStr` of 1 to 4096 bytes as UTF-8, and neither can be the text of the
+  mask of a secret; the body is exactly `{"code", "state"}` and at most 8192
+  bytes. Both are secrets of the sign-in and are never part of `repr`, of an error
+  or of a log record. Only 202 with `{"ok": true}` is a success: a 200 raises
+  `ApiError`. Nothing waits for the exchange, which the clock runs after it has
+  answered and which is the one route that makes it send a request of its own to
+  the provider: the state of the sign-in is read with `oauth.get(name).state`. The
+  route acts like the web UI and needs `allow_web_ui_routes=True`. No confirmation
+  is asked for. On `awtrix-linux`, with hosts that end in `.invalid` and a code
+  that was made up, a state that was not the pending one, one that an earlier
+  start had replaced, one after a sign-out and one that was used once were
+  answered with 422 and `sign-in expired or unknown`; with the pending state an
+  empty code, a code with a tab and one of 2049 characters were answered with 422
+  and `invalid code`; a body without the code or the state, or with values that
+  were no texts, with 422 and `code and state required`. A made up code with the
+  pending state was answered with 202 and `{"ok": true}`, and the next read showed
+  the state `error` with the reason `no connection`, as the token address pointed
+  to the loopback address of the container. A real code was never sent.
+- The rows of the six routes in the table of routes of `docs/platforms.md`.
 - The rows of the table under Inputs that the library refuses in the README.
 
 ### Changed

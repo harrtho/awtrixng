@@ -74,6 +74,7 @@ from awtrixng._requests.mqtt_tls import (
 )
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.oauth import (
+    finish_sign_in,
     get_sign_in,
     list_sign_ins,
     set_client,
@@ -474,6 +475,15 @@ ROUTES: Final = (
     # F91 starts a sign-in and returns the address of the provider. The hardware
     # transport refuses it with every option.
     Route("F91", "POST", "/api/v1/oauth/{name}/start", start_sign_in, {"name": "x"}),
+    # F92 hands a code and a state to the clock, which sends the code to the provider.
+    # The hardware transport refuses it with every option.
+    Route(
+        "F92",
+        "POST",
+        "/api/v1/oauth/{name}/code",
+        finish_sign_in,
+        {"name": "x", "code": "x", "state": "x"},
+    ),
     # F93 signs a script out and clears its tokens. The hardware transport refuses it
     # with every option.
     Route("F93", "DELETE", "/api/v1/oauth/{name}", sign_out, {"name": "x"}),
@@ -486,5 +496,6 @@ WEB_UI_ROUTES: Final[Mapping[Callable[..., Operation[object]], str]] = {
     start_voice: "X-Awtrix-Voice",
     set_client: "X-Awtrix-OAuth",
     start_sign_in: "X-Awtrix-OAuth",
+    finish_sign_in: "X-Awtrix-OAuth",
     sign_out: "X-Awtrix-OAuth",
 }

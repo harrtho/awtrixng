@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from pydantic import SecretStr
 
 from awtrixng._requests.oauth import (
+    finish_sign_in,
     get_sign_in,
     list_sign_ins,
     set_client,
@@ -92,6 +93,74 @@ class OAuthResource:
         ``scope`` empty. Nothing was seen on a TC002.
         """
         return self._client._send(get_sign_in(name))
+
+    def finish(
+        self, name: str, *, code: str | SecretStr, state: str | SecretStr
+    ) -> None:
+        """Hand the code and the state of the provider to the clock.
+
+        EXPERIMENTAL: the routes follow the upstream description, were seen on
+        awtrix-linux only, and may still change.
+
+        WARNING: ``code`` and ``state`` are secrets of the sign-in. By the
+        upstream description the clock sends the code to the token address of the
+        script as soon as it has answered, which is the one route that makes it
+        send a request of its own to the provider. The call is not undone by
+        anything here, and a code is valid once. Neither value is shown in
+        ``repr``, in an error or in a log record.
+
+        Both are what the provider put into the address that it sent the browser
+        to, the ``code`` and the ``state`` of the query of the redirect address.
+        ``state`` must be that of the last ``start`` of the script. Both are a
+        ``str`` or a ``SecretStr`` of 1 to 4096 bytes as UTF-8, and neither can be
+        the text of the mask of a secret. ``ValueError`` is raised before
+        anything is sent for any other input, with a message that names the field
+        and never the value. The tighter rule of the clock for the code, 1 to
+        2048 printable ASCII characters, is not checked here: it answers 422
+        (``InvalidValueError``) with the message ``invalid code``.
+
+        The clock answers 202 and ``{"ok": true}`` once it has taken the code. A
+        200 is not taken for it and raises ``ApiError``. Nothing waits for the
+        exchange, and nothing is returned: read ``get(name).state``. By the
+        upstream description it is ``"pending"`` while the exchange runs, then
+        ``"signedIn"`` or ``"error"`` with the reason in ``error``. By the
+        upstream description the clock answers 422 with the message ``sign-in
+        expired or unknown`` for a state that is not the pending one, one that
+        expired after 10 minutes and one whose exchange is running, before it
+        looks at the code.
+
+        The route acts like the web UI of the clock. The client must have been
+        created with ``allow_web_ui_routes=True``, otherwise
+        ``WebUiRoutesDisabledError`` is raised before anything is sent, also
+        before the capabilities are read. The request then carries the header
+        ``X-Awtrix-OAuth: 1`` and an ``Origin`` header that names the clock. The
+        clock answers 403 (``ForbiddenError``) if they are not as it expects.
+        Nothing here asks for a confirmation: the option is the decision.
+
+        ``name`` must follow the rule of the name of an app: 1 to 32 letters,
+        digits, underscores or hyphens, and none of ``active``, ``next``,
+        ``previous`` and ``order``. The clock must report the capability flag
+        ``oauth``, otherwise ``UnsupportedFeatureError`` is raised before the
+        request is sent. A script without an ``@oauth`` line is answered with 404
+        (``NotFoundError``), which makes the next call read the capabilities
+        again. ``AuthenticationError`` is raised for a wrong login, and a busy
+        clock (503) is asked again with the same body.
+
+        Seen on awtrix-linux in a plain container, with hosts that end in
+        ``.invalid`` and a code that was made up: a state that was not the
+        pending one, an earlier state after a second ``start``, a state after
+        ``sign_out`` and a state that was used once were answered with 422 and
+        ``sign-in expired or unknown``. With the state
+        of the last ``start``, an empty code, a code with a tab and one of 2049
+        characters were answered with 422 and ``invalid code``. A body without
+        the code, without the state or with values that were no texts was
+        answered with 422 and ``code and state required``. A made up code with the
+        right state was answered with 202 and ``{"ok": true}``, and the next read
+        showed ``error`` as the state, with the reason ``no connection``, as the
+        address of the token pointed to the loopback address of the container,
+        which refused it. A real code was never sent, and a TC002 was not asked.
+        """
+        self._client._send(finish_sign_in(name, code=code, state=state))
 
     def start(self, name: str) -> str:
         """Start the sign-in of the script ``name`` and return the address to open.
@@ -537,3 +606,71 @@ class AsyncOAuthResource:
         Nothing was seen on a TC002.
         """
         return await self._client._send(start_sign_in(name))
+
+    async def finish(
+        self, name: str, *, code: str | SecretStr, state: str | SecretStr
+    ) -> None:
+        """Hand the code and the state of the provider to the clock.
+
+        EXPERIMENTAL: the routes follow the upstream description, were seen on
+        awtrix-linux only, and may still change.
+
+        WARNING: ``code`` and ``state`` are secrets of the sign-in. By the
+        upstream description the clock sends the code to the token address of the
+        script as soon as it has answered, which is the one route that makes it
+        send a request of its own to the provider. The call is not undone by
+        anything here, and a code is valid once. Neither value is shown in
+        ``repr``, in an error or in a log record.
+
+        Both are what the provider put into the address that it sent the browser
+        to, the ``code`` and the ``state`` of the query of the redirect address.
+        ``state`` must be that of the last ``start`` of the script. Both are a
+        ``str`` or a ``SecretStr`` of 1 to 4096 bytes as UTF-8, and neither can be
+        the text of the mask of a secret. ``ValueError`` is raised before
+        anything is sent for any other input, with a message that names the field
+        and never the value. The tighter rule of the clock for the code, 1 to
+        2048 printable ASCII characters, is not checked here: it answers 422
+        (``InvalidValueError``) with the message ``invalid code``.
+
+        The clock answers 202 and ``{"ok": true}`` once it has taken the code. A
+        200 is not taken for it and raises ``ApiError``. Nothing waits for the
+        exchange, and nothing is returned: read ``get(name).state``. By the
+        upstream description it is ``"pending"`` while the exchange runs, then
+        ``"signedIn"`` or ``"error"`` with the reason in ``error``. By the
+        upstream description the clock answers 422 with the message ``sign-in
+        expired or unknown`` for a state that is not the pending one, one that
+        expired after 10 minutes and one whose exchange is running, before it
+        looks at the code.
+
+        The route acts like the web UI of the clock. The client must have been
+        created with ``allow_web_ui_routes=True``, otherwise
+        ``WebUiRoutesDisabledError`` is raised before anything is sent, also
+        before the capabilities are read. The request then carries the header
+        ``X-Awtrix-OAuth: 1`` and an ``Origin`` header that names the clock. The
+        clock answers 403 (``ForbiddenError``) if they are not as it expects.
+        Nothing here asks for a confirmation: the option is the decision.
+
+        ``name`` must follow the rule of the name of an app: 1 to 32 letters,
+        digits, underscores or hyphens, and none of ``active``, ``next``,
+        ``previous`` and ``order``. The clock must report the capability flag
+        ``oauth``, otherwise ``UnsupportedFeatureError`` is raised before the
+        request is sent. A script without an ``@oauth`` line is answered with 404
+        (``NotFoundError``), which makes the next call read the capabilities
+        again. ``AuthenticationError`` is raised for a wrong login, and a busy
+        clock (503) is asked again with the same body.
+
+        Seen on awtrix-linux in a plain container, with hosts that end in
+        ``.invalid`` and a code that was made up: a state that was not the
+        pending one, an earlier state after a second ``start``, a state after
+        ``sign_out`` and a state that was used once were answered with 422 and
+        ``sign-in expired or unknown``. With the state
+        of the last ``start``, an empty code, a code with a tab and one of 2049
+        characters were answered with 422 and ``invalid code``. A body without
+        the code, without the state or with values that were no texts was
+        answered with 422 and ``code and state required``. A made up code with the
+        right state was answered with 202 and ``{"ok": true}``, and the next read
+        showed ``error`` as the state, with the reason ``no connection``, as the
+        address of the token pointed to the loopback address of the container,
+        which refused it. A real code was never sent, and a TC002 was not asked.
+        """
+        await self._client._send(finish_sign_in(name, code=code, state=state))
