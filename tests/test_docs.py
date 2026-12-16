@@ -144,6 +144,7 @@ from awtrixng._requests.scripts import (
     update_script_data,
     upload_script_sound,
 )
+from awtrixng._requests.secrets import delete_secret, get_secret_keys
 from awtrixng._requests.settings import reset_settings, update_settings
 from awtrixng._requests.speech import upload_speech_voice
 from awtrixng._requests.system import wifi_setup_update
@@ -283,6 +284,10 @@ def _finish_without_the_option() -> None:
     check_web_ui(
         _client_without_the_option(), finish_sign_in("script", code="c", state="s")
     )
+
+
+def _delete_secret_without_the_option() -> None:
+    check_web_ui(_client_without_the_option(), delete_secret("script", "key"))
 
 
 def _finish_too_large() -> None:
@@ -1376,6 +1381,50 @@ _CASES: list[_Case] = [
     (
         "`oauth.set_client`, `oauth.start`, `oauth.finish` or `oauth.sign_out` with a client that was made without `allow_web_ui_routes=True`",
         _finish_without_the_option,
+        WebUiRoutesDisabledError,
+    ),
+    # The API keys.
+    *(
+        (
+            "A `name` of `secrets.get` or `secrets.delete` that is no `str`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: get_secret_keys(""),
+            lambda: get_secret_keys("a/b"),
+            lambda: get_secret_keys(".."),
+            lambda: get_secret_keys("a.b"),
+            lambda: get_secret_keys("a" * 33),
+            lambda: get_secret_keys("active"),
+            lambda: get_secret_keys(_bad(None)),
+            lambda: get_secret_keys(_bad(5)),
+            lambda: delete_secret("", "k"),
+            lambda: delete_secret("a/b", "k"),
+            lambda: delete_secret("order", "k"),
+            lambda: delete_secret(_bad(None), "k"),
+        )
+    ),
+    *(
+        (
+            "A `key` of `secrets.delete` that is no `str`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: delete_secret("a", ""),
+            lambda: delete_secret("a", "1a"),
+            lambda: delete_secret("a", "a" * 25),
+            lambda: delete_secret("a", "a.b"),
+            lambda: delete_secret("a", "a/b"),
+            lambda: delete_secret("a", "a-b"),
+            lambda: delete_secret("a", _bad(None)),
+            lambda: delete_secret("a", _bad(5)),
+        )
+    ),
+    (
+        "`secrets.delete` with a client that was made without `allow_web_ui_routes=True`",
+        _delete_secret_without_the_option,
         WebUiRoutesDisabledError,
     ),
     # Melodies.

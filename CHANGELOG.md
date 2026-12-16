@@ -527,7 +527,28 @@ All notable changes to this package are listed here. The format follows
   the code `notFound` and the message `no @secret line`, which is raised as
   `NotFoundError`. A `NotFoundError` makes the next call read the capabilities
   again. No value was part of an answer.
-- The rows of the two routes in the table of routes of `docs/platforms.md`.
+- `secrets.delete(name, key)` on both clients erases the value of one API key of a
+  script and returns nothing. `name` follows the rule of the name of an app and
+  `key` is 1 to 24 ASCII letters, digits or underscores that do not begin with a
+  digit, and `ValueError` is raised for any other input before anything is sent,
+  with a message that holds neither the name nor the key. By the upstream
+  description it is the same as saving the empty value, and it answers
+  `{"ok": true}` also for a key without a value, so that it can be repeated. The
+  route acts like the web UI, so the call needs `allow_web_ui_routes=True` and
+  raises `WebUiRoutesDisabledError` before anything is sent, also before the
+  capabilities are read; the marker header is `X-Awtrix-Secret`. No confirmation
+  is asked for, and the docstring and the README say that an erased key has to be
+  typed in again. On `awtrix-linux` a key with a value was erased, a repeat was
+  answered with 200, and a key that the script does not declare with 422
+  (`InvalidValueError`) and the message `unknown key`, as were keys of 25
+  characters, with a leading digit and with a dot when they were sent by hand,
+  which the library refuses first. A name without a line was answered with 404
+  before the headers were checked. Without the header, with another value than `1` or without the
+  `Origin` header the answer was 403 with the code `forbiddenOrigin`
+  (`ForbiddenError`).
+- The rows of the three routes in the table of routes of `docs/platforms.md`, and
+  the rows of the names, of the key and of the option in the table under Inputs
+  that the library refuses in the README.
 
 ### Changed
 

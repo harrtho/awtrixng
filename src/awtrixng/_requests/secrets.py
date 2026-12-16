@@ -1,6 +1,7 @@
 """Requests about the API keys that the scripts declare."""
 
 import json
+import re
 from collections.abc import Mapping
 from typing import Final
 
@@ -8,6 +9,7 @@ from awtrixng._requests.base import (
     Operation,
     Requirement,
     model_parser,
+    parse_ok,
     quote_segment,
 )
 from awtrixng.models.names import check_app_name
@@ -19,11 +21,35 @@ _PATH: Final = "/api/v1/secrets"
 # description they need scripting, and the flag is true only while it is on. The
 # upstream pages mark the routes for the tc002 only.
 _SECRETS: Final = Requirement("the API keys", flags=frozenset({"secret"}))
+# By the upstream description every route that changes a key accepts only requests
+# with this marker header and an Origin header that names the clock, as the web UI
+# sends them.
+_MARKER: Final = "X-Awtrix-Secret"
+# The name of a key as the upstream description gives it: a letter or an
+# underscore, then up to 23 letters, digits or underscores.
+_KEY: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,23}", re.ASCII)
 
 
 def _secrets_path(name: str) -> str:
     """Return the path of the API keys of a script, after the name was checked."""
     return f"{_PATH}/{quote_segment(check_app_name(name))}"
+
+
+def _check_key(key: object) -> str:
+    """Return the name of a key after it has been checked.
+
+    The message names the argument and the rule, and never the key.
+    """
+    if not isinstance(key, str):
+        raise ValueError(  # noqa: TRY004
+            f"key must be a str, not {type(key).__name__}"
+        )
+    if _KEY.fullmatch(key) is None:
+        raise ValueError(
+            "key must be 1 to 24 ASCII letters, digits or underscores, "
+            "and must not begin with a digit"
+        )
+    return key
 
 
 def _parse_apps(status: int, headers: Mapping[str, str], content: bytes) -> list[str]:
@@ -81,4 +107,36 @@ def get_secret_keys(name: str) -> Operation[SecretStatus]:
         path=_secrets_path(name),
         parse=model_parser(SecretStatus),
         requires=_SECRETS,
+    )
+
+
+def delete_secret(name: str, key: str) -> Operation[None]:
+    """Erase the value of the API key ``key`` of the script ``name``.
+
+    The request is a ``DELETE`` without a body and without a query. By the upstream
+    description it is the same as saving the empty value for the key, and it
+    answers ``{"ok": true}`` also when the key has no value, so that it can be
+    repeated. The answer must be ``{"ok": true}``, and nothing is returned.
+
+    The route acts like the web UI: the operation has the marker header
+    ``X-Awtrix-Secret``, so a client sends the header with the value ``1`` and an
+    ``Origin`` header only with ``allow_web_ui_routes=True``, and raises
+    ``WebUiRoutesDisabledError`` without it, before anything is sent. The clock
+    must report the capability flag ``secret``, and no platform is named. The
+    cached capabilities are kept.
+
+    ``name`` must follow the rule of the name of an app, as for
+    ``get_secret_keys``. ``key`` must be a ``str`` of 1 to 24 ASCII letters,
+    digits or underscores that does not begin with a digit. ``ValueError`` is
+    raised for any other input, before anything is sent; the message never holds
+    the name or the key, except one of the four reserved words for the name. A
+    key that the script does not declare is answered with 422
+    (``InvalidValueError``).
+    """
+    return Operation(
+        method="DELETE",
+        path=f"{_secrets_path(name)}/{quote_segment(_check_key(key))}",
+        parse=parse_ok,
+        requires=_SECRETS,
+        web_ui_header=_MARKER,
     )

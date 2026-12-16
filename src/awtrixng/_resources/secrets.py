@@ -2,7 +2,11 @@
 
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.secrets import get_secret_keys, list_secret_apps
+from awtrixng._requests.secrets import (
+    delete_secret,
+    get_secret_keys,
+    list_secret_apps,
+)
 from awtrixng.models.secrets import SecretStatus
 
 if TYPE_CHECKING:
@@ -95,6 +99,61 @@ class SecretsResource:
         """
         return self._client._send(get_secret_keys(name))
 
+    def delete(self, name: str, key: str) -> None:
+        """Erase the value of the API key ``key`` of the script ``name``.
+
+        EXPERIMENTAL: the routes follow the upstream description, were seen on
+        awtrix-linux only, and may still change.
+
+        WARNING: an erased key is gone. The clock never returns a value, so nothing
+        here can bring it back: the key has to be typed in again, which is a thing
+        for a person and not for a program that has no copy. Nothing here asks for
+        a confirmation: ``allow_web_ui_routes=True`` is the decision.
+
+        The call returns nothing. It is answered with ``{"ok": true}`` also for a
+        key that has no value, so that it can be repeated. By the upstream
+        description the other keys of the script keep their value.
+
+        ``name`` must follow the rule of the name of an app: 1 to 32 letters,
+        digits, underscores or hyphens, and none of ``active``, ``next``,
+        ``previous`` and ``order``. ``key`` must be a ``str`` of 1 to 24 ASCII
+        letters, digits or underscores that does not begin with a digit.
+        ``ValueError`` is raised for any other input, before anything is sent; the
+        message never holds the name or the key, except one of the four reserved
+        words for the name. A key of the right form that the script does not
+        declare is answered with 422 (``InvalidValueError``) and the message
+        ``unknown key``.
+
+        The route acts like the web UI of the clock. The client must have been
+        created with ``allow_web_ui_routes=True``, otherwise
+        ``WebUiRoutesDisabledError`` is raised before anything is sent, also
+        before the capabilities are read. The request then carries the header
+        ``X-Awtrix-Secret: 1`` and an ``Origin`` header that names the clock. The
+        clock answers 403 (``ForbiddenError``) if they are not as it expects.
+
+        The clock must report the capability flag ``secret``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. No
+        platform is named. A script without an ``@secret`` line is answered with
+        404 (``NotFoundError``), which makes the next call read the capabilities
+        again, while a script whose lines cannot be used is answered with 422 and
+        the reason of the line. ``AuthenticationError`` is raised for a wrong
+        login, and a busy clock (503) is asked again.
+
+        Seen on awtrix-linux in a container with a data folder that the program
+        could write to: a key with a value was erased, the next read showed
+        ``is_set`` as false, and the same call again was answered with 200 and
+        ``{"ok": true}`` too, as it was in a plain container for a key without a
+        value. A key that the script does not declare was answered with 422 and
+        ``unknown key``, and so were one of 25 characters, one with a leading
+        digit and one with a dot when they were sent by hand: here they are
+        refused before anything is sent. A script without a line and a name that
+        no script has were answered with 404 and ``no @secret line``, before the
+        check of the headers, which answered 403 and the code ``forbiddenOrigin``
+        without the header, with another value than ``1`` and without the
+        ``Origin`` header. Nothing was seen on a TC002.
+        """
+        self._client._send(delete_secret(name, key))
+
 
 class AsyncSecretsResource:
     """The API keys of the scripts. Use it as ``client.secrets``."""
@@ -175,3 +234,58 @@ class AsyncSecretsResource:
         underscore, was not refused. Nothing was seen on a TC002.
         """
         return await self._client._send(get_secret_keys(name))
+
+    async def delete(self, name: str, key: str) -> None:
+        """Erase the value of the API key ``key`` of the script ``name``.
+
+        EXPERIMENTAL: the routes follow the upstream description, were seen on
+        awtrix-linux only, and may still change.
+
+        WARNING: an erased key is gone. The clock never returns a value, so nothing
+        here can bring it back: the key has to be typed in again, which is a thing
+        for a person and not for a program that has no copy. Nothing here asks for
+        a confirmation: ``allow_web_ui_routes=True`` is the decision.
+
+        The call returns nothing. It is answered with ``{"ok": true}`` also for a
+        key that has no value, so that it can be repeated. By the upstream
+        description the other keys of the script keep their value.
+
+        ``name`` must follow the rule of the name of an app: 1 to 32 letters,
+        digits, underscores or hyphens, and none of ``active``, ``next``,
+        ``previous`` and ``order``. ``key`` must be a ``str`` of 1 to 24 ASCII
+        letters, digits or underscores that does not begin with a digit.
+        ``ValueError`` is raised for any other input, before anything is sent; the
+        message never holds the name or the key, except one of the four reserved
+        words for the name. A key of the right form that the script does not
+        declare is answered with 422 (``InvalidValueError``) and the message
+        ``unknown key``.
+
+        The route acts like the web UI of the clock. The client must have been
+        created with ``allow_web_ui_routes=True``, otherwise
+        ``WebUiRoutesDisabledError`` is raised before anything is sent, also
+        before the capabilities are read. The request then carries the header
+        ``X-Awtrix-Secret: 1`` and an ``Origin`` header that names the clock. The
+        clock answers 403 (``ForbiddenError``) if they are not as it expects.
+
+        The clock must report the capability flag ``secret``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. No
+        platform is named. A script without an ``@secret`` line is answered with
+        404 (``NotFoundError``), which makes the next call read the capabilities
+        again, while a script whose lines cannot be used is answered with 422 and
+        the reason of the line. ``AuthenticationError`` is raised for a wrong
+        login, and a busy clock (503) is asked again.
+
+        Seen on awtrix-linux in a container with a data folder that the program
+        could write to: a key with a value was erased, the next read showed
+        ``is_set`` as false, and the same call again was answered with 200 and
+        ``{"ok": true}`` too, as it was in a plain container for a key without a
+        value. A key that the script does not declare was answered with 422 and
+        ``unknown key``, and so were one of 25 characters, one with a leading
+        digit and one with a dot when they were sent by hand: here they are
+        refused before anything is sent. A script without a line and a name that
+        no script has were answered with 404 and ``no @secret line``, before the
+        check of the headers, which answered 403 and the code ``forbiddenOrigin``
+        without the header, with another value than ``1`` and without the
+        ``Origin`` header. Nothing was seen on a TC002.
+        """
+        await self._client._send(delete_secret(name, key))

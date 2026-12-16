@@ -71,7 +71,7 @@ the speech (`speech.voice`, `speech.upload_voice` and `speech.delete_voice`), th
 answer to the activation question (`activation.get` and `activation.set`), the
 sign-ins of scripts with an OAuth provider (`oauth.list`, `oauth.get`,
 `oauth.set_client`, `oauth.start`, `oauth.finish` and `oauth.sign_out`) and the
-API keys of scripts (`secrets.list` and `secrets.get`). They are experimental, as they follow the
+API keys of scripts (`secrets.list`, `secrets.get` and `secrets.delete`). They are experimental, as they follow the
 upstream description. The script host, the gamepads, the MQTT trust, the sign-ins
 and the API keys were seen on `awtrix-linux` only. The
 routes of the voice assistant, of the speech voice and of the activation were not
@@ -2329,6 +2329,10 @@ last column says where to read more.
 | A `code` or `state` of `oauth.finish` that is no `str` (both can be a `SecretStr` as well), is empty, has more than 4096 bytes as UTF-8, cannot be written as UTF-8, or is the text of the mask of a secret (`**********`) | `ValueError` | By the upstream description the clock takes at most 4096 UTF-8 bytes in a string, and the limit is not tighter here. The clock itself is stricter for the code, 1 to 2048 printable ASCII characters, and answers 422 with the message `invalid code`, which is not checked here. The message names the field and never the value. | Script sign-in |
 | An `oauth.finish` whose body has more than 8192 bytes, such as a `code` and a `state` of 4096 bytes each | `PayloadTooLargeError` | By the upstream description the clock reads at most 8192 bytes of the body. | Script sign-in |
 | `oauth.set_client`, `oauth.start`, `oauth.finish` or `oauth.sign_out` with a client that was made without `allow_web_ui_routes=True` | `WebUiRoutesDisabledError` | A choice of this library: by the upstream description the route accepts only requests that look like those of the web page of the clock, and the client does not present itself as that page unless it is told to. | Script sign-in |
+| **API keys** | | | |
+| A `name` of `secrets.get` or `secrets.delete` that is no `str`, or does not follow the rule of the name of an app (1 to 32 ASCII letters, digits, `_` or `-`, and none of `active`, `next`, `previous` and `order`), such as `""`, `"a/b"`, `".."` and `"a.b"` | `ValueError` | A choice of this library, as the names of the scripts follow that rule and a name with a dot or a slash would name another path. The message never holds the name, except one of the four reserved words. | API keys |
+| A `key` of `secrets.delete` that is no `str`, is empty, has more than 24 characters, begins with a digit, or holds anything but ASCII letters, digits and `_`, such as `"a.b"`, `"a/b"` and `"1a"` | `ValueError` | By the upstream description a key is a letter or an underscore followed by up to 23 letters, digits or underscores. A key of another form is answered with 422 `unknown key` by the clock, so that it is not sent. The message never holds the key. | API keys |
+| `secrets.delete` with a client that was made without `allow_web_ui_routes=True` | `WebUiRoutesDisabledError` | A choice of this library: by the upstream description the route accepts only requests that look like those of the web page of the clock, and the client does not present itself as that page unless it is told to. | API keys |
 | **Speech voice** | | | |
 | A `source` of `speech.upload_voice` that is empty (empty `bytes`, `bytearray` or `memoryview`, or an empty file), or is neither a path nor `bytes`, `bytearray` or `memoryview`, `None` and a number included | `ValueError` | A choice of this library: nothing is sent for a pack that has no data, and a `str` is always a path, never the content. By the upstream description the clock takes a pack of 1 to 2000000 bytes. | Speech voice |
 | A `speech.upload_voice` whose body, counted with its multipart framing, has more than 2 MiB (2097152 bytes) | `PayloadTooLargeError` | By the upstream description the clock takes a request of at most 2 MiB, and the pack is held in memory here; the clock reports the size of a pack that it takes as `max_bytes`, which is 2000000 by the same description. | Speech voice |
@@ -3633,8 +3637,10 @@ with a closed client raises `RuntimeError`.
   and the token of the assistant and can open the microphone of the clock, and
   `oauth.sign_out`, `oauth.set_client`, `oauth.start` and `oauth.finish`, which
   clear the tokens of the sign-in of a script, save its client ID and secret,
-  start a sign-in and hand a code to the clock, which sends it to the provider.
-  No confirmation is asked for: the option is the decision.
+  start a sign-in and hand a code to the clock, which sends it to the provider,
+  and `secrets.delete`, which erases the value of an API key of a script and
+  cannot bring it back. No confirmation is asked for: the option is the
+  decision.
 
 ## Development
 

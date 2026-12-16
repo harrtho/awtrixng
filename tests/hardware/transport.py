@@ -370,6 +370,9 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # the API keys, with every option, and is in neither of the two sets. F95 reads the keys
 # of one script, with their labels, hosts and whether a value is saved, and is decided in
 # the same way.
+# F97 erases the value of an API key of a script, which a person has to type in again: it
+# acts like the web UI and is refused with every option, whatever its method, body or
+# query, by the same rule.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
@@ -417,6 +420,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F91",
         "F92",
         "F93",
+        "F97",
     }
 )
 # The features that only read, and that no request may ever reach: each is

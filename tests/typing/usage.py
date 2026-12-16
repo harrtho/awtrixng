@@ -1778,6 +1778,18 @@ def read_the_keys_of_one_script_with_a_number(clock: AwtrixClient) -> None:
     clock.secrets.get(1)  # type: ignore[arg-type]
 
 
+def erase_an_api_key(clock: AwtrixClient) -> None:
+    assert_type(clock.secrets.delete("script", "api_key"), None)
+
+
+async def erase_an_api_key_of_the_async_clock(clock: AsyncAwtrixClient) -> None:
+    assert_type(await clock.secrets.delete("script", "api_key"), None)
+
+
+def erase_an_api_key_with_a_number(clock: AwtrixClient) -> None:
+    clock.secrets.delete("script", 1)  # type: ignore[arg-type]
+
+
 def list_the_scripts_with_api_keys_with_an_argument(clock: AwtrixClient) -> None:
     clock.secrets.list(1)  # type: ignore[call-arg]
 
