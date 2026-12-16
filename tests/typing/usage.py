@@ -1677,6 +1677,22 @@ def save_the_client_with_a_number(clock: AwtrixClient) -> None:
     clock.oauth.set_client("script", client_id=1)  # type: ignore[arg-type]
 
 
+def start_a_sign_in(clock: AwtrixClient) -> str:
+    address = clock.oauth.start("script")
+    assert_type(address, str)
+    return address
+
+
+async def start_a_sign_in_of_the_async_clock(clock: AsyncAwtrixClient) -> str:
+    address = await clock.oauth.start("script")
+    assert_type(address, str)
+    return address
+
+
+def start_a_sign_in_with_a_number(clock: AwtrixClient) -> None:
+    clock.oauth.start(1)  # type: ignore[arg-type]
+
+
 def sign_a_script_out(clock: AwtrixClient) -> None:
     assert_type(clock.oauth.sign_out("script"), None)
 

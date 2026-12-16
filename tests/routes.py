@@ -78,6 +78,7 @@ from awtrixng._requests.oauth import (
     list_sign_ins,
     set_client,
     sign_out,
+    start_sign_in,
 )
 from awtrixng._requests.script_host import get_script_host
 from awtrixng._requests.scripts import (
@@ -470,6 +471,9 @@ ROUTES: Final = (
         set_client,
         {"name": "x", "client_id": "x"},
     ),
+    # F91 starts a sign-in and returns the address of the provider. The hardware
+    # transport refuses it with every option.
+    Route("F91", "POST", "/api/v1/oauth/{name}/start", start_sign_in, {"name": "x"}),
     # F93 signs a script out and clears its tokens. The hardware transport refuses it
     # with every option.
     Route("F93", "DELETE", "/api/v1/oauth/{name}", sign_out, {"name": "x"}),
@@ -481,5 +485,6 @@ WEB_UI_ROUTES: Final[Mapping[Callable[..., Operation[object]], str]] = {
     update_voice: "X-Awtrix-Voice",
     start_voice: "X-Awtrix-Voice",
     set_client: "X-Awtrix-OAuth",
+    start_sign_in: "X-Awtrix-OAuth",
     sign_out: "X-Awtrix-OAuth",
 }

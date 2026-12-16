@@ -17,7 +17,7 @@ All notable changes to this package are listed here. The format follows
   from the host and the port, as awtrix-linux took them in the checks. Without the
   option such an operation raises `WebUiRoutesDisabledError` before anything is
   sent, also before the capabilities are read. `voice.update`, `voice.start`,
-  `oauth.sign_out` and `oauth.set_client` need the option. The hardware tests refuse every request that has an `Origin`
+  `oauth.sign_out`, `oauth.set_client` and `oauth.start` need the option. The hardware tests refuse every request that has an `Origin`
   header or a header that starts with `x-awtrix-`, with every option.
 
 #### Layouts
@@ -438,7 +438,25 @@ All notable changes to this package are listed here. The format follows
   `invalid client secret`, a value of another type with `invalid field`, an empty
   secret kept the saved one, and a script with a line that could not be used was
   answered with 422 and `no @oauth line`.
-- The rows of the four routes in the table of routes of `docs/platforms.md`.
+- `oauth.start(name)` on both clients starts the sign-in of a script and returns
+  the address of the page of the provider as a `str`. The address must be
+  `https` with a host, with a valid port if one is named, and without user
+  information, whitespace or control characters, otherwise `InvalidResponseError`
+  is raised without any part of the answer. By the upstream description it holds the client ID, the
+  redirect address and a state with the `Origin` that the request sent, the name
+  of the script and a random value, it is valid for 10 minutes, and a second
+  start replaces it, so the docstring and the README call it a secret; it is
+  never part of an error, of `repr` or of a log record. The route acts like the
+  web UI and needs `allow_web_ui_routes=True`. No confirmation is asked for. On
+  `awtrix-linux`, with the host `.invalid` in the line and a client ID that was
+  made up, the answer was 200 with `response_type=code`, `client_id`,
+  `redirect_uri`, `scope` and `state`, and with `code_challenge` and
+  `code_challenge_method=S256` for a script with `pkce`; the state decoded to the
+  `Origin` that was sent, the name and a random value, and every call replaced the
+  earlier state. Without a saved client ID the answer was 422 with `client id
+  missing`, and for a script without `pkce` and without a saved secret `client
+  secret missing`.
+- The rows of the five routes in the table of routes of `docs/platforms.md`.
 - The rows of the table under Inputs that the library refuses in the README.
 
 ### Changed

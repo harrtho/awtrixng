@@ -475,3 +475,69 @@ def test_a_client_without_the_option_does_not_save_or_read_anything(
         client.oauth.set_client("script-a", client_secret=_MARK)
 
     assert inner.paths == []
+
+
+def test_starting_is_refused_with_every_option_and_is_no_other_route() -> None:
+    assert "F91" in REFUSED_FEATURES
+    assert "F91" not in REVERSIBLE_FEATURES | NEVER_READ_FEATURES
+    assert "F91" not in {feature for _, _, feature in transport._WRITE_ROUTES}
+
+
+def test_starting_is_one_route_of_the_table() -> None:
+    routes = [route for route in ROUTES if route.feature == "F91"]
+
+    assert [(route.method, route.path) for route in routes] == [
+        ("POST", f"{_PATH}/{{name}}/start")
+    ]
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_start_reaches_the_transport_below(writes: bool) -> None:
+    inner = _OnlyCapabilities()
+    with (
+        AwtrixClient(
+            "clock.invalid",
+            transport=SafeTransport(inner, writes=writes),
+            allow_web_ui_routes=True,
+        ) as client,
+        pytest.raises(RefusedRequestError, match=_WEB_UI_REASON) as error,
+    ):
+        client.oauth.start("script-a")
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "script-a" not in str(error.value)
+    assert "start" not in str(error.value)
+    assert "/" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_start_reaches_the_transport_with_the_async_client(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    async with AsyncAwtrixClient(
+        "clock.invalid",
+        transport=SafeAsyncTransport(inner, writes=writes),
+        allow_web_ui_routes=True,
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_WEB_UI_REASON) as error:
+            await client.oauth.start("script-a")
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "script-a" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_a_client_without_the_option_does_not_start_or_read_anything(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(inner, writes=writes)
+        ) as client,
+        pytest.raises(WebUiRoutesDisabledError),
+    ):
+        client.oauth.start("script-a")
+
+    assert inner.paths == []

@@ -1,6 +1,9 @@
 """Requests about the sign-ins of the scripts with an OAuth provider."""
 
+import json
+from collections.abc import Mapping
 from typing import Final
+from urllib.parse import urlsplit
 
 from pydantic import SecretStr
 
@@ -31,6 +34,8 @@ _MARKER: Final = "X-Awtrix-OAuth"
 # so no platform is looked up to check them.
 _BODY_LIMIT: Final = 8192
 _STRING_LIMIT: Final = 4096
+_SPACE: Final = 0x20
+_DELETE: Final = 0x7F
 
 
 def _sign_in_path(name: str) -> str:
@@ -210,5 +215,70 @@ def set_client(
         parse=parse_ok,
         requires=_OAUTH,
         body_limit=_BODY_LIMIT,
+        web_ui_header=_MARKER,
+    )
+
+
+def _parse_authorize_url(
+    status: int, headers: Mapping[str, str], content: bytes
+) -> str:
+    """Return the address from ``{"url": ...}``, which must be a plain https address.
+
+    The address must be ``https`` with a host, may name a port only if it is a
+    valid one (1 to 65535, not empty), and must hold no user information and no
+    whitespace or control character. ``ValueError`` is raised for any other
+    answer, without its content: the address carries the state and the client ID
+    of the sign-in.
+    """
+    answer = json.loads(content)
+    url = answer.get("url") if isinstance(answer, dict) else None
+    if not isinstance(url, str) or not url:
+        raise ValueError("expected an object with the address in url")
+    if any(ord(char) <= _SPACE or ord(char) == _DELETE for char in url):
+        raise ValueError("expected an address without whitespace or control characters")
+    parts = urlsplit(url)
+    try:
+        port = parts.port
+    except ValueError:
+        raise ValueError("expected an address with a valid port") from None
+    if port == 0 or parts.netloc.endswith(":"):
+        raise ValueError("expected an address with a valid port")
+    if parts.scheme != "https" or not parts.hostname:
+        raise ValueError("expected an https address with a host")
+    if "@" in parts.netloc:
+        raise ValueError("expected an address without user information")
+    return url
+
+
+def start_sign_in(name: str) -> Operation[str]:
+    """Start the sign-in of the script ``name`` and return the address to open.
+
+    The request is a ``POST`` with the body ``{}``. By the upstream description
+    the clock needs a saved client ID, and for a script without ``pkce`` a saved
+    client secret as well, and answers 422 otherwise. The answer is read as the
+    address of the page of the provider, which must be ``https`` with a host,
+    with a valid port if one is named, and without user information, whitespace
+    or control characters: ``InvalidResponseError`` is raised for any other
+    answer, without its content.
+
+    The address is a secret of the sign-in: by the upstream description it holds
+    the client ID, the redirect address and a state that names the ``Origin`` that
+    the request sent, the script and a random value, and it is valid for 10
+    minutes. A second start replaces the first one. The address is never part of
+    ``repr`` of the operation, of an error or of a log record.
+
+    The route acts like the web UI: the operation has the marker header
+    ``X-Awtrix-OAuth``, so a client sends the header with the value ``1`` and an
+    ``Origin`` header only with ``allow_web_ui_routes=True``, and raises
+    ``WebUiRoutesDisabledError`` without it. The clock must report the capability
+    flag ``oauth``, and no platform is named. ``name`` must follow the rule of the
+    name of an app, as for ``get_sign_in``.
+    """
+    return Operation(
+        method="POST",
+        path=f"{_sign_in_path(name)}/start",
+        json_body={},
+        parse=_parse_authorize_url,
+        requires=_OAUTH,
         web_ui_header=_MARKER,
     )

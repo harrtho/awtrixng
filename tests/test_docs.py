@@ -122,7 +122,12 @@ from awtrixng._requests.logs import get_logs
 from awtrixng._requests.maintenance import factory_reset_device, restore_backup
 from awtrixng._requests.mqtt_tls import set_mqtt_tls_ca
 from awtrixng._requests.notifications import dismiss_notification, send_notification
-from awtrixng._requests.oauth import get_sign_in, set_client, sign_out
+from awtrixng._requests.oauth import (
+    get_sign_in,
+    set_client,
+    sign_out,
+    start_sign_in,
+)
 from awtrixng._requests.script_host import get_script_host
 from awtrixng._requests.scripts import (
     delete_script_sound,
@@ -266,6 +271,10 @@ def _sign_out_without_the_option() -> None:
 
 def _set_client_without_the_option() -> None:
     check_web_ui(_client_without_the_option(), set_client("script", client_id="a"))
+
+
+def _start_without_the_option() -> None:
+    check_web_ui(_client_without_the_option(), start_sign_in("script"))
 
 
 def _nested(levels: int) -> object:
@@ -1226,7 +1235,7 @@ _CASES: list[_Case] = [
     # The script sign-in.
     *(
         (
-            "A `name` of `oauth.get`, `oauth.sign_out` or `oauth.set_client` that is no `str`",
+            "A `name` of `oauth.get`, `oauth.set_client`, `oauth.start` or `oauth.sign_out` that is no `str`",
             call,
             ValueError,
         )
@@ -1246,6 +1255,10 @@ _CASES: list[_Case] = [
             lambda: set_client("", client_id="a"),
             lambda: set_client("a/b", client_id="a"),
             lambda: set_client(_bad(None), client_id="a"),
+            lambda: start_sign_in(""),
+            lambda: start_sign_in("a/b"),
+            lambda: start_sign_in("next"),
+            lambda: start_sign_in(_bad(None)),
         )
     ),
     *(
@@ -1303,13 +1316,18 @@ _CASES: list[_Case] = [
         PayloadTooLargeError,
     ),
     (
-        "`oauth.sign_out` or `oauth.set_client` with a client that was made without `allow_web_ui_routes=True`",
+        "`oauth.set_client`, `oauth.start` or `oauth.sign_out` with a client that was made without `allow_web_ui_routes=True`",
         _sign_out_without_the_option,
         WebUiRoutesDisabledError,
     ),
     (
-        "`oauth.sign_out` or `oauth.set_client` with a client that was made without `allow_web_ui_routes=True`",
+        "`oauth.set_client`, `oauth.start` or `oauth.sign_out` with a client that was made without `allow_web_ui_routes=True`",
         _set_client_without_the_option,
+        WebUiRoutesDisabledError,
+    ),
+    (
+        "`oauth.set_client`, `oauth.start` or `oauth.sign_out` with a client that was made without `allow_web_ui_routes=True`",
+        _start_without_the_option,
         WebUiRoutesDisabledError,
     ),
     # Melodies.

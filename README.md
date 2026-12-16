@@ -70,7 +70,7 @@ assistant (`voice.state`, `voice.update` and `voice.start`) and the voice pack o
 the speech (`speech.voice`, `speech.upload_voice` and `speech.delete_voice`), the
 answer to the activation question (`activation.get` and `activation.set`) and the
 sign-ins of scripts with an OAuth provider (`oauth.list`, `oauth.get`,
-`oauth.set_client` and `oauth.sign_out`). They are
+`oauth.set_client`, `oauth.start` and `oauth.sign_out`). They are
 experimental, as they follow the upstream description. The script host, the
 gamepads, the MQTT trust and the sign-ins were seen on `awtrix-linux` only. The
 routes of the voice assistant, of the speech voice and of the activation were not
@@ -2319,13 +2319,13 @@ last column says where to read more.
 | A `voice.update` whose body has more than 8192 bytes, such as a token of 4096 quotation marks | `PayloadTooLargeError` | By the upstream description the clock reads at most 8192 bytes of the body. | Voice assistant |
 | `voice.update` or `voice.start` with a client that was made without `allow_web_ui_routes=True` | `WebUiRoutesDisabledError` | A choice of this library: by the upstream description the route accepts only requests that look like those of the web page of the clock, and the client does not present itself as that page unless it is told to. | Voice assistant |
 | **Script sign-in** | | | |
-| A `name` of `oauth.get`, `oauth.sign_out` or `oauth.set_client` that is no `str`, or does not follow the rule of the name of an app (1 to 32 ASCII letters, digits, `_` or `-`, and none of `active`, `next`, `previous` and `order`), such as `""`, `"a/b"`, `".."` and `"a.b"` | `ValueError` | A choice of this library, as the names of the scripts follow that rule and a name with a dot or a slash would name another path. The message never holds the name, except one of the four reserved words. | Script sign-in |
+| A `name` of `oauth.get`, `oauth.set_client`, `oauth.start` or `oauth.sign_out` that is no `str`, or does not follow the rule of the name of an app (1 to 32 ASCII letters, digits, `_` or `-`, and none of `active`, `next`, `previous` and `order`), such as `""`, `"a/b"`, `".."` and `"a.b"` | `ValueError` | A choice of this library, as the names of the scripts follow that rule and a name with a dot or a slash would name another path. The message never holds the name, except one of the four reserved words. | Script sign-in |
 | A `client_id` or `client_secret` of `oauth.set_client` that is no `str` (a `client_secret` can be a `SecretStr` as well), is an empty `client_id`, has more than 4096 bytes as UTF-8, or cannot be written as UTF-8, such as a lone surrogate | `ValueError` | By the upstream description the clock takes at most 4096 UTF-8 bytes in a string, and the limit is not tighter here. The clock itself is stricter, at most 256 printable ASCII characters for the ID and 512 for the secret, and answers 422 for the rest, which is not checked here. The message names the field and never the value. | Script sign-in |
 | A `client_secret` of `oauth.set_client` that is empty, or is the text of the mask of a secret (`**********`) | `ValueError` | By the upstream description the clock keeps the saved secret when it is sent an empty one, so that an empty secret would not do what it says, and `clear_secret=True` removes the secret. A choice of this library for the text of the mask, which a dump of a model holds. | Script sign-in |
 | A `clear_secret` of `oauth.set_client` that is not `True` or `None`, and one that is given together with a `client_secret` | `ValueError` | A choice of this library: by the upstream description `clearSecret` is applied after a secret that was set, so that both together would only remove the secret, and `False` would send nothing that has an effect. | Script sign-in |
 | An `oauth.set_client` call that gives no `client_id`, no `client_secret` and no `clear_secret` | `ValueError` | A choice of this library: by the upstream description an empty change is taken and does nothing, so that nothing is sent. | Script sign-in |
 | An `oauth.set_client` whose body has more than 8192 bytes, such as a `client_id` and a `client_secret` of 4096 bytes each | `PayloadTooLargeError` | By the upstream description the clock reads at most 8192 bytes of the body. | Script sign-in |
-| `oauth.sign_out` or `oauth.set_client` with a client that was made without `allow_web_ui_routes=True` | `WebUiRoutesDisabledError` | A choice of this library: by the upstream description the route accepts only requests that look like those of the web page of the clock, and the client does not present itself as that page unless it is told to. | Script sign-in |
+| `oauth.set_client`, `oauth.start` or `oauth.sign_out` with a client that was made without `allow_web_ui_routes=True` | `WebUiRoutesDisabledError` | A choice of this library: by the upstream description the route accepts only requests that look like those of the web page of the clock, and the client does not present itself as that page unless it is told to. | Script sign-in |
 | **Speech voice** | | | |
 | A `source` of `speech.upload_voice` that is empty (empty `bytes`, `bytearray` or `memoryview`, or an empty file), or is neither a path nor `bytes`, `bytearray` or `memoryview`, `None` and a number included | `ValueError` | A choice of this library: nothing is sent for a pack that has no data, and a `str` is always a path, never the content. By the upstream description the clock takes a pack of 1 to 2000000 bytes. | Speech voice |
 | A `speech.upload_voice` whose body, counted with its multipart framing, has more than 2 MiB (2097152 bytes) | `PayloadTooLargeError` | By the upstream description the clock takes a request of at most 2 MiB, and the pack is held in memory here; the clock reports the size of a pack that it takes as `max_bytes`, which is 2000000 by the same description. | Speech voice |
@@ -3518,9 +3518,9 @@ with a closed client raises `RuntimeError`.
   operations of this kind are the two `POST` routes of the voice assistant,
   `voice.update` and `voice.start`, which can change the settings, the address
   and the token of the assistant and can open the microphone of the clock, and
-  `oauth.sign_out` and `oauth.set_client`, which clear the tokens of the sign-in
-  of a script and save its client ID and secret. No confirmation is asked for:
-  the option is the decision.
+  `oauth.sign_out`, `oauth.set_client` and `oauth.start`, which clear the tokens of
+  the sign-in of a script, save its client ID and secret and start a sign-in. No
+  confirmation is asked for: the option is the decision.
 
 ## Development
 

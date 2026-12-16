@@ -4,7 +4,13 @@ from typing import TYPE_CHECKING
 
 from pydantic import SecretStr
 
-from awtrixng._requests.oauth import get_sign_in, list_sign_ins, set_client, sign_out
+from awtrixng._requests.oauth import (
+    get_sign_in,
+    list_sign_ins,
+    set_client,
+    sign_out,
+    start_sign_in,
+)
 from awtrixng.models.oauth import OAuthList, OAuthStatus
 
 if TYPE_CHECKING:
@@ -86,6 +92,69 @@ class OAuthResource:
         ``scope`` empty. Nothing was seen on a TC002.
         """
         return self._client._send(get_sign_in(name))
+
+    def start(self, name: str) -> str:
+        """Start the sign-in of the script ``name`` and return the address to open.
+
+        EXPERIMENTAL: the routes follow the upstream description, were seen on
+        awtrix-linux only, and may still change.
+
+        WARNING: the address is a secret of the sign-in. By the upstream
+        description it holds the client ID, the redirect address and a state
+        with the ``Origin`` that the request sent, the name of the script and a
+        random value, and it is valid for 10 minutes. It must not be logged,
+        shown to others or kept longer than that. It is never part of an error or
+        of a log record here, and the return value is a plain ``str``, which the
+        caller has to protect. A second ``start`` replaces the first one, so that
+        the state of an earlier address is no longer taken.
+
+        Open the address in a browser. The provider then sends the browser to the
+        redirect address, which carries the ``code`` and the ``state`` that
+        ``finish`` takes. Nothing waits for the sign-in: read ``get(name).state``
+        to see where it is. The address must be ``https`` with a host, with a
+        valid port if one is named, and without user information, whitespace or
+        control characters: any other answer raises ``InvalidResponseError``, with
+        no part of the answer.
+
+        By the upstream description the clock needs a saved client ID, and for a
+        script without ``pkce`` a saved client secret as well. It answers 422
+        (``InvalidValueError``) with the message ``client id missing`` or
+        ``client secret missing`` otherwise. ``set_client`` saves them.
+
+        The route acts like the web UI of the clock. The client must have been
+        created with ``allow_web_ui_routes=True``, otherwise
+        ``WebUiRoutesDisabledError`` is raised before anything is sent, also
+        before the capabilities are read. The request then carries the header
+        ``X-Awtrix-OAuth: 1`` and an ``Origin`` header that names the clock,
+        which the state of the address names as well. The clock answers 403
+        (``ForbiddenError``) if they are not as it expects. Nothing here asks for
+        a confirmation: the option is the decision.
+
+        ``name`` must follow the rule of the name of an app: 1 to 32 letters,
+        digits, underscores or hyphens, and none of ``active``, ``next``,
+        ``previous`` and ``order``. The clock must report the capability flag
+        ``oauth``, otherwise ``UnsupportedFeatureError`` is raised before the
+        request is sent. A script without an ``@oauth`` line is answered with 404
+        (``NotFoundError``), which makes the next call read the capabilities
+        again, while a script whose line cannot be used is answered with 422
+        (``InvalidValueError``) and the message ``no @oauth line``.
+        ``AuthenticationError`` is raised for a wrong login, and a busy clock
+        (503) is asked again.
+
+        Seen on awtrix-linux in a plain container with the host ``.invalid`` in
+        the line and a client ID that was made up: the answer was 200 and
+        ``{"url": ...}`` with ``response_type=code``, ``client_id``,
+        ``redirect_uri``, ``scope`` and ``state``, and with ``code_challenge`` and
+        ``code_challenge_method=S256`` for a script with ``pkce``. The state
+        decoded as base64url to the keys ``r`` with the ``Origin`` that was sent,
+        ``a`` with the name and ``n`` with a random value. Every call gave a new
+        state and made the earlier one unknown. Without a saved client ID the
+        answer was 422 with ``client id missing``, and for a script without
+        ``pkce`` and without a saved secret ``client secret missing``. A body of
+        ``{}``, an empty body and a body with an unknown key were all taken.
+        Nothing was seen on a TC002.
+        """
+        return self._client._send(start_sign_in(name))
 
     def set_client(
         self,
@@ -405,3 +474,66 @@ class AsyncOAuthResource:
                 clear_secret=clear_secret,
             )
         )
+
+    async def start(self, name: str) -> str:
+        """Start the sign-in of the script ``name`` and return the address to open.
+
+        EXPERIMENTAL: the routes follow the upstream description, were seen on
+        awtrix-linux only, and may still change.
+
+        WARNING: the address is a secret of the sign-in. By the upstream
+        description it holds the client ID, the redirect address and a state
+        with the ``Origin`` that the request sent, the name of the script and a
+        random value, and it is valid for 10 minutes. It must not be logged,
+        shown to others or kept longer than that. It is never part of an error or
+        of a log record here, and the return value is a plain ``str``, which the
+        caller has to protect. A second ``start`` replaces the first one, so that
+        the state of an earlier address is no longer taken.
+
+        Open the address in a browser. The provider then sends the browser to the
+        redirect address, which carries the ``code`` and the ``state`` that
+        ``finish`` takes. Nothing waits for the sign-in: read ``get(name).state``
+        to see where it is. The address must be ``https`` with a host, with a
+        valid port if one is named, and without user information, whitespace or
+        control characters: any other answer raises ``InvalidResponseError``, with
+        no part of the answer.
+
+        By the upstream description the clock needs a saved client ID, and for a
+        script without ``pkce`` a saved client secret as well. It answers 422
+        (``InvalidValueError``) with the message ``client id missing`` or
+        ``client secret missing`` otherwise. ``set_client`` saves them.
+
+        The route acts like the web UI of the clock. The client must have been
+        created with ``allow_web_ui_routes=True``, otherwise
+        ``WebUiRoutesDisabledError`` is raised before anything is sent, also
+        before the capabilities are read. The request then carries the header
+        ``X-Awtrix-OAuth: 1`` and an ``Origin`` header that names the clock,
+        which the state of the address names as well. The clock answers 403
+        (``ForbiddenError``) if they are not as it expects. Nothing here asks for
+        a confirmation: the option is the decision.
+
+        ``name`` must follow the rule of the name of an app: 1 to 32 letters,
+        digits, underscores or hyphens, and none of ``active``, ``next``,
+        ``previous`` and ``order``. The clock must report the capability flag
+        ``oauth``, otherwise ``UnsupportedFeatureError`` is raised before the
+        request is sent. A script without an ``@oauth`` line is answered with 404
+        (``NotFoundError``), which makes the next call read the capabilities
+        again, while a script whose line cannot be used is answered with 422
+        (``InvalidValueError``) and the message ``no @oauth line``.
+        ``AuthenticationError`` is raised for a wrong login, and a busy clock
+        (503) is asked again.
+
+        Seen on awtrix-linux in a plain container with the host ``.invalid`` in
+        the line and a client ID that was made up: the answer was 200 and
+        ``{"url": ...}`` with ``response_type=code``, ``client_id``,
+        ``redirect_uri``, ``scope`` and ``state``, and with ``code_challenge`` and
+        ``code_challenge_method=S256`` for a script with ``pkce``. The state
+        decoded as base64url to the keys ``r`` with the ``Origin`` that was sent,
+        ``a`` with the name and ``n`` with a random value. Every call gave a new
+        state and made the earlier one unknown. Without a saved client ID the
+        answer was 422 with ``client id missing``, and for a script without
+        ``pkce`` and without a saved secret ``client secret missing``. A body of
+        ``{}``, an empty body and a body with an unknown key were all taken.
+        Nothing was seen on a TC002.
+        """
+        return await self._client._send(start_sign_in(name))
