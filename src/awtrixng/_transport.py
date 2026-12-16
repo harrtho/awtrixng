@@ -25,6 +25,7 @@ from awtrixng.exceptions import (
     DeviceBusyError,
     InvalidResponseError,
     RequestTimeout,
+    WebUiRoutesDisabledError,
 )
 from awtrixng.models.base import UNSET
 
@@ -188,6 +189,8 @@ def client_config(
     _check_timeout("timeout", timeout)
     _check_timeout("upload_timeout", upload_timeout)
     _check_max_retries(max_retries)
+    if not isinstance(allow_web_ui_routes, bool):
+        raise TypeError("allow_web_ui_routes must be a bool")
     url = base_url(host, port)
     return ClientConfig(
         base_url=url,
@@ -200,10 +203,33 @@ def client_config(
     )
 
 
-def _check_supported(operation: Operation[object]) -> None:
-    # Refused, because sending the request without them would do something else.
-    if operation.web_ui_header is not None:
-        raise NotImplementedError("operations with web_ui_header cannot be sent yet")
+def check_web_ui(config: ClientConfig, operation: Operation[object]) -> None:
+    """Raise ``WebUiRoutesDisabledError`` if the client may not send the operation.
+
+    Only an operation with a ``web_ui_header`` needs ``allow_web_ui_routes``.
+    The message names neither the clock nor the operation.
+    """
+    if operation.web_ui_header is not None and config.allow_web_ui_routes is not True:
+        raise WebUiRoutesDisabledError(
+            "this operation acts like the web UI of the clock "
+            "and needs allow_web_ui_routes=True"
+        )
+
+
+def _web_ui_headers(config: ClientConfig, marker: str) -> dict[str, str]:
+    return {marker: "1", "Origin": config.origin}
+
+
+def _check_web_ui_conflict(headers: Mapping[str, str], marker: str) -> None:
+    if marker.lower() == "origin":
+        # The name is not shown. The marker would be replaced by the Origin.
+        raise ValueError("the marker header of the operation must not be Origin")
+    taken = {marker.lower(), "origin"}
+    if any(name.lower() in taken for name in headers):
+        # The names are not shown, as the headers belong to the caller.
+        raise ValueError(
+            "the headers of the operation must not hold the web UI headers"
+        )
 
 
 def _check_headers(headers: Mapping[str, str]) -> None:
@@ -238,9 +264,12 @@ def request_arguments(
     bytes and the size check counts them. What httpx cannot send raises
     ``ValueError`` without showing it.
     """
-    _check_supported(operation)
+    check_web_ui(config, operation)
     _check_query(operation.query)
     headers = dict(operation.headers)
+    if operation.web_ui_header is not None:
+        _check_web_ui_conflict(headers, operation.web_ui_header)
+        headers.update(_web_ui_headers(config, operation.web_ui_header))
     content = None
     if operation.json_body is not UNSET:
         content = encode_json(operation.json_body)

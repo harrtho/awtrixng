@@ -3,6 +3,7 @@
 import json
 import math
 from collections.abc import Mapping
+from dataclasses import replace
 from threading import TIMEOUT_MAX
 from typing import Any
 
@@ -15,6 +16,7 @@ from awtrixng import (
     ConnectionFailed,
     InvalidResponseError,
     RequestTimeout,
+    WebUiRoutesDisabledError,
 )
 from awtrixng._requests.base import (
     BasicAuth,
@@ -26,6 +28,7 @@ from awtrixng._requests.base import (
 from awtrixng._transport import (
     ClientConfig,
     base_url,
+    check_web_ui,
     client_config,
     drop_location,
     no_cookies,
@@ -508,13 +511,126 @@ def test_query_that_cannot_be_encoded_is_not_shown(
     _assert_cannot_be_built(operation, "query cannot be encoded")
 
 
-def test_operation_that_cannot_be_sent_yet_is_refused() -> None:
-    operation = Operation(
-        method="POST", path="/a", parse=parse_ok, web_ui_header="X-Header"
+def _web_ui_operation(**options: Any) -> Operation[None]:
+    return Operation(
+        method="POST", path="/a", parse=parse_ok, web_ui_header="X-Header", **options
     )
 
-    with pytest.raises(NotImplementedError, match="with web_ui_header cannot be sent"):
-        request_arguments(_config(), operation)
+
+def test_web_ui_operation_is_refused_unless_the_client_allows_it() -> None:
+    with pytest.raises(WebUiRoutesDisabledError, match="needs allow_web_ui_routes"):
+        request_arguments(_config(), _web_ui_operation())
+
+
+@pytest.mark.parametrize("flag", [False, True])
+def test_other_operations_do_not_need_the_flag(flag: bool) -> None:
+    config = _config_with(allow_web_ui_routes=flag)
+    operation = Operation(method="POST", path="/a", parse=parse_ok)
+
+    check_web_ui(config, operation)
+
+    assert request_arguments(config, operation)["headers"] == {}
+
+
+def test_refusal_shows_neither_the_host_nor_the_operation() -> None:
+    config = _config_with(host="user-hunter2.invalid", username="user", password="pw")
+    operation = Operation(
+        method="POST",
+        path="/api/v1/hunter2",
+        parse=parse_ok,
+        query={"key": "hunter2"},
+        web_ui_header="X-Hunter2",
+        headers={"X-Other": "hunter2"},
+    )
+
+    with pytest.raises(WebUiRoutesDisabledError) as caught:
+        request_arguments(config, operation)
+
+    error: BaseException | None = caught.value
+    while error is not None:
+        assert "hunter2" not in f"{error!s} {error!r} {error.args}".lower()
+        assert "x-" not in str(error).lower()
+        error = error.__cause__ or error.__context__
+
+
+def test_web_ui_operation_sends_the_marker_and_the_origin() -> None:
+    config = _config_with(host="Clock.Invalid:8080", allow_web_ui_routes=True)
+
+    arguments = request_arguments(config, _web_ui_operation(headers={"X-Other": "a"}))
+
+    assert arguments["headers"] == {
+        "X-Other": "a",
+        "X-Header": "1",
+        "Origin": "http://clock.invalid:8080",
+    }
+
+
+def test_web_ui_headers_are_not_added_to_the_operation() -> None:
+    config = _config_with(allow_web_ui_routes=True)
+    operation = _web_ui_operation()
+
+    first = request_arguments(config, operation)
+    second = request_arguments(config, operation)
+
+    assert first["headers"] == second["headers"]
+    assert dict(operation.headers) == {}
+
+
+def test_web_ui_operation_keeps_the_credentials() -> None:
+    config = _config_with(allow_web_ui_routes=True, username="a", password="b")
+
+    arguments = request_arguments(config, _web_ui_operation())
+
+    assert arguments["auth"] is config.auth
+    assert set(arguments["headers"]) == {"X-Header", "Origin"}
+
+
+@pytest.mark.parametrize("name", ["Origin", "origin", "ORIGIN", "x-header", "X-HEADER"])
+def test_headers_of_the_operation_must_not_hold_the_web_ui_headers(name: str) -> None:
+    config = _config_with(allow_web_ui_routes=True)
+    operation = _web_ui_operation(headers={name: "hunter2"})
+
+    with pytest.raises(ValueError, match="must not hold the web UI headers") as caught:
+        request_arguments(config, operation)
+
+    assert type(caught.value) is ValueError
+    assert "hunter2" not in str(caught.value)
+    assert name not in str(caught.value)
+
+
+@pytest.mark.parametrize("name", ["Origin", "origin", "ORIGIN"])
+def test_the_marker_header_must_not_be_the_origin(name: str) -> None:
+    config = _config_with(allow_web_ui_routes=True)
+    operation = Operation(method="POST", path="/a", parse=parse_ok, web_ui_header=name)
+
+    with pytest.raises(ValueError, match="must not be Origin") as caught:
+        request_arguments(config, operation)
+
+    assert type(caught.value) is ValueError
+    assert str(caught.value) == "the marker header of the operation must not be Origin"
+
+
+def test_other_operations_may_set_their_own_headers() -> None:
+    config = _config_with(allow_web_ui_routes=True)
+    operation = Operation(
+        method="GET", path="/a", parse=parse_ok, headers={"Origin": "http://a"}
+    )
+
+    assert request_arguments(config, operation)["headers"] == {"Origin": "http://a"}
+
+
+@pytest.mark.parametrize("flag", [1, 0, "yes", "", None, [True]])
+def test_flag_that_is_not_a_bool_is_rejected(flag: Any) -> None:
+    with pytest.raises(TypeError, match="allow_web_ui_routes must be a bool"):
+        _config_with(allow_web_ui_routes=flag)
+
+
+@pytest.mark.parametrize("flag", [1, "yes", object()])
+def test_gate_does_not_accept_a_truthy_flag(flag: Any) -> None:
+    config = replace(_config_with(), allow_web_ui_routes=flag)
+
+    with pytest.raises(WebUiRoutesDisabledError):
+        check_web_ui(config, _web_ui_operation())
 
 
 def _upload(**options: Any) -> Operation[None]:

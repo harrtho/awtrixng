@@ -20,6 +20,7 @@ from awtrixng import (
     NotFoundError,
     RequestTimeout,
     UnavailableError,
+    WebUiRoutesDisabledError,
 )
 from awtrixng._requests.base import (
     BasicAuth,
@@ -548,7 +549,7 @@ async def test_request_that_cannot_be_built_does_not_show_secrets(
     assert script.requests == []
 
 
-async def test_operation_that_cannot_be_sent_yet_is_not_sent(
+async def test_web_ui_operation_is_not_sent_unless_allowed(
     connect: Connect,
 ) -> None:
     script = _Script()
@@ -556,7 +557,7 @@ async def test_operation_that_cannot_be_sent_yet_is_not_sent(
         method="POST", path="/a", parse=parse_ok, web_ui_header="X-Header"
     )
     clock = connect(script)
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(WebUiRoutesDisabledError):
         await clock.send(operation)
 
     assert script.requests == []
