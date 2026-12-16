@@ -15,8 +15,8 @@ from pydantic import (
 )
 
 from awtrixng.models.base import (
-    RequestModel,
     ResponseModel,
+    SecretRequestModel,
     SecretValue,
     _hide_unknown_secrets,
 )
@@ -189,7 +189,7 @@ class SystemConfig(ResponseModel):
         return _hide_unknown_secrets(cls, data)
 
 
-class SystemUpdate(RequestModel):
+class SystemUpdate(SecretRequestModel):
     """Changes of the configuration of the system, for ``system.update``.
 
     The fields are those of ``SystemConfig``, with the same names. A field that
@@ -210,9 +210,22 @@ class SystemUpdate(RequestModel):
     ``repr``, ``str``, ``model_dump`` and ``model_dump_json`` show a mask, and
     only the request holds the text. The clock ignores an empty one and keeps
     the stored secret, so a secret cannot be cleared with an update, and an
-    empty one is refused here. The message names the field and holds no value,
-    but ``ValidationError.errors()`` carries the ``input``, as pydantic does, so
-    its output must not be logged. The text of the mask is refused as well.
+    empty one is refused here. The text of the mask is refused as well.
+
+    A ``ValidationError`` of this model shows no value anywhere: the messages
+    name fields and limits, and ``errors()`` and ``json()`` hold a mask as the
+    ``input`` of every error, as the input can be a dict that holds a secret,
+    also with a field that is misspelled or a secret of the wrong type. This
+    holds for the constructor, assignments, ``model_copy(update=...)``,
+    ``model_validate``, and for ``model_validate_json`` and
+    ``model_validate_strings`` also when the text is not valid JSON or not
+    valid UTF-8. Only the ``loc`` and the ``type`` tell what was wrong. The
+    ``input`` of every line is the mask, and the ``ctx`` is ``{}`` where a line
+    had none, which it did not hold before. Not covered: ``TypeAdapter`` of this
+    class and a parent model that embeds it, with malformed JSON text, which
+    fails before any validator runs, and ``model_construct``, which validates
+    nothing and keeps a plain ``str`` for a secret, so that ``repr`` and ``str``
+    show it while ``model_dump`` and ``model_dump_json`` show a mask.
 
     The library does not check what the clock checks: the ranges of the numbers
     and the rules of the pins (``400`` for the pins, ``422`` for a number, with

@@ -9,20 +9,17 @@ from pydantic import (
     StrictBool,
     StrictFloat,
     StrictStr,
-    ValidationError,
     ValidatorFunctionWrapHandler,
     field_validator,
     model_validator,
 )
-from pydantic.config import ExtraValues
-from pydantic_core import InitErrorDetails
 
 from awtrixng.models.base import (
     _NULLABLE,
-    _SECRET_MASK,
-    RequestModel,
     ResponseModel,
+    SecretRequestModel,
     SecretValue,
+    _hide_the_inputs,
     _hide_unknown_secrets,
 )
 
@@ -149,21 +146,7 @@ def _check_length(value: str, name: str, limit: int) -> str:
     return value
 
 
-def _without_inputs(error: ValidationError) -> ValidationError:
-    """Return ``error`` with a mask in place of every input that it carries."""
-    lines = [
-        InitErrorDetails(
-            type=line["type"],
-            loc=line["loc"],
-            input=_SECRET_MASK,
-            ctx=line.get("ctx", {}),
-        )
-        for line in error.errors(include_url=False)
-    ]
-    return ValidationError.from_exception_data(error.title, lines, hide_input=True)
-
-
-class VoiceUpdate(RequestModel):
+class VoiceUpdate(SecretRequestModel):
     """Changes of the voice assistant, for ``voice.update``.
 
     A field that is left out is not sent, so the clock keeps that value, and an
@@ -200,8 +183,11 @@ class VoiceUpdate(RequestModel):
     assignments, ``model_copy(update=...)``, ``model_validate``, and for
     ``model_validate_json`` and ``model_validate_strings`` also when the text
     is not valid JSON or not valid UTF-8. Only the ``loc`` and the ``type``
-    tell what was wrong. An error from ``model_construct`` or from code that
-    calls the validator of pydantic directly is not covered.
+    tell what was wrong. Not covered: ``TypeAdapter`` of this class and a
+    parent model that embeds it, with malformed JSON text, which fails before
+    any validator runs, and ``model_construct``, which validates nothing and
+    keeps a plain ``str`` for the token, so that ``repr`` and ``str`` show it
+    while ``model_dump`` and ``model_dump_json`` show a mask.
     """
 
     assistant: str | None = None
@@ -281,69 +267,11 @@ class VoiceUpdate(RequestModel):
             raise ValueError("token and clear_token cannot be set together")
         return self
 
-    # Declared last, so that it wraps the validators above, the check of the
-    # model among them.
+    # The validator of the base class is inside of the check above, so this one
+    # wraps that check as well. It must be declared after it.
     @model_validator(mode="wrap")
     @classmethod
-    def _hide_the_input_of_errors(
+    def _hide_the_input_of_the_check(
         cls, data: Any, handler: ValidatorFunctionWrapHandler
     ) -> Any:
-        try:
-            return handler(data)
-        except ValidationError as error:
-            hidden = _without_inputs(error)
-        # Raised outside of the handler, so that the error that holds the
-        # inputs is neither the cause nor the context.
-        raise hidden
-
-    # Text that is not valid JSON fails before the validator above runs, and
-    # its error holds the whole text, so these two hide the inputs as well.
-    @classmethod
-    def model_validate_json(
-        cls,
-        json_data: str | bytes | bytearray,
-        *,
-        strict: bool | None = None,
-        extra: ExtraValues | None = None,
-        context: Any | None = None,
-        by_alias: bool | None = None,
-        by_name: bool | None = None,
-    ) -> Self:
-        """Validate JSON text. An error holds a mask as the input of each line."""
-        try:
-            return super().model_validate_json(
-                json_data,
-                strict=strict,
-                extra=extra,
-                context=context,
-                by_alias=by_alias,
-                by_name=by_name,
-            )
-        except ValidationError as error:
-            hidden = _without_inputs(error)
-        raise hidden
-
-    @classmethod
-    def model_validate_strings(
-        cls,
-        obj: Any,
-        *,
-        strict: bool | None = None,
-        extra: ExtraValues | None = None,
-        context: Any | None = None,
-        by_alias: bool | None = None,
-        by_name: bool | None = None,
-    ) -> Self:
-        """Validate strings. An error holds a mask as the input of each line."""
-        try:
-            return super().model_validate_strings(
-                obj,
-                strict=strict,
-                extra=extra,
-                context=context,
-                by_alias=by_alias,
-                by_name=by_name,
-            )
-        except ValidationError as error:
-            hidden = _without_inputs(error)
-        raise hidden
+        return _hide_the_inputs(data, handler)

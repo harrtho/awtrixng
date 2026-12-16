@@ -15,10 +15,13 @@ from pydantic import (
     SerializationInfo,
     ValidationError,
     ValidationInfo,
+    ValidatorFunctionWrapHandler,
     field_validator,
+    model_validator,
 )
 from pydantic.alias_generators import to_camel
-from pydantic_core import PydanticSerializationError
+from pydantic.config import ExtraValues
+from pydantic_core import InitErrorDetails, PydanticSerializationError
 
 
 class _NullableMarker:
@@ -177,6 +180,147 @@ class RequestModel(BaseModel):
         return type(self).model_validate(
             {**values, **update}, by_alias=False, by_name=True
         )
+
+
+def _without_inputs(error: ValidationError) -> ValidationError:
+    """Return ``error`` with a mask in place of every input that it carries."""
+    lines = [
+        InitErrorDetails(
+            type=line["type"],
+            loc=line["loc"],
+            input=_SECRET_MASK,
+            ctx=line.get("ctx", {}),
+        )
+        for line in error.errors(include_url=False)
+    ]
+    return ValidationError.from_exception_data(error.title, lines, hide_input=True)
+
+
+def _hide_the_inputs(data: Any, handler: ValidatorFunctionWrapHandler) -> Any:
+    """Validate ``data`` with ``handler``, and hide the inputs of its errors.
+
+    This is the body of the ``mode="wrap"`` validator of a model that holds
+    secrets.
+    """
+    try:
+        return handler(data)
+    except ValidationError as error:
+        hidden = _without_inputs(error)
+    # Raised outside of the handler, so that the error that holds the inputs is
+    # neither the cause nor the context.
+    raise hidden
+
+
+class SecretRequestModel(RequestModel):
+    """Base class of the request models that hold a secret.
+
+    pydantic puts the input of every error into ``errors()`` and ``json()``,
+    and the input of a model is the whole dict, so a secret would be in the
+    error of any other field, of a field that is misspelled and of a secret of
+    the wrong type. A ``ValidationError`` of this model holds a mask as the
+    ``input`` of every error instead, so that only the ``loc`` and the ``type``
+    tell what was wrong, and it has no cause and no context. This holds for the
+    constructor, assignments, ``model_copy(update=...)``, ``model_validate``,
+    and ``model_validate_json`` and ``model_validate_strings``, also for text
+    that is not valid JSON or not valid UTF-8, which fails before any validator
+    runs.
+
+    Not covered:
+
+    - ``pydantic.TypeAdapter(Model).validate_json`` of malformed JSON text, and
+      a parent model that embeds the model and validates malformed JSON text.
+      The failure happens before any validator runs, so the error is the plain
+      one of pydantic. Only ``model_validate_json`` and
+      ``model_validate_strings`` of the class itself are covered.
+    - ``model_construct`` validates nothing. A ``str`` that is given for a
+      secret stays a plain ``str``, so ``repr`` and ``str`` show it, while
+      ``model_dump`` and ``model_dump_json`` still show a mask.
+
+    The ``input`` of every line of an error is the mask, and the ``ctx`` is
+    ``{}`` where a line had none.
+
+    A model validator of a subclass with ``mode="after"`` is outside of the
+    validator below, and a name that is declared again keeps its place. A
+    subclass that has such a validator declares a ``mode="wrap"`` validator of
+    its own after it, under another name, that calls ``_hide_the_inputs``.
+    Without it, the check of the subclass would raise an error that holds the
+    whole input, and nothing would show that. A subclass that does not do this
+    fails at its definition with a ``TypeError``.
+    """
+
+    @classmethod
+    def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
+        super().__pydantic_init_subclass__(**kwargs)
+        modes = [
+            decorator.info.mode
+            for decorator in cls.__pydantic_decorators__.model_validators.values()
+        ]
+        after = [index for index, mode in enumerate(modes) if mode == "after"]
+        wrapped = [index for index, mode in enumerate(modes) if mode == "wrap"]
+        if after and not (wrapped and wrapped[-1] > after[-1]):
+            raise TypeError(
+                f"{cls.__name__} has a model validator with mode='after' and no "
+                "model validator with mode='wrap' declared after it, so its "
+                "errors would hold the inputs; see SecretRequestModel"
+            )
+
+    # Declared in the base class, so that it wraps the validators of the fields.
+    @model_validator(mode="wrap")
+    @classmethod
+    def _hide_the_input_of_errors(
+        cls, data: Any, handler: ValidatorFunctionWrapHandler
+    ) -> Any:
+        return _hide_the_inputs(data, handler)
+
+    @classmethod
+    def model_validate_json(
+        cls,
+        json_data: str | bytes | bytearray,
+        *,
+        strict: bool | None = None,
+        extra: ExtraValues | None = None,
+        context: Any | None = None,
+        by_alias: bool | None = None,
+        by_name: bool | None = None,
+    ) -> Self:
+        """Validate JSON text. An error holds a mask as the input of each line."""
+        try:
+            return super().model_validate_json(
+                json_data,
+                strict=strict,
+                extra=extra,
+                context=context,
+                by_alias=by_alias,
+                by_name=by_name,
+            )
+        except ValidationError as error:
+            hidden = _without_inputs(error)
+        raise hidden
+
+    @classmethod
+    def model_validate_strings(
+        cls,
+        obj: Any,
+        *,
+        strict: bool | None = None,
+        extra: ExtraValues | None = None,
+        context: Any | None = None,
+        by_alias: bool | None = None,
+        by_name: bool | None = None,
+    ) -> Self:
+        """Validate strings. An error holds a mask as the input of each line."""
+        try:
+            return super().model_validate_strings(
+                obj,
+                strict=strict,
+                extra=extra,
+                context=context,
+                by_alias=by_alias,
+                by_name=by_name,
+            )
+        except ValidationError as error:
+            hidden = _without_inputs(error)
+        raise hidden
 
 
 class ResponseModel(BaseModel):
