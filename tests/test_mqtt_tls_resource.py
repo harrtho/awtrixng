@@ -12,10 +12,12 @@ from awtrixng import (
     ApiError,
     AsyncMqttTlsResource,
     AuthenticationError,
+    InsufficientStorageError,
     InvalidResponseError,
     MqttTlsResource,
     MqttTlsState,
     NotFoundError,
+    NotPersistedError,
     UnavailableError,
     UnsupportedFeatureError,
 )
@@ -23,6 +25,7 @@ from tests.answers import LINUX_CAPABILITIES, TC002_CAPABILITIES
 from tests.clients import Connect, Driver, SyncDriver, error_answer, resolve
 
 _STATE_PATH = "/api/v1/mqtt/tls"
+_CA_PATH = "/api/v1/mqtt/tls/ca"
 _CAPABILITIES = "/api/v1/capabilities"
 _MARK = "MARKER-8842-vt"
 _FINGERPRINT = "ab" * 32
@@ -279,3 +282,174 @@ async def test_an_answer_that_cannot_be_read_is_an_invalid_response_without_valu
 
     assert _MARK not in str(caught.value)
     assert _MARK not in repr(caught.value)
+
+
+async def _delete(clock: Driver) -> MqttTlsState:
+    return await resolve(clock.client.mqtt_tls.delete_ca())
+
+
+def test_delete_ca_takes_no_argument_and_returns_the_state() -> None:
+    for cls in (MqttTlsResource, AsyncMqttTlsResource):
+        signature = inspect.signature(cls.delete_ca, eval_str=True)
+
+        assert list(signature.parameters) == ["self"]
+        assert signature.return_annotation is MqttTlsState
+
+
+def test_delete_ca_is_a_coroutine_only_on_the_async_client() -> None:
+    assert not inspect.iscoroutinefunction(MqttTlsResource.delete_ca)
+    assert inspect.iscoroutinefunction(AsyncMqttTlsResource.delete_ca)
+
+
+def test_the_docstrings_of_the_deletion_say_what_it_changes_and_what_was_seen() -> None:
+    for cls in (MqttTlsResource, AsyncMqttTlsResource):
+        doc = " ".join((cls.delete_ca.__doc__ or "").split())
+        assert "EXPERIMENTAL" in doc
+        assert "Seen on awtrix-linux" in doc
+        assert "upstream description" in doc
+        assert "never returns what was uploaded" in doc
+        assert "the access by HTTP does not" in doc
+        assert "unusable" in doc
+        assert "TC002" in doc
+
+
+async def test_a_deletion_sends_one_delete_without_a_query_or_a_body(
+    connect: Connect,
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    state = await _delete(clock)
+
+    assert (state.ca, state.pending) == ("public", None)
+    (request,) = handler.sent
+    assert request.method == "DELETE"
+    assert request.url.path == _CA_PATH
+    assert request.url.query == b""
+    assert request.content == b""
+    assert "content-type" not in request.headers
+
+
+async def test_a_second_deletion_is_sent_again_and_returns_the_state(
+    connect: Connect,
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    await _delete(clock)
+    state = await _delete(clock)
+
+    assert handler.paths == [_CAPABILITIES, _CA_PATH, _CA_PATH]
+    assert state.ca == "public"
+
+
+async def test_a_clock_without_the_flag_is_refused_before_a_deletion(
+    connect: Connect,
+) -> None:
+    handler = _Clock(capabilities=_NO_MQTT_TLS)
+    clock = connect(handler)
+
+    with pytest.raises(UnsupportedFeatureError) as caught:
+        await _delete(clock)
+
+    assert handler.paths == [_CAPABILITIES]
+    assert caught.value.feature == "deleting the broker CA"
+    assert caught.value.platform == "linux"
+
+
+async def test_the_flag_decides_a_deletion_and_no_platform_is_named(
+    connect: Connect,
+) -> None:
+    handler = _Clock(capabilities={**TC002_CAPABILITIES, "mqttTls": True})
+    clock = connect(handler)
+
+    await _delete(clock)
+
+    assert handler.paths == [_CAPABILITIES, _CA_PATH]
+
+
+async def test_a_404_of_a_deletion_is_checked_against_the_flags_again(
+    connect: Connect,
+) -> None:
+    capabilities = [_MQTT_TLS, _NO_MQTT_TLS]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == _CAPABILITIES:
+            return httpx.Response(200, json=capabilities.pop(0))
+        return error_answer(404, "notFound")
+
+    with pytest.raises(UnsupportedFeatureError):
+        await _delete(connect(handler))
+    with pytest.raises(NotFoundError):
+        await _delete(connect(_Clock(error_answer(404, "notFound"))))
+
+
+async def test_a_507_of_a_deletion_is_no_not_persisted_error(
+    connect: Connect,
+) -> None:
+    handler = _Clock(error_answer(507, "insufficientStorage"))
+    clock = connect(handler)
+
+    with pytest.raises(InsufficientStorageError) as caught:
+        await _delete(clock)
+
+    assert not isinstance(caught.value, NotPersistedError)
+    assert len(handler.sent) == 1
+
+
+async def test_a_busy_clock_is_asked_again_for_a_deletion(connect: Connect) -> None:
+    answers = [error_answer(503, "serviceBusy")]
+    methods: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == _CAPABILITIES:
+            return httpx.Response(200, json=_MQTT_TLS)
+        methods.append(request.method)
+        return answers.pop(0) if answers else httpx.Response(200, json=_PUBLIC)
+
+    clock = connect(handler)
+
+    assert (await _delete(clock)).ca == "public"
+    assert methods == ["DELETE", "DELETE"]
+    assert len(clock.sleeps) == 1
+
+
+async def test_an_unavailable_clock_is_not_asked_again_for_a_deletion(
+    connect: Connect,
+) -> None:
+    handler = _Clock(error_answer(503, "unavailable"))
+    clock = connect(handler)
+
+    with pytest.raises(UnavailableError):
+        await _delete(clock)
+
+    assert len(handler.sent) == 1
+    assert clock.sleeps == []
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "error"),
+    [
+        (401, "unauthorized", AuthenticationError),
+        (405, "methodNotAllowed", ApiError),
+        (500, "internal", ApiError),
+    ],
+)
+async def test_the_errors_of_the_clock_are_raised_for_a_deletion(
+    connect: Connect, status: int, code: str, error: type[ApiError]
+) -> None:
+    clock = connect(_Clock(error_answer(status, code)))
+
+    with pytest.raises(error) as caught:
+        await _delete(clock)
+
+    assert caught.value.status == status
+
+
+async def test_an_answer_to_a_deletion_that_is_no_state_is_an_invalid_response(
+    connect: Connect,
+) -> None:
+    clock = connect(_Clock(httpx.Response(200, json={"ok": True})))
+
+    with pytest.raises(InvalidResponseError):
+        await _delete(clock)

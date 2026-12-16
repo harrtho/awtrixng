@@ -8,12 +8,14 @@ import pytest
 from awtrixng import (
     ApiError,
     AuthenticationError,
+    InsufficientStorageError,
     InvalidResponseError,
     MqttTlsState,
     NotFoundError,
+    NotPersistedError,
 )
 from awtrixng._requests.base import BodyLimit, read_answer
-from awtrixng._requests.mqtt_tls import get_mqtt_tls
+from awtrixng._requests.mqtt_tls import delete_mqtt_tls_ca, get_mqtt_tls
 from awtrixng._transport import client_config, request_arguments
 from awtrixng.models.base import UNSET
 
@@ -152,3 +154,93 @@ def test_the_errors_of_the_clock_are_mapped_as_for_every_route(
         read_answer(get_mqtt_tls(), status, {}, _error(code))
 
     assert caught.value.status == status
+
+
+_CA_PATH = "/api/v1/mqtt/tls/ca"
+
+
+def test_the_deletion_is_a_delete_without_a_body_and_without_a_query() -> None:
+    operation = delete_mqtt_tls_ca()
+
+    assert operation.method == "DELETE"
+    assert operation.path == _CA_PATH
+    assert dict(operation.query) == {}
+    assert operation.json_body is UNSET
+    assert operation.content is None
+    assert operation.files == ()
+    assert dict(operation.headers) == {}
+    assert operation.drops_capabilities is False
+    assert operation.web_ui_header is None
+    assert operation.body_limit is BodyLimit.PLATFORM
+    arguments = request_arguments(_config(), operation)
+    assert arguments["method"] == "DELETE"
+    assert arguments["content"] is None
+    assert arguments["params"] is None
+    assert "Content-Type" not in arguments["headers"]
+
+
+def test_the_deletion_needs_the_flag_mqtt_tls_and_no_platform() -> None:
+    requirement = delete_mqtt_tls_ca().requires
+
+    assert requirement is not None
+    assert requirement.feature == "deleting the broker CA"
+    assert requirement.flags == {"mqttTls"}
+    assert requirement.platforms == frozenset()
+
+
+def test_the_deletion_takes_no_argument() -> None:
+    with pytest.raises(TypeError):
+        delete_mqtt_tls_ca(1)  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize("ca", ["public", "unusable"])
+def test_the_answer_of_a_deletion_is_a_mqtt_tls_state(ca: str) -> None:
+    body = {"ca": ca, "pending": _FINGERPRINT}
+
+    state = read_answer(delete_mqtt_tls_ca(), 200, {}, _answer(body))
+
+    assert isinstance(state, MqttTlsState)
+    assert (state.ca, state.pending) == (ca, _FINGERPRINT)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"", b"null", b"[]", b"{}", b"not json", b'{"ok": true}', _answer({"ca": "x"})],
+)
+def test_an_answer_to_a_deletion_that_is_no_state_is_an_invalid_response(
+    content: bytes,
+) -> None:
+    with pytest.raises(InvalidResponseError) as caught:
+        read_answer(delete_mqtt_tls_ca(), 200, {}, content)
+
+    assert _CA_PATH in str(caught.value)
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "error"),
+    [
+        (401, "unauthorized", AuthenticationError),
+        (404, "notFound", NotFoundError),
+        (405, "methodNotAllowed", ApiError),
+        (507, "insufficientStorage", InsufficientStorageError),
+        (500, "internal", ApiError),
+    ],
+)
+def test_the_errors_of_a_deletion_are_mapped_as_for_every_route(
+    status: int, code: str, error: type[ApiError]
+) -> None:
+    with pytest.raises(error) as caught:
+        read_answer(delete_mqtt_tls_ca(), status, {}, _error(code))
+
+    assert caught.value.status == status
+
+
+def test_a_507_of_a_deletion_is_no_not_persisted_error() -> None:
+    with pytest.raises(InsufficientStorageError) as caught:
+        read_answer(
+            delete_mqtt_tls_ca(), 507, {}, _error("insufficientStorage", "not saved")
+        )
+
+    assert not isinstance(caught.value, NotPersistedError)
