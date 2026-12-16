@@ -293,6 +293,11 @@ Each needs the clock named in brackets, and a person who looks at it.
   settings and its data, the values that scripts share, its sounds and removing
   it (both). The hardware transport refuses every script request, so no hardware
   test does any of it, and nothing was played.
+- The API keys of the scripts (`secrets.list`, `secrets.get`, `secrets.set` and
+  `secrets.delete`), with a real service and a key that a person types in. The
+  hardware transport refuses every request to `/api/v1/secrets`, so no hardware
+  test does any of it. The steps 33 to 41 of `docs/manual-checks.md` are run by
+  hand, and nothing was seen on a TC002.
 
 Write the results into the sections of the TC001 and the TC002 in
 `docs/platforms.md`.

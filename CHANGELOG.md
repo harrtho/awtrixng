@@ -498,54 +498,54 @@ All notable changes to this package are listed here. The format follows
   `help`, `is_set` (sent as `set`) and `hosts`. `SecretStatus` holds the keys of
   one script, or `invalid`, the reason why its lines cannot be used. All five
   fields of a `SecretKeyStatus` are required and the types are strict, and an
-  answer with neither `keys` nor `invalid` fails as a whole. The clock never returns a value, an
-  unknown key that names a secret or a value is kept with a mask, and an error of
-  the validation shows no value.
-- `secrets.list()` on both clients reads the names of the scripts that declare an
-  `@secret` line as a `list[str]`, in the order of the clock, which is not sorted.
-  A script whose lines cannot be used is listed as well. The clock must report the
-  capability flag `secret`, and no platform is named: `UnsupportedFeatureError` is
-  raised before the request is sent without the flag. On `awtrix-linux` the flag
-  was true while scripting was on and absent after a restart with scripting off,
-  when the route answered 404 with the message `unknown route`. The answer carried
-  `Cache-Control: no-store` and never a key or a value. The answer on a TC002 was
-  not seen.
+  answer with neither `keys` nor `invalid` fails as a whole. The clock never
+  returns a value, an unknown key that names a secret or a value is kept with a
+  mask, and an error of the validation shows no value.
+- `secrets.list()` on both clients reads the names of the scripts that declare
+  an `@secret` line as a `list[str]`, in the order of the clock, which is not
+  sorted. A script whose lines cannot be used is listed as well. The clock must
+  report the capability flag `secret`, and no platform is named:
+  `UnsupportedFeatureError` is raised before the request is sent without the
+  flag. On `awtrix-linux` the flag was true while scripting was on and absent
+  after a restart with scripting off, when the route answered 404 with the
+  message `unknown route`. The answer carried `Cache-Control: no-store` and
+  never a key or a value. The answer on a TC002 was not seen.
 - The hardware transport always refuses every request to a path that starts with
   `/api/v1/secrets`, with every option. No hardware test reads or changes an API
   key. The sentence about the hardware tests in the README, in
   `docs/platforms.md` and in `docs/releasing.md` names the API keys, and a test
   keeps it on the three pages.
 - `secrets.get(name)` on both clients reads the API keys of one script as a
-  `SecretStatus`. `name` follows the rule of the name of an app, and `ValueError`
-  is raised for any other name before anything is sent, with a message that never
-  holds the name, except one of the four reserved words. It needs the same flag as
-  `secrets.list()`. On `awtrix-linux` the keys came in the order of the lines,
-  with `label` and `help` empty where the line gave none and `hosts` sorted and
-  without a repeated host; a line that could not be used was answered with 200 and
-  `invalid`, with the reason and without `keys`; a script without an `@secret`
-  line, a name that no script has and a name with a dot were answered with 404,
-  the code `notFound` and the message `no @secret line`, which is raised as
-  `NotFoundError`. A `NotFoundError` makes the next call read the capabilities
-  again. No value was part of an answer.
-- `secrets.delete(name, key)` on both clients erases the value of one API key of a
-  script and returns nothing. `name` follows the rule of the name of an app and
-  `key` is 1 to 24 ASCII letters, digits or underscores that do not begin with a
-  digit, and `ValueError` is raised for any other input before anything is sent,
-  with a message that holds neither the name nor the key. By the upstream
-  description it is the same as saving the empty value, and it answers
+  `SecretStatus`. `name` follows the rule of the name of an app, and
+  `ValueError` is raised for any other name before anything is sent, with a
+  message that never holds the name, except one of the four reserved words. It
+  needs the same flag as `secrets.list()`. On `awtrix-linux` the keys came in
+  the order of the lines, with `label` and `help` empty where the line gave none
+  and `hosts` sorted and without a repeated host; a line that could not be used
+  was answered with 200 and `invalid`, with the reason and without `keys`; a
+  script without an `@secret` line, a name that no script has and a name with a
+  dot were answered with 404, the code `notFound` and the message
+  `no @secret line`, which is raised as `NotFoundError`. A `NotFoundError` makes
+  the next call read the capabilities again. No value was part of an answer.
+- `secrets.delete(name, key)` on both clients erases the value of one API key of
+  a script and returns nothing. `name` follows the rule of the name of an app
+  and `key` is 1 to 24 ASCII letters, digits or underscores that do not begin
+  with a digit, and `ValueError` is raised for any other input before anything
+  is sent, with a message that holds neither the name nor the key. By the
+  upstream description it is the same as saving the empty value, and it answers
   `{"ok": true}` also for a key without a value, so that it can be repeated. The
   route acts like the web UI, so the call needs `allow_web_ui_routes=True` and
   raises `WebUiRoutesDisabledError` before anything is sent, also before the
   capabilities are read; the marker header is `X-Awtrix-Secret`. No confirmation
-  is asked for, and the docstring and the README say that an erased key has to be
-  typed in again. On `awtrix-linux` a key with a value was erased, a repeat was
-  answered with 200, and a key that the script does not declare with 422
+  is asked for, and the docstring and the README say that an erased key has to
+  be typed in again. On `awtrix-linux` a key with a value was erased, a repeat
+  was answered with 200, and a key that the script does not declare with 422
   (`InvalidValueError`) and the message `unknown key`, as were keys of 25
   characters, with a leading digit and with a dot when they were sent by hand,
   which the library refuses first. A name without a line was answered with 404
-  before the headers were checked. Without the header, with another value than `1` or without the
-  `Origin` header the answer was 403 with the code `forbiddenOrigin`
-  (`ForbiddenError`).
+  before the headers were checked. Without the header, with another value than
+  `1` or without the `Origin` header the answer was 403 with the code
+  `forbiddenOrigin` (`ForbiddenError`).
 - `secrets.set(name, values)` on both clients saves the values of API keys of a
   script and returns nothing. `values` is a mapping that is not empty, from the
   names of keys to a `str` or a `SecretStr`; the body is the compact JSON object
@@ -578,8 +578,19 @@ All notable changes to this package are listed here. The format follows
   value, a new label or help kept it, and the value was there after a restart of
   the program. Nothing was seen on a TC002.
 - The rows of the four routes in the table of routes of `docs/platforms.md`, and
-  the rows of the names, of the key, of the values, of the size and of the option
-  in the table under Inputs that the library refuses in the README.
+  the rows of the names, of the key, of the values, of the size and of the
+  option in the table under Inputs that the library refuses in the README.
+- The section API keys (experimental) in the README, with the flow from the list
+  to the keys that are saved and erased, the warnings that the values are
+  secrets that are typed in by a person, that the clock never returns one and
+  that `allow_web_ui_routes=True` is needed, the `hosts` rule, and the finding
+  that a plain `awtrix-linux` container could not save a value (422
+  `storage failed`) while one with a writable data folder could. The notes of
+  the probe in `docs/platforms.md` separate what was seen on `awtrix-linux` from
+  the upstream description, and the sentence about the hardware tests in the
+  README, in `docs/platforms.md` and in `docs/releasing.md` names the routes.
+  By-hand steps for a TC002 and a real service, with a value that a person types
+  in, are in `docs/manual-checks.md`. Nothing was seen on a TC002.
 
 ### Changed
 

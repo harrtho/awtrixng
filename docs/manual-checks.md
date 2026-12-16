@@ -301,6 +301,60 @@ a TC002.
     secret is removed with `oauth.set_client(name, clear_secret=True)`. Revoke the
     access at the provider if the account is used for anything else.
 
+## API keys
+
+**These steps are run by hand on a TC002, never by an agent, a test or a CI job,
+and never with `pytest --hardware`.** They need an account and an API key at a
+real service of the person who runs them, which is the only reason that they are
+not part of an automatic check. The hardware transport refuses every request to
+a path that starts with `/api/v1/secrets`, with every option, and every request
+that has an `Origin` header or a header that starts with `x-awtrix-`. The steps
+therefore use an ordinary `AwtrixClient` made with `allow_web_ui_routes=True` in
+a session of Python, outside `tests/hardware`.
+
+**The value of the key is typed in by the person who owns it, at a prompt such
+as `getpass.getpass()`.** It is never pasted into notes, tickets, a chat or a
+file, never entered by an agent, and never printed or logged. The clock never
+returns a value, so no step reads one back.
+
+What is expected comes from the upstream description, except where the page
+[platforms.md](platforms.md) names `awtrix-linux`. A plain `awtrix-linux`
+container could not save a value (422 `storage failed`), and nothing was seen on
+a TC002.
+
+33. The flag check. Note whether `device.capabilities()` reports `secret` as
+    `True`. By the upstream description it is true only while scripting is on. If
+    it is not, the library raises `UnsupportedFeatureError` for the steps below,
+    and they are not run.
+34. Install a script with an `@secret` line whose `hosts` names the host of the
+    real service, with `scripts.install`, and note the answer. Then
+    `secrets.list()` and `secrets.get(name)`. Note whether the script is listed,
+    and whether the key is shown with its label, its help text and its hosts, and
+    with `is_set` false. A script without such a line is answered with 404, and
+    one whose line cannot be used is answered with `invalid` and no keys.
+35. `secrets.set(name, {"key": value})`, with the value typed in by a person.
+    Note the answer, which has no content, and that nothing was shown or logged.
+36. `secrets.get(name)` again. Note whether `is_set` is true and whether no part
+    of the answer holds the value.
+37. Let the script call the real service. Note whether the call is accepted with
+    the key. By the upstream description a script is given a key only for
+    requests to the hosts of its line, so note also that a request of the script
+    to another host is sent without it.
+38. Install the script again with a different `hosts=`. By the upstream
+    description the key is erased, which was seen on `awtrix-linux`. Note whether
+    `secrets.get(name)` shows `is_set` as false, and type the value in again for
+    the next steps. A new label or help text is expected to keep the key.
+39. `secrets.set(name, {"key": ""})`, then `secrets.get(name)`. Note whether
+    `is_set` is false. Type the value in again, and call
+    `secrets.delete(name, "key")` twice. Note that both calls are answered, that
+    `is_set` is false afterwards, and that a key that the script does not declare
+    is answered with 422.
+40. Type the value in once more, restart the clock, and call `secrets.get(name)`.
+    Note whether `is_set` is still true. This was seen on `awtrix-linux` with a
+    writable data folder, and not on a TC002.
+41. Remove the script and erase the key with `secrets.delete`. Revoke the key at
+    the service if it was made for these steps only.
+
 ## Web UI routes
 
 The routes of the voice assistant exist on a TC002 only by the upstream description.
@@ -311,8 +365,9 @@ with `x-awtrix-`, with every option, and no file under `tests/hardware` passes
 `allow_web_ui_routes`. A check of these routes therefore uses an ordinary
 `AwtrixClient` with `allow_web_ui_routes=True` in a session of Python, outside
 `tests/hardware`. The steps of the sign-in of scripts are written under Script
-sign-in above. No step for the voice assistant is written here yet, and no manual
-hardware test of these routes has been run.
+sign-in above, and those of the API keys of scripts under API keys. No step for
+the voice assistant is written here yet, and no manual hardware test of these
+routes has been run.
 
 ## Writing the results down
 

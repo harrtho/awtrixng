@@ -3469,6 +3469,90 @@ restart of the program was not observed. Nothing was seen on a TC002, and a real
 provider and a real code were never used. The hardware transport refuses every
 request to a path that starts with `/api/v1/oauth`, with every option.
 
+### API keys (experimental)
+
+**EXPERIMENTAL.** A script can declare the API keys that it needs with `@secret`
+lines, for example `# @secret api_key label="API key" hosts=api.example.com`. A
+key has a name, a label and a help text for the person who types it in, and the
+`hosts` that it may be sent to. The value is saved on the clock and is used by
+the script. `secrets.list()` names the scripts that declare keys,
+`secrets.get(name)` describes the keys of one script, `secrets.set(name, values)`
+saves values and `secrets.delete(name, key)` erases one. The routes and their
+answers follow the upstream description, were seen on `awtrix-linux` only, were
+not seen on a TC002, and may still change.
+
+**The values are secrets, and the clock never returns one.** On `awtrix-linux`
+no route returned a value, and neither did the source of a script or the log of
+the program: `secrets.get` only says per key whether a value is saved
+(`is_set`). A value is typed in by a person, and a program that holds one has to
+keep it safe. Here a value is written to the body of the request and nowhere
+else: it is never part of an error, of `repr` or of a log record. `set` and
+`delete` act like the web page of the clock and need a client that was made with
+`allow_web_ui_routes=True`; without it `WebUiRoutesDisabledError` is raised
+before anything is sent. No confirmation is asked for, as the option is the
+decision. **An erased value cannot be brought back and has to be typed in
+again**, which is what `delete` and a value of `""` do.
+
+```python
+from getpass import getpass
+
+from awtrixng import AwtrixClient
+
+with AwtrixClient("awtrix.local", allow_web_ui_routes=True) as clock:
+    clock.secrets.list()  # ["my-script", ...]: the scripts with @secret lines
+    status = clock.secrets.get("my-script")  # SecretStatus
+    for key in status.keys:
+        key.key, key.label, key.help, key.hosts, key.is_set
+    status.invalid  # why the lines cannot be used, else None
+
+    # The person who owns the key types it in.
+    clock.secrets.set("my-script", {"api_key": getpass("API key: ")})
+
+    clock.secrets.set("my-script", {"api_key": ""})  # erases the key again
+    clock.secrets.delete("my-script", "api_key")  # the same, can be repeated
+```
+
+How the keys behave:
+
+- `values` of `set` maps the names of keys to a `str` or a `SecretStr`. A key that
+  is not named keeps its value, and a key that the script does not declare is
+  answered with 422 (`InvalidValueError`). The clock saves nothing if it refuses
+  any key or value of a request.
+- A key is 1 to 24 ASCII letters, digits or underscores and does not begin with a
+  digit. A value is text of at most 512 bytes as UTF-8 without a control
+  character (below U+0020, or U+007F). The body has at most 16384 bytes by the
+  upstream description. Anything else raises `ValueError` or
+  `PayloadTooLargeError` before the request is sent, with a message that names
+  the argument and never a name, a key or a value.
+- The `hosts` rule. By the upstream description a script is given a key only for
+  requests to the hosts of its line, 1 to 8 of them. A changed `hosts=`, a
+  renamed or removed key line and a mistake in any `@secret` line of the script
+  erase its keys, and a new label or help text keeps them. This was seen on
+  `awtrix-linux`, where a changed `hosts=`, a renamed key and a line that was not
+  valid each left the key without a value, and a new label or help text kept it.
+- While the lines of a script cannot be used, `get` answers with `invalid` and no
+  `keys`, and `set` and `delete` are answered with 422 and the reason. A script
+  without an `@secret` line, and a name that no script has, are answered with 404
+  (`NotFoundError`), which makes the next call read the capabilities again.
+- By the upstream description the keys are not part of a backup of the clock.
+
+The clock must report the capability flag `secret`, otherwise
+`UnsupportedFeatureError` is raised before the request is sent, and no platform
+is named. By the upstream description the flag is true only while scripting is on.
+
+A plain `awtrix-linux` container reported `secret` as true while scripting was
+on, and no such flag after a restart with scripting off, when every route was
+answered with 404. It answered the list and the read with 200 and
+`Cache-Control: no-store`. **Such a container could not save a value, however:
+every valid `set` was answered with 422 and the message `storage failed`**,
+which by the upstream source is because the private store of the program lies
+beside the data folder, which was not writable. A container that was started
+with a data folder below a folder that the program could write to saved the
+values, and a saved value was still there after a restart of the program.
+Nothing was seen on a TC002, and no real key and no real host was used. The
+hardware transport refuses every request to a path that starts with
+`/api/v1/secrets`, with every option.
+
 ### Waiting until the clock is online
 
 `device.wait_until_online()` polls `GET /version` until the clock answers, and

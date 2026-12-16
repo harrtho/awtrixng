@@ -3232,6 +3232,91 @@ codes were used, and no real provider and no real code was ever sent.
   `pending` and `signedIn`, and the answers 401 and 403 of a clock in the setup
   mode. The hardware tests never send any of the routes.
 
+#### API keys
+
+Seen on `awtrix-linux` 1.3.0 in containers of their own, one plain and one with
+a data folder below a folder that the program could write to, and checked by
+`tests/integration/test_secrets.py`. Nothing here was seen on a TC001, an ESP32
+or a TC002. The routes F94 to F97 follow the upstream description, and the
+library sends them only to a clock that reports the capability flag `secret`,
+without naming a platform. Only hosts that end in `.invalid` and made up scripts
+and values were used, and no real key and no real host was ever sent.
+
+- Capabilities. With scripting on, a plain container reported `secret` as true.
+  After a restart with scripting off the flag was absent, and every route below
+  was answered with 404 and the message `unknown route`.
+- The list was answered with 200, `Cache-Control: no-store` and
+  `{"apps": [...]}`. It held every script with an `@secret` line, also those whose
+  lines could not be used, in an order of the clock's own that was not sorted. A
+  trailing slash was taken for the list.
+- A read of a script gave the keys in the order of the lines, with `label` and
+  `help` empty where the line gave none, `hosts` sorted and without a repeated
+  host, and `set` as false for a fresh script. A host with an underscore was not
+  refused. A line without hosts, with a bad key, with five lines, with a key that
+  was declared twice, with an unknown attribute, with a label of 200 characters
+  and with a quote that was not closed was answered with 200 and `invalid`, with
+  the text `@secret:` and one of `hosts needs 1-8 hosts`, `bad key`,
+  `at most 4 lines`, `key declared twice`, `unknown attribute`,
+  `label too long` and `unterminated quote`, and without `keys`.
+- Names and paths. A script without an `@secret` line, a name that no script
+  had, a name with a dot, one with a space and one of 33 characters were
+  answered with 404 and `no @secret line`, also on the paths with a key. A path
+  with a further segment and the name `a%2Fb` after a key were answered with 404
+  and `unknown route`. A `GET` of a key was answered with 405 and `allowed:
+  DELETE`, a `DELETE` of a script with 405 and `allowed: GET, PUT`, and the list
+  with 405 and `allowed: GET` for `POST`, `PUT`, `DELETE` and `PATCH`. `HEAD`
+  was answered with 405 and no body, and `OPTIONS` with 204.
+- Saving. **A plain container answered every valid save with 422, the code
+  `validationFailed` and the message `storage failed`** and saved nothing, which
+  by the upstream source is because the private store of the program lies beside
+  the data folder, which was not writable. A container that was started with
+  `--data /tmp/data` answered 200 and `{"ok": true}`, and the next read showed
+  `set` as true. The integration test starts such a container of its own. What
+  follows was seen on a container of that kind.
+- All or nothing. A request with a valid key and an undeclared key
+  (`unknown key`), with a valid key and a number (`values must be strings`) and
+  with a valid key and a value with a tab (`invalid value`) was answered with 422
+  and changed nothing. A key that was not named kept its value, and `""` erased a
+  key.
+- Limits. A value of 512 bytes and one of 256 characters of two bytes were
+  taken, and one of 513 bytes and one of 257 such characters were refused with
+  `value too long`, so that bytes are counted. A tab, a line break, U+001F and
+  U+007F were refused with `invalid value`, while non-ASCII characters and
+  spaces at the ends were taken. A number, `null`, `true` and a list were
+  refused with `values must be strings`. `{}` was taken. An undeclared key was
+  refused with `unknown key`, also one of a form that no key has. An empty body,
+  an array, a string, `null`, text that is no JSON and a body of 17027
+  characters were answered with 400, the code `invalidJson` and the message
+  `invalid JSON`; a body of about 15 000 characters was read as far as the check
+  of the keys.
+- Erasing. A `DELETE` of a key with a value erased it, and answered 200 also for
+  a key without a value, so that it could be repeated. A key that the script did
+  not declare, one of 25 characters, one with a leading digit and one with a dot
+  were refused with 422 and `unknown key`. An encoded slash in the key, a slash
+  after the key and a further segment were answered with 404 and `unknown
+  route`. A script whose lines could not be used was answered with 422 and the
+  reason of the line, for a save and an erase, also for `{}`.
+- Headers. Without the marker header `X-Awtrix-Secret`, without the `Origin`
+  header, with the marker `2` or `true`, and with a foreign `Origin`, a save and
+  an erase were answered with 403 and the code `forbiddenOrigin`. A read needed
+  neither header. A request to a script without a line, to an unknown name and
+  to a path with a further segment was answered with 404 before that.
+- Values. After a save, the list, the read, the list of the sign-ins, the list of
+  the apps, the system configuration, the capabilities, the log of the clock, the
+  source of the script and the log of the container did not hold the value.
+- Lifetime. A reinstall of the script with the same line, and one with a new label
+  and help text, kept the value. One with a changed `hosts=`, one with another
+  name of the key and one with a second line that was not valid left the key
+  without a value, and a script whose line was removed was answered with 404 and
+  `no @secret line`. The value was still there after the container was
+  restarted, with the data folder below a folder that could be written to.
+- Upstream description only, and not seen: the behaviour on a TC002, to which the
+  upstream pages limit the routes, the answers 401 and 403 of a clock in the setup
+  mode, the skipping of the origin check while a login is set, `storage failed` on
+  a TC002, that a script is given a key only for requests to its hosts, and that
+  the keys are not part of a backup. The hardware tests never send any of the
+  routes.
+
 ### Observed by hand
 
 No test checks the following.
