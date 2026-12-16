@@ -86,6 +86,66 @@ def test_host_becomes_the_start_of_urls(host: str, url: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("host", "port", "origin"),
+    [
+        ("awtrix", None, "http://awtrix"),
+        ("awtrix:80", None, "http://awtrix"),
+        ("awtrix", 80, "http://awtrix"),
+        ("awtrix.local:8080", None, "http://awtrix.local:8080"),
+        ("awtrix.local", 8080, "http://awtrix.local:8080"),
+        ("awtrix.local.", None, "http://awtrix.local."),
+        ("192.168.1.20", None, "http://192.168.1.20"),
+        ("192.168.1.20:81", None, "http://192.168.1.20:81"),
+        ("[::1]", None, "http://[::1]"),
+        ("[::1]", 80, "http://[::1]"),
+        ("[::1]:8080", None, "http://[::1]:8080"),
+        ("http://[2001:db8::1]", 8080, "http://[2001:db8::1]:8080"),
+        ("AwTrix.LOCAL", None, "http://awtrix.local"),
+        ("HTTP://AwTrix.LOCAL:8080", None, "http://awtrix.local:8080"),
+        ("uhr-küche.local", None, "http://xn--uhr-kche-b6a.local"),
+        ("uhr-küche.local:8080", None, "http://xn--uhr-kche-b6a.local:8080"),
+        ("[fe80::1%en0]", None, "http://[fe80::1%en0]"),
+    ],
+)
+def test_origin_is_the_address_of_the_clock(
+    host: str, port: int | None, origin: str
+) -> None:
+    assert _config_with(port=port, host=host).origin == origin
+
+
+@pytest.mark.parametrize(
+    ("host", "port"),
+    [
+        ("awtrix", None),
+        ("awtrix:8080", None),
+        ("192.168.1.20", 80),
+        ("[::1]", None),
+        ("[::1]:8080", None),
+        ("[fe80::1%en0]:81", None),
+        ("AwTrix.LOCAL", None),
+        ("uhr-küche.local", 8080),
+    ],
+)
+def test_origin_equals_the_host_header_httpx_sends(host: str, port: int | None) -> None:
+    config = _config_with(host=host, port=port)
+
+    request = httpx.Client().build_request("GET", config.base_url + "/a")
+
+    assert config.origin == "http://" + request.headers["Host"]
+
+
+@pytest.mark.parametrize(
+    ("host", "port"), [("awtrix", None), ("[::1]:8080", None), ("awtrix", 81)]
+)
+def test_origin_has_no_path_and_no_trailing_slash(host: str, port: int | None) -> None:
+    origin = _config_with(host=host, port=port).origin
+
+    assert httpx.URL(origin).path == "/"
+    assert not origin.endswith("/")
+    assert origin.startswith("http://")
+
+
+@pytest.mark.parametrize(
     ("host", "url"),
     [
         ("awtrix.local", "http://awtrix.local:8080"),
@@ -223,7 +283,8 @@ def _config_with(**arguments: Any) -> ClientConfig:
         "max_retries": 3,
         "allow_web_ui_routes": False,
     }
-    return client_config("clock.invalid", **{**defaults, **arguments})
+    options = {**defaults, **arguments}
+    return client_config(options.pop("host", "clock.invalid"), **options)
 
 
 @pytest.mark.parametrize("name", ["timeout", "upload_timeout"])

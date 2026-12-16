@@ -57,6 +57,9 @@ class ClientConfig:
     """What a client was created with, checked and ready for use."""
 
     base_url: str
+    # What a browser on the page of the clock would send as Origin. It equals
+    # the Host header of httpx for ``base_url``, which has no path and no https.
+    origin: str
     auth: httpx.BasicAuth | None
     timeout: float
     upload_timeout: float
@@ -111,6 +114,12 @@ def base_url(host: str, port: int | None = None) -> str:
         if parsed.host:
             return url
     raise ValueError(_INVALID_HOST)
+
+
+def _origin(url: str) -> str:
+    # The netloc is what httpx sends as Host: lower case, punycode, brackets
+    # around IPv6 and no port when it is 80.
+    return "http://" + httpx.URL(url).netloc.decode("ascii")
 
 
 def _http_auth(credentials: BasicAuth) -> httpx.BasicAuth:
@@ -179,8 +188,10 @@ def client_config(
     _check_timeout("timeout", timeout)
     _check_timeout("upload_timeout", upload_timeout)
     _check_max_retries(max_retries)
+    url = base_url(host, port)
     return ClientConfig(
-        base_url=base_url(host, port),
+        base_url=url,
+        origin=_origin(url),
         auth=_client_auth(username, password),
         timeout=timeout,
         upload_timeout=upload_timeout,
