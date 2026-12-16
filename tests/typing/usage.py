@@ -63,6 +63,8 @@ from awtrixng import (
     Mp3Name,
     MqttTlsState,
     Notification,
+    OAuthList,
+    OAuthStatus,
     PaletteStop,
     PaletteValue,
     Payload,
@@ -1604,6 +1606,25 @@ async def remove_the_uploaded_speech_voice_of_the_async_clock(
     voice = await clock.speech.delete_voice()
     assert_type(voice, SpeechVoice)
     return voice
+
+
+def read_a_sign_in(status: OAuthStatus) -> OAuthStatus:
+    assert_type(status.name, str)
+    assert_type(status.provider, str)
+    assert_type(status.scope, str)
+    assert_type(status.pkce, bool)
+    assert_type(status.client_id, str)
+    assert_type(status.client_secret_set, bool)
+    assert_type(status.state, str)
+    assert_type(status.error, str | None)
+    assert_type(status.invalid, str | None)
+    return status
+
+
+def read_the_sign_ins(listed: OAuthList) -> list[OAuthStatus]:
+    assert_type(listed.redirect_uri, str)
+    assert_type(listed.apps, list[OAuthStatus])
+    return listed.apps
 
 
 def read_the_activation(clock: AwtrixClient) -> Activation:

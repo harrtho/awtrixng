@@ -142,6 +142,7 @@ from awtrixng.models.logs import LogPage
 from awtrixng.models.mqtt_tls import MqttTlsState
 from awtrixng.models.names import AppName, MelodyName, Mp3Name
 from awtrixng.models.notification import Notification
+from awtrixng.models.oauth import OAuthList, OAuthStatus
 from awtrixng.models.palette import PaletteStop, PaletteValue
 from awtrixng.models.payload import Payload
 from awtrixng.models.pushed_app import LifetimeExpiry, PushedApp
@@ -306,6 +307,8 @@ __all__ = [
     "NotPersistedError",
     "Notification",
     "NotificationsResource",
+    "OAuthList",
+    "OAuthStatus",
     "OverlaySettings",
     "PaletteStop",
     "PaletteValue",
