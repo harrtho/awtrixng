@@ -48,6 +48,13 @@ _SUCCESS: Final = frozenset({200})
 # A slash, then visible ASCII characters without those that start a query or a
 # fragment.
 _PATH: Final = re.compile(r"/(?:(?![?#])[!-~])*")
+# The name of a marker header of the web UI: a header name that starts with
+# X-Awtrix- in any case and goes on with at least one character of a token. The
+# case is folded for ASCII only, as the Kelvin sign K (U+212A) and the long s
+# (U+017F) would otherwise match k and s, which are no letters of a header name.
+_MARKER: Final = re.compile(
+    r"x-awtrix-[!#$%&'*+.^_`|~0-9a-z-]+", re.IGNORECASE | re.ASCII
+)
 
 
 @dataclass(frozen=True)
@@ -126,7 +133,9 @@ class Operation(Generic[_T_co]):
     # Used instead of the timeout of the client, in seconds. Without it, a request
     # with ``files`` uses the upload timeout of the client.
     timeout: float | None = None
-    # The header of the web UI that the route needs, if it needs one.
+    # The header of the web UI that the route needs, if it needs one. It is the
+    # marker of the route and starts with X-Awtrix-, so it can be neither Origin
+    # nor a header that the transport sets.
     web_ui_header: str | None = None
 
     def __post_init__(self) -> None:
@@ -153,6 +162,14 @@ class Operation(Generic[_T_co]):
             type(self.body_limit) is not int or self.body_limit <= 0
         ):
             raise ValueError("a body limit must be a BodyLimit or a positive int")
+        # The name is not shown, as the transport sends the marker with the value 1.
+        if self.web_ui_header is not None and (
+            type(self.web_ui_header) is not str
+            or _MARKER.fullmatch(self.web_ui_header) is None
+        ):
+            raise ValueError(
+                "a web UI header must be a header name that starts with X-Awtrix-"
+            )
 
 
 def require_confirmation(confirm: object, action: str) -> None:

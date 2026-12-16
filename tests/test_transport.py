@@ -513,7 +513,11 @@ def test_query_that_cannot_be_encoded_is_not_shown(
 
 def _web_ui_operation(**options: Any) -> Operation[None]:
     return Operation(
-        method="POST", path="/a", parse=parse_ok, web_ui_header="X-Header", **options
+        method="POST",
+        path="/a",
+        parse=parse_ok,
+        web_ui_header="X-Awtrix-Header",
+        **options,
     )
 
 
@@ -539,7 +543,7 @@ def test_refusal_shows_neither_the_host_nor_the_operation() -> None:
         path="/api/v1/hunter2",
         parse=parse_ok,
         query={"key": "hunter2"},
-        web_ui_header="X-Hunter2",
+        web_ui_header="X-Awtrix-Hunter2",
         headers={"X-Other": "hunter2"},
     )
 
@@ -560,7 +564,7 @@ def test_web_ui_operation_sends_the_marker_and_the_origin() -> None:
 
     assert arguments["headers"] == {
         "X-Other": "a",
-        "X-Header": "1",
+        "X-Awtrix-Header": "1",
         "Origin": "http://clock.invalid:8080",
     }
 
@@ -582,10 +586,12 @@ def test_web_ui_operation_keeps_the_credentials() -> None:
     arguments = request_arguments(config, _web_ui_operation())
 
     assert arguments["auth"] is config.auth
-    assert set(arguments["headers"]) == {"X-Header", "Origin"}
+    assert set(arguments["headers"]) == {"X-Awtrix-Header", "Origin"}
 
 
-@pytest.mark.parametrize("name", ["Origin", "origin", "ORIGIN", "x-header", "X-HEADER"])
+@pytest.mark.parametrize(
+    "name", ["Origin", "origin", "ORIGIN", "x-awtrix-header", "X-AWTRIX-HEADER"]
+)
 def test_headers_of_the_operation_must_not_hold_the_web_ui_headers(name: str) -> None:
     config = _config_with(allow_web_ui_routes=True)
     operation = _web_ui_operation(headers={name: "hunter2"})
@@ -601,7 +607,10 @@ def test_headers_of_the_operation_must_not_hold_the_web_ui_headers(name: str) ->
 @pytest.mark.parametrize("name", ["Origin", "origin", "ORIGIN"])
 def test_the_marker_header_must_not_be_the_origin(name: str) -> None:
     config = _config_with(allow_web_ui_routes=True)
-    operation = Operation(method="POST", path="/a", parse=parse_ok, web_ui_header=name)
+    operation = Operation(method="POST", path="/a", parse=parse_ok)
+    # An operation cannot be built with it, so the check of the transport is
+    # reached only by an operation that was changed after its construction.
+    object.__setattr__(operation, "web_ui_header", name)
 
     with pytest.raises(ValueError, match="must not be Origin") as caught:
         request_arguments(config, operation)

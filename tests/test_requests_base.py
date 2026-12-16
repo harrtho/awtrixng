@@ -70,6 +70,58 @@ def test_operation_defaults() -> None:
     assert operation.web_ui_header is None
 
 
+@pytest.mark.parametrize(
+    "name",
+    ["X-Awtrix-Voice", "x-awtrix-voice", "X-AWTRIX-A.b_c", "x-awtrix-K", "X-AWTRIX-s"],
+)
+def test_operation_takes_an_awtrix_marker_header(name: str) -> None:
+    operation = Operation(method="POST", path="/a", parse=parse_ok, web_ui_header=name)
+
+    assert operation.web_ui_header == name
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Origin",
+        "origin",
+        "X-Header",
+        "X-Awtrix",
+        "X-Awtrix-",
+        "Y-Awtrix-Voice",
+        " X-Awtrix-Voice",
+        "X-Awtrix-Voice ",
+        "X-Awtrix-Voice\n",
+        "X-Awtrix-Vo:ice",
+        "X-Awtrix-Vo ice",
+        "X-Awtrix-Vöice",
+        "x-awtrix-\u212a",
+        "x-awtrix-\u017f",
+        "X-Awtrix-Voice\u212a",
+        "X-Awtr\u0131x-Voice",
+        "",
+        b"X-Awtrix-Voice",
+        1,
+    ],
+)
+def test_operation_refuses_a_marker_header_that_is_not_an_awtrix_header(
+    name: Any,
+) -> None:
+    with pytest.raises(ValueError, match="must be a header name") as caught:
+        Operation(method="POST", path="/a", parse=parse_ok, web_ui_header=name)
+
+    assert type(caught.value) is ValueError
+
+
+def test_refusal_of_a_marker_header_does_not_show_its_name() -> None:
+    with pytest.raises(ValueError, match="must be a header name") as caught:
+        Operation(
+            method="POST", path="/a", parse=parse_ok, web_ui_header="X-Hunter2-Voice"
+        )
+
+    assert "hunter2" not in str(caught.value).lower()
+
+
 def test_operation_repr_hides_what_can_hold_secrets() -> None:
     common: dict[str, Any] = {
         "method": "PUT",
