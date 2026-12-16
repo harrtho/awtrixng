@@ -106,6 +106,7 @@ a restart of its container:
 | F80 | `GET /api/v1/voice` | reads the settings of the voice assistant and whether it is ready; experimental; needs the flag `voice`, which a plain awtrix-linux container does not report and which answers 404 there; by the upstream description the route is not part of the routes that act like the web UI; not seen on a TC002, so that all of it is the upstream description; the hardware tests never send it |
 | F81 | `POST /api/v1/voice` | changes the settings of the voice assistant, with a body of at most 8192 bytes that holds only the fields that are set, and answers `{"ok": true}`; experimental; needs the flag `voice`, and the marker header `X-Awtrix-Voice` and an `Origin` header, which the client sends only with `allow_web_ui_routes=True`; a plain awtrix-linux container did not report the flag, and answered a request that was built by hand with 404; not seen on a TC002, so that all of it is the upstream description; the hardware tests never send it |
 | F82 | `POST /api/v1/voice/start` | starts the voice assistant as if the knob were held, by the upstream description: Home Assistant Voice, or the app that the setting `assistant` names; answers `{"ok": true}`, or 409 `voiceUnavailable` if nothing started; experimental; needs the flag `voice`, and the marker header `X-Awtrix-Voice` and an `Origin` header, which the client sends only with `allow_web_ui_routes=True`; a plain awtrix-linux container did not report the flag, and answered a request that was built by hand with 404; not seen on a TC002, so that all of it is the upstream description; the hardware tests never send it |
+| F83 | `GET /api/v1/speech/voice` | reads the voice pack that the clock speaks with: its name (`null` if there is none), language, version, size, whether it was uploaded and the largest pack that the clock takes; experimental; the platform must be `tc002`, and no flag is named, as the clock reports none; by the upstream description the route exists only on a clock with a speaker and answers 404 without one; a plain awtrix-linux container answered 404 with the code `notFound`; not seen on a TC002, so that all of it is the upstream description; the hardware tests never send it |
 
 - Round trip of a script, checked by
   `tests/integration/test_scripts_round_trip.py`. A script with two settings
@@ -3759,6 +3760,11 @@ No hardware test reads or changes the voice assistant: the hardware transport
 refuses every request to a path that starts with `/api/v1/voice` (F80 to F82) with
 every option, whatever its method, body or query. The routes of the voice
 assistant were not seen on a clock.
+
+No hardware test reads or changes the speech voice: the hardware transport
+refuses every request to a path that starts with `/api/v1/speech` (F83 to F85) with
+every option, whatever its method, body or query. The routes of the speech voice
+were not seen on a clock.
 
 What no hardware test does on a clock, as the hardware transport refuses it with
 every option:

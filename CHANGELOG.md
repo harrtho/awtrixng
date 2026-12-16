@@ -278,6 +278,29 @@ All notable changes to this package are listed here. The format follows
   section Voice assistant (experimental) in the README, and the rows of the table
   under Inputs that the library refuses.
 
+#### Speech voice (experimental)
+
+- `speech.voice()` on both clients reads the voice pack that the clock speaks with
+  and returns a `SpeechVoice`: `name` (`None` if the clock has none), `max_bytes`,
+  `language`, `version`, `size_bytes` and `uploaded`. `name` and `max_bytes` are
+  required and the types are strict; the other fields are `None` when the key is
+  missing, and nothing is filled in. An error of the validation shows no value.
+  The route and its answer follow the upstream description and may still change.
+- The platform of the clock must be `tc002` and no flag is asked for, as the clock
+  reports none: `UnsupportedFeatureError` is raised for `esp32`, `esp32s3` and
+  `linux` before the request is sent, and a platform that is not known sends the
+  request. By the upstream description the route exists only on a clock with a
+  speaker, and the clock answers 404 without one. A plain `awtrix-linux`
+  container, whose platform is `linux`, answered 404 with the code `notFound`,
+  and the calls raised `UnsupportedFeatureError` with only the capabilities
+  request sent. Nothing was seen on a TC001 or a TC002.
+- The hardware transport always refuses every request to a path that starts with
+  `/api/v1/speech`, with every option. No hardware test reads the voice. The
+  sentence about the hardware tests in the README, in `docs/platforms.md` and in
+  `docs/releasing.md` names the speech voice, and a test keeps it on the three
+  pages.
+- The row of the route in the table of routes of `docs/platforms.md`.
+
 ### Changed
 
 - A JSON or raw body of more than 2 MiB is sent to a clock of the platform `linux`

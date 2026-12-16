@@ -171,6 +171,7 @@ def test_the_system_is_decided_on_by_its_own_rule() -> None:
         "F72",
         "F77",
         "F80",
+        "F83",
     }
     assert "F65" not in REFUSED_FEATURES | REVERSIBLE_FEATURES
     assert "F67" not in REFUSED_FEATURES | REVERSIBLE_FEATURES

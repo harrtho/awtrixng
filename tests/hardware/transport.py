@@ -316,6 +316,8 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # acts like the web UI: it is refused with every option, whatever its method, body or
 # query, by the same rule. F82 starts the assistant, as if the knob were held, which can
 # open the microphone and play sound: it is refused in the same way.
+# F83 reads the speech voice of the clock: it is refused by the rule for the speech
+# voice, with every option, and is in neither of the two sets.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
@@ -362,7 +364,20 @@ REFUSED_FEATURES: Final = frozenset(
 # refused with every option by a rule of its own, and no route of them is let
 # through the table of the routes that are read.
 NEVER_READ_FEATURES: Final = frozenset(
-    {"F08", "F56", "F58", "F60", "F64", "F65", "F67", "F70", "F72", "F77", "F80"}
+    {
+        "F08",
+        "F56",
+        "F58",
+        "F60",
+        "F64",
+        "F65",
+        "F67",
+        "F70",
+        "F72",
+        "F77",
+        "F80",
+        "F83",
+    }
 )
 # Apps and notifications of the tests have this prefix, and no others may be
 # pushed, deleted or dismissed. The path is lower case when it is compared.

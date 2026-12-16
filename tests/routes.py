@@ -88,6 +88,7 @@ from awtrixng._requests.scripts import (
     upload_script_sound,
 )
 from awtrixng._requests.settings import get_settings, reset_settings, update_settings
+from awtrixng._requests.speech import get_speech_voice
 from awtrixng._requests.system import get_system, get_wifi_scan, update_system
 from awtrixng._requests.voice import get_voice, start_voice, update_voice
 from awtrixng.models.audio import RadioStation
@@ -428,6 +429,9 @@ ROUTES: Final = (
     # F82 starts the assistant, which can open the microphone and play sound. The
     # hardware transport refuses it with every option.
     Route("F82", "POST", "/api/v1/voice/start", start_voice),
+    # The hardware transport never reads the speech voice, and refuses every request
+    # to a path that starts with /api/v1/speech.
+    Route("F83", "GET", "/api/v1/speech/voice", get_speech_voice),
 )
 
 # The builders of the routes that act like the web UI of the clock, with the header

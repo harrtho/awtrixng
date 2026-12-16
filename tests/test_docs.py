@@ -59,6 +59,7 @@ from awtrixng import (
     SettingsResource,
     SettingsUpdate,
     Sound,
+    SpeechResource,
     TextFragment,
     VoiceResource,
     VoiceUpdate,
@@ -2040,6 +2041,7 @@ _RESOURCES = {
     "mqtt_tls": MqttTlsResource,
     "notifications": NotificationsResource,
     "settings": SettingsResource,
+    "speech": SpeechResource,
     "voice": VoiceResource,
 }
 

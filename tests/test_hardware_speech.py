@@ -6,8 +6,19 @@ Nothing here opens a socket.
 import httpx
 import pytest
 
+from awtrixng import AsyncAwtrixClient, AwtrixClient
+from tests.answers import TC002_CAPABILITIES
 from tests.hardware import transport
-from tests.hardware.transport import RefusedRequestError, check_request
+from tests.hardware.transport import (
+    NEVER_READ_FEATURES,
+    REFUSED_FEATURES,
+    REVERSIBLE_FEATURES,
+    RefusedRequestError,
+    SafeAsyncTransport,
+    SafeTransport,
+    check_request,
+)
+from tests.routes import ROUTES
 
 _HOST = "http://clock.invalid"
 _MARK = "MARKER-4172-sp"
@@ -48,6 +59,7 @@ _SPELLINGS = [
     "/api/v1/speech-2",
 ]
 _REASON = "the speech voice is never read or changed"
+_CAPABILITIES = "/api/v1/capabilities"
 
 
 def _check(
@@ -164,3 +176,68 @@ def test_the_speech_voice_is_refused_if_it_were_a_route_that_changes(
 def test_no_route_of_the_speech_voice_is_among_the_routes_that_are_read() -> None:
     for pattern in transport._READ_ROUTES:
         assert pattern.fullmatch("/api/v1/speech/voice") is None
+
+
+def test_the_read_is_decided_on_by_the_rule_of_the_speech_voice() -> None:
+    assert "F83" in NEVER_READ_FEATURES
+    assert "F83" not in REFUSED_FEATURES | REVERSIBLE_FEATURES
+    assert "F83" not in {feature for _, _, feature in transport._WRITE_ROUTES}
+
+
+def test_the_read_is_one_route_of_the_table() -> None:
+    routes = [route for route in ROUTES if route.feature == "F83"]
+
+    assert [(route.method, route.path) for route in routes] == [
+        ("GET", "/api/v1/speech/voice")
+    ]
+
+
+class _OnlyCapabilities(httpx.BaseTransport, httpx.AsyncBaseTransport):
+    """Answers the capabilities and fails the test for any other request."""
+
+    def __init__(self) -> None:
+        self.paths: list[str] = []
+
+    def _answer(self, request: httpx.Request) -> httpx.Response:
+        self.paths.append(request.url.path)
+        if request.url.path != _CAPABILITIES:
+            raise AssertionError("a refused request reached the transport")
+        return httpx.Response(200, json=TC002_CAPABILITIES)
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        return self._answer(request)
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        return self._answer(request)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_speech_voice_call_reaches_the_transport_below(writes: bool) -> None:
+    inner = _OnlyCapabilities()
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(inner, writes=writes)
+        ) as client,
+        pytest.raises(RefusedRequestError, match=_REASON) as error,
+    ):
+        client.speech.voice()
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "/" not in str(error.value)
+    assert "?" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_speech_voice_call_reaches_the_transport_with_the_async_client(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    async with AsyncAwtrixClient(
+        "clock.invalid", transport=SafeAsyncTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_REASON) as error:
+            await client.speech.voice()
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "/" not in str(error.value)
+    assert "?" not in str(error.value)

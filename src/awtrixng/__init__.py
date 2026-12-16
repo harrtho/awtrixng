@@ -36,6 +36,7 @@ from awtrixng._resources.scripts import (
     ScriptsResource,
 )
 from awtrixng._resources.settings import AsyncSettingsResource, SettingsResource
+from awtrixng._resources.speech import AsyncSpeechResource, SpeechResource
 from awtrixng._resources.system import AsyncSystemResource, SystemResource
 from awtrixng._resources.voice import AsyncVoiceResource, VoiceResource
 from awtrixng.aio import AsyncAwtrixClient
@@ -206,6 +207,7 @@ __all__ = [
     "AsyncScriptSoundsResource",
     "AsyncScriptsResource",
     "AsyncSettingsResource",
+    "AsyncSpeechResource",
     "AsyncSystemResource",
     "AsyncVoiceResource",
     "AudioCapabilities",
@@ -348,6 +350,7 @@ __all__ = [
     "Sound",
     "SoundInput",
     "SoundKind",
+    "SpeechResource",
     "SpeechVoice",
     "StoredFile",
     "SystemConfig",

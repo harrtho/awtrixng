@@ -93,6 +93,7 @@ from awtrixng import (
     SharedValue,
     Sound,
     SoundInput,
+    SpeechVoice,
     StoredFile,
     SystemConfig,
     SystemUpdate,
@@ -1548,6 +1549,28 @@ async def read_the_voice_assistant_of_the_async_clock(
     state = await clock.voice.state()
     assert_type(state, VoiceState)
     return state
+
+
+def read_the_speech_voice(clock: AwtrixClient) -> SpeechVoice:
+    voice = clock.speech.voice()
+    assert_type(voice, SpeechVoice)
+    assert_type(voice.name, str | None)
+    assert_type(voice.max_bytes, int)
+    assert_type(voice.size_bytes, int | None)
+    assert_type(voice.uploaded, bool | None)
+    return voice
+
+
+async def read_the_speech_voice_of_the_async_clock(
+    clock: AsyncAwtrixClient,
+) -> SpeechVoice:
+    voice = await clock.speech.voice()
+    assert_type(voice, SpeechVoice)
+    return voice
+
+
+def read_the_speech_voice_with_an_argument(clock: AwtrixClient) -> None:
+    clock.speech.voice(1)  # type: ignore[call-arg]
 
 
 def read_the_voice_assistant_with_an_argument(clock: AwtrixClient) -> None:
