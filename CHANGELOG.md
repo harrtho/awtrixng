@@ -195,8 +195,15 @@ All notable changes to this package are listed here. The format follows
 - The hardware transport always refuses every request to a path that starts with
   `/api/v1/mqtt`, with every option. No hardware test reads the state, uploads a
   certificate or deletes it.
-- The rows of the routes in the table of routes of `docs/platforms.md`, and the
-  rows of the table under Inputs that the library refuses.
+- The section MQTT TLS (experimental) in the README and in `docs/platforms.md`,
+  with what was seen on `awtrix-linux` and what is the upstream description
+  only, a step in `docs/manual-checks.md` that reads the state of a TC002 by
+  hand, with the note that no CA is uploaded or deleted on a clock in use and
+  that no manual hardware test of either has been run, the rows of the routes in
+  the table of routes of `docs/platforms.md`, and the rows of the table under
+  Inputs that the library refuses. The sentence about the hardware tests in the
+  README, in `docs/platforms.md` and in `docs/releasing.md` names the MQTT
+  trust, and a test keeps it on the three pages.
 
 ### Changed
 

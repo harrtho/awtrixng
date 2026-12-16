@@ -2934,6 +2934,88 @@ every option.
   controller. They are as the upstream description says. Nothing of this was seen on
   a TC002.
 
+#### MQTT TLS
+
+EXPERIMENTAL. Seen on `awtrix-linux` 1.3.0 with checks in containers of their own,
+and checked by `tests/integration/test_mqtt_tls.py`. The output of the checks is not
+part of the repository, and the certificates of the tests are made for them, without
+a key in the repository. Nothing here was seen on a TC001, an ESP32 or a TC002, and
+no MQTT session with a broker was seen to succeed: the hardware transport refuses
+every request to a path that starts with `/api/v1/mqtt`, with every option.
+
+- Flags. The program reported `mqttTls` as true, also after its scripting was
+  switched off and the program was restarted. The three methods need `mqttTls`, and
+  no platform is named. This is the rule of the library. The upstream pages mark the
+  routes for the `tc002` only.
+- State. The answer was 200 with `application/json` and the keys `ca` and `pending`,
+  `{"ca":"public","pending":null}` without an upload, and a query made no
+  difference. `POST`, `PUT`, `DELETE` and `PATCH` were answered with 405 and
+  `allowed: GET`. `GET`, `POST` and `PATCH` on `/api/v1/mqtt/tls/ca` were answered
+  with 405 and `allowed: PUT, DELETE`. `OPTIONS` was answered with 204, and a path
+  with a slash at the end, one in another case and the prefix `/api/v1/mqtt` with
+  404 and the code `notFound`.
+- Login. With the login switched on, a request without a login and one with a wrong
+  login were answered with 401 and `WWW-Authenticate: Basic`, and the right login
+  with 200.
+- Upload. `PUT` of `{"certificate": "<PEM>"}` was answered with the new state
+  `"uploaded"`. A second upload replaced the first, and the state and the upload
+  were still there after the program was restarted. The upload was one file in the
+  data folder of the program, which a second upload replaced and a deletion
+  removed. A body with the key and further keys, and one without a content type,
+  were taken, `application/json; charset=utf-8` too.
+- Content that was taken: a bundle of two certificates, text before and after a
+  block, leading blank lines, no line end at the end, CRLF line ends, white space
+  after a marker, the labels `CERTIFICATE` and `X509 CERTIFICATE`, a certificate
+  that is no authority, an expired one, one that is not yet valid, a text with NUL
+  and a text of exactly 65536 bytes in UTF-8. A bundle whose first block was no
+  certificate was refused, and one whose second block was none was taken. A
+  private key that stood beside a certificate, before or after it, was taken and
+  stored, also one whose text was in lower case (`-----BEGIN private key-----`),
+  in mixed case or with the kind `rsa`, and a private key alone was refused, also
+  one in lower case.
+- Content that was refused with 422 and the field `certificate`, which left the
+  state and the stored file as they were: `expected a PEM string` for a missing
+  key, another key, `null`, a number, a boolean, an array, an object and an empty
+  text; `invalid certificate` for white space only, `hello`, a block of base64 that
+  is no certificate, an empty block, a body of line ends only, a block without its
+  end, a text on one line, spaces for line ends, the label `TRUSTED CERTIFICATE`, a
+  marker that did not start its line, text after the end marker on its line, markers
+  with different labels, a character in the body that is no base64, a marker that is
+  not followed by a line end, an end marker that does not start its line and CR line
+  ends; and `at most 65536 bytes` for 65537 bytes, a text of 2 MiB and a text of
+  65536 characters with multibyte characters, so that bytes are counted. White space
+  after a marker and in the body was not refused.
+- Transport. A body that is no JSON, a truncated one, an empty body and no body were
+  answered with 400 and the code `invalidJson`. The content types `text/plain` and
+  `application/x-www-form-urlencoded` were answered with 415 and the code
+  `unsupportedMediaType`. `DELETE` with a body ignored it.
+- Deletion. `DELETE` was answered with the state `"public"`, also a second one and
+  the one after a restart, and the stored file was gone.
+- Unusable. A stored file with garbage in it, and an empty one, gave `"uploaded"`
+  until the program was restarted and `"unusable"` after it. A deletion and an
+  upload both replaced it with `"public"` and `"uploaded"`.
+- Storage. With the data folder `tls` not writable, `PUT` and `DELETE` were answered
+  with 507, the code `insufficientStorage` and `not saved`, and the state stayed as it
+  was. With the file read-only and the folder writable, both were answered with 200.
+- System configuration. The keys `mqttTls` (the setting that makes the connection
+  use TLS) and `mqttTlsPin` were part of `GET /api/v1/system`. `mqttTlsPin` took 64
+  lower case hexadecimal digits and an empty text, and anything else was answered
+  with 422 and `expected 64 lowercase hex digits`. After an upload on a
+  clock with the defaults, both were still the defaults. With `mqttTls` set to
+  true and a pin set, an upload left both as they were.
+- Pending. With MQTT switched on and no server behind the host, `pending` stayed
+  `null`. A second container of the image that shared the network of the program,
+  with `openssl s_server` and a certificate that it had made, made the program show
+  the SHA-256 of that certificate as `pending`, as 64 lower case hexadecimal digits,
+  with `ca` still `"public"`. Setting that value as
+  `mqttTlsPin` made `pending` `null`, clearing the pin brought it back, and an
+  upload of that certificate, or of another CA, made it `null` again. After a
+  deletion of the CA it came back.
+- Not seen: the routes on a TC002, that the clock then trusts only the uploaded
+  authority for a broker that it connects to, a successful session with an uploaded
+  CA, 507 on a clock, and what a TC002 answers for a text that `awtrix-linux` took.
+  They are as the upstream description says.
+
 ### Observed by hand
 
 No test checks the following.
@@ -3606,6 +3688,11 @@ No hardware test reads or changes the gamepads: the hardware transport refuses
 every request to a path that starts with `/api/v1/gamepad` (F72 to F74) with
 every option, whatever its method, body or query. What is known about the
 gamepads was seen on `awtrix-linux` only, and without Bluetooth.
+
+No hardware test reads or changes the MQTT trust: the hardware transport refuses
+every request to a path that starts with `/api/v1/mqtt` (F77 to F79) with every
+option, whatever its method, body or query. What is known about it was seen on
+`awtrix-linux` only.
 
 What no hardware test does on a clock, as the hardware transport refuses it with
 every option:

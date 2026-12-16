@@ -2,9 +2,9 @@
 
 This page is a checklist for the owner of a TC001 and a TC002 who wants to run
 the read-only steps of the system configuration, the Wi-Fi scan, the log, the
-status of the script host and the discovery by hand, one reboot and, on a TC002,
-the steps of the gamepad that change the clock. It is not run by any test, agent
-or CI job.
+status of the script host, the MQTT trust and the discovery by hand, one reboot
+and, on a TC002, the steps of the gamepad that change the clock. It is not run by
+any test, agent or CI job.
 *Upstream* is the documentation of the firmware.
 
 Nothing on this page was seen on a TC001 or a TC002. What each step is expected
@@ -17,13 +17,16 @@ in [platforms.md](platforms.md).
 - No agent and no CI job runs any step of this page. A person runs each one, with
   the clock in sight.
 - The hardware transport of the hardware tests refuses the system configuration,
-  the Wi-Fi scan, the log, the script host, the gamepads and the device routes
-  with every option, and that is intended. These steps are run by hand with an
-  ordinary `AwtrixClient` in a session of Python, outside `tests/hardware` and
-  outside its guard, one clock at a time.
+  the Wi-Fi scan, the log, the script host, the gamepads, the MQTT trust and the
+  device routes with every option, and that is intended. These steps are run by
+  hand with an ordinary `AwtrixClient` in a session of Python, outside
+  `tests/hardware` and outside its guard, one clock at a time.
 - Never run a factory reset, a firmware upload, a restore or a change of the system
   configuration from automation. This page contains none of them. The steps of the
-  gamepad change the pairing of the clock and are run by hand only.
+  gamepad change the pairing of the clock and are run by hand only. The upload
+  and the deletion of the CA of the MQTT broker (`mqtt_tls.set_ca` and
+  `mqtt_tls.delete_ca`) are not run on a clock that is in use, and none is part of
+  this page.
 - The output of the system configuration, the scan, the log and the status of the
   script host is private. It can hold the names of networks, addresses, logins, the
   host of the MQTT broker, the address of the script host and the output of
@@ -140,6 +143,28 @@ afterwards. This is not part of the steps above, and no step restores a backup.
 
 A `device.sleep()` is not part of this page: a clock that sleeps cannot be reached
 over the network by the upstream description, and the sleep cannot be cancelled.
+
+## MQTT trust
+
+The read of the state is the only step. The hardware transport refuses every request
+to a path that starts with `/api/v1/mqtt`, with every option, so the step uses an
+ordinary `AwtrixClient` in a session of Python, outside `tests/hardware`. What is
+expected comes from the upstream description only: the routes are marked for the
+TC002, and nothing was seen on a TC002. The step needs a TC002 whose
+`device.capabilities()` reports `mqttTls`.
+
+13. `mqtt_tls.state()`. By the upstream description `ca` is `"public"` without an
+    upload, `"uploaded"` after one and `"unusable"` if the stored CA cannot be read,
+    and `pending` is `None` or the fingerprint of a broker that the clock refused.
+    Note the value of `ca` and whether `pending` was `None`, and nothing of a
+    fingerprint, as it identifies the broker.
+
+`mqtt_tls.set_ca()` and `mqtt_tls.delete_ca()` are never run on a clock that is in
+use. An upload replaces what the clock trusts for its MQTT broker, a wrong authority
+stops the MQTT connection until another one is uploaded or the CA is deleted, and the
+clock never returns what was uploaded, so the earlier state cannot be read back. No
+manual hardware test of either has been run, and no step on this page uploads or
+deletes a CA.
 
 ## Writing the results down
 

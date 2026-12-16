@@ -2961,6 +2961,129 @@ controller. A check by hand on a TC002 is in
 and the findings are in
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
+### MQTT TLS (experimental)
+
+**EXPERIMENTAL.** `mqtt_tls.state()` reads which authorities the clock trusts for
+its MQTT broker, `mqtt_tls.set_ca(pem)` makes the certificates of a PEM text the
+only ones it trusts, and `mqtt_tls.delete_ca()` removes them again. The routes and
+their answers follow the upstream description and may still change.
+
+```python
+from pathlib import Path
+
+from awtrixng import AwtrixClient, SystemUpdate
+
+with AwtrixClient("awtrix.local") as clock:
+    state = clock.mqtt_tls.state()  # MqttTlsState
+    state.ca  # "public", "uploaded" or "unusable"
+    state.pending  # the SHA-256 of a refused broker, or None
+    clock.mqtt_tls.set_ca(Path("broker-ca.pem").read_text())  # the new state
+    if state.pending:  # or trust the broker by its fingerprint
+        clock.system.update(SystemUpdate(mqtt_tls_pin=state.pending))
+    clock.mqtt_tls.delete_ca()  # back to the public authorities
+```
+
+`ca` is a plain text. `"public"` is the state without an upload, `"uploaded"` says
+that a CA was stored, and `"unusable"` that a stored CA cannot be read. `pending`
+is `None` or the fingerprint (64 lower case hexadecimal digits) of the certificate
+of a broker that the clock refused, because no authority vouched for it. It is the
+value that the key `mqttTlsPin` of the system configuration takes, which is
+`mqtt_tls_pin` of `SystemUpdate`, so that a broker can be trusted by its
+fingerprint instead of by an authority. Both keys are required, the types are
+strict, and an answer that cannot be read raises `InvalidResponseError` with a
+message that shows no value, as the fingerprint identifies the broker.
+
+By the upstream description an upload replaces the public authorities and a pinned
+fingerprint from the next attempt to connect on, without a restart, so that the
+clock trusts only the uploaded authority for the broker. Only the MQTT trust
+changes, the access by HTTP does not. A wrong authority stops the MQTT connection
+until another one is uploaded or `delete_ca()` is called. The clock never returns
+what was uploaded, so the library cannot undo an upload or a deletion, and the
+text of an earlier upload has to be kept by the caller. `set_ca` can be repeated
+with the same text. By the upstream description `delete_ca` also removes a stored
+CA that cannot be read, and without an upload the clock answers with the same
+state.
+
+All three methods need the capability flag `mqttTls`, with no platform named, and
+raise `UnsupportedFeatureError` before the request is sent without it. The
+upstream pages mark the routes for the TC002 only, and `awtrix-linux` reports the
+flag. A wrong login raises `AuthenticationError`, and a busy clock (`serviceBusy`)
+is asked again.
+
+The text of `set_ca` is sent as it is. It holds one or more certificates in PEM
+form: a line `-----BEGIN CERTIFICATE-----` (or `-----BEGIN X509 CERTIFICATE-----`),
+lines after it that hold base64 and white space only, with at least one character
+of base64, and a line `-----END CERTIFICATE-----` with the same label, both markers
+at the start of their line. Text before and after a block, a bundle and CRLF line
+ends are allowed. A private key is refused, which is every text that holds
+`PRIVATE KEY` in upper, lower or mixed case, because `awtrix-linux` took and
+stored a private key that stood beside a certificate, also one whose text was in
+lower case, and none should be sent to a clock. Whether a block is a certificate
+is left to the clock. `ValueError` is raised before anything is sent,
+and with a message that never shows the text, for a text that is no `str`, holds a
+lone surrogate, is empty or only white space, has more than 65536 bytes in UTF-8,
+holds a private key or holds no block. The text is never part of an exception, a
+log or the representation of a request. The errors of the clock are the usual
+ones: 422 (`InvalidValueError`, the field `certificate`) for a text that is no
+certificate for it, and 507 (`InsufficientStorageError`, not `NotPersistedError`)
+if the clock could not save the change, which then keeps the stored authority.
+
+Seen on `awtrix-linux` 1.3.0 in containers of their own, and checked by
+`tests/integration/test_mqtt_tls.py`:
+
+- The program reported `mqttTls`, also after its scripting was switched off. The
+  state was `{"ca": "public", "pending": null}` without an upload, and the query
+  made no difference. `POST`, `PUT`, `DELETE` and `PATCH` of the state were
+  answered with 405 and `allowed: GET`, `GET`, `POST` and `PATCH` of the CA with
+  405 and `allowed: PUT, DELETE`, and a slash at the end, another case and the
+  prefix `/api/v1/mqtt` with 404. A request without a login or with a wrong one was
+  answered with 401 when the login was on.
+- An upload was answered with the state `"uploaded"`, a second one replaced the
+  first, and the upload was still there after a restart. The program kept it in a
+  file of its data folder, which is replaced by an upload and removed by a
+  deletion, also a second one. A stored file that cannot be read gave `"unusable"`
+  after a restart, and an upload or a deletion made it `"uploaded"` or `"public"`.
+- A refused text left the state and the stored file as they were. 422 named the
+  field `certificate` with `expected a PEM string` for a missing key, a value that
+  is no text and an empty text, with `invalid certificate` for white space, a text
+  that is no certificate, a block on one line, spaces for line ends, the label
+  `TRUSTED CERTIFICATE`, an empty block, a body of line ends only, a character that
+  is no base64, a marker that did not start its line, markers with different labels
+  and a private key alone, and with `at most 65536 bytes` for a text of 65537 bytes,
+  which counts bytes and not characters. The text of 65536 bytes was taken.
+- A bundle, text before and after a block, CRLF line ends, white space after a
+  marker, the labels `CERTIFICATE` and `X509 CERTIFICATE`, a certificate that is no
+  authority, an expired one, one that is not yet valid and a text with NUL were
+  taken. A bundle whose first block was no certificate was refused with 422, and
+  one whose second block was none was taken. A private key that stood beside a
+  certificate was taken and stored, also one whose text was in lower case, which
+  is why the library refuses any.
+- 400 `invalidJson` for a body that is no JSON, 415 for the content types
+  `text/plain` and `application/x-www-form-urlencoded`, and 507 `not saved` for an
+  upload or a deletion when the folder could not be written. A body without a
+  content type was taken.
+- The system configuration took `mqttTlsPin` as 64 lower case hexadecimal digits
+  and answered 422 `expected 64 lowercase hex digits` for anything else. The flag
+  `mqttTls` of the system configuration is the setting of the connection, which is
+  another one than the capability flag.
+- A second container that shared the network of the program, with a TLS server of
+  its own certificate, made the program show the SHA-256 of that certificate as
+  `pending` once it was told to connect to it. `pending` went to `None` after the
+  fingerprint was set as the pin, came back after the pin was cleared, and went to
+  `None` after the certificate, or another CA, was uploaded. It came back after a
+  deletion of the CA. No successful MQTT session was seen.
+
+Not seen, and as the upstream description says: the routes on a TC002, that the
+clock then trusts only the uploaded authority for a broker that it connects to, a
+successful MQTT session with an uploaded CA, and what a clock answers for a text
+that `awtrix-linux` took. Nothing was seen on a TC001 or a TC002. The hardware
+transport refuses every request to a path that starts with `/api/v1/mqtt`, with
+every option, so no hardware test reads or changes the trust. A check by hand on a
+TC002 is in
+[`docs/manual-checks.md`](https://github.com/harrtho/awtrixng/blob/main/docs/manual-checks.md),
+and the findings are in
+[`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
+
 ### Waiting until the clock is online
 
 `device.wait_until_online()` polls `GET /version` until the clock answers, and
@@ -3358,6 +3481,11 @@ No hardware test reads or changes the gamepads: the hardware transport refuses
 every request to a path that starts with `/api/v1/gamepad` (F72 to F74) with
 every option, whatever its method, body or query. What is known about the
 gamepads was seen on `awtrix-linux` only, and without Bluetooth.
+
+No hardware test reads or changes the MQTT trust: the hardware transport refuses
+every request to a path that starts with `/api/v1/mqtt` (F77 to F79) with every
+option, whatever its method, body or query. What is known about it was seen on
+`awtrix-linux` only.
 
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.
