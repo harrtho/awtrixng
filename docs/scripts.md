@@ -188,8 +188,9 @@ and the dumps. The method is not available for a `tc002`, which raises
 `system.update` showed in `mode` and `host` at once on `awtrix-linux`, and in
 `link` after the next restart only. The values `"resolving"` and `"up"` and the
 offers were not seen. No hardware test reads the status: the transport of the
-hardware tests refuses the path. See [Script host](../README.md#script-host) and
-"Script host" in [platforms.md](platforms.md).
+hardware tests refuses the path. See
+[Script host](../README.md#script-host-experimental) and "Script host" in
+[platforms.md](platforms.md).
 
 ## Errors
 

@@ -15,7 +15,7 @@ apps.
 
 ## Status
 
-This is version 0.5.0, and it is alpha software. It reads the state
+This is version 0.6.0, and it is alpha software. It reads the state
 (`device.state`), the firmware version (`device.version`) and the capabilities
 of a clock, sets and clears its indicators (`indicators.set`,
 `indicators.clear`), sends and dismisses notifications (`notifications.send`,
@@ -62,31 +62,36 @@ clocks of a network by a UDP broadcast (`awtrixng.discovery.discover`) and by
 mDNS (`awtrixng.discovery.discover_mdns`, which needs the extra `awtrixng[mdns]`),
 and both have an asynchronous form.
 
-The status of the script host (`script_host.status`), the gamepads
-(`gamepad.state`, `gamepad.pair` and `gamepad.forget`) and the trust in the MQTT
-broker (`mqtt_tls.state`, `mqtt_tls.set_ca` and `mqtt_tls.delete_ca`) belong to
-the next version, and so do the state, the settings and the start of the voice
-assistant (`voice.state`, `voice.update` and `voice.start`) and the voice pack of
-the speech (`speech.voice`, `speech.upload_voice` and `speech.delete_voice`), the
-answer to the activation question (`activation.get` and `activation.set`), the
-sign-ins of scripts with an OAuth provider (`oauth.list`, `oauth.get`,
-`oauth.set_client`, `oauth.start`, `oauth.finish` and `oauth.sign_out`) and the
-API keys of scripts (`secrets.list`, `secrets.get`, `secrets.set` and
-`secrets.delete`). They are experimental, as they follow the upstream
-description. The script host, the gamepads, the MQTT trust, the sign-ins and the
-API keys were seen on `awtrix-linux` only. The routes of the voice assistant, of
-the speech voice and of the activation were not seen at all, as a plain
-`awtrix-linux` container does not offer them.
+Version 0.6.0 adds layouts, an audio clip and the experimental features of the
+script host. A `Layout` puts a picture together from regions, for a pushed app
+and a notification. `audio.play_clip` plays a WAV or MP3 recording once and
+**makes a noise on a real clock**. The client option `allow_web_ui_routes` lets
+the operations that act like the web page of the clock through. A body above
+2 MiB is sent to `awtrix-linux`, which took one, and is refused for the other
+platforms. The experimental group holds the status of the script host
+(`script_host.status`), the gamepads (`gamepad.state`, `gamepad.pair` and
+`gamepad.forget`), the trust in the MQTT broker (`mqtt_tls.state`,
+`mqtt_tls.set_ca` and `mqtt_tls.delete_ca`), the state, the settings and the
+start of the voice assistant (`voice.state`, `voice.update` and `voice.start`),
+the voice pack of the speech (`speech.voice`, `speech.upload_voice` and
+`speech.delete_voice`), the answer to the activation question (`activation.get`
+and `activation.set`), the sign-ins of scripts with an OAuth provider
+(`oauth.list`, `oauth.get`, `oauth.set_client`, `oauth.start`, `oauth.finish` and
+`oauth.sign_out`) and the API keys of scripts (`secrets.list`, `secrets.get`,
+`secrets.set` and `secrets.delete`). They follow the upstream description and may
+still change.
 `activation.set(True)` makes the clock report to the AWTRIX Hub, and by the
 upstream description a report that was sent cannot be taken back. No
 confirmation is asked for.
 
-The rest of the API of the firmware is not covered yet, for example the actions
-of the script host (`POST /api/v1/scripthost/act`), the virtual gamepad of a phone
-(`POST /api/v1/gamepad/remote` and its end) and the features that are specific to
-a platform. By the rules of semantic
-versioning, the interface can change between versions as long as the major
-version is 0.
+Not implemented, deferred on purpose: the actions of the script host
+(`POST /api/v1/scripthost/act`), the virtual gamepad of a phone
+(`POST /api/v1/gamepad/remote` and its end), a command-line tool, the creation of
+a backup and the push again of the apps that were pushed.
+
+The rest of the API of the firmware is not covered, for example the features that
+are specific to a platform. By the rules of semantic versioning, the interface can
+change between versions as long as the major version is 0.
 
 Most of the features were seen on `awtrix-linux`, the firmware as a Linux
 program, and not on a clock. On a TC001 and a TC002, the owner reported that the
@@ -101,7 +106,13 @@ sound. Everything about the scripts was seen on `awtrix-linux` only, and no
 hardware test reads or writes a script. Everything about the system, the
 restart, the reset, the restore, the firmware upload, the log and the script host
 was seen on `awtrix-linux` only, and no hardware test reads or sends any of it,
-and nothing about the discovery was seen on a clock. Six hardware tests that only
+and nothing about the discovery was seen on a clock. Everything that version
+0.6.0 adds was seen on `awtrix-linux` at most, and nothing of it was seen on a
+TC001 or a TC002: the layouts, the script host, the gamepads, the MQTT trust, the
+sign-ins and the API keys were seen on `awtrix-linux`, the audio clip only as an
+answer 503, as `awtrix-linux` has no audio and no clip was ever played, and the
+voice assistant, the speech voice and the activation were not seen at all, as a
+plain `awtrix-linux` container does not offer them. Six hardware tests that only
 read the audio, the melodies, the MP3 files, the files and the icons were run on
 2026-12-13 with version 0.4.0, and the owner reported that they passed on a
 TC001 and a TC002, see Hardware tests below. See
@@ -2857,7 +2868,7 @@ numbering that began at 0 again after a restart, and the iterator that went on
 across a restart without repeating a line. Nothing was seen on a clock, and the
 setup mode and the seconds since the start were not seen either.
 
-### Script host
+### Script host (experimental)
 
 **EXPERIMENTAL.** `script_host.status()` reads the status of the script host that
 the clock is paired with, and returns a `ScriptHostStatus`. The route and its
@@ -2937,7 +2948,7 @@ test reads the status. A check by hand with a real script host is in
 and a short guide is in
 [`docs/scripts.md`](https://github.com/harrtho/awtrixng/blob/main/docs/scripts.md).
 
-### Gamepad
+### Gamepad (experimental)
 
 **EXPERIMENTAL.** `gamepad.state()` reads the two slots for Bluetooth controllers
 and the phones that play through the clock, `gamepad.pair()` starts the search for
@@ -4049,7 +4060,10 @@ uv run python -m scripts.check_upstream_routes path/to/openapi.yaml
 
 It lists the routes that only the file has and those that only the table has. Its
 exit status is 0 if there are no differences, 1 if there are some and 2 if the
-file cannot be used. Differences are expected until the package has all routes.
+file cannot be used. Three differences are expected, as the package does not have
+these routes: `POST /api/v1/gamepad/remote`,
+`DELETE /api/v1/gamepad/remote/{session}` and `POST /api/v1/scripthost/act`. Any
+other difference is a gap.
 
 ### Releasing
 
