@@ -148,10 +148,10 @@ Run these on the commit that you will tag, in this order.
 2. The integration tests against `awtrix-linux`: `tests/integration/run.sh`. It
    runs them on up to 4 containers at once; `AWTRIX_INTEGRATION_WORKERS=1` runs
    them in one container, one after the other. The round trip of a script is
-   `tests/integration/test_scripts_round_trip.py`. This release adds no hardware
-   test that reads a script, and none that reads or changes the system, restarts
-   or resets a clock, restores a backup, uploads a firmware, reads the log or
-   sends a discovery.
+   `tests/integration/test_scripts_round_trip.py`. The hardware tests read or
+   change no script and nothing of the system, restart or reset no clock, restore
+   no backup, upload no firmware, read no log, send no discovery and use no
+   route of the layouts, the audio clip or the experimental features.
 3. Set the variables of the clocks as the README describes under Hardware tests,
    and run the hardware tests on both clocks, first reading only, then with
    changes:
@@ -264,6 +264,14 @@ Run these on the commit that you will tag, in this order.
 
 Each needs the clock named in brackets, and a person who looks at it.
 
+Version 0.6.0 is released without a run of these checks and without a run of the
+hardware tests on a TC002: the manual hardware test does not gate it. This
+deviates from the criterion of phase 7 of the specification that the features of
+the TC002 are checked on a TC002, and the features are marked experimental for
+that reason. Everything that the version adds was seen on `awtrix-linux` at most,
+and the voice assistant, the speech voice and the activation were not seen at
+all. The full manual test is planned before version 1.0.0.
+
 - The screen picture matches what was sent, for a text, a drawing and a progress
   bar (both).
 - The look of the mood light with a `kelvin` (both).
@@ -293,11 +301,36 @@ Each needs the clock named in brackets, and a person who looks at it.
   settings and its data, the values that scripts share, its sounds and removing
   it (both). The hardware transport refuses every script request, so no hardware
   test does any of it, and nothing was played.
+- The layouts (`Layout`) on a TC002, which the library lets through, and which
+  were seen on `awtrix-linux` only (TC002).
+- The audio clip (`audio.play_clip`), which makes a noise, with a person next to
+  the clock. Step 42 of `docs/manual-checks.md` is run by hand, and `awtrix-linux`
+  has no audio (TC002).
+- The script host status (`script_host.status`), step 8 of
+  `docs/manual-checks.md`, with a clock that is paired with a real script host
+  (TC001), and the library refuses it for a TC002.
+- The gamepads (`gamepad.state`, `gamepad.pair` and `gamepad.forget`), the steps 9
+  to 11, with a Bluetooth controller (TC002).
+- The MQTT trust (`mqtt_tls.state`), step 13 (TC002). `mqtt_tls.set_ca` and
+  `mqtt_tls.delete_ca` are not part of any step.
+- The voice assistant (`voice.state`), step 43 (TC002). `voice.update` and
+  `voice.start` are not part of any step, and none of the routes was seen.
+- The speech voice (`speech.voice`, `speech.upload_voice` and
+  `speech.delete_voice`), the steps 14 to 18, which make a noise (TC002).
+- The activation (`activation.get` and `activation.set`), the steps 19 to 23
+  (TC002). `activation.set(True)` is never run for a check.
+- The sign-ins of scripts (`oauth.list`, `oauth.get`, `oauth.set_client`,
+  `oauth.start`, `oauth.finish` and `oauth.sign_out`), with a real provider, the
+  steps 24 to 32 of `docs/manual-checks.md` (TC002). The hardware transport
+  refuses every request to `/api/v1/oauth`.
 - The API keys of the scripts (`secrets.list`, `secrets.get`, `secrets.set` and
   `secrets.delete`), with a real service and a key that a person types in. The
   hardware transport refuses every request to `/api/v1/secrets`, so no hardware
   test does any of it. The steps 33 to 41 of `docs/manual-checks.md` are run by
   hand, and nothing was seen on a TC002.
+
+The steps 8 to 43 of `docs/manual-checks.md` are run by hand by the owner, and no
+agent and no CI job runs them.
 
 Write the results into the sections of the TC001 and the TC002 in
 `docs/platforms.md`.
@@ -362,7 +395,7 @@ run its scripts with a fake `gh`, and not on GitHub.
 ## If a release is wrong
 
 Do not delete it from PyPI. Yank it there, which keeps the version but stops
-installers from choosing it, and fix the fault forward as version 0.1.1.
+installers from choosing it, and fix the fault forward as the next patch version.
 
 If the job `github-release` fails after PyPI accepted the files, the publish job
 is not to be run again. Use "Re-run failed jobs" on the run, which runs the
