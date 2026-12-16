@@ -33,6 +33,7 @@ from awtrixng._resources.notifications import AsyncNotificationsResource
 from awtrixng._resources.oauth import AsyncOAuthResource
 from awtrixng._resources.script_host import AsyncScriptHostResource
 from awtrixng._resources.scripts import AsyncScriptsResource
+from awtrixng._resources.secrets import AsyncSecretsResource
 from awtrixng._resources.settings import AsyncSettingsResource
 from awtrixng._resources.speech import AsyncSpeechResource
 from awtrixng._resources.system import AsyncSystemResource
@@ -150,6 +151,7 @@ class AsyncAwtrixClient:
         self.oauth = AsyncOAuthResource(self)
         self.script_host = AsyncScriptHostResource(self)
         self.scripts = AsyncScriptsResource(self)
+        self.secrets = AsyncSecretsResource(self)
         self.settings = AsyncSettingsResource(self)
         self.speech = AsyncSpeechResource(self)
         self.system = AsyncSystemResource(self)

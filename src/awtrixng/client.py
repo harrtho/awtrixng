@@ -33,6 +33,7 @@ from awtrixng._resources.notifications import NotificationsResource
 from awtrixng._resources.oauth import OAuthResource
 from awtrixng._resources.script_host import ScriptHostResource
 from awtrixng._resources.scripts import ScriptsResource
+from awtrixng._resources.secrets import SecretsResource
 from awtrixng._resources.settings import SettingsResource
 from awtrixng._resources.speech import SpeechResource
 from awtrixng._resources.system import SystemResource
@@ -137,6 +138,7 @@ class AwtrixClient:
         self.oauth = OAuthResource(self)
         self.script_host = ScriptHostResource(self)
         self.scripts = ScriptsResource(self)
+        self.secrets = SecretsResource(self)
         self.settings = SettingsResource(self)
         self.speech = SpeechResource(self)
         self.system = SystemResource(self)

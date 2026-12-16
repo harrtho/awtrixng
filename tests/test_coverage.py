@@ -369,6 +369,14 @@ _OAUTH_SENTENCE = (
 )
 
 
+_SECRETS_SENTENCE = (
+    "No hardware test reads or changes the API keys: the hardware transport "
+    "refuses every request to a path that starts with `/api/v1/secrets` "
+    "(F94 to F97) with every option, whatever its method, body or query. What "
+    "is known about them was seen on `awtrix-linux` only."
+)
+
+
 @pytest.mark.parametrize("page", _PAGES)
 def test_the_sentence_about_the_scripts_follows_the_block_on_every_page(
     page: str,
@@ -494,3 +502,14 @@ def test_the_sentence_about_the_script_sign_ins_follows_the_one_about_the_activa
     start = text.index(_ACTIVATION_SENTENCE) + len(_ACTIVATION_SENTENCE)
 
     assert text[start:].lstrip().startswith(_OAUTH_SENTENCE)
+
+
+@pytest.mark.parametrize("page", _PAGES)
+def test_the_sentence_about_the_api_keys_follows_the_one_about_the_script_sign_ins(
+    page: str,
+) -> None:
+    """Check that no hardware test reads the API keys, beside the sign-ins."""
+    text = " ".join((_ROOT / page).read_text(encoding="utf-8").split())
+    start = text.index(_OAUTH_SENTENCE) + len(_OAUTH_SENTENCE)
+
+    assert text[start:].lstrip().startswith(_SECRETS_SENTENCE)

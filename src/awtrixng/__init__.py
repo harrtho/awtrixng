@@ -37,6 +37,7 @@ from awtrixng._resources.scripts import (
     ScriptSoundsResource,
     ScriptsResource,
 )
+from awtrixng._resources.secrets import AsyncSecretsResource, SecretsResource
 from awtrixng._resources.settings import AsyncSettingsResource, SettingsResource
 from awtrixng._resources.speech import AsyncSpeechResource, SpeechResource
 from awtrixng._resources.system import AsyncSystemResource, SystemResource
@@ -215,6 +216,7 @@ __all__ = [
     "AsyncScriptHostResource",
     "AsyncScriptSoundsResource",
     "AsyncScriptsResource",
+    "AsyncSecretsResource",
     "AsyncSettingsResource",
     "AsyncSpeechResource",
     "AsyncSystemResource",
@@ -356,6 +358,7 @@ __all__ = [
     "SecretKeyStatus",
     "SecretStatus",
     "SecretValue",
+    "SecretsResource",
     "SensorCapabilities",
     "Settings",
     "SettingsResource",

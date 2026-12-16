@@ -96,6 +96,7 @@ from awtrixng._requests.scripts import (
     update_script_data,
     upload_script_sound,
 )
+from awtrixng._requests.secrets import list_secret_apps
 from awtrixng._requests.settings import get_settings, reset_settings, update_settings
 from awtrixng._requests.speech import (
     delete_speech_voice,
@@ -487,6 +488,9 @@ ROUTES: Final = (
     # F93 signs a script out and clears its tokens. The hardware transport refuses it
     # with every option.
     Route("F93", "DELETE", "/api/v1/oauth/{name}", sign_out, {"name": "x"}),
+    # The hardware transport never reads the names of the scripts with API keys, and
+    # refuses every request to a path that starts with /api/v1/secrets.
+    Route("F94", "GET", "/api/v1/secrets", list_secret_apps),
 )
 
 # The builders of the routes that act like the web UI of the clock, with the header

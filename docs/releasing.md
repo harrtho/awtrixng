@@ -241,6 +241,11 @@ Run these on the commit that you will tag, in this order.
    (F88 to F93) with every option, whatever its method, body or query. What is
    known about them was seen on `awtrix-linux` only.
 
+   No hardware test reads or changes the API keys: the hardware transport
+   refuses every request to a path that starts with `/api/v1/secrets` (F94 to
+   F97) with every option, whatever its method, body or query. What is known
+   about them was seen on `awtrix-linux` only.
+
 4. The example of section 3.3 of the specification, on the TC001 and on the
    TC002. It is one of the hardware tests, and it is sent without its sound. It
    was seen on the TC001 and the TC002 on 2026-12-07.

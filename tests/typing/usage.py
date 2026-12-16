@@ -1746,6 +1746,24 @@ def read_an_api_key(key: SecretKeyStatus) -> SecretKeyStatus:
     return key
 
 
+def list_the_scripts_with_api_keys(clock: AwtrixClient) -> list[str]:
+    names = clock.secrets.list()
+    assert_type(names, list[str])
+    return names
+
+
+async def list_the_scripts_with_api_keys_of_the_async_clock(
+    clock: AsyncAwtrixClient,
+) -> list[str]:
+    names = await clock.secrets.list()
+    assert_type(names, list[str])
+    return names
+
+
+def list_the_scripts_with_api_keys_with_an_argument(clock: AwtrixClient) -> None:
+    clock.secrets.list(1)  # type: ignore[call-arg]
+
+
 def read_the_activation(clock: AwtrixClient) -> Activation:
     activation = clock.activation.get()
     assert_type(activation, Activation)

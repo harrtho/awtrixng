@@ -492,6 +492,31 @@ All notable changes to this package are listed here. The format follows
   saved client survives a restart of the program was not observed, and nothing
   was seen on a TC002.
 
+#### API keys (experimental)
+
+- `SecretKeyStatus` holds one API key that a script declares: `key`, `label`,
+  `help`, `is_set` (sent as `set`) and `hosts`. `SecretStatus` holds the keys of
+  one script, or `invalid`, the reason why its lines cannot be used. All five
+  fields of a `SecretKeyStatus` are required and the types are strict, and an
+  answer with neither `keys` nor `invalid` fails as a whole. The clock never returns a value, an
+  unknown key that names a secret or a value is kept with a mask, and an error of
+  the validation shows no value.
+- `secrets.list()` on both clients reads the names of the scripts that declare an
+  `@secret` line as a `list[str]`, in the order of the clock, which is not sorted.
+  A script whose lines cannot be used is listed as well. The clock must report the
+  capability flag `secret`, and no platform is named: `UnsupportedFeatureError` is
+  raised before the request is sent without the flag. On `awtrix-linux` the flag
+  was true while scripting was on and absent after a restart with scripting off,
+  when the route answered 404 with the message `unknown route`. The answer carried
+  `Cache-Control: no-store` and never a key or a value. The answer on a TC002 was
+  not seen.
+- The hardware transport always refuses every request to a path that starts with
+  `/api/v1/secrets`, with every option. No hardware test reads or changes an API
+  key. The sentence about the hardware tests in the README, in
+  `docs/platforms.md` and in `docs/releasing.md` names the API keys, and a test
+  keeps it on the three pages.
+- The row of the route in the table of routes of `docs/platforms.md`.
+
 ### Changed
 
 - A JSON or raw body of more than 2 MiB is sent to a clock of the platform `linux`

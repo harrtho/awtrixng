@@ -68,11 +68,12 @@ broker (`mqtt_tls.state`, `mqtt_tls.set_ca` and `mqtt_tls.delete_ca`) belong to
 the next version, and so do the state, the settings and the start of the voice
 assistant (`voice.state`, `voice.update` and `voice.start`) and the voice pack of
 the speech (`speech.voice`, `speech.upload_voice` and `speech.delete_voice`), the
-answer to the activation question (`activation.get` and `activation.set`) and the
+answer to the activation question (`activation.get` and `activation.set`), the
 sign-ins of scripts with an OAuth provider (`oauth.list`, `oauth.get`,
-`oauth.set_client`, `oauth.start`, `oauth.finish` and `oauth.sign_out`). They are
-experimental, as they follow the upstream description. The script host, the
-gamepads, the MQTT trust and the sign-ins were seen on `awtrix-linux` only. The
+`oauth.set_client`, `oauth.start`, `oauth.finish` and `oauth.sign_out`) and the
+API keys of scripts (`secrets.list`). They are experimental, as they follow the
+upstream description. The script host, the gamepads, the MQTT trust, the sign-ins
+and the API keys were seen on `awtrix-linux` only. The
 routes of the voice assistant, of the speech voice and of the activation were not
 seen at all, as a plain `awtrix-linux` container does not offer them.
 `activation.set(True)` makes the clock report to the AWTRIX Hub, and by the
@@ -3901,6 +3902,11 @@ No hardware test reads or changes the script sign-ins: the hardware transport
 refuses every request to a path that starts with `/api/v1/oauth` (F88 to F93) with
 every option, whatever its method, body or query. What is known about them was
 seen on `awtrix-linux` only.
+
+No hardware test reads or changes the API keys: the hardware transport refuses
+every request to a path that starts with `/api/v1/secrets` (F94 to F97) with every
+option, whatever its method, body or query. What is known about them was seen on
+`awtrix-linux` only.
 
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.
