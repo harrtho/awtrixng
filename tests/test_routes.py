@@ -35,7 +35,8 @@ from awtrixng._requests.scripts import (
     update_script,
     upload_script_sound,
 )
-from tests.routes import ROUTES, Route
+from awtrixng._transport import client_config, request_arguments
+from tests.routes import ROUTES, WEB_UI_ROUTES, Route
 
 _PARAMETER = re.compile(r"\{[a-z_]+\}")
 _PACKAGE = Path(awtrixng.__file__).parent
@@ -265,6 +266,72 @@ def test_every_builder_has_a_route() -> None:
 
     assert builders
     assert builders == {route.builder for route in ROUTES}
+
+
+@pytest.mark.parametrize(
+    "route", ROUTES, ids=[f"{route.method} {route.path}" for route in ROUTES]
+)
+def test_route_has_its_web_ui_header(route: Route) -> None:
+    operation = route.builder(**route.arguments)
+
+    assert operation.web_ui_header == WEB_UI_ROUTES.get(route.builder)
+
+
+def test_web_ui_routes_are_of_routes() -> None:
+    assert set(WEB_UI_ROUTES) <= {route.builder for route in ROUTES}
+
+
+# The only headers that a route may send besides those of the web UI.
+_OTHER_HEADERS = {"content-type", "accept-encoding"}
+
+
+@pytest.mark.parametrize("allowed", [False, True])
+@pytest.mark.parametrize(
+    "route", ROUTES, ids=[f"{route.method} {route.path}" for route in ROUTES]
+)
+def test_only_web_ui_routes_send_the_web_ui_headers(
+    route: Route, allowed: bool
+) -> None:
+    config = client_config(
+        "clock.invalid",
+        port=None,
+        username=None,
+        password=None,
+        timeout=1.0,
+        upload_timeout=1.0,
+        max_retries=0,
+        allow_web_ui_routes=allowed,
+    )
+    operation = route.builder(**route.arguments)
+    if operation.web_ui_header is not None and not allowed:
+        return
+
+    names = {name.lower() for name in request_arguments(config, operation)["headers"]}
+
+    if operation.web_ui_header is None:
+        assert names <= _OTHER_HEADERS
+    else:
+        assert names - _OTHER_HEADERS == {"origin", operation.web_ui_header.lower()}
+
+
+def _web_ui_features() -> set[str]:
+    """Return the features that section 4 ties to the web UI decision D4."""
+    text = _SPECIFICATION.read_text(encoding="utf-8")
+    section = text.split("\n## 4. ")[1].split("\n## 5. ")[0]
+    features = set()
+    for line in section.splitlines():
+        cells = [cell.strip() for cell in line.split("|")[1:-1]]
+        if cells and re.fullmatch(r"F[0-9]{2}", cells[0]) and "D4" in cells[-1]:
+            features.add(cells[0])
+    return features
+
+
+def test_web_ui_routes_are_those_of_the_decision_in_the_specification() -> None:
+    web_ui = {route.feature for route in ROUTES if route.builder in WEB_UI_ROUTES}
+    in_table = {route.feature for route in ROUTES}
+
+    assert _web_ui_features()
+    assert web_ui == _web_ui_features() & in_table
 
 
 def test_no_route_is_listed_twice() -> None:

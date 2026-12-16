@@ -411,3 +411,7 @@ ROUTES: Final = (
     Route("F78", "PUT", "/api/v1/mqtt/tls/ca", set_mqtt_tls_ca, {"pem": CA}),
     Route("F79", "DELETE", "/api/v1/mqtt/tls/ca", delete_mqtt_tls_ca),
 )
+
+# The builders of the routes that act like the web UI of the clock, with the header
+# that marks each of them. A route that is not listed sends no such header.
+WEB_UI_ROUTES: Final[Mapping[Callable[..., Operation[object]], str]] = {}
