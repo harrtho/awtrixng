@@ -6,6 +6,21 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
+This release adds layouts, an audio clip, an option for the client that lets the
+operations through that act like the web UI of the clock, and the experimental
+features of the script host: its status, the gamepads, the trust in the MQTT
+broker, the voice assistant, the
+speech voice, the activation, the sign-ins of scripts and the API keys. It is
+alpha software.
+
+What is listed here was seen on `awtrix-linux` at most. The audio clip was seen
+only as an answer 503 and never played, and the voice assistant, the speech voice
+and the activation were not seen at all, as a plain `awtrix-linux` container does
+not offer them. Nothing was seen on a TC001 or a TC002. The release ships without the manual
+hardware test, so the criterion of phase 7 of the specification that the features
+of the TC002 are checked on a TC002 is not met. The full manual test is planned
+before version 1.0.0.
+
 ### Added
 
 #### Web UI routes
@@ -592,6 +607,19 @@ All notable changes to this package are listed here. The format follows
   By-hand steps for a TC002 and a real service, with a value that a person types
   in, are in `docs/manual-checks.md`. Nothing was seen on a TC002.
 
+#### Documentation
+
+- The table "Which platform offers what" in `docs/platforms.md`, the steps 42
+  (audio clip) and 43 (state of the voice assistant) in `docs/manual-checks.md`,
+  a list of the steps by kind, and the marks "(experimental)" on the headings of
+  the script host and the gamepad in the README.
+- The Status of the README names what was added, what was seen where and what is
+  not implemented, and the section Routes names the three differences that the
+  route script is expected to list.
+- `docs/releasing.md` states that this release ships without the manual hardware
+  test, lists the open hardware checks of the new features, and names the next
+  patch version for the fix of a wrong release instead of a fixed number.
+
 ### Changed
 
 - A JSON or raw body of more than 2 MiB is sent to a clock of the platform `linux`
@@ -625,6 +653,17 @@ All notable changes to this package are listed here. The format follows
   mask. A `VoiceUpdate` shares the implementation, and a subclass of
   `SecretRequestModel` with a check after the validation and no wrap validator
   after it raises `TypeError` at its definition.
+
+### Not implemented
+
+These routes and features are left out on purpose and are not part of this
+release:
+
+- the actions of the script host, `POST /api/v1/scripthost/act`;
+- the virtual gamepad of a phone, `POST /api/v1/gamepad/remote` and
+  `DELETE /api/v1/gamepad/remote/{session}`;
+- a command-line tool, the creation of a backup and the push again of the apps
+  that were pushed.
 
 ## [0.5.0] - 2026-12-15
 
