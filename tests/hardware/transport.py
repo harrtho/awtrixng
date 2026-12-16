@@ -4,7 +4,8 @@ It wraps the transport of httpx and is passed to the clients, so it sits below
 the library and no test can go around it. A request that it refuses raises
 ``RefusedRequestError`` before one byte is sent.
 
-The rules, in this order:
+The rules are numbered. Rule 21 is applied first of all, before the path is
+read, and the others follow in the order of their numbers:
 
 1. The path is normalized: percent-encoding is decoded, case is ignored, the
    query is dropped, and repeated slashes, trailing slashes and dot segments
@@ -177,6 +178,15 @@ The rules, in this order:
    identifies it, and uploading (F78) and deleting (F79) the certificate of the
    authority change whom the clock trusts, which cannot be undone. The message
    of such a refusal never holds the path, a query or a body.
+21. The routes that act like the web UI of the clock. Any request that has an
+   ``Origin`` header, or a header whose name starts with ``x-awtrix-`` in any case,
+   is refused by a rule of its own, with every option, written to be the first of
+   all rules, before the path is read. Such headers are sent only by the library
+   for the routes that need ``allow_web_ui_routes=True``: the voice assistant, the
+   OAuth sign-in and the secrets. These routes are only for a check by hand on a
+   clock, never for a test that is run by the hardware transport, and no file under
+   ``tests/hardware`` passes that option. The message of such a refusal never holds
+   the name or the value of a header, the path, a query or a body.
 """
 
 import json
@@ -749,9 +759,20 @@ def _is_mqtt_tls_path(path: str) -> bool:
     return path.startswith(_MQTT_TLS_PATH)
 
 
+def _is_web_ui_header(name: str) -> bool:
+    lower = name.casefold()
+    return lower == "origin" or lower.startswith("x-awtrix-")
+
+
 def check_request(request: httpx.Request, *, writes: bool) -> None:
     """Raise ``RefusedRequestError`` unless the request may be sent."""
     method = request.method.upper()
+    # First of all, so that nothing else decides on a request of the web UI. Neither
+    # a name nor a value of a header is part of the message.
+    if any(_is_web_ui_header(name) for name in request.headers):
+        raise RefusedRequestError(
+            f"{method}: refused, the routes of the web UI are never used"
+        )
     try:
         path = normalize_path(request.url.raw_path)
     except ValueError as error:
