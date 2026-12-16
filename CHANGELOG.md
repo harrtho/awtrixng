@@ -6,20 +6,21 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-17
+
 This release adds layouts, an audio clip, an option for the client that lets the
 operations through that act like the web UI of the clock, and the experimental
 features of the script host: its status, the gamepads, the trust in the MQTT
-broker, the voice assistant, the
-speech voice, the activation, the sign-ins of scripts and the API keys. It is
-alpha software.
+broker, the voice assistant, the speech voice, the activation, the sign-ins of
+scripts and the API keys. It is alpha software.
 
 What is listed here was seen on `awtrix-linux` at most. The audio clip was seen
 only as an answer 503 and never played, and the voice assistant, the speech voice
 and the activation were not seen at all, as a plain `awtrix-linux` container does
-not offer them. Nothing was seen on a TC001 or a TC002. The release ships without the manual
-hardware test, so the criterion of phase 7 of the specification that the features
-of the TC002 are checked on a TC002 is not met. The full manual test is planned
-before version 1.0.0.
+not offer them. Nothing was seen on a TC001 or a TC002. The release ships
+without the manual hardware test, so the criterion of phase 7 of the
+specification that the features of the TC002 are checked on a TC002 is not met.
+The full manual test is planned before version 1.0.0.
 
 ### Added
 
@@ -1760,7 +1761,8 @@ were written without a remote and checked by tests that read the files only. The
 owner reported a successful dry run of the release workflow on 2026-12-07. A real
 release, with a tag, has not been made yet.
 
-[Unreleased]: https://github.com/harrtho/awtrixng/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/harrtho/awtrixng/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/harrtho/awtrixng/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/harrtho/awtrixng/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/harrtho/awtrixng/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/harrtho/awtrixng/compare/v0.2.0...v0.3.0
