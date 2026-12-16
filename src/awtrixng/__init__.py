@@ -159,6 +159,7 @@ from awtrixng.models.settings_update import (
     WeekendDay,
 )
 from awtrixng.models.sound import Sound, SoundInput, SoundKind
+from awtrixng.models.speech import SpeechVoice
 from awtrixng.models.state import (
     ConnectionStatus,
     DeviceState,
@@ -347,6 +348,7 @@ __all__ = [
     "Sound",
     "SoundInput",
     "SoundKind",
+    "SpeechVoice",
     "StoredFile",
     "SystemConfig",
     "SystemResource",
