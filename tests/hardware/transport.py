@@ -203,6 +203,13 @@ read, and the others follow in the order of their numbers:
    one, which by the upstream description brings the built-in pack back, would
    read or change what the clock says aloud. The message of such a refusal never
    holds the path, a query or a body.
+24. The activation answer. Any request, with any method, whose normalized path
+   starts with ``/api/v1/activation``, whatever follows, is refused by a rule of its
+   own, with every option, before the table of routes and the list of forbidden
+   words are looked at. By the upstream description, answering yes makes the clock
+   report once to a third party, which cannot be taken back, and answering no
+   changes a choice that a test cannot restore. The message of such a refusal never
+   holds the path, a query or a body.
 """
 
 import json
@@ -480,6 +487,8 @@ _MQTT_TLS_PATH: Final = "/api/v1/mqtt"
 _VOICE_PATH: Final = "/api/v1/voice"
 # The speech voice, and everything else that starts like it.
 _SPEECH_PATH: Final = "/api/v1/speech"
+# The activation answer, and everything else that starts like it.
+_ACTIVATION_PATH: Final = "/api/v1/activation"
 _MAX_DECODINGS: Final = 5
 # The first segments of the paths that are served outside of the API and that
 # hold files of the owner, in the form of a normalized path (F48).
@@ -818,6 +827,11 @@ def _is_speech_path(path: str) -> bool:
     return path.startswith(_SPEECH_PATH)
 
 
+def _is_activation_path(path: str) -> bool:
+    """Tell whether a normalized path is that of the activation, or starts like it."""
+    return path.startswith(_ACTIVATION_PATH)
+
+
 def _is_web_ui_header(name: str) -> bool:
     lower = name.casefold()
     return lower == "origin" or lower.startswith("x-awtrix-")
@@ -909,6 +923,12 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
     if _is_speech_path(path):
         raise RefusedRequestError(
             f"{method}: refused, the speech voice is never read or changed"
+        )
+    # Before the table of routes and the forbidden words. Neither the path nor the
+    # query is part of the message.
+    if _is_activation_path(path):
+        raise RefusedRequestError(
+            f"{method}: refused, the activation answer is never read or changed"
         )
     # First, so that no message under the icons can hold a path with a name.
     if path == _ICONS_PATH or path.startswith(_ICONS_PATH + "/"):
