@@ -430,7 +430,7 @@ unreachable, so the documentation must warn about it.
 | F76 | End a virtual gamepad | `DELETE /api/v1/gamepad/remote/{session}` | `gamepad.stop_remote()` | T | 7, optional |
 | F77 | MQTT TLS trust state | `GET /api/v1/mqtt/tls` | `mqtt_tls.state()` | T, L | 7 |
 | F78 | Upload broker CA | `PUT /api/v1/mqtt/tls/ca` | `mqtt_tls.set_ca()` | T, L | 7 |
-| F79 | Delete broker CA | `DELETE /api/v1/mqtt/tls/ca` | `mqtt_tls.delete_ca()` | T | 7 |
+| F79 | Delete broker CA | `DELETE /api/v1/mqtt/tls/ca` | `mqtt_tls.delete_ca()` | T, L | 7 |
 | F80 | Voice assistant state | `GET /api/v1/voice` | `voice.state()` | T | 7 |
 | F81 | Change voice assistant | `POST /api/v1/voice` | `voice.update()` | T | 7, D4 |
 | F82 | Start voice assistant | `POST /api/v1/voice/start` | `voice.start()` | T | 7, D4 |

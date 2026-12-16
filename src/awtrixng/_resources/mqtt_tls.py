@@ -2,7 +2,11 @@
 
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.mqtt_tls import get_mqtt_tls, set_mqtt_tls_ca
+from awtrixng._requests.mqtt_tls import (
+    delete_mqtt_tls_ca,
+    get_mqtt_tls,
+    set_mqtt_tls_ca,
+)
 from awtrixng.models.mqtt_tls import MqttTlsState
 
 if TYPE_CHECKING:
@@ -105,6 +109,40 @@ class MqttTlsResource:
         """
         return self._client._send(set_mqtt_tls_ca(pem))
 
+    def delete_ca(self) -> MqttTlsState:
+        """Delete the uploaded CA, so that the clock trusts the public authorities.
+
+        EXPERIMENTAL: the route and its answer follow the upstream description,
+        and may still change.
+
+        The answer is the new ``MqttTlsState``, whose ``ca`` is ``"public"``. The
+        call also removes a stored CA that cannot be read (``ca`` is
+        ``"unusable"``, as when the file was damaged), and so is the way back from
+        a wrong upload. By the upstream description the change counts from the
+        next attempt to connect on, without a restart, and a clock without an
+        upload answers with the same state, so the call can be repeated. Only the
+        trust of the MQTT connection changes, and the access by HTTP does not.
+
+        The clock never returns what was uploaded, so this library cannot undo a
+        deletion either: the text of an earlier upload has to be kept by the
+        caller.
+
+        The clock must report the capability flag ``mqttTls``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. No
+        platform is named. ``AuthenticationError`` is raised for a wrong login,
+        and a busy clock (``serviceBusy``) is asked again. 507
+        (``InsufficientStorageError``, not ``NotPersistedError``) says that the
+        clock could not save the change.
+
+        Seen on awtrix-linux: ``ca`` was ``"public"`` after the delete of an
+        upload and of a stored file that was damaged, also after the program was
+        restarted, and a second delete was answered with the same state. A
+        request body was ignored. 507 ``not saved`` was answered when the folder
+        could not be written, and the state stayed as it was. The upstream pages
+        mark the route for the TC002 only. Nothing was seen on a TC002.
+        """
+        return self._client._send(delete_mqtt_tls_ca())
+
 
 class AsyncMqttTlsResource:
     """The trust of the clock in its MQTT broker. Use it as ``client.mqtt_tls``."""
@@ -199,3 +237,37 @@ class AsyncMqttTlsResource:
         TC002.
         """
         return await self._client._send(set_mqtt_tls_ca(pem))
+
+    async def delete_ca(self) -> MqttTlsState:
+        """Delete the uploaded CA, so that the clock trusts the public authorities.
+
+        EXPERIMENTAL: the route and its answer follow the upstream description,
+        and may still change.
+
+        The answer is the new ``MqttTlsState``, whose ``ca`` is ``"public"``. The
+        call also removes a stored CA that cannot be read (``ca`` is
+        ``"unusable"``, as when the file was damaged), and so is the way back from
+        a wrong upload. By the upstream description the change counts from the
+        next attempt to connect on, without a restart, and a clock without an
+        upload answers with the same state, so the call can be repeated. Only the
+        trust of the MQTT connection changes, and the access by HTTP does not.
+
+        The clock never returns what was uploaded, so this library cannot undo a
+        deletion either: the text of an earlier upload has to be kept by the
+        caller.
+
+        The clock must report the capability flag ``mqttTls``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. No
+        platform is named. ``AuthenticationError`` is raised for a wrong login,
+        and a busy clock (``serviceBusy``) is asked again. 507
+        (``InsufficientStorageError``, not ``NotPersistedError``) says that the
+        clock could not save the change.
+
+        Seen on awtrix-linux: ``ca`` was ``"public"`` after the delete of an
+        upload and of a stored file that was damaged, also after the program was
+        restarted, and a second delete was answered with the same state. A
+        request body was ignored. 507 ``not saved`` was answered when the folder
+        could not be written, and the state stayed as it was. The upstream pages
+        mark the route for the TC002 only. Nothing was seen on a TC002.
+        """
+        return await self._client._send(delete_mqtt_tls_ca())

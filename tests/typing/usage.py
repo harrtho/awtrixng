@@ -1507,6 +1507,24 @@ def set_the_mqtt_authority_with_the_wrong_types(clock: AwtrixClient) -> None:
     clock.mqtt_tls.set_ca()  # type: ignore[call-arg]
 
 
+def delete_the_mqtt_authority(clock: AwtrixClient) -> MqttTlsState:
+    state = clock.mqtt_tls.delete_ca()
+    assert_type(state, MqttTlsState)
+    return state
+
+
+async def delete_the_mqtt_authority_with_the_async_clock(
+    clock: AsyncAwtrixClient,
+) -> MqttTlsState:
+    state = await clock.mqtt_tls.delete_ca()
+    assert_type(state, MqttTlsState)
+    return state
+
+
+def delete_the_mqtt_authority_with_an_argument(clock: AwtrixClient) -> None:
+    clock.mqtt_tls.delete_ca(1)  # type: ignore[call-arg]
+
+
 def follow_the_log(clock: AwtrixClient) -> list[str]:
     seen: list[str] = []
     lines = clock.device.follow_logs(

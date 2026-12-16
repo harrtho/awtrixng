@@ -185,9 +185,16 @@ All notable changes to this package are listed here. The format follows
   case, which is why the library refuses any. A refused text changed neither the state nor the stored file, and the
   upload was still there after a restart. Nothing was seen on a TC001 or a
   TC002.
+- `mqtt_tls.delete_ca()` on both clients deletes the uploaded CA, so that the
+  clock trusts the public authorities again, and returns the new `MqttTlsState`.
+  It also removes a stored CA that cannot be read. By the upstream description the
+  change counts from the next attempt to connect on, and the request can be
+  repeated. 507 (`InsufficientStorageError`) says that the clock could not save
+  the change. `awtrix-linux` answered `"public"` after a delete of an upload and
+  of an unusable file, also after a restart, and after a second delete.
 - The hardware transport always refuses every request to a path that starts with
-  `/api/v1/mqtt`, with every option. No hardware test reads the state or uploads
-  a certificate.
+  `/api/v1/mqtt`, with every option. No hardware test reads the state, uploads a
+  certificate or deletes it.
 - The rows of the routes in the table of routes of `docs/platforms.md`, and the
   rows of the table under Inputs that the library refuses.
 

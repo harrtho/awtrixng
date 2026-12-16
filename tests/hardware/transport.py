@@ -281,7 +281,8 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # refused by the rule for the MQTT trust, with every option, and is in neither of the
 # two sets. F78 uploads the certificate of an authority that the clock trusts for its
 # broker, which cannot be undone as the clock never returns it: it is refused with every
-# option, whatever its method, body or query, by the same rule.
+# option, whatever its method, body or query, by the same rule. F79 deletes it, which
+# changes whom the clock trusts as well: it is refused in the same way.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
@@ -319,6 +320,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F73",
         "F74",
         "F78",
+        "F79",
     }
 )
 # The features that only read, and that no request may ever reach: each is

@@ -63,15 +63,15 @@ mDNS (`awtrixng.discovery.discover_mdns`, which needs the extra `awtrixng[mdns]`
 and both have an asynchronous form.
 
 The status of the script host (`script_host.status`), the gamepads
-(`gamepad.state`, `gamepad.pair` and `gamepad.forget`) and the state of the MQTT
-trust (`mqtt_tls.state` and `mqtt_tls.set_ca`) belong to the next version. They are experimental, as
-they follow the upstream description and were seen on `awtrix-linux` only.
+(`gamepad.state`, `gamepad.pair` and `gamepad.forget`) and the trust in the MQTT
+broker (`mqtt_tls.state`, `mqtt_tls.set_ca` and `mqtt_tls.delete_ca`) belong to
+the next version. They are experimental, as they follow the upstream description
+and were seen on `awtrix-linux` only.
 
 The rest of the API of the firmware is not covered yet, for example the actions
 of the script host (`POST /api/v1/scripthost/act`), the virtual gamepad of a phone
-(`POST /api/v1/gamepad/remote` and its end), the deletion of the CA of the MQTT
-broker (`DELETE /api/v1/mqtt/tls/ca`) and the features that are specific to a
-platform. By the rules of semantic
+(`POST /api/v1/gamepad/remote` and its end) and the features that are specific to
+a platform. By the rules of semantic
 versioning, the interface can change between versions as long as the major
 version is 0.
 

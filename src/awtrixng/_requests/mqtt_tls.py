@@ -13,6 +13,7 @@ _CA_PATH: Final = "/api/v1/mqtt/tls/ca"
 # pages mark the route for the tc002 only, and awtrix-linux reports the flag.
 _STATE: Final = Requirement("the MQTT TLS state", flags=frozenset({"mqttTls"}))
 _SET_CA: Final = Requirement("uploading the broker CA", flags=frozenset({"mqttTls"}))
+_DELETE_CA: Final = Requirement("deleting the broker CA", flags=frozenset({"mqttTls"}))
 # What the clock takes as the certificate, in bytes of UTF-8. Seen on
 # awtrix-linux: 65536 bytes were taken, 65537 were refused with 422.
 _CERTIFICATE_MAX_BYTES: Final = 65536
@@ -129,4 +130,26 @@ def set_mqtt_tls_ca(pem: str) -> Operation[MqttTlsState]:
         parse=model_parser(MqttTlsState),
         requires=_SET_CA,
         body_limit=_CA_BODY_LIMIT,
+    )
+
+
+def delete_mqtt_tls_ca() -> Operation[MqttTlsState]:
+    """Delete the uploaded CA, so that the clock trusts the public authorities.
+
+    The request is a ``DELETE`` without a body and without a query, and the
+    answer is read as a ``MqttTlsState``. By the upstream description it also
+    removes a stored CA that cannot be read (``ca`` is ``"unusable"``), and the
+    request can be repeated: without an upload the clock answers with the same
+    state. The clock must report the capability flag ``mqttTls``, and no
+    platform is named. 507 (``InsufficientStorageError``) says that the clock
+    could not save the change.
+
+    Seen on awtrix-linux: ``ca`` was ``"public"`` after the delete of an upload
+    and of an unusable file, and after a second delete.
+    """
+    return Operation(
+        method="DELETE",
+        path=_CA_PATH,
+        parse=model_parser(MqttTlsState),
+        requires=_DELETE_CA,
     )

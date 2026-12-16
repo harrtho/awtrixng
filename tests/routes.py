@@ -66,7 +66,11 @@ from awtrixng._requests.icons import (
 from awtrixng._requests.indicators import clear_indicator, set_indicator
 from awtrixng._requests.logs import get_logs
 from awtrixng._requests.maintenance import factory_reset_device, restore_backup
-from awtrixng._requests.mqtt_tls import get_mqtt_tls, set_mqtt_tls_ca
+from awtrixng._requests.mqtt_tls import (
+    delete_mqtt_tls_ca,
+    get_mqtt_tls,
+    set_mqtt_tls_ca,
+)
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.script_host import get_script_host
 from awtrixng._requests.scripts import (
@@ -402,7 +406,8 @@ ROUTES: Final = (
     # The fingerprint of a refused broker identifies it. The hardware transport
     # never reads the state.
     Route("F77", "GET", "/api/v1/mqtt/tls", get_mqtt_tls),
-    # Changes whom the clock trusts for its MQTT broker, and the clock never returns
-    # what was uploaded. The hardware transport refuses it with every option.
+    # F78 and F79 change whom the clock trusts for its MQTT broker, and the clock never
+    # returns what was uploaded. The hardware transport refuses both with every option.
     Route("F78", "PUT", "/api/v1/mqtt/tls/ca", set_mqtt_tls_ca, {"pem": CA}),
+    Route("F79", "DELETE", "/api/v1/mqtt/tls/ca", delete_mqtt_tls_ca),
 )
