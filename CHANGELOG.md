@@ -328,6 +328,23 @@ All notable changes to this package are listed here. The format follows
   the board `tc002` did not start without a display device, so the answers of the
   route were not seen.
 
+#### Activation (experimental)
+
+- `Activation` holds the answer to the activation question: `consent` is `True` or
+  `False` once the question was answered and `None` while it was not, and `None`
+  is never turned into `False`. The key is required, the type is strict, and an
+  error of the validation shows no value.
+- `activation.get()` on both clients reads the answer as an `Activation`. The
+  clock must report the capability flag `activation`, and no platform is named:
+  `UnsupportedFeatureError` is raised before the request is sent without the flag.
+  By the upstream description the route exists only where the flag is true and
+  answers 404 elsewhere. A plain `awtrix-linux` container reported no flag and
+  answered a request to the route with 404 and the code `notFound`. The answer
+  itself was not seen on a clock.
+- The hardware transport always refuses every request to a path that starts with
+  `/api/v1/activation`, with every option. No hardware test reads the answer.
+- The row of the route in the table of routes of `docs/platforms.md`.
+
 ### Changed
 
 - A JSON or raw body of more than 2 MiB is sent to a clock of the platform `linux`

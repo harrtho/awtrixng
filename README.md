@@ -67,10 +67,11 @@ The status of the script host (`script_host.status`), the gamepads
 broker (`mqtt_tls.state`, `mqtt_tls.set_ca` and `mqtt_tls.delete_ca`) belong to
 the next version, and so do the state, the settings and the start of the voice
 assistant (`voice.state`, `voice.update` and `voice.start`) and the voice pack of
-the speech (`speech.voice`, `speech.upload_voice` and `speech.delete_voice`).
-They are experimental, as they follow the upstream description. The script host,
-the gamepads and the MQTT trust were seen on `awtrix-linux` only. The routes of
-the voice assistant and of the speech voice were not seen at all, as a plain
+the speech (`speech.voice`, `speech.upload_voice` and `speech.delete_voice`) and
+the answer to the activation question (`activation.get`). They are experimental,
+as they follow the upstream description. The script host, the gamepads and the
+MQTT trust were seen on `awtrix-linux` only. The routes of the voice assistant, of
+the speech voice and of the activation were not seen at all, as a plain
 `awtrix-linux` container does not offer them.
 
 The rest of the API of the firmware is not covered yet, for example the actions

@@ -15,6 +15,7 @@ from pydantic import JsonValue, SecretStr, TypeAdapter
 
 from awtrixng import (
     UNSET,
+    Activation,
     AppInfo,
     AppName,
     AsyncAwtrixClient,
@@ -1603,6 +1604,25 @@ async def remove_the_uploaded_speech_voice_of_the_async_clock(
     voice = await clock.speech.delete_voice()
     assert_type(voice, SpeechVoice)
     return voice
+
+
+def read_the_activation(clock: AwtrixClient) -> Activation:
+    activation = clock.activation.get()
+    assert_type(activation, Activation)
+    assert_type(activation.consent, bool | None)
+    return activation
+
+
+async def read_the_activation_of_the_async_clock(
+    clock: AsyncAwtrixClient,
+) -> Activation:
+    activation = await clock.activation.get()
+    assert_type(activation, Activation)
+    return activation
+
+
+def read_the_activation_with_an_argument(clock: AwtrixClient) -> None:
+    clock.activation.get(1)  # type: ignore[call-arg]
 
 
 def read_the_speech_voice_with_an_argument(clock: AwtrixClient) -> None:

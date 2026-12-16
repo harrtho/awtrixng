@@ -328,6 +328,8 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # which replaces the one that was uploaded and changes what the clock says aloud, and F85
 # removes it and loads the built-in one: both are refused with every option, whatever
 # their method, body or query, by the same rule.
+# F86 reads the activation answer of the clock: it is refused by the rule for the
+# activation answer, with every option, and is in neither of the two sets.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
@@ -389,6 +391,7 @@ NEVER_READ_FEATURES: Final = frozenset(
         "F77",
         "F80",
         "F83",
+        "F86",
     }
 )
 # Apps and notifications of the tests have this prefix, and no others may be

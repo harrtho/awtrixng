@@ -18,6 +18,7 @@ from awtrixng._requests.limits import (
     takes_body,
 )
 from awtrixng._requests.requirements import is_met, unsupported
+from awtrixng._resources.activation import AsyncActivationResource
 from awtrixng._resources.apps import AsyncAppsResource
 from awtrixng._resources.audio import AsyncAudioResource
 from awtrixng._resources.device import AsyncDeviceResource
@@ -133,6 +134,7 @@ class AsyncAwtrixClient:
         self._sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
         self._monotonic: Callable[[], float] = time.monotonic
         self._capability_cache = CapabilityCache()
+        self.activation = AsyncActivationResource(self)
         self.apps = AsyncAppsResource(self)
         self.audio = AsyncAudioResource(self)
         self.device = AsyncDeviceResource(self)

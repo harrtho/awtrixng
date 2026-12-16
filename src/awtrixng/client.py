@@ -18,6 +18,7 @@ from awtrixng._requests.limits import (
     takes_body,
 )
 from awtrixng._requests.requirements import is_met, unsupported
+from awtrixng._resources.activation import ActivationResource
 from awtrixng._resources.apps import AppsResource
 from awtrixng._resources.audio import AudioResource
 from awtrixng._resources.device import DeviceResource
@@ -120,6 +121,7 @@ class AwtrixClient:
         self._sleep: Callable[[float], None] = time.sleep
         self._monotonic: Callable[[], float] = time.monotonic
         self._capability_cache = CapabilityCache()
+        self.activation = ActivationResource(self)
         self.apps = AppsResource(self)
         self.audio = AudioResource(self)
         self.device = DeviceResource(self)

@@ -2,6 +2,7 @@
 
 from importlib.metadata import version as _distribution_version
 
+from awtrixng._resources.activation import ActivationResource, AsyncActivationResource
 from awtrixng._resources.apps import AppsResource, AsyncAppsResource
 from awtrixng._resources.audio import (
     AsyncAudioMelodiesResource,
@@ -186,10 +187,12 @@ from awtrixng.models.voice import VoiceConfig, VoiceState, VoiceUpdate
 __all__ = [
     "UNSET",
     "Activation",
+    "ActivationResource",
     "ApiError",
     "AppInfo",
     "AppName",
     "AppsResource",
+    "AsyncActivationResource",
     "AsyncAppsResource",
     "AsyncAudioMelodiesResource",
     "AsyncAudioMp3Resource",

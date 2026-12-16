@@ -19,6 +19,7 @@ from pydantic import BaseModel, ValidationError
 
 import awtrixng
 from awtrixng import (
+    ActivationResource,
     AppsResource,
     AudioMelodiesResource,
     AudioMp3Resource,
@@ -2053,6 +2054,7 @@ _FOREIGN = {
     "SecretStr",
 }
 _RESOURCES = {
+    "activation": ActivationResource,
     "apps": AppsResource,
     "audio": AudioResource,
     "audio.stations": AudioStationsResource,

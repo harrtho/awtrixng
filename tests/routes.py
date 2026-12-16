@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Final
 
+from awtrixng._requests.activation import get_activation
 from awtrixng._requests.apps import (
     delete_app,
     get_builtin_config,
@@ -442,6 +443,9 @@ ROUTES: Final = (
     # F85 removes the voice pack that was uploaded. The hardware transport refuses it
     # with every option.
     Route("F85", "DELETE", "/api/v1/speech/voice", delete_speech_voice),
+    # The hardware transport never reads the activation answer, and refuses every
+    # request to a path that starts with /api/v1/activation.
+    Route("F86", "GET", "/api/v1/activation", get_activation),
 )
 
 # The builders of the routes that act like the web UI of the clock, with the header
