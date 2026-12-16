@@ -2,9 +2,11 @@
 
 This page is a checklist for the owner of a TC001 and a TC002 who wants to run
 the read-only steps of the system configuration, the Wi-Fi scan, the log, the
-status of the script host, the MQTT trust and the discovery by hand, one reboot
-and, on a TC002, the steps of the gamepad, of the speech voice and of the
-activation that change the clock. It is not run by any test, agent or CI job.
+status of the script host, the MQTT trust, the voice assistant and the discovery
+by hand, one reboot and, on a TC002, the steps of the gamepad, of the speech
+voice, of the activation, of the script sign-in, of the API keys and of the audio
+clip that change the clock or make a noise. It is not run by any test, agent or
+CI job.
 *Upstream* is the documentation of the firmware.
 
 Nothing on this page was seen on a TC001 or a TC002. What each step is expected
@@ -18,13 +20,15 @@ in [platforms.md](platforms.md).
   the clock in sight.
 - The hardware transport of the hardware tests refuses the system configuration,
   the Wi-Fi scan, the log, the script host, the gamepads, the MQTT trust, the
-  speech voice, the activation and the device routes with every option, and that
-  is intended. These steps are run by hand with an ordinary `AwtrixClient` in a
-  session of Python, outside `tests/hardware` and outside its guard, one clock at
-  a time.
+  voice assistant, the speech voice, the activation, the sign-in of scripts, the
+  API keys of scripts, the audio clip and the device routes with every option,
+  and that is intended. These steps are run by hand with an ordinary
+  `AwtrixClient` in a session of Python, outside `tests/hardware` and outside its
+  guard, one clock at a time.
 - Never run a factory reset, a firmware upload, a restore or a change of the system
   configuration from automation. This page contains none of them. The steps of the
-  gamepad change the pairing of the clock and are run by hand only. The upload
+  gamepad change the pairing of the clock, those of the sign-in and of the API
+  keys change what a script holds, and all are run by hand only. The upload
   and the deletion of the CA of the MQTT broker (`mqtt_tls.set_ca` and
   `mqtt_tls.delete_ca`) are not run on a clock that is in use, and none is part of
   this page.
@@ -39,6 +43,26 @@ in [platforms.md](platforms.md).
   session of Python, and what the session prints stays private like the rest.
 - A reboot interrupts what the clock is running, such as its apps, until it is
   back.
+- The steps of the sign-in, of the API keys and of the voice assistant, apart
+  from the read of its state, need an ordinary client made with
+  `allow_web_ui_routes=True`. The microphone and the token of the voice assistant
+  are not used by any step.
+
+## Steps by kind
+
+The kinds follow from the text of each step. A step can be of more than one
+kind. No step has been run.
+
+- Read only: 1 to 9, 13 to 15, 19, 20, 24, 26, 30, 33, 36 and 43. Step 8 is
+  refused by the library for a `tc002`.
+- Change the clock or what it holds: 10 and 11 (the pairing), 12 (a restart), 16
+  and 18 (the voice pack), 21 (a privacy choice), 25, 27 to 29, 31, 32 and 34
+  to 41 (the scripts, the sign-ins and the API keys, where step 37 lets a script
+  call a real service).
+- Make a noise: 17, 18 and 42. A person is next to the clock for these.
+- Never run: 22 and 23.
+- For a TC002 only: 9 to 11 and 13 to 43. The steps 1 to 7 and 12 are for both
+  clocks, and step 8 for a TC001.
 
 ## Read-only steps
 
@@ -128,12 +152,6 @@ written down.
     `gamepad.state()`, with an empty name and address. Note whether it was.
     `gamepad.forget(slot)` for the other slot is not run, as a controller of someone
     may be in it.
-
-A plan for a later, fuller manual test combines automated and manual validation: the
-content of the screen is read through the API with `display.screen()` before and
-after, the clock is backed up first with the web UI, which makes the ZIP file that
-`maintenance.restore` takes, the settings are changed, and the backup is restored
-afterwards. This is not part of the steps above, and no step restores a backup.
 
 ## By hand only
 
@@ -355,6 +373,46 @@ a TC002.
 41. Remove the script and erase the key with `secrets.delete`. Revoke the key at
     the service if it was made for these steps only.
 
+## Audio clip
+
+**This step makes a noise.** It is run by hand on a TC002, with a person next to
+the clock, and that person decides when it is run. It is never run by an agent, a
+test or a CI job, and never with `pytest --hardware`. The hardware transport
+refuses every request to the path `/api/v1/audio/clip`, with every option, so the
+step uses an ordinary `AwtrixClient` in a session of Python, outside
+`tests/hardware`.
+
+What is expected comes from the upstream description only. `awtrix-linux` has no
+audio and answered 503 for every clip that it read, and nothing was seen on a
+TC002.
+
+42. `audio.play_clip(source)` with a short, quiet WAV recording, after a check
+    that `device.capabilities()` reports `audio.clip` as `True`. Without the
+    flag the library raises `UnsupportedFeatureError` and the step is not run.
+    By the upstream description the clip plays like an alert, at the volume of
+    the clock times the alert volume. Note whether the call returned, which is
+    the answer 200, or raised `UnavailableError`, which is the answer 503, whether
+    a sound was heard, and whether the volume was as quiet as the recording.
+
+## Voice assistant
+
+The state is the only step. `voice.update` and `voice.start` are not run: they
+change the settings of the assistant and take a token, or can open the
+microphone and play a sound. The hardware transport refuses every request to a
+path that starts with `/api/v1/voice`, with every option, so the step uses an
+ordinary `AwtrixClient` in a session of Python, outside `tests/hardware`.
+
+What is expected comes from the upstream description only. A plain `awtrix-linux`
+container reported no flag and answered 404 to the route, so nothing of the
+answers was seen, and nothing was seen on a TC002.
+
+43. `voice.state()`, after a check that `device.capabilities()` reports `voice`
+    as `True`. Without the flag the library raises `UnsupportedFeatureError` and
+    the step is not run. It needs no `allow_web_ui_routes`. Note whether
+    `config.enabled` was set, whether `config.token_set` was true, and the
+    `state`, and nothing of the address, the pipeline, the device or the lists.
+    Nothing is changed by this step.
+
 ## Web UI routes
 
 The routes of the voice assistant exist on a TC002 only by the upstream description.
@@ -365,9 +423,17 @@ with `x-awtrix-`, with every option, and no file under `tests/hardware` passes
 `allow_web_ui_routes`. A check of these routes therefore uses an ordinary
 `AwtrixClient` with `allow_web_ui_routes=True` in a session of Python, outside
 `tests/hardware`. The steps of the sign-in of scripts are written under Script
-sign-in above, and those of the API keys of scripts under API keys. No step for
-the voice assistant is written here yet, and no manual hardware test of these
-routes has been run.
+sign-in above, and those of the API keys of scripts under API keys. The read of
+the state of the voice assistant is step 43, and the other two routes of the
+assistant have no step. No manual hardware test of these routes has been run.
+
+## A fuller test, planned for before 1.0.0
+
+A plan for a later, fuller manual test combines automated and manual validation: the
+content of the screen is read through the API with `display.screen()` before and
+after, the clock is backed up first with the web UI, which makes the ZIP file that
+`maintenance.restore` takes, the settings are changed, and the backup is restored
+afterwards. This is not part of the steps above, and no step restores a backup.
 
 ## Writing the results down
 
