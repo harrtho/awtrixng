@@ -293,6 +293,25 @@ All notable changes to this package are listed here. The format follows
   under Connections, `docs/platforms.md` and the table under Inputs that the
   library refuses describe it.
 
+### Fixed
+
+- A `ValidationError` of a `SystemUpdate` carried the input of its errors, so
+  `errors()` and `json()` could show a secret (`wifi_pass`, `mqtt_pass`,
+  `auth_pass` and `script_host_key`) of the wrong type, one under a misspelled
+  name, and one beside another field that was invalid. The errors hold a mask as
+  the `input` of every error now, for the constructor, assignments,
+  `model_copy(update=...)`, `model_validate`, `model_validate_json` and
+  `model_validate_strings`, the last two also for text that is not valid JSON.
+  The `input` of every error is the mask, and the `ctx` is `{}` where an error
+  had none, so the shape of the errors changed. Not covered:
+  `pydantic.TypeAdapter(SystemUpdate).validate_json` and a parent model that
+  embeds the update, with malformed JSON text, which fails before any validator
+  runs; `model_construct`, which keeps a plain `str` for a secret, so that
+  `repr` and `str` show it while `model_dump` and `model_dump_json` show a
+  mask. A `VoiceUpdate` shares the implementation, and a subclass of
+  `SecretRequestModel` with a check after the validation and no wrap validator
+  after it raises `TypeError` at its definition.
+
 ## [0.5.0] - 2026-12-15
 
 This release adds the system and its maintenance: reading and changing the

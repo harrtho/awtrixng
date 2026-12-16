@@ -790,7 +790,20 @@ has the fields of `SystemConfig`, and returns the new `SystemConfig`. Only the
 fields that are set are sent. Unknown fields, a wrong type and an empty secret
 are refused before a request is sent. The clock ignores an empty `wifi_pass`,
 `mqtt_pass`, `auth_pass` and `script_host_key` and keeps the stored one, so a
-secret cannot be cleared. Ranges and rules are left to the clock, which answers
+secret cannot be cleared. A `ValidationError` of a `SystemUpdate` shows no value,
+the secrets included: its messages name fields and limits, and `errors()` and
+`json()` hold a mask as the `input` of every error, so that only the `loc` and
+the `type` tell what was wrong. This holds for the constructor, assignments,
+`model_copy(update=...)`, `model_validate`, `model_validate_json` and
+`model_validate_strings`, the last two also for text that is not valid JSON or
+not valid UTF-8. The `input` of every error is the mask, and the `ctx` is `{}`
+where an error had none, which it did not hold before. Not covered:
+`pydantic.TypeAdapter(SystemUpdate).validate_json` and a parent model that
+embeds the update, with malformed JSON text, as that fails before any validator
+runs, and only `model_validate_json` and `model_validate_strings` of the class
+are covered; `model_construct` validates nothing and keeps a plain `str` for a
+secret, so `repr` and `str` show it, while `model_dump` and `model_dump_json`
+show a mask. Ranges and rules are left to the clock, which answers
 422 or 400 and changes nothing. A change of the network or the login can make
 the clock unreachable, and most changes need a restart, which the library does
 not do. A `script_host_key` sent while no `script_host` is stored was dropped
