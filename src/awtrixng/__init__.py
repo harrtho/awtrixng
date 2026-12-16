@@ -66,6 +66,7 @@ from awtrixng.exceptions import (
     UnsupportedFeatureError,
     WebUiRoutesDisabledError,
 )
+from awtrixng.models.activation import Activation
 from awtrixng.models.apps import (
     AppInfo,
     BuiltinAppConfig,
@@ -184,6 +185,7 @@ from awtrixng.models.voice import VoiceConfig, VoiceState, VoiceUpdate
 
 __all__ = [
     "UNSET",
+    "Activation",
     "ApiError",
     "AppInfo",
     "AppName",
