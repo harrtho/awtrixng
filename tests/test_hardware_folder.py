@@ -26,6 +26,7 @@ _COPIED_FILES = (
     "conftest.py",
     "discovery_fake.py",
     "mdns_fake.py",
+    "pems.py",
     "routes.py",
     "unknown_fields.py",
 )

@@ -1486,6 +1486,27 @@ def read_the_mqtt_trust_with_an_argument(clock: AwtrixClient) -> None:
     clock.mqtt_tls.state(1)  # type: ignore[call-arg]
 
 
+def set_the_mqtt_authority(clock: AwtrixClient, pem: str) -> MqttTlsState:
+    state = clock.mqtt_tls.set_ca(pem)
+    assert_type(state, MqttTlsState)
+    assert_type(clock.mqtt_tls.set_ca(pem=pem), MqttTlsState)
+    return state
+
+
+async def set_the_mqtt_authority_with_the_async_clock(
+    clock: AsyncAwtrixClient, pem: str
+) -> MqttTlsState:
+    state = await clock.mqtt_tls.set_ca(pem)
+    assert_type(state, MqttTlsState)
+    return state
+
+
+def set_the_mqtt_authority_with_the_wrong_types(clock: AwtrixClient) -> None:
+    clock.mqtt_tls.set_ca(b"x")  # type: ignore[arg-type]
+    clock.mqtt_tls.set_ca(None)  # type: ignore[arg-type]
+    clock.mqtt_tls.set_ca()  # type: ignore[call-arg]
+
+
 def follow_the_log(clock: AwtrixClient) -> list[str]:
     seen: list[str] = []
     lines = clock.device.follow_logs(

@@ -64,14 +64,14 @@ and both have an asynchronous form.
 
 The status of the script host (`script_host.status`), the gamepads
 (`gamepad.state`, `gamepad.pair` and `gamepad.forget`) and the state of the MQTT
-trust (`mqtt_tls.state`) belong to the next version. They are experimental, as
+trust (`mqtt_tls.state` and `mqtt_tls.set_ca`) belong to the next version. They are experimental, as
 they follow the upstream description and were seen on `awtrix-linux` only.
 
 The rest of the API of the firmware is not covered yet, for example the actions
 of the script host (`POST /api/v1/scripthost/act`), the virtual gamepad of a phone
-(`POST /api/v1/gamepad/remote` and its end), the upload and the deletion of the CA
-of the MQTT broker (`PUT` and `DELETE /api/v1/mqtt/tls/ca`) and the features that
-are specific to a platform. By the rules of semantic
+(`POST /api/v1/gamepad/remote` and its end), the deletion of the CA of the MQTT
+broker (`DELETE /api/v1/mqtt/tls/ca`) and the features that are specific to a
+platform. By the rules of semantic
 versioning, the interface can change between versions as long as the major
 version is 0.
 
@@ -2280,6 +2280,12 @@ last column says where to read more.
 | An `include_secrets` of `script_host.status` that is no `bool`, such as `1`, `"yes"` or `None` | `ValueError` | A choice of this library: awtrix-linux took every value of `secrets` as a yes, so a value that only looks false must not be sent. | Script host |
 | **Gamepad** | | | |
 | A `slot` of `gamepad.forget` that is no `int`, such as `True`, `1.0` or `"1"`, or that is not 1 or 2 | `ValueError` | A choice of this library: the clock has two slots, and a `bool` or a text must not be read as a number in the path. | Gamepad |
+| **MQTT TLS** | | | |
+| A `pem` of `mqtt_tls.set_ca` that is no `str`, or holds a lone surrogate | `ValueError` | A choice of this library: only text is sent as the certificate, and a lone surrogate has no UTF-8 form. | MQTT TLS |
+| A `pem` of `mqtt_tls.set_ca` that is empty or only white space | `ValueError` | awtrix-linux answered 422 `expected a PEM string` for an empty text and 422 `invalid certificate` for white space. | MQTT TLS |
+| A `pem` of `mqtt_tls.set_ca` of more than 65536 bytes in UTF-8 | `ValueError` | awtrix-linux took 65536 bytes and answered 422 `at most 65536 bytes` for 65537, and it counted bytes, not characters. | MQTT TLS |
+| A `pem` of `mqtt_tls.set_ca` that holds the text `PRIVATE KEY`, in upper, lower or mixed case | `ValueError` | A choice of this library: awtrix-linux refused a private key alone with 422, but took and stored one that stood beside a certificate, also with its text in lower case, so none is sent. | MQTT TLS |
+| A `pem` of `mqtt_tls.set_ca` without a block of a certificate: a line `-----BEGIN CERTIFICATE-----` or `-----BEGIN X509 CERTIFICATE-----`, lines after it that hold base64 and white space only, with at least one character of base64, and a line `-----END ...-----` with the same label, both markers at the start of their line | `ValueError` | A choice of this library that is not stricter than awtrix-linux, which answered 422 `invalid certificate` for a block on one line, with spaces for line ends, with the label `TRUSTED CERTIFICATE`, for an empty block or one of line ends only, for a character that is no base64, for a marker that did not start its line, and for markers with different labels. White space after a marker or inside the body and CRLF line ends were taken. Whether the content is a certificate is left to the clock. | MQTT TLS |
 | **Size** | | | |
 | A request body of more than 2 MiB for a platform other than `linux`, and one of more than 8192 bytes for the platforms `esp32` and `esp32s3`, but not an MP3 upload or a file upload, which have no limit here | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took bodies of 3 MiB and of 8 MiB and answered 413 for 16 MiB, so a body above 2 MiB is sent to it. | Connections |
 

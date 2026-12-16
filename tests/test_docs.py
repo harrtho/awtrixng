@@ -112,6 +112,7 @@ from awtrixng._requests.limits import (
 )
 from awtrixng._requests.logs import get_logs
 from awtrixng._requests.maintenance import factory_reset_device, restore_backup
+from awtrixng._requests.mqtt_tls import set_mqtt_tls_ca
 from awtrixng._requests.notifications import dismiss_notification, send_notification
 from awtrixng._requests.script_host import get_script_host
 from awtrixng._requests.scripts import (
@@ -140,6 +141,7 @@ from awtrixng.discovery import (
     discover_mdns,
     discover_mdns_async,
 )
+from tests.pems import CA as _CA
 
 _ROOT = Path(__file__).parent.parent
 _README = (_ROOT / "README.md").read_text(encoding="utf-8")
@@ -1724,6 +1726,71 @@ _CASES: list[_Case] = [
             lambda: forget_gamepad(_bad(None)),
             lambda: forget_gamepad(_bad(0)),
             lambda: forget_gamepad(_bad(3)),
+        )
+    ),
+    # MQTT TLS.
+    *(
+        (
+            "A `pem` of `mqtt_tls.set_ca` that is no `str`, or holds a lone surrogate",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: set_mqtt_tls_ca(_bad(None)),
+            lambda: set_mqtt_tls_ca(_bad(b"-----BEGIN CERTIFICATE-----")),
+            lambda: set_mqtt_tls_ca(_bad(5)),
+            lambda: set_mqtt_tls_ca(_CA + "\ud800"),
+        )
+    ),
+    *(
+        (
+            "A `pem` of `mqtt_tls.set_ca` that is empty or only white space",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: set_mqtt_tls_ca(""),
+            lambda: set_mqtt_tls_ca("  \n\t "),
+        )
+    ),
+    (
+        "A `pem` of `mqtt_tls.set_ca` of more than 65536 bytes in UTF-8",
+        lambda: set_mqtt_tls_ca(_CA + "\n" * (65537 - len(_CA))),
+        ValueError,
+    ),
+    *(
+        (
+            "A `pem` of `mqtt_tls.set_ca` that holds the text `PRIVATE KEY`, in upper, lower or mixed case",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: set_mqtt_tls_ca(_CA + "-----BEGIN PRIVATE KEY-----\nAAAA\n"),
+            lambda: set_mqtt_tls_ca("-----BEGIN EC PRIVATE KEY-----\nAAAA\n" + _CA),
+            lambda: set_mqtt_tls_ca(_CA + "-----BEGIN private key-----\nAAAA\n"),
+            lambda: set_mqtt_tls_ca("-----BEGIN Private Key-----\nAAAA\n" + _CA),
+        )
+    ),
+    *(
+        (
+            "A `pem` of `mqtt_tls.set_ca` without a block of a certificate",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: set_mqtt_tls_ca("hello"),
+            lambda: set_mqtt_tls_ca(_CA.replace("\n", "")),
+            lambda: set_mqtt_tls_ca(_CA.replace("\n", " ")),
+            lambda: set_mqtt_tls_ca(_CA.replace("CERTIFICATE", "TRUSTED CERTIFICATE")),
+            lambda: set_mqtt_tls_ca(
+                "-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n"
+            ),
+            lambda: set_mqtt_tls_ca(
+                "-----BEGIN CERTIFICATE-----\n\n\n-----END CERTIFICATE-----\n"
+            ),
+            lambda: set_mqtt_tls_ca("x" + _CA),
+            lambda: set_mqtt_tls_ca(_CA.replace("-----END", "x-----END")),
+            lambda: set_mqtt_tls_ca(_CA.replace("-----END C", "-----END X509 C")),
         )
     ),
     # Size.

@@ -29,6 +29,7 @@ from awtrixng._requests.firmware import update_firmware
 from awtrixng._requests.icons import set_icon_origin
 from awtrixng._requests.limits import LARGE_LIMIT
 from awtrixng._requests.maintenance import restore_backup
+from awtrixng._requests.mqtt_tls import set_mqtt_tls_ca
 from awtrixng._requests.scripts import (
     install_script,
     update_script,
@@ -233,6 +234,7 @@ _BODY_LIMITS: dict[Callable[..., Operation[object]], BodyLimit | int] = {
     upload_file: BodyLimit.NONE,
     upload_mp3: BodyLimit.NONE,
     set_icon_origin: 1024,
+    set_mqtt_tls_ca: 6 * 65536 + 64,
     install_script: BodyLimit.NONE,
     update_script: BodyLimit.NONE,
     upload_script_sound: BodyLimit.NONE,

@@ -1,0 +1,35 @@
+"""Public certificates for the tests, without any private key.
+
+``CA`` and ``OTHER_CA`` are self-signed certificates of authorities that were made
+once for these tests. Their keys are not part of this repository, they are no
+secret, and nothing trusts them.
+"""
+
+from typing import Final
+
+CA: Final = """\
+-----BEGIN CERTIFICATE-----
+MIIBfTCCASKgAwIBAgIUR4j+z2bJFZSFpJ0SYhqXnypH1a0wCgYIKoZIzj0EAwIw
+GzEZMBcGA1UEAwwQYXd0cml4bmcgdGVzdCBDQTAgFw0yNjEyMTYwNDQzMDZaGA8y
+MTI2MTEyMjA0NDMwNlowGzEZMBcGA1UEAwwQYXd0cml4bmcgdGVzdCBDQTBZMBMG
+ByqGSM49AgEGCCqGSM49AwEHA0IABAKF8TPWLGLY9dBXaUsEK+Eyn3KIazktcGF8
+LjK4Gpj7+UY0J4aS3yAzsKdgXcwM8m/7BglNyutAtDoFSNIAWvSjQjBAMB0GA1Ud
+DgQWBBQ9r4ksYvJTfRvqMO8XMWoQfQbhrDAPBgNVHRMBAf8EBTADAQH/MA4GA1Ud
+DwEB/wQEAwIBBjAKBggqhkjOPQQDAgNJADBGAiEA35pqgJpPMIgsJcJ1Haz3NLap
+SDIuYElEy7Q8G2wAXQMCIQDAz1ZtVNeKyRpPIuUk647gYsbHWboJX1lAYup6iKIx
+qQ==
+-----END CERTIFICATE-----
+"""
+
+OTHER_CA: Final = """\
+-----BEGIN CERTIFICATE-----
+MIIBejCCASCgAwIBAgIUR/hi/9u0FMjaMWzJkmHPKfzM1McwCgYIKoZIzj0EAwIw
+IjEgMB4GA1UEAwwXYXd0cml4bmcgc2Vjb25kIHRlc3QgQ0EwIBcNMjYxMjE2MDQ0
+MzA2WhgPMjEyNjExMjIwNDQzMDZaMCIxIDAeBgNVBAMMF2F3dHJpeG5nIHNlY29u
+ZCB0ZXN0IENBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE2W9uCZCYJLAvP0gK
+hpTEEZXFmISwZTSOj3Mk/4tyTK9WC3sUn42DlKRpnm2/+q7Kw69n0J6oyDgk5hDX
+muiKuaMyMDAwHQYDVR0OBBYEFAPblesUyl0B41kzhBO8c/BXcvDdMA8GA1UdEwEB
+/wQFMAMBAf8wCgYIKoZIzj0EAwIDSAAwRQIgWE1N1PcjVGr2RYTbzA5ZncNUJmJX
+un1DXuagOog4CqYCIQCkNlKfAfjNFzbJvKVhfTSNCUvUSiG8gt8WqZfblgratQ==
+-----END CERTIFICATE-----
+"""

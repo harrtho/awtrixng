@@ -154,9 +154,42 @@ All notable changes to this package are listed here. The format follows
   `"unusable"`. A `pending` that equals the SHA-256 of the certificate of a broker
   with an unknown authority was seen, and it went to `null` after the
   fingerprint was set as `mqtt_tls_pin`. Nothing was seen on a TC001 or a TC002.
+- `mqtt_tls.set_ca(pem)` on both clients makes the certificates of `pem`, one or
+  more in PEM form, the only authorities that the clock trusts for its MQTT
+  broker, and returns the new `MqttTlsState`. By the upstream description the
+  upload replaces the public authorities and a pinned fingerprint from the next
+  attempt to connect on, without a restart, and the request can be repeated. Only
+  the MQTT trust changes, the access by HTTP does not. A wrong authority stops
+  the MQTT connection until another one is uploaded or deleted, and the clock
+  never returns what was uploaded, so the library cannot undo an upload.
+- The text is sent as it is. `ValueError` is raised before anything is sent, and
+  with a message that never shows the text, for a `pem` that is no `str`, holds
+  a lone surrogate, is empty or only white space, has more than 65536 bytes in
+  UTF-8, holds the text `PRIVATE KEY` in any case, or holds no block of a
+  certificate (a line `-----BEGIN CERTIFICATE-----` or
+  `-----BEGIN X509 CERTIFICATE-----`, lines after it that hold base64 and white
+  space only, with at least one character of base64, and a line `-----END ...-----` with the same label, both
+  markers at the start of their line). Whether a block is a certificate is left
+  to the clock, which answers 422 (`InvalidValueError`, the field
+  `certificate`). 507 (`InsufficientStorageError`) says that the clock could not
+  save it. The limit of the body is 393280 bytes, which no text that passes
+  these checks exceeds, as a control character takes six bytes in JSON. The text
+  is never part of an exception, a log or the representation of a request.
+- `awtrix-linux` took the labels `CERTIFICATE` and `X509 CERTIFICATE` and
+  refused `TRUSTED CERTIFICATE`, took a bundle, text around a block, CRLF line
+  ends, a certificate that is no authority and an expired one, refused a block
+  of one line, a marker that did not start its line, markers with different
+  labels, a body without base64 and one with a character that is none, counted
+  the 65536 bytes in UTF-8 (65537 were refused with 422), and took and stored a
+  private key that stood beside a certificate, also one whose text was in lower
+  case, which is why the library refuses any. A refused text changed neither the state nor the stored file, and the
+  upload was still there after a restart. Nothing was seen on a TC001 or a
+  TC002.
 - The hardware transport always refuses every request to a path that starts with
-  `/api/v1/mqtt`, with every option. No hardware test reads the state.
-- The row of the route in the table of routes of `docs/platforms.md`.
+  `/api/v1/mqtt`, with every option. No hardware test reads the state or uploads
+  a certificate.
+- The rows of the routes in the table of routes of `docs/platforms.md`, and the
+  rows of the table under Inputs that the library refuses.
 
 ### Changed
 

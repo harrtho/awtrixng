@@ -277,6 +277,11 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # neither of the two sets. F73 starts the search for a Bluetooth controller and F74
 # forgets one, which changes what is paired with the clock: both are refused with every
 # option, whatever their method, body or query, by the same rule.
+# F77 reads the state of the MQTT trust, with the fingerprint of a refused broker: it is
+# refused by the rule for the MQTT trust, with every option, and is in neither of the
+# two sets. F78 uploads the certificate of an authority that the clock trusts for its
+# broker, which cannot be undone as the clock never returns it: it is refused with every
+# option, whatever its method, body or query, by the same rule.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
@@ -313,6 +318,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F69",
         "F73",
         "F74",
+        "F78",
     }
 )
 # The features that only read, and that no request may ever reach: each is

@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.mqtt_tls import get_mqtt_tls
+from awtrixng._requests.mqtt_tls import get_mqtt_tls, set_mqtt_tls_ca
 from awtrixng.models.mqtt_tls import MqttTlsState
 
 if TYPE_CHECKING:
@@ -46,6 +46,65 @@ class MqttTlsResource:
         """
         return self._client._send(get_mqtt_tls())
 
+    def set_ca(self, pem: str) -> MqttTlsState:
+        """Trust only the authorities of ``pem`` for the MQTT broker of the clock.
+
+        EXPERIMENTAL: the route and its answer follow the upstream description,
+        and may still change.
+
+        ``pem`` is the text of one or more certificates of authorities in PEM
+        form. It is sent as it is, and the answer is the new ``MqttTlsState``,
+        whose ``ca`` is ``"uploaded"``. By the upstream description the upload
+        replaces the public authorities, and a fingerprint that was pinned, from
+        the next attempt to connect on, without a restart of the clock. Only the
+        trust of the MQTT connection changes, and the access by HTTP does not.
+        Sending the same text again is harmless.
+
+        A wrong authority stops the MQTT connection until another one is
+        uploaded or ``delete_ca()`` is called. The clock never returns what was
+        uploaded, so this library cannot undo an upload or a deletion, and the
+        text of an earlier upload has to be kept by the caller.
+
+        ``ValueError`` is raised before anything is sent, with a message that never
+        shows the text, for a ``pem`` that is no ``str``, holds a lone
+        surrogate, is empty or only white space, has more than 65536 bytes in
+        UTF-8, holds the text ``PRIVATE KEY`` in any case (the clock stored a
+        private key that stood beside a certificate) or holds no block of a
+        certificate: a line ``-----BEGIN CERTIFICATE-----`` or ``-----BEGIN
+        X509 CERTIFICATE-----``, lines after it that hold base64 and white space
+        only, with at least one character of base64, and a line with the same
+        label in ``-----END ...-----``, both markers at the start of their
+        line. Whether the block is a certificate is left to the clock, which
+        answers 422 (``InvalidValueError`` with the field ``certificate``). The
+        text is never part of an exception, a log or the representation of a
+        request. No text that passes these checks makes a body of more than
+        393280 bytes, the limit of the request. 507
+        (``InsufficientStorageError``, not ``NotPersistedError``) says that the
+        clock could not save it, and the stored authority is kept.
+
+        The clock must report the capability flag ``mqttTls``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. No
+        platform is named. ``AuthenticationError`` is raised for a wrong login,
+        and a busy clock (``serviceBusy``) is asked again.
+
+        Seen on awtrix-linux: a refused text left the state and the stored file
+        as they were, a second upload replaced the first, the upload was still
+        there after the program was restarted, and the clock took a bundle of
+        certificates, text before and after a block, CRLF line ends, a
+        certificate that is no authority, an expired one and one that is not yet
+        valid, and it refused a marker that did not start its line, markers with
+        different labels, a body without base64 and one with a character that
+        is none. 422 named the field ``certificate`` with ``expected a PEM
+        string``, ``invalid certificate`` or ``at most 65536 bytes`` (counted in
+        bytes), and 507 ``not saved`` was answered when its folder could not be
+        written. That the clock then trusts only the uploaded authority is the
+        upstream description; what was seen is that the ``pending`` of a
+        refused broker went to ``None`` after its certificate was uploaded. The
+        upstream pages mark the route for the TC002 only. Nothing was seen on a
+        TC002.
+        """
+        return self._client._send(set_mqtt_tls_ca(pem))
+
 
 class AsyncMqttTlsResource:
     """The trust of the clock in its MQTT broker. Use it as ``client.mqtt_tls``."""
@@ -81,3 +140,62 @@ class AsyncMqttTlsResource:
         Nothing was seen on a TC002.
         """
         return await self._client._send(get_mqtt_tls())
+
+    async def set_ca(self, pem: str) -> MqttTlsState:
+        """Trust only the authorities of ``pem`` for the MQTT broker of the clock.
+
+        EXPERIMENTAL: the route and its answer follow the upstream description,
+        and may still change.
+
+        ``pem`` is the text of one or more certificates of authorities in PEM
+        form. It is sent as it is, and the answer is the new ``MqttTlsState``,
+        whose ``ca`` is ``"uploaded"``. By the upstream description the upload
+        replaces the public authorities, and a fingerprint that was pinned, from
+        the next attempt to connect on, without a restart of the clock. Only the
+        trust of the MQTT connection changes, and the access by HTTP does not.
+        Sending the same text again is harmless.
+
+        A wrong authority stops the MQTT connection until another one is
+        uploaded or ``delete_ca()`` is called. The clock never returns what was
+        uploaded, so this library cannot undo an upload or a deletion, and the
+        text of an earlier upload has to be kept by the caller.
+
+        ``ValueError`` is raised before anything is sent, with a message that never
+        shows the text, for a ``pem`` that is no ``str``, holds a lone
+        surrogate, is empty or only white space, has more than 65536 bytes in
+        UTF-8, holds the text ``PRIVATE KEY`` in any case (the clock stored a
+        private key that stood beside a certificate) or holds no block of a
+        certificate: a line ``-----BEGIN CERTIFICATE-----`` or ``-----BEGIN
+        X509 CERTIFICATE-----``, lines after it that hold base64 and white space
+        only, with at least one character of base64, and a line with the same
+        label in ``-----END ...-----``, both markers at the start of their
+        line. Whether the block is a certificate is left to the clock, which
+        answers 422 (``InvalidValueError`` with the field ``certificate``). The
+        text is never part of an exception, a log or the representation of a
+        request. No text that passes these checks makes a body of more than
+        393280 bytes, the limit of the request. 507
+        (``InsufficientStorageError``, not ``NotPersistedError``) says that the
+        clock could not save it, and the stored authority is kept.
+
+        The clock must report the capability flag ``mqttTls``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. No
+        platform is named. ``AuthenticationError`` is raised for a wrong login,
+        and a busy clock (``serviceBusy``) is asked again.
+
+        Seen on awtrix-linux: a refused text left the state and the stored file
+        as they were, a second upload replaced the first, the upload was still
+        there after the program was restarted, and the clock took a bundle of
+        certificates, text before and after a block, CRLF line ends, a
+        certificate that is no authority, an expired one and one that is not yet
+        valid, and it refused a marker that did not start its line, markers with
+        different labels, a body without base64 and one with a character that
+        is none. 422 named the field ``certificate`` with ``expected a PEM
+        string``, ``invalid certificate`` or ``at most 65536 bytes`` (counted in
+        bytes), and 507 ``not saved`` was answered when its folder could not be
+        written. That the clock then trusts only the uploaded authority is the
+        upstream description; what was seen is that the ``pending`` of a
+        refused broker went to ``None`` after its certificate was uploaded. The
+        upstream pages mark the route for the TC002 only. Nothing was seen on a
+        TC002.
+        """
+        return await self._client._send(set_mqtt_tls_ca(pem))

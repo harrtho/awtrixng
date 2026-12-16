@@ -78,7 +78,7 @@ def test_the_resources_have_the_documented_methods() -> None:
             if not name.startswith("_") and callable(member)
         }
 
-        assert methods == {"state"}
+        assert methods == {"state", "set_ca"}
 
 
 def test_state_takes_no_argument_and_returns_the_state() -> None:
