@@ -73,7 +73,12 @@ from awtrixng._requests.mqtt_tls import (
     set_mqtt_tls_ca,
 )
 from awtrixng._requests.notifications import dismiss_notification, send_notification
-from awtrixng._requests.oauth import get_sign_in, list_sign_ins, sign_out
+from awtrixng._requests.oauth import (
+    get_sign_in,
+    list_sign_ins,
+    set_client,
+    sign_out,
+)
 from awtrixng._requests.script_host import get_script_host
 from awtrixng._requests.scripts import (
     delete_script_sound,
@@ -456,6 +461,15 @@ ROUTES: Final = (
     Route("F88", "GET", "/api/v1/oauth", list_sign_ins),
     # The hardware transport never reads the sign-in of one script, either.
     Route("F89", "GET", "/api/v1/oauth/{name}", get_sign_in, {"name": "x"}),
+    # F90 saves the client ID and the client secret of a script. The hardware transport
+    # refuses it with every option.
+    Route(
+        "F90",
+        "POST",
+        "/api/v1/oauth/{name}",
+        set_client,
+        {"name": "x", "client_id": "x"},
+    ),
     # F93 signs a script out and clears its tokens. The hardware transport refuses it
     # with every option.
     Route("F93", "DELETE", "/api/v1/oauth/{name}", sign_out, {"name": "x"}),
@@ -466,5 +480,6 @@ ROUTES: Final = (
 WEB_UI_ROUTES: Final[Mapping[Callable[..., Operation[object]], str]] = {
     update_voice: "X-Awtrix-Voice",
     start_voice: "X-Awtrix-Voice",
+    set_client: "X-Awtrix-OAuth",
     sign_out: "X-Awtrix-OAuth",
 }

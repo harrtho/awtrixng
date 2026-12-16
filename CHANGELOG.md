@@ -16,8 +16,8 @@ All notable changes to this package are listed here. The format follows
   `1` and an `Origin` header that is `http://` and the address of the clock, built
   from the host and the port, as awtrix-linux took them in the checks. Without the
   option such an operation raises `WebUiRoutesDisabledError` before anything is
-  sent, also before the capabilities are read. `voice.update`, `voice.start` and
-  `oauth.sign_out` need the option. The hardware tests refuse every request that has an `Origin`
+  sent, also before the capabilities are read. `voice.update`, `voice.start`,
+  `oauth.sign_out` and `oauth.set_client` need the option. The hardware tests refuse every request that has an `Origin`
   header or a header that starts with `x-awtrix-`, with every option.
 
 #### Layouts
@@ -415,7 +415,30 @@ All notable changes to this package are listed here. The format follows
   there, and a sign-in that was started could no longer be finished. Without the
   header or the `Origin` header the answer was 403 with the code `forbiddenOrigin`,
   and for a name without a line 404 came first.
-- The rows of the three routes in the table of routes of `docs/platforms.md`.
+- `oauth.set_client(name, *, client_id=None, client_secret=None, clear_secret=None)`
+  on both clients saves the client ID and the client secret of a script and
+  returns nothing. Only the fields that are given are sent, in the order
+  `clientId`, `clientSecret`, `clearSecret`, and `clear_secret` only as `true`.
+  A `client_secret` is a `str` or a `SecretStr`, never shown in `repr`, in an
+  error or in a log record. The inputs are limited as the upstream description
+  says: a `str` that can be written as UTF-8, of 1 to 4096 bytes, and a body of at
+  most 8192 bytes, for which `PayloadTooLargeError` is raised before the request is
+  sent; the tighter rules of the clock, 256 and 512 printable ASCII characters,
+  are not copied, and the clock answers 422 (`InvalidValueError`) for them. By the
+  upstream description an empty secret on the wire keeps the saved one, so
+  `client_secret=""` is refused with a message that points to `clear_secret=True`,
+  and a new `client_id` signs the script out. A call that gives nothing, a
+  `clear_secret` that is not `True`, one together with a secret and the text of
+  the mask of a secret raise `ValueError`. The route acts like the web UI and
+  needs `allow_web_ui_routes=True`. No confirmation is asked for. On
+  `awtrix-linux` a plain container answered every valid change with 422 and
+  `storage failed`; a container whose data folder lay below a folder that the
+  program could write to answered 200. A client ID of 256 characters was taken
+  and one of 257 was answered with `invalid client id`, a secret of 513 with
+  `invalid client secret`, a value of another type with `invalid field`, an empty
+  secret kept the saved one, and a script with a line that could not be used was
+  answered with 422 and `no @oauth line`.
+- The rows of the four routes in the table of routes of `docs/platforms.md`.
 - The rows of the table under Inputs that the library refuses in the README.
 
 ### Changed

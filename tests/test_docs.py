@@ -15,7 +15,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, SecretStr, ValidationError
 
 import awtrixng
 from awtrixng import (
@@ -122,7 +122,7 @@ from awtrixng._requests.logs import get_logs
 from awtrixng._requests.maintenance import factory_reset_device, restore_backup
 from awtrixng._requests.mqtt_tls import set_mqtt_tls_ca
 from awtrixng._requests.notifications import dismiss_notification, send_notification
-from awtrixng._requests.oauth import get_sign_in, sign_out
+from awtrixng._requests.oauth import get_sign_in, set_client, sign_out
 from awtrixng._requests.script_host import get_script_host
 from awtrixng._requests.scripts import (
     delete_script_sound,
@@ -230,6 +230,13 @@ def _voice_too_large() -> None:
     raise payload_too_large(operation.body_limit, size)
 
 
+def _sign_in_too_large() -> None:
+    operation = set_client("script", client_id="a" * 4096, client_secret="b" * 4096)
+    size = len(encode_json(operation.json_body))
+    assert check_size(operation.body_limit, size).name == "REFUSE"
+    raise payload_too_large(operation.body_limit, size)
+
+
 def _client_without_the_option() -> Any:
     return client_config(
         "clock.invalid",
@@ -255,6 +262,10 @@ def _voice_start_without_the_option() -> None:
 
 def _sign_out_without_the_option() -> None:
     check_web_ui(_client_without_the_option(), sign_out("script"))
+
+
+def _set_client_without_the_option() -> None:
+    check_web_ui(_client_without_the_option(), set_client("script", client_id="a"))
 
 
 def _nested(levels: int) -> object:
@@ -1215,7 +1226,7 @@ _CASES: list[_Case] = [
     # The script sign-in.
     *(
         (
-            "A `name` of `oauth.get` or `oauth.sign_out` that is no `str`",
+            "A `name` of `oauth.get`, `oauth.sign_out` or `oauth.set_client` that is no `str`",
             call,
             ValueError,
         )
@@ -1232,11 +1243,73 @@ _CASES: list[_Case] = [
             lambda: sign_out("a/b"),
             lambda: sign_out("order"),
             lambda: sign_out(_bad(None)),
+            lambda: set_client("", client_id="a"),
+            lambda: set_client("a/b", client_id="a"),
+            lambda: set_client(_bad(None), client_id="a"),
         )
     ),
+    *(
+        (
+            "A `client_id` or `client_secret` of `oauth.set_client` that is no `str`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: set_client("a", client_id=_bad(5)),
+            lambda: set_client("a", client_id=_bad(b"x")),
+            lambda: set_client("a", client_secret=_bad(5)),
+            lambda: set_client("a", client_id=""),
+            lambda: set_client("a", client_id="a" * 4097),
+            lambda: set_client("a", client_secret="a" * 4097),
+            lambda: set_client("a", client_id="\ud800"),
+            lambda: set_client("a", client_secret="\ud800"),
+        )
+    ),
+    *(
+        (
+            "A `client_secret` of `oauth.set_client` that is empty",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: set_client("a", client_secret=""),
+            lambda: set_client("a", client_secret=SecretStr("")),
+            lambda: set_client("a", client_secret="**********"),
+        )
+    ),
+    *(
+        (
+            "A `clear_secret` of `oauth.set_client` that is not `True` or `None`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: set_client("a", clear_secret=_bad(False)),
+            lambda: set_client("a", clear_secret=_bad(1)),
+            lambda: set_client("a", client_secret="s", clear_secret=True),
+        )
+    ),
+    *(
+        (
+            "An `oauth.set_client` call that gives no `client_id`, no `client_secret` and no `clear_secret`",
+            call,
+            ValueError,
+        )
+        for call in (lambda: set_client("a"), lambda: set_client("a", client_id=None))
+    ),
     (
-        "`oauth.sign_out` with a client that was made without `allow_web_ui_routes=True`",
+        "An `oauth.set_client` whose body has more than 8192 bytes",
+        _sign_in_too_large,
+        PayloadTooLargeError,
+    ),
+    (
+        "`oauth.sign_out` or `oauth.set_client` with a client that was made without `allow_web_ui_routes=True`",
         _sign_out_without_the_option,
+        WebUiRoutesDisabledError,
+    ),
+    (
+        "`oauth.sign_out` or `oauth.set_client` with a client that was made without `allow_web_ui_routes=True`",
+        _set_client_without_the_option,
         WebUiRoutesDisabledError,
     ),
     # Melodies.

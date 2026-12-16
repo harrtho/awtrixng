@@ -2,7 +2,9 @@
 
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.oauth import get_sign_in, list_sign_ins, sign_out
+from pydantic import SecretStr
+
+from awtrixng._requests.oauth import get_sign_in, list_sign_ins, set_client, sign_out
 from awtrixng.models.oauth import OAuthList, OAuthStatus
 
 if TYPE_CHECKING:
@@ -84,6 +86,80 @@ class OAuthResource:
         ``scope`` empty. Nothing was seen on a TC002.
         """
         return self._client._send(get_sign_in(name))
+
+    def set_client(
+        self,
+        name: str,
+        *,
+        client_id: str | None = None,
+        client_secret: str | SecretStr | None = None,
+        clear_secret: bool | None = None,
+    ) -> None:
+        """Save the client ID and the client secret that the script ``name`` uses.
+
+        EXPERIMENTAL: the routes follow the upstream description, were seen on
+        awtrix-linux only, and may still change.
+
+        Only the fields that are given are sent, and the clock keeps the others.
+        At least one must be given. ``client_id`` and ``client_secret`` are
+        texts of 1 to 4096 bytes as UTF-8, the limit of the upstream description,
+        and ``client_secret`` can be a ``SecretStr`` as well. ``clear_secret=True``
+        removes the saved secret, and it is refused together with a
+        ``client_secret``. ``ValueError`` is raised before anything is sent for
+        any other input, such as an empty text, a ``clear_secret`` of ``False``,
+        a value of another type or the text of the mask of a secret, with a
+        message that names the field and never the value. The whole body is
+        limited to 8192 bytes, and ``PayloadTooLargeError`` is raised for a
+        larger one before it is sent. Nothing is returned. The secret is never
+        shown in ``repr``, in an error or in a log record.
+
+        By the upstream description an empty secret on the wire means that the
+        saved secret is kept, so ``client_secret=""`` is refused and
+        ``clear_secret=True`` is the way to remove it. A ``client_id`` that
+        differs from the saved one signs the script out: its tokens and its last
+        error are dropped. The tighter rules of the clock, a client ID of at
+        most 256 and a secret of at most 512 printable ASCII characters, are not
+        checked here: the clock answers 422 (``InvalidValueError``) with the
+        message ``invalid client id`` or ``invalid client secret``, and
+        ``storage failed`` if it could not save.
+
+        The route acts like the web UI of the clock. The client must have been
+        created with ``allow_web_ui_routes=True``, otherwise
+        ``WebUiRoutesDisabledError`` is raised before anything is sent, also
+        before the capabilities are read. The request then carries the header
+        ``X-Awtrix-OAuth: 1`` and an ``Origin`` header that names the clock. The
+        clock answers 403 (``ForbiddenError``) if they are not as it expects.
+        Nothing here asks for a confirmation: the option is the decision.
+
+        ``name`` must follow the rule of the name of an app: 1 to 32 letters,
+        digits, underscores or hyphens, and none of ``active``, ``next``,
+        ``previous`` and ``order``. The clock must report the capability flag
+        ``oauth``, otherwise ``UnsupportedFeatureError`` is raised before the
+        request is sent. A script without an ``@oauth`` line is answered with 404
+        (``NotFoundError``), which makes the next call read the capabilities
+        again. ``AuthenticationError`` is raised for a wrong login, and a busy
+        clock (503) is asked again with the same body.
+
+        Seen on awtrix-linux in a plain container: every valid change was
+        answered with 422 and ``storage failed``. With a data folder below a
+        folder that the program could write to, a change was answered with 200
+        and ``{"ok": true}``, an empty
+        body and ``{}`` changed nothing, a ``clientId`` of 256 characters was
+        taken and one of 257 was answered with 422 and ``invalid client id``, a
+        secret of 513 characters with ``invalid client secret``, and a value of
+        another type with ``invalid field``. An empty secret kept the saved one,
+        and ``clearSecret`` removed it also together with a secret. A script
+        with a line that could not be used was answered with 422 and
+        ``no @oauth line``. Nothing was seen on a TC002.
+        """
+        self._client._send(
+            set_client(
+                name,
+                client_id=client_id,
+                client_secret=client_secret,
+                clear_secret=clear_secret,
+            )
+        )
 
     def sign_out(self, name: str) -> None:
         """Sign the script ``name`` out, and drop a sign-in that was started.
@@ -255,3 +331,77 @@ class AsyncOAuthResource:
         Nothing was seen on a TC002.
         """
         await self._client._send(sign_out(name))
+
+    async def set_client(
+        self,
+        name: str,
+        *,
+        client_id: str | None = None,
+        client_secret: str | SecretStr | None = None,
+        clear_secret: bool | None = None,
+    ) -> None:
+        """Save the client ID and the client secret that the script ``name`` uses.
+
+        EXPERIMENTAL: the routes follow the upstream description, were seen on
+        awtrix-linux only, and may still change.
+
+        Only the fields that are given are sent, and the clock keeps the others.
+        At least one must be given. ``client_id`` and ``client_secret`` are
+        texts of 1 to 4096 bytes as UTF-8, the limit of the upstream description,
+        and ``client_secret`` can be a ``SecretStr`` as well. ``clear_secret=True``
+        removes the saved secret, and it is refused together with a
+        ``client_secret``. ``ValueError`` is raised before anything is sent for
+        any other input, such as an empty text, a ``clear_secret`` of ``False``,
+        a value of another type or the text of the mask of a secret, with a
+        message that names the field and never the value. The whole body is
+        limited to 8192 bytes, and ``PayloadTooLargeError`` is raised for a
+        larger one before it is sent. Nothing is returned. The secret is never
+        shown in ``repr``, in an error or in a log record.
+
+        By the upstream description an empty secret on the wire means that the
+        saved secret is kept, so ``client_secret=""`` is refused and
+        ``clear_secret=True`` is the way to remove it. A ``client_id`` that
+        differs from the saved one signs the script out: its tokens and its last
+        error are dropped. The tighter rules of the clock, a client ID of at
+        most 256 and a secret of at most 512 printable ASCII characters, are not
+        checked here: the clock answers 422 (``InvalidValueError``) with the
+        message ``invalid client id`` or ``invalid client secret``, and
+        ``storage failed`` if it could not save.
+
+        The route acts like the web UI of the clock. The client must have been
+        created with ``allow_web_ui_routes=True``, otherwise
+        ``WebUiRoutesDisabledError`` is raised before anything is sent, also
+        before the capabilities are read. The request then carries the header
+        ``X-Awtrix-OAuth: 1`` and an ``Origin`` header that names the clock. The
+        clock answers 403 (``ForbiddenError``) if they are not as it expects.
+        Nothing here asks for a confirmation: the option is the decision.
+
+        ``name`` must follow the rule of the name of an app: 1 to 32 letters,
+        digits, underscores or hyphens, and none of ``active``, ``next``,
+        ``previous`` and ``order``. The clock must report the capability flag
+        ``oauth``, otherwise ``UnsupportedFeatureError`` is raised before the
+        request is sent. A script without an ``@oauth`` line is answered with 404
+        (``NotFoundError``), which makes the next call read the capabilities
+        again. ``AuthenticationError`` is raised for a wrong login, and a busy
+        clock (503) is asked again with the same body.
+
+        Seen on awtrix-linux in a plain container: every valid change was
+        answered with 422 and ``storage failed``. With a data folder below a
+        folder that the program could write to, a change was answered with 200
+        and ``{"ok": true}``, an empty
+        body and ``{}`` changed nothing, a ``clientId`` of 256 characters was
+        taken and one of 257 was answered with 422 and ``invalid client id``, a
+        secret of 513 characters with ``invalid client secret``, and a value of
+        another type with ``invalid field``. An empty secret kept the saved one,
+        and ``clearSecret`` removed it also together with a secret. A script
+        with a line that could not be used was answered with 422 and
+        ``no @oauth line``. Nothing was seen on a TC002.
+        """
+        await self._client._send(
+            set_client(
+                name,
+                client_id=client_id,
+                client_secret=client_secret,
+                clear_secret=clear_secret,
+            )
+        )
