@@ -344,7 +344,8 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # refused with every option, whatever its method, body or query, by the same rule.
 # F88 lists the sign-ins of the scripts, with their names, the hosts of the providers and
 # the client IDs: it is refused by the rule for the script sign-ins, with every option,
-# and is in neither of the two sets.
+# and is in neither of the two sets. F89 reads one of them, with the host of the provider
+# and the client ID, and is decided in the same way.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
@@ -409,6 +410,7 @@ NEVER_READ_FEATURES: Final = frozenset(
         "F83",
         "F86",
         "F88",
+        "F89",
     }
 )
 # Apps and notifications of the tests have this prefix, and no others may be

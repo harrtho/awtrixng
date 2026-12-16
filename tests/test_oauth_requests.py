@@ -11,9 +11,10 @@ from awtrixng import (
     InvalidResponseError,
     NotFoundError,
     OAuthList,
+    OAuthStatus,
 )
 from awtrixng._requests.base import BodyLimit, read_answer
-from awtrixng._requests.oauth import list_sign_ins
+from awtrixng._requests.oauth import get_sign_in, list_sign_ins
 from awtrixng._requests.requirements import is_met
 from awtrixng._transport import client_config, request_arguments
 from awtrixng.models.base import UNSET
@@ -22,6 +23,25 @@ from tests.answers import ESP32_CAPABILITIES, LINUX_CAPABILITIES, TC002_CAPABILI
 
 _MARK = "MARKER-3317-os"
 _PATH = "/api/v1/oauth"
+_BAD_NAMES = [
+    "",
+    "a b",
+    "a/b",
+    "a\\b",
+    "..",
+    ".",
+    "a.b",
+    "ä",
+    "a" * 33,
+    "active",
+    "next",
+    "previous",
+    "order",
+    f"{_MARK}/x",
+    f"{_MARK} x",
+    "a\x00",
+]
+_NOT_TEXT = [None, 5, b"name", ["name"], 1.5, True]
 
 
 def _config() -> Any:
@@ -184,5 +204,144 @@ def test_the_errors_of_the_clock_are_raised(
 ) -> None:
     with pytest.raises(error) as caught:
         read_answer(list_sign_ins(), status, {}, _error(code))
+
+    assert caught.value.status == status
+
+
+# The sign-in of one script.
+
+
+def test_one_sign_in_is_a_get_without_a_body_a_query_or_a_header() -> None:
+    operation = get_sign_in("script-a")
+
+    assert operation.method == "GET"
+    assert operation.path == f"{_PATH}/script-a"
+    assert dict(operation.query) == {}
+    assert operation.json_body is UNSET
+    assert operation.content is None
+    assert operation.files == ()
+    assert dict(operation.headers) == {}
+    assert operation.drops_capabilities is False
+    assert operation.web_ui_header is None
+    assert operation.body_limit is BodyLimit.PLATFORM
+    arguments = request_arguments(_config(), operation)
+    assert arguments["method"] == "GET"
+    assert arguments["content"] is None
+    assert arguments["params"] is None
+    assert arguments["headers"] == {}
+
+
+def test_one_sign_in_needs_the_flag_oauth_and_no_platform() -> None:
+    requirement = get_sign_in("script-a").requires
+
+    assert requirement is not None
+    assert requirement.feature == "the script sign-ins"
+    assert requirement.platforms == frozenset()
+    assert requirement.flags == {"oauth"}
+
+
+@pytest.mark.parametrize("name", ["a", "script-a", "Script_1", "a" * 32, "9"])
+def test_a_name_that_follows_the_rule_of_an_app_is_put_into_the_path(
+    name: str,
+) -> None:
+    assert get_sign_in(name).path == f"{_PATH}/{name}"
+
+
+@pytest.mark.parametrize("name", [*_BAD_NAMES, *_NOT_TEXT])
+def test_a_name_that_is_refused_raises_value_error_before_a_request_is_built(
+    name: object,
+) -> None:
+    with pytest.raises(ValueError, match="name") as caught:
+        get_sign_in(name)  # type: ignore[arg-type]
+
+    assert type(caught.value) is ValueError
+    assert _MARK not in str(caught.value)
+    assert _MARK not in repr(caught.value)
+
+
+@pytest.mark.parametrize("name", ["active", "next", "previous", "order"])
+def test_a_reserved_word_may_be_named_in_the_message(name: str) -> None:
+    with pytest.raises(ValueError, match=name):
+        get_sign_in(name)
+
+
+def test_one_sign_in_takes_one_argument() -> None:
+    with pytest.raises(TypeError):
+        get_sign_in()  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        get_sign_in("a", "b")  # type: ignore[call-arg]
+
+
+def test_the_answer_is_an_oauth_status() -> None:
+    status = read_answer(get_sign_in("script-a"), 200, {}, _answer(_status()))
+
+    assert isinstance(status, OAuthStatus)
+    assert status.name == "script-a"
+    assert status.error is None
+
+
+def test_a_status_with_an_error_and_an_invalid_line_is_read() -> None:
+    body = _status(state="error", error="no connection", invalid="@oauth: broken")
+
+    status = read_answer(get_sign_in("script-a"), 200, {}, _answer(body))
+
+    assert status.state == "error"
+    assert status.error == "no connection"
+    assert status.invalid == "@oauth: broken"
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"",
+        b"null",
+        b"[]",
+        b'"text"',
+        b"{}",
+        b"not json",
+        b"<html>" + _MARK.encode() + b"</html>",
+        _answer(_status(pkce=_MARK)),
+        _answer(_status(clientSecretSet=[_MARK])),
+        _answer({"name": _MARK}),
+        _answer({"redirectUri": "x", "apps": []}),
+    ],
+)
+def test_an_answer_that_is_no_status_is_an_invalid_response_without_values(
+    content: bytes,
+) -> None:
+    with pytest.raises(InvalidResponseError) as caught:
+        read_answer(get_sign_in("script-a"), 200, {}, content)
+
+    assert _MARK not in str(caught.value)
+    assert _MARK not in repr(caught.value)
+    assert f"{_PATH}/script-a" in str(caught.value)
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+
+
+@pytest.mark.parametrize("message", ["no @oauth line", "unknown route"])
+def test_both_404_answers_are_not_found_errors(message: str) -> None:
+    body = json.dumps({"error": {"code": "notFound", "message": message}}).encode()
+
+    with pytest.raises(NotFoundError) as caught:
+        read_answer(get_sign_in("script-a"), 404, {}, body)
+
+    assert caught.value.status == 404
+    assert caught.value.code == "notFound"
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "error"),
+    [
+        (401, "unauthorized", AuthenticationError),
+        (405, "methodNotAllowed", ApiError),
+        (500, "internalError", ApiError),
+    ],
+)
+def test_the_other_errors_of_the_clock_are_raised_for_one_sign_in(
+    status: int, code: str, error: type[ApiError]
+) -> None:
+    with pytest.raises(error) as caught:
+        read_answer(get_sign_in("script-a"), status, {}, _error(code))
 
     assert caught.value.status == status

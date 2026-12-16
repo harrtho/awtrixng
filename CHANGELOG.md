@@ -392,7 +392,17 @@ All notable changes to this package are listed here. The format follows
   sign-in. The sentence about the hardware tests in the README, in
   `docs/platforms.md` and in `docs/releasing.md` names the sign-ins, and a test
   keeps it on the three pages.
-- The row of the route in the table of routes of `docs/platforms.md`.
+- `oauth.get(name)` on both clients reads the sign-in of one script as an
+  `OAuthStatus`. `name` follows the rule of the name of an app, and `ValueError`
+  is raised for any other name before anything is sent, with a message that never
+  holds the name, except one of the four reserved words. It needs the same flag as
+  `oauth.list()`. On `awtrix-linux` a script without an `@oauth` line, a name that
+  no script has and a name with a dot were all answered with 404, the code
+  `notFound` and the message `no @oauth line`, which is raised as
+  `NotFoundError`; a line that could not be used was answered with 200 and
+  `invalid`, with `provider` and `scope` empty. A `NotFoundError` makes the next
+  call read the capabilities again.
+- The rows of the two routes in the table of routes of `docs/platforms.md`.
 
 ### Changed
 

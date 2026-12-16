@@ -2,8 +2,8 @@
 
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.oauth import list_sign_ins
-from awtrixng.models.oauth import OAuthList
+from awtrixng._requests.oauth import get_sign_in, list_sign_ins
+from awtrixng.models.oauth import OAuthList, OAuthStatus
 
 if TYPE_CHECKING:
     # The clients import this module.
@@ -50,6 +50,41 @@ class OAuthResource:
         """
         return self._client._send(list_sign_ins())
 
+    def get(self, name: str) -> OAuthStatus:
+        """Read the sign-in of the script ``name``.
+
+        EXPERIMENTAL: the routes follow the upstream description, were seen on
+        awtrix-linux only, and may still change.
+
+        The answer is an ``OAuthStatus``, as in the list. ``state`` tells where
+        the sign-in is: by the upstream description ``"signedOut"``,
+        ``"pending"`` while a code is exchanged, ``"signedIn"`` or ``"error"``
+        with the reason in ``error``. The client secret and the tokens are never
+        returned. Nothing is changed.
+
+        ``name`` must follow the rule of the name of an app: 1 to 32 letters,
+        digits, underscores or hyphens, and none of ``active``, ``next``,
+        ``previous`` and ``order``. ``ValueError`` is raised for any other name,
+        before anything is sent; the message never holds the name, except one of
+        the four reserved words.
+
+        The clock must report the capability flag ``oauth``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. No
+        platform is named. A script that does not exist and a script without an
+        ``@oauth`` line are answered alike with 404 (``NotFoundError``), which
+        makes the next call read the capabilities again. ``AuthenticationError``
+        is raised for a wrong login, and a busy clock (503) is asked again.
+
+        Seen on awtrix-linux in a plain container: a script with a line was
+        answered with 200 and the keys of the list entry, and ``error`` only
+        after a failed sign-in. A script without a line, a name that no script
+        has and a name with a dot were all answered with 404, the code
+        ``notFound`` and the message ``no @oauth line``. A line that could not
+        be used was answered with 200 and ``invalid``, with ``provider`` and
+        ``scope`` empty. Nothing was seen on a TC002.
+        """
+        return self._client._send(get_sign_in(name))
+
 
 class AsyncOAuthResource:
     """The sign-ins of the scripts with a provider. Use it as ``client.oauth``."""
@@ -89,3 +124,38 @@ class AsyncOAuthResource:
         seen on a TC002.
         """
         return await self._client._send(list_sign_ins())
+
+    async def get(self, name: str) -> OAuthStatus:
+        """Read the sign-in of the script ``name``.
+
+        EXPERIMENTAL: the routes follow the upstream description, were seen on
+        awtrix-linux only, and may still change.
+
+        The answer is an ``OAuthStatus``, as in the list. ``state`` tells where
+        the sign-in is: by the upstream description ``"signedOut"``,
+        ``"pending"`` while a code is exchanged, ``"signedIn"`` or ``"error"``
+        with the reason in ``error``. The client secret and the tokens are never
+        returned. Nothing is changed.
+
+        ``name`` must follow the rule of the name of an app: 1 to 32 letters,
+        digits, underscores or hyphens, and none of ``active``, ``next``,
+        ``previous`` and ``order``. ``ValueError`` is raised for any other name,
+        before anything is sent; the message never holds the name, except one of
+        the four reserved words.
+
+        The clock must report the capability flag ``oauth``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. No
+        platform is named. A script that does not exist and a script without an
+        ``@oauth`` line are answered alike with 404 (``NotFoundError``), which
+        makes the next call read the capabilities again. ``AuthenticationError``
+        is raised for a wrong login, and a busy clock (503) is asked again.
+
+        Seen on awtrix-linux in a plain container: a script with a line was
+        answered with 200 and the keys of the list entry, and ``error`` only
+        after a failed sign-in. A script without a line, a name that no script
+        has and a name with a dot were all answered with 404, the code
+        ``notFound`` and the message ``no @oauth line``. A line that could not
+        be used was answered with 200 and ``invalid``, with ``provider`` and
+        ``scope`` empty. Nothing was seen on a TC002.
+        """
+        return await self._client._send(get_sign_in(name))

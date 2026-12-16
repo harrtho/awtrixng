@@ -281,3 +281,49 @@ async def test_no_list_of_the_sign_ins_reaches_the_transport_with_the_async_clie
     assert inner.paths == [_CAPABILITIES]
     assert "/" not in str(error.value)
     assert "?" not in str(error.value)
+
+
+def test_one_sign_in_is_decided_on_by_the_rule_of_the_script_sign_ins() -> None:
+    assert "F89" in NEVER_READ_FEATURES
+    assert "F89" not in REFUSED_FEATURES | REVERSIBLE_FEATURES
+    assert "F89" not in {feature for _, _, feature in transport._WRITE_ROUTES}
+
+
+def test_one_sign_in_is_one_route_of_the_table() -> None:
+    routes = [route for route in ROUTES if route.feature == "F89"]
+
+    assert [(route.method, route.path) for route in routes] == [
+        ("GET", f"{_PATH}/{{name}}")
+    ]
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_read_of_one_sign_in_reaches_the_transport_below(writes: bool) -> None:
+    inner = _OnlyCapabilities()
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(inner, writes=writes)
+        ) as client,
+        pytest.raises(RefusedRequestError, match=_REASON) as error,
+    ):
+        client.oauth.get("script-a")
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "script-a" not in str(error.value)
+    assert "/" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_read_of_one_sign_in_reaches_the_transport_with_the_async_client(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    async with AsyncAwtrixClient(
+        "clock.invalid", transport=SafeAsyncTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_REASON) as error:
+            await client.oauth.get("script-a")
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "script-a" not in str(error.value)
+    assert "/" not in str(error.value)

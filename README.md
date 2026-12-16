@@ -69,7 +69,7 @@ the next version, and so do the state, the settings and the start of the voice
 assistant (`voice.state`, `voice.update` and `voice.start`) and the voice pack of
 the speech (`speech.voice`, `speech.upload_voice` and `speech.delete_voice`), the
 answer to the activation question (`activation.get` and `activation.set`) and the
-list of the sign-ins of scripts with an OAuth provider (`oauth.list`). They are
+sign-ins of scripts with an OAuth provider (`oauth.list` and `oauth.get`). They are
 experimental, as they follow the upstream description. The script host, the
 gamepads, the MQTT trust and the sign-ins were seen on `awtrix-linux` only. The
 routes of the voice assistant, of the speech voice and of the activation were not

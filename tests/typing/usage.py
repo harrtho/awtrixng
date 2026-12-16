@@ -1639,6 +1639,22 @@ async def list_the_sign_ins_of_the_async_clock(clock: AsyncAwtrixClient) -> OAut
     return listed
 
 
+def read_one_sign_in(clock: AwtrixClient) -> OAuthStatus:
+    status = clock.oauth.get("script")
+    assert_type(status, OAuthStatus)
+    return status
+
+
+async def read_one_sign_in_of_the_async_clock(clock: AsyncAwtrixClient) -> OAuthStatus:
+    status = await clock.oauth.get("script")
+    assert_type(status, OAuthStatus)
+    return status
+
+
+def read_one_sign_in_with_a_number(clock: AwtrixClient) -> None:
+    clock.oauth.get(1)  # type: ignore[arg-type]
+
+
 def list_the_sign_ins_with_an_argument(clock: AwtrixClient) -> None:
     clock.oauth.list(1)  # type: ignore[call-arg]
 

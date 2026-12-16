@@ -73,7 +73,7 @@ from awtrixng._requests.mqtt_tls import (
     set_mqtt_tls_ca,
 )
 from awtrixng._requests.notifications import dismiss_notification, send_notification
-from awtrixng._requests.oauth import list_sign_ins
+from awtrixng._requests.oauth import get_sign_in, list_sign_ins
 from awtrixng._requests.script_host import get_script_host
 from awtrixng._requests.scripts import (
     delete_script_sound,
@@ -454,6 +454,8 @@ ROUTES: Final = (
     # The hardware transport never reads the sign-ins of the scripts, and refuses every
     # request to a path that starts with /api/v1/oauth.
     Route("F88", "GET", "/api/v1/oauth", list_sign_ins),
+    # The hardware transport never reads the sign-in of one script, either.
+    Route("F89", "GET", "/api/v1/oauth/{name}", get_sign_in, {"name": "x"}),
 )
 
 # The builders of the routes that act like the web UI of the clock, with the header

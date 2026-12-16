@@ -2,8 +2,14 @@
 
 from typing import Final
 
-from awtrixng._requests.base import Operation, Requirement, model_parser
-from awtrixng.models.oauth import OAuthList
+from awtrixng._requests.base import (
+    Operation,
+    Requirement,
+    model_parser,
+    quote_segment,
+)
+from awtrixng.models.names import check_app_name
+from awtrixng.models.oauth import OAuthList, OAuthStatus
 
 _PATH: Final = "/api/v1/oauth"
 # The routes exist only where the capability flag oauth is true, and no platform
@@ -11,6 +17,11 @@ _PATH: Final = "/api/v1/oauth"
 # description they need scripting, and the flag is true only while it is on. The
 # upstream pages mark the routes for the tc002 only.
 _OAUTH: Final = Requirement("the script sign-ins", flags=frozenset({"oauth"}))
+
+
+def _sign_in_path(name: str) -> str:
+    """Return the path of the sign-in of a script, after the name was checked."""
+    return f"{_PATH}/{quote_segment(check_app_name(name))}"
 
 
 def list_sign_ins() -> Operation[OAuthList]:
@@ -26,5 +37,28 @@ def list_sign_ins() -> Operation[OAuthList]:
         method="GET",
         path=_PATH,
         parse=model_parser(OAuthList),
+        requires=_OAUTH,
+    )
+
+
+def get_sign_in(name: str) -> Operation[OAuthStatus]:
+    """Read the sign-in of the script ``name``.
+
+    The request is a ``GET`` without a body and without a query. The answer is
+    read as an ``OAuthStatus``. Neither a client secret nor a token is returned.
+    The clock must report the capability flag ``oauth``, and no platform is
+    named.
+
+    ``name`` must follow the rule of the name of an app: 1 to 32 letters, digits,
+    underscores or hyphens, and none of ``active``, ``next``, ``previous`` and
+    ``order``. ``ValueError`` is raised for any other name, before anything is
+    sent; the message never holds the name, except one of the four reserved
+    words. A script that does not exist and a script without an ``@oauth`` line
+    are answered alike with 404 (``NotFoundError``).
+    """
+    return Operation(
+        method="GET",
+        path=_sign_in_path(name),
+        parse=model_parser(OAuthStatus),
         requires=_OAUTH,
     )
