@@ -67,12 +67,13 @@ The status of the script host (`script_host.status`), the gamepads
 broker (`mqtt_tls.state`, `mqtt_tls.set_ca` and `mqtt_tls.delete_ca`) belong to
 the next version, and so do the state, the settings and the start of the voice
 assistant (`voice.state`, `voice.update` and `voice.start`) and the voice pack of
-the speech (`speech.voice`, `speech.upload_voice` and `speech.delete_voice`) and
-the answer to the activation question (`activation.get` and `activation.set`).
-They are experimental, as they follow the upstream description. The script host,
-the gamepads and the MQTT trust were seen on `awtrix-linux` only. The routes of
-the voice assistant, of the speech voice and of the activation were not seen at
-all, as a plain `awtrix-linux` container does not offer them.
+the speech (`speech.voice`, `speech.upload_voice` and `speech.delete_voice`), the
+answer to the activation question (`activation.get` and `activation.set`) and the
+list of the sign-ins of scripts with an OAuth provider (`oauth.list`). They are
+experimental, as they follow the upstream description. The script host, the
+gamepads, the MQTT trust and the sign-ins were seen on `awtrix-linux` only. The
+routes of the voice assistant, of the speech voice and of the activation were not
+seen at all, as a plain `awtrix-linux` container does not offer them.
 `activation.set(True)` makes the clock report to the AWTRIX Hub, and by the
 upstream description a report that was sent cannot be taken back. No
 confirmation is asked for.
@@ -3770,6 +3771,11 @@ No hardware test reads or changes the activation answer: the hardware transport
 refuses every request to a path that starts with `/api/v1/activation` (F86 and F87)
 with every option, whatever its method, body or query. The routes of the
 activation were not seen on a clock.
+
+No hardware test reads or changes the script sign-ins: the hardware transport
+refuses every request to a path that starts with `/api/v1/oauth` (F88 to F93) with
+every option, whatever its method, body or query. What is known about them was
+seen on `awtrix-linux` only.
 
 A name that contains a refused word, such as `update`, is refused too. The tests
 of the transport, the configuration and the check of a clock use no network.

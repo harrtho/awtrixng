@@ -111,6 +111,7 @@ a restart of its container:
 | F85 | `DELETE /api/v1/speech/voice` | removes the uploaded voice pack and loads the built-in one, by the upstream description, and answers with the voice that is in use; it also answers 200 when nothing was uploaded, so that it can be repeated; 500 if the file cannot be removed; experimental; the platform must be `tc002`, and no flag is named; a plain awtrix-linux container answered 404 with the code `notFound`; not seen on a TC002, so that all of it is the upstream description; the hardware tests never send it |
 | F86 | `GET /api/v1/activation` | reads the answer to the activation question: `{"consent": true}`, `{"consent": false}` or `{"consent": null}` while it is unanswered; experimental; needs the flag `activation`, and no platform is named; by the upstream description the route exists only on a clock that reports the flag and answers 404 elsewhere; a plain awtrix-linux container reported no flag and answered a request to the route with 404 and the code `notFound`; not seen on a TC002, so that all of it is the upstream description; the hardware tests never send it |
 | F87 | `PUT /api/v1/activation` | answers the activation question with the body `{"consent": true}` or `{"consent": false}` and returns the stored answer; experimental; needs the flag `activation`, and no platform is named; by the upstream description `true` makes the clock report one code to the AWTRIX Hub as soon as it is online, and a report that was sent cannot be taken back, `false` sends nothing and stops a report that was not sent yet, a factory reset deletes the answer, any other method than `GET` and `PUT` is answered with 405 `methodNotAllowed`, which the library never sends, 422 `validationFailed` for a body without a boolean and 507 `insufficientStorage` `not saved`; no confirmation is asked for; a plain awtrix-linux container reported no flag and answered a PUT with `{"consent": false}` with 404 and the code `notFound`; `true` was never sent to any clock or container; not seen on a TC002, so that all of it is the upstream description; the hardware tests never send it |
+| F88 | `GET /api/v1/oauth` | lists the sign-ins of the scripts that declare an `@oauth` line: `{"redirectUri": ..., "apps": [...]}` with one entry for each such script, with `name`, `provider`, `scope`, `pkce`, `clientId`, `clientSecretSet` and `state`, and `error` and `invalid` only while they are set; a line that cannot be used is listed with `invalid`; experimental; needs the flag `oauth`, and no platform is named, as the flag is true on awtrix-linux with scripting on and absent with scripting off, when the route answered 404 with the message `unknown route`; the answer carried `Cache-Control: no-store`, never a secret or a token, and the scripts came in an order of the clock's own; the upstream pages mark the route for the TC002 only, which was not asked; the hardware tests never send it |
 
 - Round trip of a script, checked by
   `tests/integration/test_scripts_round_trip.py`. A script with two settings
@@ -3845,6 +3846,11 @@ No hardware test reads or changes the activation answer: the hardware transport
 refuses every request to a path that starts with `/api/v1/activation` (F86 and F87)
 with every option, whatever its method, body or query. The routes of the
 activation were not seen on a clock.
+
+No hardware test reads or changes the script sign-ins: the hardware transport
+refuses every request to a path that starts with `/api/v1/oauth` (F88 to F93) with
+every option, whatever its method, body or query. What is known about them was
+seen on `awtrix-linux` only.
 
 What no hardware test does on a clock, as the hardware transport refuses it with
 every option:

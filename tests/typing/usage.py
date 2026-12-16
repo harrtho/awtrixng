@@ -1627,6 +1627,22 @@ def read_the_sign_ins(listed: OAuthList) -> list[OAuthStatus]:
     return listed.apps
 
 
+def list_the_sign_ins(clock: AwtrixClient) -> OAuthList:
+    listed = clock.oauth.list()
+    assert_type(listed, OAuthList)
+    return listed
+
+
+async def list_the_sign_ins_of_the_async_clock(clock: AsyncAwtrixClient) -> OAuthList:
+    listed = await clock.oauth.list()
+    assert_type(listed, OAuthList)
+    return listed
+
+
+def list_the_sign_ins_with_an_argument(clock: AwtrixClient) -> None:
+    clock.oauth.list(1)  # type: ignore[call-arg]
+
+
 def read_the_activation(clock: AwtrixClient) -> Activation:
     activation = clock.activation.get()
     assert_type(activation, Activation)

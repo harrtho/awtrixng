@@ -29,6 +29,7 @@ from awtrixng._resources.notifications import (
     AsyncNotificationsResource,
     NotificationsResource,
 )
+from awtrixng._resources.oauth import AsyncOAuthResource, OAuthResource
 from awtrixng._resources.script_host import AsyncScriptHostResource, ScriptHostResource
 from awtrixng._resources.scripts import (
     AsyncScriptSoundsResource,
@@ -209,6 +210,7 @@ __all__ = [
     "AsyncMaintenanceResource",
     "AsyncMqttTlsResource",
     "AsyncNotificationsResource",
+    "AsyncOAuthResource",
     "AsyncScriptHostResource",
     "AsyncScriptSoundsResource",
     "AsyncScriptsResource",
@@ -308,6 +310,7 @@ __all__ = [
     "Notification",
     "NotificationsResource",
     "OAuthList",
+    "OAuthResource",
     "OAuthStatus",
     "OverlaySettings",
     "PaletteStop",

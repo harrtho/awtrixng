@@ -371,6 +371,29 @@ All notable changes to this package are listed here. The format follows
   `--supervisor-fd` that is no supervisor channel, so the routes could not be
   probed and their answers were not seen.
 
+#### Script sign-in (experimental)
+
+- `OAuthStatus` holds the sign-in of one script and `OAuthList` the redirect
+  address and the statuses. The seven keys of a status and both keys of the list
+  are required and the types are strict. `state` is a plain text, `error` and
+  `invalid` are `None` while the clock leaves them out, the client ID is left out
+  of `repr`, an unknown key that names a secret is kept with a mask, and an error
+  of the validation shows no value.
+- `oauth.list()` on both clients reads the sign-ins of the scripts that declare an
+  `@oauth` line as an `OAuthList`. The clock must report the capability flag
+  `oauth`, and no platform is named: `UnsupportedFeatureError` is raised before
+  the request is sent without the flag. On `awtrix-linux` the flag was true while
+  scripting was on and absent after a restart with scripting off, when the route
+  answered 404 with the message `unknown route`. The answer carried
+  `Cache-Control: no-store` and never a secret or a token. The answer on a TC002
+  was not seen.
+- The hardware transport always refuses every request to a path that starts with
+  `/api/v1/oauth`, with every option. No hardware test reads or changes a
+  sign-in. The sentence about the hardware tests in the README, in
+  `docs/platforms.md` and in `docs/releasing.md` names the sign-ins, and a test
+  keeps it on the three pages.
+- The row of the route in the table of routes of `docs/platforms.md`.
+
 ### Changed
 
 - A JSON or raw body of more than 2 MiB is sent to a clock of the platform `linux`

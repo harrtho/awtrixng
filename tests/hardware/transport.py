@@ -342,6 +342,9 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # the activation question: true makes the clock report once to a third party, which
 # cannot be taken back, and false changes a choice that a test cannot restore. It is
 # refused with every option, whatever its method, body or query, by the same rule.
+# F88 lists the sign-ins of the scripts, with their names, the hosts of the providers and
+# the client IDs: it is refused by the rule for the script sign-ins, with every option,
+# and is in neither of the two sets.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
@@ -405,6 +408,7 @@ NEVER_READ_FEATURES: Final = frozenset(
         "F80",
         "F83",
         "F86",
+        "F88",
     }
 )
 # Apps and notifications of the tests have this prefix, and no others may be

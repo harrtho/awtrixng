@@ -30,6 +30,7 @@ from awtrixng._resources.indicators import AsyncIndicatorsResource
 from awtrixng._resources.maintenance import AsyncMaintenanceResource
 from awtrixng._resources.mqtt_tls import AsyncMqttTlsResource
 from awtrixng._resources.notifications import AsyncNotificationsResource
+from awtrixng._resources.oauth import AsyncOAuthResource
 from awtrixng._resources.script_host import AsyncScriptHostResource
 from awtrixng._resources.scripts import AsyncScriptsResource
 from awtrixng._resources.settings import AsyncSettingsResource
@@ -146,6 +147,7 @@ class AsyncAwtrixClient:
         self.maintenance = AsyncMaintenanceResource(self)
         self.mqtt_tls = AsyncMqttTlsResource(self)
         self.notifications = AsyncNotificationsResource(self)
+        self.oauth = AsyncOAuthResource(self)
         self.script_host = AsyncScriptHostResource(self)
         self.scripts = AsyncScriptsResource(self)
         self.settings = AsyncSettingsResource(self)
