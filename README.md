@@ -71,7 +71,7 @@ the speech (`speech.voice`, `speech.upload_voice` and `speech.delete_voice`), th
 answer to the activation question (`activation.get` and `activation.set`), the
 sign-ins of scripts with an OAuth provider (`oauth.list`, `oauth.get`,
 `oauth.set_client`, `oauth.start`, `oauth.finish` and `oauth.sign_out`) and the
-API keys of scripts (`secrets.list`). They are experimental, as they follow the
+API keys of scripts (`secrets.list` and `secrets.get`). They are experimental, as they follow the
 upstream description. The script host, the gamepads, the MQTT trust, the sign-ins
 and the API keys were seen on `awtrix-linux` only. The
 routes of the voice assistant, of the speech voice and of the activation were not

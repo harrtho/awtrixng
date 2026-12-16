@@ -788,6 +788,7 @@ def test_the_routes_of_the_data_and_the_shared_values_are_decided_on() -> None:
         "F88",
         "F89",
         "F94",
+        "F95",
     }
     assert not {"F58", "F64"} & (REFUSED_FEATURES | REVERSIBLE_FEATURES)
 

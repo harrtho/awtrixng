@@ -367,7 +367,9 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # acts like the web UI and is refused with every option, whatever its method, body or
 # query, by the same rule.
 # F94 lists the names of the scripts that declare API keys: it is refused by the rule for
-# the API keys, with every option, and is in neither of the two sets.
+# the API keys, with every option, and is in neither of the two sets. F95 reads the keys
+# of one script, with their labels, hosts and whether a value is saved, and is decided in
+# the same way.
 REFUSED_FEATURES: Final = frozenset(
     {
         "F05",
@@ -438,6 +440,7 @@ NEVER_READ_FEATURES: Final = frozenset(
         "F88",
         "F89",
         "F94",
+        "F95",
     }
 )
 # Apps and notifications of the tests have this prefix, and no others may be

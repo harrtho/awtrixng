@@ -286,3 +286,51 @@ async def test_no_list_of_the_api_keys_reaches_the_transport_with_the_async_clie
     assert inner.paths == [_CAPABILITIES]
     assert "/" not in str(error.value)
     assert "?" not in str(error.value)
+
+
+def test_the_keys_of_one_script_are_decided_on_by_the_rule_of_the_api_keys() -> None:
+    assert "F95" in NEVER_READ_FEATURES
+    assert "F95" not in REFUSED_FEATURES | REVERSIBLE_FEATURES
+    assert "F95" not in {feature for _, _, feature in transport._WRITE_ROUTES}
+
+
+def test_the_keys_of_one_script_are_one_route_of_the_table() -> None:
+    routes = [route for route in ROUTES if route.feature == "F95"]
+
+    assert [(route.method, route.path) for route in routes] == [
+        ("GET", f"{_PATH}/{{name}}")
+    ]
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_read_of_the_keys_of_one_script_reaches_the_transport_below(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(inner, writes=writes)
+        ) as client,
+        pytest.raises(RefusedRequestError, match=_REASON) as error,
+    ):
+        client.secrets.get("script-a")
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "script-a" not in str(error.value)
+    assert "/" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_read_of_the_keys_of_one_script_reaches_the_transport_async(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    async with AsyncAwtrixClient(
+        "clock.invalid", transport=SafeAsyncTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_REASON) as error:
+            await client.secrets.get("script-a")
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "script-a" not in str(error.value)
+    assert "/" not in str(error.value)

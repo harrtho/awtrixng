@@ -1760,6 +1760,24 @@ async def list_the_scripts_with_api_keys_of_the_async_clock(
     return names
 
 
+def read_the_keys_of_one_script(clock: AwtrixClient) -> SecretStatus:
+    status = clock.secrets.get("script")
+    assert_type(status, SecretStatus)
+    return status
+
+
+async def read_the_keys_of_one_script_of_the_async_clock(
+    clock: AsyncAwtrixClient,
+) -> SecretStatus:
+    status = await clock.secrets.get("script")
+    assert_type(status, SecretStatus)
+    return status
+
+
+def read_the_keys_of_one_script_with_a_number(clock: AwtrixClient) -> None:
+    clock.secrets.get(1)  # type: ignore[arg-type]
+
+
 def list_the_scripts_with_api_keys_with_an_argument(clock: AwtrixClient) -> None:
     clock.secrets.list(1)  # type: ignore[call-arg]
 

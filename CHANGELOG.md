@@ -515,7 +515,19 @@ All notable changes to this package are listed here. The format follows
   key. The sentence about the hardware tests in the README, in
   `docs/platforms.md` and in `docs/releasing.md` names the API keys, and a test
   keeps it on the three pages.
-- The row of the route in the table of routes of `docs/platforms.md`.
+- `secrets.get(name)` on both clients reads the API keys of one script as a
+  `SecretStatus`. `name` follows the rule of the name of an app, and `ValueError`
+  is raised for any other name before anything is sent, with a message that never
+  holds the name, except one of the four reserved words. It needs the same flag as
+  `secrets.list()`. On `awtrix-linux` the keys came in the order of the lines,
+  with `label` and `help` empty where the line gave none and `hosts` sorted and
+  without a repeated host; a line that could not be used was answered with 200 and
+  `invalid`, with the reason and without `keys`; a script without an `@secret`
+  line, a name that no script has and a name with a dot were answered with 404,
+  the code `notFound` and the message `no @secret line`, which is raised as
+  `NotFoundError`. A `NotFoundError` makes the next call read the capabilities
+  again. No value was part of an answer.
+- The rows of the two routes in the table of routes of `docs/platforms.md`.
 
 ### Changed
 
