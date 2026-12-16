@@ -176,7 +176,7 @@ def start_container(prefix: str, *arguments: str) -> Iterator[Container]:
         container.remove()
 
 
-def _image_or_skip() -> str:
+def image_or_skip() -> str:
     """Return the image, or skip the test if a container cannot be started."""
     if shutil.which("docker") is None:
         pytest.skip("the docker command was not found")
@@ -225,7 +225,7 @@ def start_container_on_fixed_port(prefix: str) -> Iterator[FixedPortContainer]:
     the port in between, Docker refuses to start the container, and a new port is
     picked, up to five times.
     """
-    image = _image_or_skip()
+    image = image_or_skip()
     name = f"{prefix}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     attempts = 5
     while True:
