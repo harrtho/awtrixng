@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, TypeAlias
 
 from awtrixng._backup_collect import plan_create_backup
 from awtrixng._backup_plan import run_plan, run_plan_async
+from awtrixng._backup_restore import check_restore_arguments, plan_restore_backup
 from awtrixng._firmware import (
     IMAGE_LIMIT,
     TOLERATED_POLLING,
@@ -38,7 +39,7 @@ from awtrixng.exceptions import (
     InvalidResponseError,
     RequestTimeout,
 )
-from awtrixng.models.backup import BackupKind
+from awtrixng.models.backup import BackupKind, BackupRestoreResult
 from awtrixng.models.firmware import FirmwareUpdateResult
 from awtrixng.models.restore import RestoreResult
 
@@ -49,6 +50,10 @@ if TYPE_CHECKING:
 
 # A str is always a path, never the content of a file.
 RestoreSource: TypeAlias = str | os.PathLike[str] | bytes | bytearray | memoryview
+# A str is always a path, never the content of a file.
+BackupSource: TypeAlias = (
+    Backup | str | os.PathLike[str] | bytes | bytearray | memoryview
+)
 # A str is always a path, never the content of a file.
 FirmwareSource: TypeAlias = str | os.PathLike[str] | bytes | bytearray | memoryview
 # What the name of a backup is when it is bytes.
@@ -93,6 +98,44 @@ async def _read_backup_async(
     if isinstance(resolved, Path):
         return await asyncio.to_thread(resolved.read_bytes), name
     return resolved, name
+
+
+def _backup_of(source: object) -> Backup | Path | bytes | bytearray | memoryview:
+    """Return the backup, or what it is read from, without reading a file.
+
+    ``ValueError`` is raised for another type; the message never holds the value.
+    """
+    if isinstance(source, Backup | bytes | bytearray | memoryview):
+        return source
+    if not isinstance(source, str | os.PathLike):
+        raise ValueError(  # noqa: TRY004
+            "backup must be a Backup, a path or bytes, not " + type(source).__name__
+        )
+    try:
+        return Path(source)
+    except TypeError:
+        # A path-like object of bytes.
+        raise ValueError("backup must be a Backup, a path or bytes") from None
+
+
+def _read_backup_of(source: object) -> Backup:
+    """Return the backup of ``source``, reading a file or the bytes if needed."""
+    resolved = _backup_of(source)
+    if isinstance(resolved, Backup):
+        return resolved
+    if isinstance(resolved, Path):
+        return Backup.load(resolved)
+    return Backup.from_bytes(resolved)
+
+
+async def _read_backup_of_async(source: object) -> Backup:
+    """Do what ``_read_backup_of`` does, in a thread."""
+    resolved = _backup_of(source)
+    if isinstance(resolved, Backup):
+        return resolved
+    if isinstance(resolved, Path):
+        return await asyncio.to_thread(Backup.load, resolved)
+    return await asyncio.to_thread(Backup.from_bytes, resolved)
 
 
 def _resolve_image(
@@ -318,6 +361,50 @@ class MaintenanceResource:
         no partial backup is returned.
         """
         plan = plan_create_backup(include_secrets=include_secrets, kinds=kinds)
+        return run_plan(self._client, plan)
+
+    def restore_backup(
+        self,
+        backup: BackupSource,
+        *,
+        confirm: bool = False,
+        kinds: Collection[BackupKind] | None = None,
+        system: bool = False,
+        dry_run: bool = False,
+    ) -> BackupRestoreResult:
+        """Put a ``Backup`` of this library on the clock, which merges it into what is there.
+
+        ``backup`` is a ``Backup``, a path (``str`` or ``os.PathLike``) of a file
+        that ``Backup.save`` wrote, or the bytes of ``Backup.to_bytes``. A ``str``
+        is always a path, never the content. This is not ``restore``, which sends
+        the ZIP file of the web UI of a clock and refuses a backup of this library.
+
+        With ``dry_run=True`` nothing is sent to the clock, not even a read: the
+        backup is checked and the result says what would be sent, by kind. A dry
+        run needs no ``confirm``. Otherwise nothing is sent, and no file is read,
+        unless ``confirm`` is ``True`` itself: ``1``, ``"yes"`` and ``None`` do not
+        confirm, and ``ConfirmationRequiredError`` is raised.
+
+        ``kinds`` limits the restore to some kinds, as for ``create_backup``. The
+        system configuration is only sent with ``system=True``, as it can change
+        the login and the Wi-Fi of the clock. ``ValueError`` is raised, before
+        anything is sent, for a ``backup`` of another type, for ``kinds`` that is
+        not valid and for a ``system`` or ``dry_run`` that is no ``bool``, and
+        ``BackupFormatError`` for a backup that is no valid backup of this library
+        or holds an entry that cannot be sent. The whole backup is checked before
+        the first request.
+        """
+        wanted = check_restore_arguments(
+            confirm=confirm, kinds=kinds, system=system, dry_run=dry_run
+        )
+        loaded = _read_backup_of(backup)
+        plan = plan_restore_backup(
+            loaded,
+            wanted,
+            explicit=kinds is not None,
+            system=system,
+            dry_run=dry_run,
+        )
         return run_plan(self._client, plan)
 
     def update_firmware(
@@ -713,6 +800,52 @@ class AsyncMaintenanceResource:
         no partial backup is returned.
         """
         plan = plan_create_backup(include_secrets=include_secrets, kinds=kinds)
+        return await run_plan_async(self._client, plan)
+
+    async def restore_backup(
+        self,
+        backup: BackupSource,
+        *,
+        confirm: bool = False,
+        kinds: Collection[BackupKind] | None = None,
+        system: bool = False,
+        dry_run: bool = False,
+    ) -> BackupRestoreResult:
+        """Put a ``Backup`` of this library on the clock, which merges it into what is there.
+
+        ``backup`` is a ``Backup``, a path (``str`` or ``os.PathLike``) of a file
+        that ``Backup.save`` wrote, or the bytes of ``Backup.to_bytes``. A ``str``
+        is always a path, never the content. This is not ``restore``, which sends
+        the ZIP file of the web UI of a clock and refuses a backup of this library.
+
+        With ``dry_run=True`` nothing is sent to the clock, not even a read: the
+        backup is checked and the result says what would be sent, by kind. A dry
+        run needs no ``confirm``. Otherwise nothing is sent, and no file is read,
+        unless ``confirm`` is ``True`` itself: ``1``, ``"yes"`` and ``None`` do not
+        confirm, and ``ConfirmationRequiredError`` is raised.
+
+        ``kinds`` limits the restore to some kinds, as for ``create_backup``. The
+        system configuration is only sent with ``system=True``, as it can change
+        the login and the Wi-Fi of the clock. ``ValueError`` is raised, before
+        anything is sent, for a ``backup`` of another type, for ``kinds`` that is
+        not valid and for a ``system`` or ``dry_run`` that is no ``bool``, and
+        ``BackupFormatError`` for a backup that is no valid backup of this library
+        or holds an entry that cannot be sent. The whole backup is checked before
+        the first request.
+        """
+        wanted = check_restore_arguments(
+            confirm=confirm, kinds=kinds, system=system, dry_run=dry_run
+        )
+        loaded = await _read_backup_of_async(backup)
+        # Checking the whole backup takes time that must not block the event loop.
+        plan = await asyncio.to_thread(
+            plan_restore_backup,
+            loaded,
+            wanted,
+            explicit=kinds is not None,
+            system=system,
+            dry_run=dry_run,
+        )
         return await run_plan_async(self._client, plan)
 
     async def update_firmware(

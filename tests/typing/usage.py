@@ -25,8 +25,11 @@ from awtrixng import (
     AudioState,
     AwtrixClient,
     Backup,
+    BackupDescription,
+    BackupFailure,
     BackupFormatError,
     BackupKind,
+    BackupRestoreResult,
     BackupSkipped,
     BackupWarning,
     BadRequestError,
@@ -1311,6 +1314,40 @@ def read_a_backup_of_the_library(data: bytes) -> None:
     assert_type(Backup.load("backup.zip"), Backup)
     kind: BackupKind = backup.skipped[0].kind if backup.skipped else "mp3"
     assert_type(kind, BackupKind)
+
+
+def describe_and_restore_a_backup(clock: AwtrixClient, backup: Backup) -> None:
+    description = backup.describe()
+    assert_type(description, BackupDescription)
+    assert_type(description.counts, dict[BackupKind, int])
+    assert_type(description.size_bytes, int)
+    result = clock.maintenance.restore_backup(backup, dry_run=True)
+    assert_type(result, BackupRestoreResult)
+    assert_type(result.applied, dict[BackupKind, int])
+    assert_type(result.failures, tuple[BackupFailure, ...])
+    assert_type(result.login_changed, bool)
+    assert_type(
+        clock.maintenance.restore_backup(
+            Path("backup.zip"), confirm=True, kinds=["icons"], system=True
+        ),
+        BackupRestoreResult,
+    )
+    assert_type(
+        clock.maintenance.restore_backup("backup.zip", dry_run=True),
+        BackupRestoreResult,
+    )
+    assert_type(
+        clock.maintenance.restore_backup(b"PK", dry_run=True), BackupRestoreResult
+    )
+
+
+async def describe_and_restore_a_backup_on_the_async_clock(
+    clock: AsyncAwtrixClient, backup: Backup
+) -> None:
+    assert_type(
+        await clock.maintenance.restore_backup(backup, dry_run=True),
+        BackupRestoreResult,
+    )
 
 
 def make_a_backup_of_the_clock(clock: AwtrixClient) -> None:

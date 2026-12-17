@@ -1,5 +1,6 @@
 """The parts of a backup of the library that are plain data."""
 
+from datetime import datetime
 from typing import Literal, TypeAlias, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -32,10 +33,11 @@ class BackupSkipped(_BackupNote):
     ``"unsupported"`` for a clock whose platform or capabilities lack the data,
     ``"unavailable"`` for a clock that answered that it cannot give or take it
     now (scripts that run on a script host, or without scripting),
-    ``"unreadable"`` for settings that a model of this library cannot hold,
-    ``"platform_mismatch"`` for a system configuration of another platform, and
-    ``"not_in_backup"`` for a kind that the backup does not hold. It never holds
-    data of the clock.
+    ``"unreadable"`` for data that a model of this library cannot hold,
+    ``"platform_mismatch"`` for a system configuration of another platform,
+    ``"not_requested"`` for a system configuration that ``system=True`` was not
+    given for, and ``"not_in_backup"`` for a kind that the backup does not hold.
+    It never holds data of the clock.
     """
 
     kind: BackupKind
@@ -56,3 +58,74 @@ class BackupWarning(_BackupNote):
     kind: BackupKind
     code: str = Field(pattern=r"^[a-z_]{1,32}$")
     count: int = Field(ge=1, le=1_000_000)
+
+
+class BackupFailure(_BackupNote):
+    """An entry of a backup that the clock did not take, when it was restored.
+
+    ``reason`` is a stable code: ``"rejected"`` for an answer of the clock with an
+    error, ``"invalid_response"`` for an answer that could not be read, and
+    ``"too_large"`` for an entry that the clock refused as too large. ``status``
+    is the HTTP status of the answer, if there was one. ``name`` is the name of
+    the entry in the backup, which is the name of a file or a script and so can
+    hold what a person wrote: it is left out of ``repr`` and ``str``, and no
+    message or log of this library holds it. It is a field all the same, so
+    ``model_dump``, ``model_dump_json`` and pickling of a failure, and of a
+    ``BackupRestoreResult`` or ``BackupRestoreError`` that holds it, include it.
+    """
+
+    kind: BackupKind
+    reason: str = Field(pattern=r"^[a-z_]{1,32}$")
+    status: int | None = None
+    name: str | None = Field(default=None, repr=False)
+
+
+class BackupDescription(_BackupNote):
+    """What a backup holds, without any of its content.
+
+    ``counts`` is the number of items of every kind that the backup holds: one for
+    the settings, the system configuration and the order of the apps, the number
+    of stations, of links of icons, of files and of scripts for the others (a
+    count is 1 for an entry that cannot be read as a list). ``size_bytes`` is the
+    size of all entries together, uncompressed.
+    """
+
+    format_version: int
+    created_at: datetime
+    library_version: str
+    platform: str
+    firmware_version: str
+    contains_secrets: bool
+    counts: dict[BackupKind, int]
+    size_bytes: int
+    skipped: tuple[BackupSkipped, ...]
+    warnings: tuple[BackupWarning, ...]
+
+
+class BackupRestoreResult(_BackupNote):
+    """What a restore of a backup did, or with ``dry_run`` would do.
+
+    ``applied`` counts the items of each kind that the clock took (or, for a dry
+    run, that would be sent). ``failures`` are the entries that the clock did not
+    take, with the names of the entries (see ``BackupFailure``), and ``skipped`` the kinds that were left out as a whole, with a reason
+    code. ``warnings`` count entries that were taken with care, by a code.
+
+    ``login_changed`` is true if the restored system configuration set the login
+    of the clock (``auth_enabled``, ``auth_user`` or ``auth_pass``): the client
+    that did the restore still holds the old login, which the clock may refuse
+    from the next request on. ``wifi_changed`` is true if it set the Wi-Fi, the
+    network address or the name of the clock, which can make the clock leave the
+    address of the client. ``restart_needed`` is true if the system configuration
+    was sent: by the upstream description it takes effect with a restart, which
+    this library never does. All three say that something may have changed, not
+    that it did. ``dry_run`` is true if nothing was sent.
+    """
+
+    dry_run: bool
+    applied: dict[BackupKind, int]
+    failures: tuple[BackupFailure, ...] = ()
+    skipped: tuple[BackupSkipped, ...] = ()
+    warnings: tuple[BackupWarning, ...] = ()
+    login_changed: bool = False
+    wifi_changed: bool = False
+    restart_needed: bool = False

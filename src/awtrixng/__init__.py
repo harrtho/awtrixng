@@ -101,7 +101,14 @@ from awtrixng.models.audio import (
     ScriptSound,
     ScriptSoundList,
 )
-from awtrixng.models.backup import BackupKind, BackupSkipped, BackupWarning
+from awtrixng.models.backup import (
+    BackupDescription,
+    BackupFailure,
+    BackupKind,
+    BackupRestoreResult,
+    BackupSkipped,
+    BackupWarning,
+)
 from awtrixng.models.base import (
     UNSET,
     RequestModel,
@@ -253,9 +260,12 @@ __all__ = [
     "AwtrixClient",
     "AwtrixError",
     "Backup",
+    "BackupDescription",
     "BackupError",
+    "BackupFailure",
     "BackupFormatError",
     "BackupKind",
+    "BackupRestoreResult",
     "BackupSkipped",
     "BackupWarning",
     "BadRequestError",

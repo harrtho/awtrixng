@@ -17,6 +17,7 @@ import re
 import stat
 import zipfile
 import zlib
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -29,6 +30,7 @@ from awtrixng._requests.files import check_file_name
 from awtrixng.exceptions import BackupFormatError
 from awtrixng.models.backup import (
     BACKUP_KINDS,
+    BackupDescription,
     BackupKind,
     BackupSkipped,
     BackupWarning,
@@ -394,3 +396,51 @@ def read_archive(
         warnings=tuple(manifest.warnings),
     )
     return meta, files
+
+
+def item_counts(files: Mapping[str, bytes]) -> dict[BackupKind, int]:
+    """Return the number of items of each kind, for what is held, as well as it reads.
+
+    An entry that cannot be read as a list counts as one item. Nothing is sent and
+    nothing is checked beyond that.
+    """
+    counts: Counter[BackupKind] = Counter()
+    scripts: set[str] = set()
+    for name, content in files.items():
+        kind = entry_kind(name)
+        if kind is None:
+            continue
+        if kind == "scripts":
+            scripts.add(name.split("/")[1])
+        elif kind in ("radio_stations", "icon_origins"):
+            counts[kind] += _list_length(content)
+        else:
+            counts[kind] += 1
+    if scripts:
+        counts["scripts"] = len(scripts)
+    return dict(counts)
+
+
+def _list_length(content: bytes) -> int:
+    try:
+        document = json.loads(content)
+    except (ValueError, RecursionError):
+        return 1
+    items = document.get("stations") if isinstance(document, dict) else document
+    return len(items) if isinstance(items, list) and items else 1
+
+
+def describe_archive(meta: BackupMeta, files: Mapping[str, bytes]) -> BackupDescription:
+    """Return what a backup holds, without any content."""
+    return BackupDescription(
+        format_version=FORMAT_VERSION,
+        created_at=meta.created_at,
+        library_version=meta.library_version,
+        platform=meta.platform,
+        firmware_version=meta.firmware_version,
+        contains_secrets=meta.contains_secrets,
+        counts=item_counts(files),
+        size_bytes=sum(len(content) for content in files.values()),
+        skipped=meta.skipped,
+        warnings=meta.warnings,
+    )

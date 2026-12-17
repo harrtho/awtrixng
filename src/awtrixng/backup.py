@@ -14,11 +14,12 @@ from awtrixng._backup_format import (
     MAX_ARCHIVE_BYTES,
     BackupMeta,
     check_entries,
+    describe_archive,
     read_archive,
     write_archive,
 )
 from awtrixng.exceptions import BackupError
-from awtrixng.models.backup import BackupSkipped, BackupWarning
+from awtrixng.models.backup import BackupDescription, BackupSkipped, BackupWarning
 
 _TEXT_MAX = 64
 
@@ -214,6 +215,17 @@ class Backup:
     def warnings(self) -> tuple[BackupWarning, ...]:
         """What was left out inside a kind, as codes with counts."""
         return self._meta.warnings
+
+    def describe(self) -> BackupDescription:
+        """Return what the backup holds, without any of its content.
+
+        The result has the format version, the time, the versions, the platform,
+        whether the backup holds secrets, the number of items of each kind, the
+        size of all entries together, and the kinds and entries that were left
+        out. It holds no name of a file or a script and no value, so it can be
+        shown or logged. Nothing is sent to a clock.
+        """
+        return describe_archive(self._meta, self._files)
 
     def to_bytes(self) -> bytes:
         """Return the backup as a ZIP archive.
