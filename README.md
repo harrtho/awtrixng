@@ -3019,23 +3019,62 @@ shows no value. By the upstream description a phone that asks for a player that
 another phone plays takes it over. 503 with the code `unavailable`
 (`UnavailableError`) is not asked again.
 
-`remote(name=None, player=None, *, port=None)` is a context manager (`with` on the
-client, `async with` on the asynchronous one). It calls `start_remote`, opens a
-`GamepadSender` to the host of the client, and yields a `GamepadSession` whose
-`send(controls)` and `release()` send the datagrams of `GamepadControls`. Leaving
-the block closes the sender and calls `stop_remote`; a 404 there is ignored, as a
-session that timed out is gone, and any other error is raised. `port` replaces the
-port of the answer, which a published port of a container needs. Nothing is sent
-in the background: by the upstream description the clock ends a session a second
-after the last datagram, so the block sends whenever the controls change and at
-least every 100 ms. UDP gives no feedback, and `gamepad.state().remotes` shows
-whether the clock lists the session. The datagrams go over IPv4 only, to one
-resolved address, and the token travels in clear. With `keepalive=True` (and an
-`interval` of 0.005 to 0.1 seconds, 0.05 by default) one daemon thread, or one
-task with the asynchronous client, sends the last controls again, so that a block
-that sends only when the controls change keeps the session. It is off by default,
-as nothing runs in the background otherwise. A second without a datagram ends the
-session, by the upstream description, and `stop_remote` for it is answered with 404.
+`remote(name=None, player=None, *, port=None, keepalive=False, interval=0.05)` is a
+context manager (`with` on the client, `async with` on the asynchronous one). It
+calls `start_remote`, opens a `GamepadSender` to the host of the client, and yields
+a `GamepadSession` whose `send(controls)` and `release()` send the datagrams of
+`GamepadControls`. Leaving the block closes the sender and then calls
+`stop_remote`; a 404 there is ignored, as a session that timed out is gone, and any
+other error is raised. An error of the closing or of `stop_remote` replaces an
+exception that is in flight in the block, which stays as its `__context__`. `port`
+replaces the port of the answer, which a published port of a container needs. The
+token is a secret and travels in clear, so the datagrams should stay on a network
+that is trusted.
+
+The datagram is 32 bytes: the version 1, the 16 bytes of the token, a sequence, the
+mask of the buttons, the D-pad, two sticks and two triggers. `GamepadControls`
+takes `buttons` as `GamepadButton` values, as their names (`"A"`, `"START"`, in
+ASCII only) or as a mask, `dpad` from -1 (released) to 7, and the sticks (`lx`,
+`ly`, `rx`, `ry`) and triggers (`lt`, `rt`) from 0 to 255, with 128 for a stick in
+the centre. `encode_controls(token, sequence, controls)` gives the bytes without
+sending them. By the upstream description a clock accepts a datagram only if it is
+exactly 32 bytes long, starts with 1, holds the token of a session, and has a
+sequence higher than the one before; lower or equal ones are ignored. On
+`awtrix-linux` a first datagram of a session with a high sequence, and one with 0,
+was accepted, which the upstream text does not mention. Anything else is dropped
+without an answer. The sequence of a sender counts up from 1 and is
+never reused or wrapped, so `GamepadSendError` is raised after 4294967295
+datagrams.
+
+Nothing is sent in the background: by the upstream description the clock ends a
+session a second after the last datagram, so the block sends whenever the controls
+change and at least every 100 ms. UDP gives no feedback, so a lost datagram, a
+session that ended and a token that is wrong all pass silently, and
+`gamepad.state().remotes` is the way to see whether the clock lists the session.
+`stop_remote` for a session that timed out is answered with 404. The datagrams go
+over IPv4 only, to one resolved address (a multicast, the broadcast and the
+unspecified address are refused with `GamepadSendError`), and the host is resolved
+once, so a new session is needed after the address of a clock changed.
+`GamepadSender` and `AsyncGamepadSender` can be used without a session, with the
+host, the port and the token of one; `AsyncGamepadSender` is opened with `open()`
+or `async with`, and resolves the host without blocking the loop.
+
+With `keepalive=True` (and an `interval` of 0.005 to 0.1 seconds, 0.05 by
+default) one daemon thread, or one task with the asynchronous classes, sends the
+last controls again, so that a block that sends only when the controls change keeps
+the session. It is off by default, as nothing runs in the background otherwise. The
+repeated datagrams use sequence numbers as well, which last about 248 days at
+0.005 seconds. While the keepalive runs, the last controls stay held on the clock
+for as long as the sender lives: a program that stalls, or a block that waits for
+something else, leaves a button pressed. The way out is `release()` as soon as the
+controls are no longer wanted, and then the end of the block (or `close()`), which
+stops the keepalive and ends the session. A sender that is dropped without
+`close()` is closed when it is collected, but when that happens is up to the
+interpreter. An error of the thread or task, such as a sequence that is used up, is
+kept and raised by the next `send` or by `close()`.
+
+Every wrong argument raises `ValueError` before anything is sent, with a message
+that shows neither the token nor the host: see the table of refused values.
 
 `stop_remote(session)` needs the same flag and returns `None`. A `session` that is
 no `int` (a `bool` is none) or not between 1 and 4294967295 raises `ValueError`
@@ -3044,7 +3083,7 @@ unknown or ended is answered with 404 (`NotFoundError`): a session ends by itsel
 about a second after the last datagram.
 
 Seen on `awtrix-linux` 1.3.0 in containers of their own, and checked by
-`tests/integration/test_gamepad.py`:
+`tests/integration/test_gamepad.py` and `tests/integration/test_gamepad_remote.py`:
 
 - The program reported `gamepad` and `gamepadRemote` and no `ble`. The state was
   `{"devices": [...], "remotes": []}` with two devices, `id` 1 and 2, each
@@ -3060,6 +3099,27 @@ Seen on `awtrix-linux` 1.3.0 in containers of their own, and checked by
   was gone when the state was read two seconds later. A second phone of the same
   player replaced the first. A player of 3 was answered with 400 and the code
   `invalidPlayer`.
+- `POST /api/v1/gamepad/remote` without a body and with `{}` were answered alike,
+  with the port 4214 (the port inside the container), a token of 32 hexadecimal
+  digits, a player and a session. Names of 32 characters were taken, also with
+  letters that are no ASCII and with characters of four bytes, and 33 were answered
+  with 400 and the code `invalidName`, as was a name that was no text. A player
+  that is not 1 or 2, also `"1"`, `1.0` and `true`, was answered with 400 and the
+  code `invalidPlayer`.
+- Datagrams sent to the published UDP port of the container every 80 ms kept the
+  session listed, and it was gone about a second after the last one (0.93 s in one
+  run). A session that got no datagram at all was gone after about a second as well.
+  A datagram with another token, with a sequence that was not higher, of 31 or 33
+  bytes, or with the version 2 did not extend the session. A second phone of the
+  same player replaced the first, and datagrams with the token of the first did not
+  list it again.
+- `DELETE /api/v1/gamepad/remote/{session}` answered `{"ok":true}` for a live
+  session, which was no longer listed, and datagrams with its token afterwards did
+  not list it again. The same call was answered with 404 and the message `no such
+  session` when it was repeated, and for a session of 0, with a leading zero, of 11
+  digits, above 4294967295, `-1` and a text. `GET`, `PUT`, `PATCH` and `DELETE` on
+  `/api/v1/gamepad/remote` were answered with 405 and `allowed: POST`, and `GET`,
+  `POST`, `PUT` and `PATCH` on a session with 405 and `allowed: DELETE`.
 - With the scripting switched off and the program restarted, the flags `gamepad`
   and `gamepadRemote` were gone and the route was answered with 404.
 - Without `ble`, `POST /api/v1/gamepad/pair` and `DELETE /api/v1/gamepad/{id}` were
@@ -3072,10 +3132,12 @@ Seen on `awtrix-linux` 1.3.0 in containers of their own, and checked by
 Not seen, and as the upstream description says: the states `"pairing"`, `"waiting"`,
 `"connecting"` and `"ready"`, a name, an address and a player, the answer of a
 pairing, 409 `gamepadsFull`, 503 `unavailable` and the answer of forgetting a slot.
-Nothing was seen on a TC001, a TC002 or with a real controller. The hardware
+Also not seen: what a button, a stick or a trigger does to the player, which
+button of a phone is which bit, and 503 `unavailable` of `start_remote`. Nothing
+was seen on a TC001, a TC002, with a real controller or with a phone. The hardware
 transport refuses every request to a path that starts with `/api/v1/gamepad`, with
-every option, so no hardware test reads the state, starts a search or forgets a
-controller. A check by hand on a TC002 is in
+every option, so no hardware test reads the state, starts a search, forgets a
+controller or opens a session. A check by hand on a TC002 is in
 [`docs/manual-checks.md`](https://github.com/harrtho/awtrixng/blob/main/docs/manual-checks.md),
 and the findings are in
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).

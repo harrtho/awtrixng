@@ -7,14 +7,15 @@ its platform in `client.device.capabilities().platform.id`: `esp32`, `esp32s3`,
 This page records what has been observed. `linux` was observed in a container.
 On a TC001 and a TC002, the owner reported that the hardware tests passed, on
 2026-12-07, 2026-12-09 and, for six tests that only read, 2026-12-13; the
-sections of the two clocks below give the details. Nothing of version 0.6.0 was
-seen on a clock.
+sections of the two clocks below give the details. Nothing of version 0.6.0, or of
+the changes after it, was seen on a clock.
 
 ## Which platform offers what
 
-The table lists the features of version 0.6.0 that depend on the platform or on a
-capability flag of the clock. The numbers in the first column are the feature
-numbers of [`feature-specification.md`](../feature-specification.md). A cell says
+The table lists the features of version 0.6.0 and of the changes after it that
+depend on the platform or on a capability flag of the clock. The numbers in the
+first column are the feature numbers of
+[`feature-specification.md`](../feature-specification.md). A cell says
 what the library does for that platform before it sends anything: "yes" means
 that the platform is not refused, "refused" that `UnsupportedFeatureError` is
 raised, and "flag" that the library does not look at the platform and asks only
@@ -48,6 +49,11 @@ The route of F71 is left out of the package on purpose. The hardware
 transport of the tests refuses the paths of the script host, the gamepads, the
 MQTT trust, the voice assistant, the speech voice, the activation, the sign-ins,
 the API keys and the audio clip.
+
+The UDP datagrams of the virtual gamepad (F75 and F76) are no route, and the
+hardware transport does not carry them. The package sends them only through
+`GamepadSender` and `AsyncGamepadSender`, to the one resolved address of the host
+that the sender was given, and no hardware test imports either of them.
 
 ## awtrix-linux
 
@@ -2975,12 +2981,35 @@ every option.
 - Phones. A phone that registered through `POST /api/v1/gamepad/remote` was answered
   with a port, a token, its player and a session, and was listed in `remotes` with
   its `session`, its `name` and its `player`, with the name `"Phone"` if it gave
-  none. The entry was gone when the state was read two seconds later. A second
-  phone of the same player replaced the first in the list.
-  `DELETE /api/v1/gamepad/remote/{session}` for a session that had ended was
-  answered with 404 and the code `notFound` ("no such session"). A player of 3 was
-  answered with 400 and the code `invalidPlayer` ("must be 1..2"). `GET` on that path was answered with 405 and
-  `allowed: POST`. The library has no method for these two routes.
+  none. The port was 4214, the one inside the container, so that a published port
+  needed the `port` argument of the package. A call without a body, with only the
+  header `Content-Type: application/json` and with `{}` were answered alike. Names
+  of 32 characters were taken, also of letters that are no ASCII and of 32
+  characters of four bytes each, and 33 were answered with 400 and the code `invalidName` ("invalid name"), as
+  were a name that was an integer or `null`. A player of 0, 3, `"1"`, `1.0`, `true`
+  or `null` was answered with 400 and the code `invalidPlayer` ("must be 1..2"), a
+  body that is no JSON or is an array with 400 and `invalidJson`, and a key that is
+  not known, a query and a body of `text/plain` were taken.
+- Phones, datagrams. UDP datagrams of 32 bytes to the published UDP port of the
+  container kept a session listed: sent every 80 ms for 2.5 s, the session was
+  listed at every one of 22 reads, and it was gone 0.93 s after the last datagram.
+  A session that got no datagram at all was gone after 1.05 s. A datagram with
+  another token, with a sequence that was equal or lower than the last one (also
+  after a high first sequence), of 31 or 33 bytes, or with the version 2 did not
+  extend the session, which was gone about 1.05 s after the last valid one. A second
+  phone of the same player replaced the first, and datagrams with the token of the
+  first did not bring it back. What a button, a stick or a trigger does to the
+  player was not seen.
+- Phones, ending. `DELETE /api/v1/gamepad/remote/{session}` answered
+  `{"ok":true}` for a live session, which was no longer listed, and datagrams with
+  its token afterwards did not list it again. A second call was answered with 404
+  and the code `notFound` ("no such session"), and so were a session of 0, with a
+  leading zero, of 11 digits, 4294967295, 4294967296, `-1`, `1.0`, `1e3`, `+1`, an
+  encoded digit, a slash at the end and a text; by the router, for other methods as
+  well. `GET`, `PUT`, `PATCH` and `DELETE` on `/api/v1/gamepad/remote` were
+  answered with 405 and `allowed: POST`, `GET`, `POST`, `PUT` and `PATCH` on a
+  session with 405 and `allowed: DELETE`, `HEAD` with 405 and no body, and `OPTIONS`
+  with 204.
 - Scripting off. After the scripting was switched off and the program restarted,
   `gamepad`, `gamepadRemote` and `ble` were absent and `GET /api/v1/gamepad` was
   answered with 404.
@@ -2992,8 +3021,10 @@ every option.
 - Not seen: the states `"pairing"`, `"waiting"`, `"connecting"` and `"ready"`, a
   name, an address and a player of a controller, a search, the slot that `pair`
   answers with, 409 `gamepadsFull`, 503 `unavailable` and the forgetting of a
-  controller. They are as the upstream description says. Nothing of this was seen on
-  a TC002.
+  controller; what a button, a stick or a trigger of a virtual gamepad does to the
+  player, which button of a phone is which bit, and 503 `unavailable` of
+  `POST /api/v1/gamepad/remote`. They are as the upstream description says. Nothing
+  of this was seen on a TC002, and no phone was used.
 
 #### MQTT TLS
 

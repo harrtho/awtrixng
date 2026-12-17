@@ -94,6 +94,13 @@ All notable changes to this package are listed here. The format follows
   that. The datagrams of the keepalive use sequence numbers as well, which last
   about 248 days at 0.005 seconds. A `keepalive` that is no `bool` and an
   `interval` that is no number raise `ValueError`.
+- The README, `docs/platforms.md` and `docs/manual-checks.md` describe the
+  virtual gamepad: what was seen on `awtrix-linux` (the start, the listing, the
+  timeout of about a second, the datagrams that are ignored, the end of a session
+  and the 404 after it), what was not (a TC002, a phone, the effect of a button,
+  a stick or a trigger), and the steps 44 to 48 for a TC002 with no phone. The
+  hardware transport still refuses every request to `/api/v1/gamepad` and carries
+  no datagram.
 
 ## [0.6.0] - 2026-12-17
 

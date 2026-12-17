@@ -53,15 +53,15 @@ in [platforms.md](platforms.md).
 The kinds follow from the text of each step. A step can be of more than one
 kind. No step has been run.
 
-- Read only: 1 to 9, 13 to 15, 19, 20, 24, 26, 30, 33, 36 and 43. Step 8 is
+- Read only: 1 to 9, 13 to 15, 19, 20, 24, 26, 30, 33, 36, 43 and 44. Step 8 is
   refused by the library for a `tc002`.
 - Change the clock or what it holds: 10 and 11 (the pairing), 12 (a restart), 16
   and 18 (the voice pack), 21 (a privacy choice), 25, 27 to 29, 31, 32 and 34
   to 41 (the scripts, the sign-ins and the API keys, where step 37 lets a script
-  call a real service).
+  call a real service), and 45 to 48 (the sessions of the virtual gamepad).
 - Make a noise: 17, 18 and 42. A person is next to the clock for these.
 - Never run: 22 and 23.
-- For a TC002 only: 9 to 11 and 13 to 43. The steps 1 to 7 and 12 are for both
+- For a TC002 only: 9 to 11 and 13 to 48. The steps 1 to 7 and 12 are for both
   clocks, and step 8 for a TC001.
 
 ## Read-only steps
@@ -412,6 +412,59 @@ answers was seen, and nothing was seen on a TC002.
     `config.enabled` was set, whether `config.token_set` was true, and the
     `state`, and nothing of the address, the pipeline, the device or the lists.
     Nothing is changed by this step.
+
+## Virtual gamepad
+
+**These steps change the clock.** They are run by hand on a TC002 with no phone
+connected, never by an agent, a test or a CI job, and never with
+`pytest --hardware`. The hardware transport refuses every request to a path that
+starts with `/api/v1/gamepad`, with every option, and carries no UDP datagram, so
+the steps use an ordinary `AwtrixClient` and a `GamepadSender` in a session of
+Python, outside `tests/hardware`. Sending datagrams to a clock is the purpose of
+the steps, and they go to that clock only.
+
+What is expected comes from the upstream description for a TC002. On
+`awtrix-linux` the start of a session, the listing of the phone, the end of the
+session after about a second without a datagram and the 404 for a session that
+ended were seen, and nothing was seen on a TC002 or with a phone. The steps need a
+TC002 whose `device.capabilities()` reports `gamepad` and `gamepadRemote`. The
+token of a session is a secret that travels in clear: it is not written down, and
+the steps stay on a network that is trusted. Numbering continues after step 43,
+and nothing is renumbered.
+
+44. `device.capabilities()` and a look at its flags. Note whether `gamepad` and
+    `gamepadRemote` were reported. Without `gamepadRemote` the library raises
+    `UnsupportedFeatureError` for the calls below and the steps are not run.
+45. `gamepad.start_remote("Check", 2)`. By the upstream description the answer
+    holds the UDP `port` (4214 unless the clock says otherwise), a token of 32
+    hexadecimal digits, the player and a number for the session. Note the port,
+    the player and the session, and not the token. Then `gamepad.state()` and note
+    whether `remotes` lists the session with the name `"Check"` and the player 2,
+    and for how many seconds it stays listed without a datagram (about one is
+    expected).
+46. Start a session again and keep it alive with a `GamepadSender` to the address
+    of the clock and the port of step 45, sending `GamepadControls()` every 50 ms
+    for 5 seconds. During that time `gamepad.state().remotes` is expected to list
+    the session, and the web UI of the clock (System, Gamepad) is expected to show
+    the phone. Note both. The sender is closed with `close()` afterwards, and
+    `stop_remote(session)` ends the session if it is still listed.
+47. With a script on the clock that reads `gamepad.ready(2)`, `gamepad.state(2)`,
+    `gamepad.buttons(2)` and `gamepad.down("A", 2)`, which the upstream guide to
+    the gamepad lists (the Python of the package has no state per player), send
+    datagrams for 5 seconds as in step 46 with one button held, for example
+    `GamepadControls(buttons=["A"])`. Note whether the script saw the player 2 as
+    `ready` (state `ready`), which buttons it saw held, and whether the bit of the
+    button matches its name (`gamepad.bit("A")`). Repeat with `START` and with
+    `dpad=2` (`gamepad.hat(2)`) if wanted.
+48. Stop sending for 2 seconds. Note whether the entry is gone from `remotes`, and
+    that `gamepad.stop_remote(session)` for that session is then answered with 404
+    (`NotFoundError`). Then start a new session, send datagrams, and call
+    `stop_remote` for it while they go on. Note whether the entry is gone and
+    whether a Bluetooth controller of the same player, if there is one, counts
+    again. As a second part, start two sessions for the same player one after the
+    other, send with the token of each, and note that only the second is listed and
+    that the first token stops working without a message, as the upstream
+    description says.
 
 ## Web UI routes
 

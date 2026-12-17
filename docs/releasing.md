@@ -313,6 +313,10 @@ all. The full manual test is planned before version 1.0.0.
   to 11, with a Bluetooth controller (TC002).
 - The MQTT trust (`mqtt_tls.state`), step 13 (TC002). `mqtt_tls.set_ca` and
   `mqtt_tls.delete_ca` are not part of any step.
+- The virtual gamepad (`gamepad.start_remote`, `gamepad.stop_remote`,
+  `gamepad.remote` and the senders of datagrams), the steps 44 to 48 of
+  `docs/manual-checks.md`, with no phone (TC002). The hardware transport carries
+  no UDP datagram, and `awtrix-linux` was the only target seen.
 - The voice assistant (`voice.state`), step 43 (TC002). `voice.update` and
   `voice.start` are not part of any step, and none of the routes was seen.
 - The speech voice (`speech.voice`, `speech.upload_voice` and
@@ -329,7 +333,7 @@ all. The full manual test is planned before version 1.0.0.
   test does any of it. The steps 33 to 41 of `docs/manual-checks.md` are run by
   hand, and nothing was seen on a TC002.
 
-The steps 8 to 43 of `docs/manual-checks.md` are run by hand by the owner, and no
+The steps 8 to 48 of `docs/manual-checks.md` are run by hand by the owner, and no
 agent and no CI job runs them.
 
 Write the results into the sections of the TC001 and the TC002 in
