@@ -1441,6 +1441,29 @@ async def read_the_gamepads_of_the_async_clock(
     return state
 
 
+def start_a_phone(clock: AwtrixClient) -> GamepadRemoteSession:
+    assert_type(clock.gamepad.start_remote(), GamepadRemoteSession)
+    assert_type(clock.gamepad.start_remote("Phone"), GamepadRemoteSession)
+    session = clock.gamepad.start_remote("Phone", 2)
+    assert_type(session, GamepadRemoteSession)
+    return clock.gamepad.start_remote(name=None, player=1)
+
+
+async def start_a_phone_with_the_async_clock(
+    clock: AsyncAwtrixClient,
+) -> GamepadRemoteSession:
+    session = await clock.gamepad.start_remote("Phone", 2)
+    assert_type(session, GamepadRemoteSession)
+    return session
+
+
+def start_a_phone_with_the_wrong_types(clock: AwtrixClient) -> None:
+    clock.gamepad.start_remote(5)  # type: ignore[arg-type]
+    clock.gamepad.start_remote("Phone", "2")  # type: ignore[arg-type]
+    clock.gamepad.start_remote(player=1.0)  # type: ignore[arg-type]
+    clock.gamepad.start_remote("Phone", 2, 3)  # type: ignore[call-arg]
+
+
 def read_a_remote_gamepad_session(session: GamepadRemoteSession) -> None:
     assert_type(session.port, int)
     assert_type(session.token, SecretStr)

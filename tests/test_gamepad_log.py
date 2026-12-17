@@ -8,6 +8,7 @@ import httpx
 import pytest
 
 from awtrixng import ApiError, AwtrixError, InvalidResponseError
+from awtrixng._requests.gamepad import start_remote_gamepad
 from tests.clients import Connect, resolve
 
 _MARK = "MARKER-8842-vt"
@@ -207,3 +208,113 @@ async def test_the_message_of_a_refused_forgetting_is_shown_but_not_logged(
     assert _MARK in str(caught.value)
     assert _MARK not in caplog.text
     assert _ADDRESS not in caplog.text
+
+
+# The token of a phone is a secret: it is the only authentication of the
+# datagrams, and it travels in clear.
+_TOKEN = "00112233445566778899aabbccddeeff"
+_SESSION: dict[str, Any] = {"port": 4214, "token": _TOKEN, "player": 2, "session": 5}
+
+
+def _remote(answer: httpx.Response) -> Any:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == _CAPABILITIES:
+            return httpx.Response(
+                200, json={"platform": {"id": "linux"}, "gamepadRemote": True}
+            )
+        return answer
+
+    return handler
+
+
+async def test_the_token_of_a_session_is_not_logged_or_shown(
+    connect: Connect, caplog: pytest.LogCaptureFixture
+) -> None:
+    clock = connect(_remote(httpx.Response(200, json=_SESSION)))
+    _levels(caplog)
+
+    session = await resolve(clock.client.gamepad.start_remote("Probe", 2))
+
+    assert session.token.get_secret_value() == _TOKEN
+    assert caplog.records
+    assert _TOKEN not in caplog.text
+    assert _TOKEN not in repr(session)
+    assert _TOKEN not in str(session)
+    assert _TOKEN not in session.model_dump_json()
+    assert _TOKEN not in str(session.model_dump())
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        {**_SESSION, "token": _TOKEN + "0"},
+        {**_SESSION, "token": _TOKEN[:-1]},
+        {**_SESSION, "player": 9},
+        {k: v for k, v in _SESSION.items() if k != "port"},
+    ],
+    ids=["long-token", "short-token", "player", "no-port"],
+)
+async def test_an_answer_with_a_token_that_cannot_be_read_is_neither_logged_nor_shown(
+    connect: Connect, caplog: pytest.LogCaptureFixture, content: dict[str, Any]
+) -> None:
+    clock = connect(_remote(httpx.Response(200, json=content)))
+    _levels(caplog)
+
+    with pytest.raises(InvalidResponseError) as caught:
+        await resolve(clock.client.gamepad.start_remote())
+
+    for text in (str(caught.value), repr(caught.value), caplog.text):
+        assert _TOKEN not in text
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+
+
+async def test_a_name_that_is_refused_is_neither_logged_nor_shown(
+    connect: Connect, caplog: pytest.LogCaptureFixture
+) -> None:
+    name = f"{_MARK}-" + "x" * 40
+    clock = connect(_remote(httpx.Response(200, json=_SESSION)))
+    _levels(caplog)
+
+    with pytest.raises(ValueError, match="name must") as caught:
+        await resolve(clock.client.gamepad.start_remote(name))
+
+    assert _MARK not in str(caught.value)
+    assert _MARK not in caplog.text
+
+
+async def test_the_name_that_is_sent_is_not_the_token_and_no_body_is_logged(
+    connect: Connect, caplog: pytest.LogCaptureFixture
+) -> None:
+    clock = connect(_remote(httpx.Response(200, json=_SESSION)))
+    _levels(caplog)
+
+    await resolve(clock.client.gamepad.start_remote(f"{_MARK}-phone", 1))
+
+    assert _TOKEN not in caplog.text
+    assert _MARK not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("status", "code"), [(400, "invalidName"), (503, "unavailable"), (500, "internal")]
+)
+async def test_the_message_of_a_refused_start_is_shown_but_not_logged(
+    connect: Connect, caplog: pytest.LogCaptureFixture, status: int, code: str
+) -> None:
+    body = {"error": {"code": code, "message": f"{_MARK} {_TOKEN}"}}
+    clock = connect(_remote(httpx.Response(status, json=body)))
+    _levels(caplog)
+
+    with pytest.raises(ApiError) as caught:
+        await resolve(clock.client.gamepad.start_remote())
+
+    assert caught.value.code == code
+    assert _MARK in str(caught.value)
+    assert _MARK not in caplog.text
+    assert _TOKEN not in caplog.text
+
+
+def test_the_operation_does_not_show_what_it_sends() -> None:
+    operation = start_remote_gamepad(f"{_MARK}-phone", 2)
+
+    assert _MARK not in repr(operation)

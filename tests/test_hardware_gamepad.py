@@ -261,6 +261,22 @@ def test_forgetting_is_refused_with_every_option_and_is_no_reversible_route() ->
     assert "F74" not in {feature for _, _, feature in transport._WRITE_ROUTES}
 
 
+def test_starting_a_phone_is_refused_with_every_option_and_is_no_reversible_route() -> (
+    None
+):
+    assert "F75" in REFUSED_FEATURES
+    assert "F75" not in REVERSIBLE_FEATURES | NEVER_READ_FEATURES
+    assert "F75" not in {feature for _, _, feature in transport._WRITE_ROUTES}
+
+
+def test_starting_a_phone_is_one_route_of_the_table() -> None:
+    routes = [route for route in ROUTES if route.feature == "F75"]
+
+    assert [(route.method, route.path) for route in routes] == [
+        ("POST", "/api/v1/gamepad/remote")
+    ]
+
+
 def test_forgetting_is_one_route_of_the_table() -> None:
     routes = [route for route in ROUTES if route.feature == "F74"]
 
@@ -290,6 +306,8 @@ def test_no_route_of_the_gamepads_is_among_the_routes_that_are_read() -> None:
         assert pattern.fullmatch("/api/v1/gamepad") is None
         assert pattern.fullmatch("/api/v1/gamepad/pair") is None
         assert pattern.fullmatch("/api/v1/gamepad/1") is None
+        assert pattern.fullmatch("/api/v1/gamepad/remote") is None
+        assert pattern.fullmatch("/api/v1/gamepad/remote/7") is None
 
 
 class _OnlyCapabilities(httpx.BaseTransport, httpx.AsyncBaseTransport):
@@ -409,3 +427,39 @@ async def test_no_gamepad_forget_call_reaches_the_transport_with_the_async_clien
     assert inner.paths == [_CAPABILITIES]
     assert "/" not in str(error.value)
     assert str(slot) not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("arguments", [(), ("Probe",), ("Probe", 2), (None, 1)])
+def test_no_gamepad_start_remote_call_reaches_the_transport_below(
+    arguments: tuple[object, ...], writes: bool
+) -> None:
+    inner = _OnlyCapabilities()
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(inner, writes=writes)
+        ) as client,
+        pytest.raises(RefusedRequestError, match=_REASON) as error,
+    ):
+        client.gamepad.start_remote(*arguments)  # type: ignore[arg-type]
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "/" not in str(error.value)
+    assert "remote" not in str(error.value)
+    assert "Probe" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_gamepad_start_remote_call_reaches_the_transport_with_the_async_client(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    async with AsyncAwtrixClient(
+        "clock.invalid", transport=SafeAsyncTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_REASON) as error:
+            await client.gamepad.start_remote("Probe", 2)
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "/" not in str(error.value)
+    assert "Probe" not in str(error.value)
