@@ -6,6 +6,7 @@ backup reads, so that a test sets only what it needs. It is only for the tests.
 
 import json
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import parse_qsl
 
@@ -34,6 +35,19 @@ def key_of(request: httpx.Request) -> str:
     return f"{request.method} {request.url.path}" + (f"?{query}" if query else "")
 
 
+@dataclass
+class Script:
+    """A script that the made-up clock holds."""
+
+    source: str = "return nil"
+    # The fields of its settings, as the clock lists them: key, type, label,
+    # default and value.
+    config: list[dict[str, Any]] = field(default_factory=list)
+    data: dict[str, Any] = field(default_factory=dict)
+    sounds: dict[str, bytes] = field(default_factory=dict)
+    error: dict[str, Any] | None = None
+
+
 class BackupClock:
     """A handler that answers from a table and keeps what it was asked.
 
@@ -57,6 +71,7 @@ class BackupClock:
         # Files that are listed and gone when they are read, by path.
         self.vanished: set[str] = set()
         self.origins: list[dict[str, str]] = []
+        self.scripts: dict[str, Script] = {}
 
     def set(self, key: str, answer: Reply) -> None:
         """Put or replace the answer of a route."""
@@ -84,13 +99,75 @@ class BackupClock:
             )
         if request.method == "GET" and path == "/api/v1/icons/origins":
             return reply(200, {"icons": self.origins})
+        answer = self._script(request, path)
+        if answer is not None:
+            return answer
         folder, _, name = path.lstrip("/").partition("/")
+        if request.method == "GET" and folder == "SCRIPTS":
+            owner, _, sound = name.partition("/")
+            script = self.scripts.get(owner)
+            if script is not None and sound in script.sounds:
+                return reply(200, script.sounds[sound])
         if request.method == "GET" and name in self.folders.get(folder, {}):
             if path in self.vanished:
                 return missing()
             return reply(200, self.folders[folder][name])
         self.unrouted.append(key)
         return missing()
+
+    def _script(self, request: httpx.Request, path: str) -> httpx.Response | None:
+        """Answer a read of the apps and of a script, or return ``None``."""
+        if request.method != "GET":
+            return None
+        if path == "/api/v1/apps":
+            builtin = [
+                {"name": name, "enabled": True, "origin": "builtin", "present": True}
+                for name in ("Time", "Date")
+            ]
+            scripts = [
+                {
+                    "name": name,
+                    "enabled": True,
+                    "origin": "script",
+                    "present": True,
+                    **({"error": script.error} if script.error else {}),
+                }
+                for name, script in self.scripts.items()
+            ]
+            return reply(200, [*builtin, *scripts])
+        parts = path.removeprefix("/api/v1/apps/").split("/")
+        if not path.startswith("/api/v1/apps/") or len(parts) == 0:
+            return None
+        if parts[0] == "script" and len(parts) >= 2:
+            script = self.scripts.get(parts[1])
+            if script is None:
+                return reply(
+                    404, {"error": {"code": "notFound", "message": "no such script"}}
+                )
+            if len(parts) == 2:
+                return reply(
+                    200, script.source.encode(), **{"content-type": "text/plain"}
+                )
+            if parts[2:] == ["sounds"]:
+                files = [
+                    {"name": name, "size": len(data), "sha256": "0" * 64}
+                    for name, data in script.sounds.items()
+                ]
+                return reply(
+                    200, {"files": files, "usedBytes": 16, "totalBytes": 8388608}
+                )
+        if len(parts) == 2 and parts[1] in ("config", "data"):
+            script = self.scripts.get(parts[0])
+            if script is None:
+                return reply(
+                    404, {"error": {"code": "notFound", "message": "no such script"}}
+                )
+            if parts[1] == "data":
+                return reply(200, script.data)
+            return reply(
+                200, {"name": parts[0], "fields": script.config, "warnings": []}
+            )
+        return None
 
     @property
     def keys(self) -> list[str]:

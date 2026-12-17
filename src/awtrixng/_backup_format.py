@@ -143,6 +143,16 @@ def entry_kind(name: str) -> BackupKind | None:
     return None
 
 
+def is_sound_name(name: str) -> bool:
+    """Tell whether ``name`` can be the file of a sound of a script, with ``.mp3``."""
+    return _MP3_FILE.fullmatch(name) is not None
+
+
+def is_script_name(name: str) -> bool:
+    """Tell whether ``name`` can be the name of a script in a backup."""
+    return _is_script(name)
+
+
 def is_file_name(name: str, folder: str) -> bool:
     """Tell whether ``name`` can be the name of a file in ``folder`` of a backup.
 

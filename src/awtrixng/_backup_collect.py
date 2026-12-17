@@ -12,17 +12,27 @@ from awtrixng._backup_format import (
     MAX_ENTRY_BYTES,
     MAX_TOTAL_BYTES,
     is_file_name,
+    is_script_name,
+    is_sound_name,
 )
-from awtrixng._backup_plan import Plan, check_kinds, printable
+from awtrixng._backup_plan import Plan, check_kinds, printable, scripts_unavailable
+from awtrixng._requests.apps import list_apps
 from awtrixng._requests.base import encode_json
 from awtrixng._requests.capabilities import get_capabilities
 from awtrixng._requests.device import get_version
 from awtrixng._requests.files import download_file, list_files
 from awtrixng._requests.icons import list_icon_origins
+from awtrixng._requests.scripts import (
+    get_script_config,
+    get_script_data,
+    get_script_source,
+    list_script_sounds,
+)
 from awtrixng._requests.settings import get_settings, update_settings
 from awtrixng.backup import Backup
 from awtrixng.exceptions import (
     ConflictError,
+    InvalidResponseError,
     NotFoundError,
     UnavailableError,
     UnsupportedFeatureError,
@@ -74,6 +84,29 @@ class _Collection:
 
     def warn(self, kind: BackupKind, code: str) -> None:
         self._warnings[(kind, code)] += 1
+
+    def merge_warnings(self, other: "_Collection") -> None:
+        """Take over the warnings of ``other``."""
+        self._warnings.update(other._warnings)
+
+    def add_group(self, kind: BackupKind, group: dict[str, bytes]) -> bool:
+        """Keep the entries of one item together, or none of them.
+
+        An item whose entries do not all fit within the limits of a backup, such as
+        a script, is left out as a whole and counted as one ``too_large`` warning,
+        so that no item is kept with parts missing.
+        """
+        size = sum(len(content) for content in group.values())
+        if (
+            any(len(content) > MAX_ENTRY_BYTES for content in group.values())
+            or len(self.files) + len(group) > MAX_ENTRIES
+            or self.total + size > MAX_TOTAL_BYTES
+        ):
+            self.warn(kind, "too_large")
+            return False
+        self.files.update(group)
+        self.total += size
+        return True
 
     def add(self, kind: BackupKind, name: str, content: bytes) -> bool:
         """Keep an entry, unless a limit of a backup is reached, and tell whether it was kept.
@@ -190,7 +223,78 @@ def _collect_icon_origins(found: _Collection) -> Plan[None]:
         found.add("icon_origins", "icon-origins.json", encode_json(links))
 
 
+def _read_script(name: str) -> Plan[tuple[dict[str, bytes], int]]:
+    """Read one script, and return its entries and the number of sounds left out.
+
+    The settings and the data are left out if there are none.
+    """
+    entries: dict[str, bytes] = {}
+    source: str = yield get_script_source(name)
+    entries[f"scripts/{name}/source.ax"] = source.encode()
+    config = yield get_script_config(name)
+    values = {field.key: field.value for field in config.fields}
+    if values:
+        entries[f"scripts/{name}/config.json"] = encode_json(values)
+    data = yield get_script_data(name)
+    if data:
+        entries[f"scripts/{name}/data.json"] = encode_json(data)
+    sounds = yield list_script_sounds(name)
+    left_out = 0
+    for sound in sounds.files:
+        if not isinstance(sound.name, str) or not is_sound_name(sound.name):
+            left_out += 1
+            continue
+        entries[f"scripts/{name}/sounds/{sound.name}"] = yield download_file(
+            f"/SCRIPTS/{name}/{sound.name}"
+        )
+    return entries, left_out
+
+
+def _collect_scripts(found: _Collection) -> Plan[None]:
+    """Read the scripts with their source, settings, data and sounds.
+
+    A script that is stored with an error is read all the same, so that it can be
+    put back as it was. Scripts that the clock cannot give, as its scripts run on
+    a script host or it has no scripting, make the whole kind a skipped one.
+    """
+    apps = yield list_apps()
+    gathered = _Collection(found.include_secrets, found.capabilities)
+    groups: list[dict[str, bytes]] = []
+    for app in apps:
+        if app.origin != "script":
+            continue
+        if not is_script_name(app.name):
+            gathered.warn("scripts", "name_not_portable")
+            continue
+        outcome: tuple[dict[str, bytes], int] | None = None
+        code = ""
+        try:
+            outcome = yield from _read_script(app.name)
+        except NotFoundError:
+            code = "file_vanished"
+        except InvalidResponseError:
+            code = "script_unreadable"
+        except (UnavailableError, ConflictError) as error:
+            if scripts_unavailable(error):
+                found.skip("scripts", "unavailable")
+                return
+            code = "script_unreadable"
+        if outcome is None:
+            gathered.warn("scripts", code)
+            continue
+        entries, left_out = outcome
+        for _ in range(left_out):
+            gathered.warn("scripts", "name_not_portable")
+        if app.error is not None:
+            gathered.warn("scripts", "script_error")
+        groups.append(entries)
+    for group in groups:
+        found.add_group("scripts", group)
+    found.merge_warnings(gathered)
+
+
 _COLLECTORS = {
+    "scripts": _collect_scripts,
     "settings": _collect_settings,
     "icons": _collect_icons,
     "icon_origins": _collect_icon_origins,
