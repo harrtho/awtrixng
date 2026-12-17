@@ -52,6 +52,11 @@ class BackupClock:
         self.routes.update(routes or {})
         self.requests: list[httpx.Request] = []
         self.unrouted: list[str] = []
+        # The files of the folders, by folder and name, and the links of icons.
+        self.folders: dict[str, dict[str, bytes]] = {}
+        # Files that are listed and gone when they are read, by path.
+        self.vanished: set[str] = set()
+        self.origins: list[dict[str, str]] = []
 
     def set(self, key: str, answer: Reply) -> None:
         """Put or replace the answer of a route."""
@@ -62,9 +67,30 @@ class BackupClock:
         key = key_of(request)
         answer = self.routes.get(key)
         if answer is None:
-            self.unrouted.append(key)
-            return missing()
+            return self._stored(request, key)
         return answer(request) if callable(answer) else answer
+
+    def _stored(self, request: httpx.Request, key: str) -> httpx.Response:
+        """Answer from the files and links that the clock holds, or with 404."""
+        path = request.url.path
+        if request.method == "GET" and path == "/api/v1/files":
+            folder = request.url.params["dir"]
+            files = self.folders.get(folder.lstrip("/"), {})
+            listing = [
+                {"name": name, "size": len(data)} for name, data in files.items()
+            ]
+            return reply(
+                200, {"files": listing, "usedBytes": 16, "totalBytes": 8388608}
+            )
+        if request.method == "GET" and path == "/api/v1/icons/origins":
+            return reply(200, {"icons": self.origins})
+        folder, _, name = path.lstrip("/").partition("/")
+        if request.method == "GET" and name in self.folders.get(folder, {}):
+            if path in self.vanished:
+                return missing()
+            return reply(200, self.folders[folder][name])
+        self.unrouted.append(key)
+        return missing()
 
     @property
     def keys(self) -> list[str]:

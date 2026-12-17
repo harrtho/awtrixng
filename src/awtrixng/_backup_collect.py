@@ -7,12 +7,26 @@ from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _library_version
 from typing import Any
 
+from awtrixng._backup_format import (
+    MAX_ENTRIES,
+    MAX_ENTRY_BYTES,
+    MAX_TOTAL_BYTES,
+    is_file_name,
+)
 from awtrixng._backup_plan import Plan, check_kinds, printable
 from awtrixng._requests.base import encode_json
 from awtrixng._requests.capabilities import get_capabilities
 from awtrixng._requests.device import get_version
+from awtrixng._requests.files import download_file, list_files
+from awtrixng._requests.icons import list_icon_origins
 from awtrixng._requests.settings import get_settings, update_settings
 from awtrixng.backup import Backup
+from awtrixng.exceptions import (
+    ConflictError,
+    NotFoundError,
+    UnavailableError,
+    UnsupportedFeatureError,
+)
 from awtrixng.models.backup import BackupKind, BackupSkipped, BackupWarning
 from awtrixng.models.capabilities import Capabilities
 
@@ -51,6 +65,7 @@ class _Collection:
         self.include_secrets = include_secrets
         self.capabilities = capabilities
         self.files: dict[str, bytes] = {}
+        self.total = 0
         self.skipped: list[BackupSkipped] = []
         self._warnings: Counter[tuple[BackupKind, str]] = Counter()
 
@@ -59,6 +74,22 @@ class _Collection:
 
     def warn(self, kind: BackupKind, code: str) -> None:
         self._warnings[(kind, code)] += 1
+
+    def add(self, kind: BackupKind, name: str, content: bytes) -> bool:
+        """Keep an entry, unless a limit of a backup is reached, and tell whether it was kept.
+
+        A file that does not fit is counted as a warning, never named.
+        """
+        if (
+            len(content) > MAX_ENTRY_BYTES
+            or len(self.files) >= MAX_ENTRIES
+            or self.total + len(content) > MAX_TOTAL_BYTES
+        ):
+            self.warn(kind, "too_large")
+            return False
+        self.files[name] = content
+        self.total += len(content)
+        return True
 
     @property
     def warnings(self) -> Iterator[BackupWarning]:
@@ -79,11 +110,93 @@ def _collect_settings(found: _Collection) -> Plan[None]:
     if body is None:
         found.skip("settings", "unreadable")
         return
-    found.files["settings.json"] = encode_json(body)
+    found.add("settings", "settings.json", encode_json(body))
+
+
+# What a clock answers for a route that it does not have or cannot serve now.
+_UNAVAILABLE = (NotFoundError, UnavailableError, ConflictError, UnsupportedFeatureError)
+
+
+def _collect_folder(found: _Collection, kind: BackupKind, folder: str) -> Plan[None]:
+    """Read every file of one of the four folders of assets.
+
+    A name that this library cannot send again is counted as a warning, and so is
+    a file that was listed and is gone when it is read.
+    """
+    skipped = False
+    try:
+        listing = yield list_files(f"/{folder}")
+    except _UNAVAILABLE:
+        skipped = True
+    if skipped:
+        found.skip(kind, "unavailable")
+        return
+    for entry in listing.files:
+        name = entry.name
+        if not isinstance(name, str) or not is_file_name(name, folder):
+            found.warn(kind, "name_not_portable")
+            continue
+        if entry.size is not None and entry.size > MAX_ENTRY_BYTES:
+            found.warn(kind, "too_large")
+            continue
+        vanished = False
+        content = b""
+        try:
+            content = yield download_file(f"/{folder}/{name}")
+        except NotFoundError:
+            vanished = True
+        if vanished:
+            found.warn(kind, "file_vanished")
+        else:
+            found.add(kind, f"{folder}/{name}", content)
+
+
+def _collect_icons(found: _Collection) -> Plan[None]:
+    yield from _collect_folder(found, "icons", "ICONS")
+
+
+def _collect_melodies(found: _Collection) -> Plan[None]:
+    yield from _collect_folder(found, "melodies", "MELODIES")
+
+
+def _collect_palettes(found: _Collection) -> Plan[None]:
+    yield from _collect_folder(found, "palettes", "PALETTES")
+
+
+def _collect_mp3(found: _Collection) -> Plan[None]:
+    yield from _collect_folder(found, "mp3", "MP3")
+
+
+def _collect_icon_origins(found: _Collection) -> Plan[None]:
+    """Read the links of the icons to their hubs, as they are stored.
+
+    The checksum is the stored one, which can be stale: it is not computed again.
+    """
+    origins = yield list_icon_origins()
+    links = [
+        {
+            "name": origin.name,
+            "hub": origin.hub,
+            "slug": origin.slug,
+            "sha256": origin.sha256,
+        }
+        for origin in origins
+        if all(
+            isinstance(value, str)
+            for value in (origin.name, origin.hub, origin.slug, origin.sha256)
+        )
+    ]
+    if links:
+        found.add("icon_origins", "icon-origins.json", encode_json(links))
 
 
 _COLLECTORS = {
     "settings": _collect_settings,
+    "icons": _collect_icons,
+    "icon_origins": _collect_icon_origins,
+    "melodies": _collect_melodies,
+    "palettes": _collect_palettes,
+    "mp3": _collect_mp3,
 }
 
 
