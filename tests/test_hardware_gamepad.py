@@ -277,6 +277,22 @@ def test_starting_a_phone_is_one_route_of_the_table() -> None:
     ]
 
 
+def test_ending_a_phone_is_refused_with_every_option_and_is_no_reversible_route() -> (
+    None
+):
+    assert "F76" in REFUSED_FEATURES
+    assert "F76" not in REVERSIBLE_FEATURES | NEVER_READ_FEATURES
+    assert "F76" not in {feature for _, _, feature in transport._WRITE_ROUTES}
+
+
+def test_ending_a_phone_is_one_route_of_the_table() -> None:
+    routes = [route for route in ROUTES if route.feature == "F76"]
+
+    assert [(route.method, route.path) for route in routes] == [
+        ("DELETE", "/api/v1/gamepad/remote/{session}")
+    ]
+
+
 def test_forgetting_is_one_route_of_the_table() -> None:
     routes = [route for route in ROUTES if route.feature == "F74"]
 
@@ -463,3 +479,37 @@ async def test_no_gamepad_start_remote_call_reaches_the_transport_with_the_async
     assert inner.paths == [_CAPABILITIES]
     assert "/" not in str(error.value)
     assert "Probe" not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("session", [1, 7, 4294967295])
+def test_no_gamepad_stop_remote_call_reaches_the_transport_below(
+    session: int, writes: bool
+) -> None:
+    inner = _OnlyCapabilities()
+    with (
+        AwtrixClient(
+            "clock.invalid", transport=SafeTransport(inner, writes=writes)
+        ) as client,
+        pytest.raises(RefusedRequestError, match=_REASON) as error,
+    ):
+        client.gamepad.stop_remote(session)
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "/" not in str(error.value)
+    assert str(session) not in str(error.value)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+async def test_no_gamepad_stop_remote_call_reaches_the_transport_with_the_async_client(
+    writes: bool,
+) -> None:
+    inner = _OnlyCapabilities()
+    async with AsyncAwtrixClient(
+        "clock.invalid", transport=SafeAsyncTransport(inner, writes=writes)
+    ) as client:
+        with pytest.raises(RefusedRequestError, match=_REASON) as error:
+            await client.gamepad.stop_remote(7)
+
+    assert inner.paths == [_CAPABILITIES]
+    assert "/" not in str(error.value)

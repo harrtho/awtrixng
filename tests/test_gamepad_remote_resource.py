@@ -8,6 +8,7 @@ import httpx
 import pytest
 
 from awtrixng import (
+    ApiError,
     AsyncGamepadResource,
     AuthenticationError,
     BadRequestError,
@@ -315,3 +316,152 @@ async def test_the_session_does_not_show_its_token(connect: Connect) -> None:
     assert _TOKEN not in repr(session)
     assert _TOKEN not in str(session)
     assert _TOKEN not in session.model_dump_json()
+
+
+# Ending a session.
+
+
+async def _stop(clock: Driver, session: int) -> None:
+    await resolve(clock.client.gamepad.stop_remote(session))
+
+
+def test_stop_remote_has_the_documented_signature() -> None:
+    for cls in (GamepadResource, AsyncGamepadResource):
+        signature = inspect.signature(cls.stop_remote, eval_str=True)
+
+        assert list(signature.parameters) == ["self", "session"]
+        assert signature.return_annotation is None
+
+
+def test_stop_remote_is_a_coroutine_only_on_the_async_client() -> None:
+    assert not inspect.iscoroutinefunction(GamepadResource.stop_remote)
+    assert inspect.iscoroutinefunction(AsyncGamepadResource.stop_remote)
+
+
+def test_the_docstrings_of_stop_remote_separate_seen_from_upstream() -> None:
+    for cls in (GamepadResource, AsyncGamepadResource):
+        doc = cls.stop_remote.__doc__
+        assert doc is not None
+        assert "EXPERIMENTAL" in doc
+        assert "Seen on awtrix-linux" in doc
+
+
+async def test_ending_a_session_sends_one_delete_without_a_body(
+    connect: Connect,
+) -> None:
+    handler = _Clock(httpx.Response(200, json={"ok": True}))
+    clock = connect(handler)
+
+    await _stop(clock, 12)
+
+    (request,) = handler.sent
+    assert request.method == "DELETE"
+    assert request.url.path == f"{_PATH}/12"
+    assert request.url.query == b""
+    assert request.content == b""
+    assert handler.paths == [_CAPABILITIES, f"{_PATH}/12"]
+
+
+@pytest.mark.parametrize("session", [True, 0, -1, 2**32, "7", 1.0, None])
+async def test_a_wrong_session_raises_before_any_request(
+    connect: Connect, session: Any
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(ValueError, match="session must"):
+        await _stop(clock, session)
+
+    assert handler.requests == []
+
+
+@pytest.mark.parametrize(
+    "capabilities",
+    [_NO_FLAG, LINUX_CAPABILITIES, {**ESP32_CAPABILITIES, "gamepadRemote": False}],
+    ids=["linux-false", "linux-absent", "esp32"],
+)
+async def test_a_clock_without_the_flag_is_refused_before_the_delete(
+    connect: Connect, capabilities: dict[str, Any]
+) -> None:
+    handler = _Clock(capabilities=capabilities)
+    clock = connect(handler)
+
+    with pytest.raises(UnsupportedFeatureError) as caught:
+        await _stop(clock, 3)
+
+    assert handler.paths == [_CAPABILITIES]
+    assert caught.value.feature == "the virtual gamepad"
+
+
+async def test_an_unknown_session_is_a_not_found_error_with_its_message(
+    connect: Connect,
+) -> None:
+    body = {"error": {"code": "notFound", "message": "no such session"}}
+    handler = _Clock(httpx.Response(404, json=body))
+    clock = connect(handler)
+
+    with pytest.raises(NotFoundError) as caught:
+        await _stop(clock, 3)
+
+    assert (caught.value.status, caught.value.code) == (404, "notFound")
+    assert "no such session" in str(caught.value)
+    # A 404 of a route that depends on a flag reads the capabilities again once.
+    assert handler.paths == [_CAPABILITIES, f"{_PATH}/3", _CAPABILITIES]
+
+
+async def test_a_404_after_the_flag_was_dropped_is_an_unsupported_feature_for_stop(
+    connect: Connect,
+) -> None:
+    capabilities = [_FLAG, _NO_FLAG]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == _CAPABILITIES:
+            return httpx.Response(200, json=capabilities.pop(0))
+        return error_answer(404, "notFound")
+
+    clock = connect(handler)
+
+    with pytest.raises(UnsupportedFeatureError):
+        await _stop(clock, 3)
+
+
+async def test_a_wrong_login_and_a_server_error_are_raised_when_ending(
+    connect: Connect,
+) -> None:
+    for status, code, error in (
+        (401, "unauthorized", AuthenticationError),
+        (500, "internal", ApiError),
+    ):
+        clock = connect(_Clock(error_answer(status, code)))
+
+        with pytest.raises(error) as caught:
+            await _stop(clock, 3)
+
+        assert caught.value.status == status
+
+
+async def test_a_busy_clock_is_asked_again_when_ending(connect: Connect) -> None:
+    answers = [error_answer(503, "serviceBusy")]
+    sent: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == _CAPABILITIES:
+            return httpx.Response(200, json=_FLAG)
+        sent.append(request)
+        return answers.pop(0) if answers else httpx.Response(200, json={"ok": True})
+
+    clock = connect(handler)
+
+    await _stop(clock, 3)
+
+    assert len(sent) == 2
+    assert len(clock.sleeps) == 1
+
+
+async def test_an_answer_that_is_no_success_is_an_invalid_response_when_ending(
+    connect: Connect,
+) -> None:
+    clock = connect(_Clock(httpx.Response(200, json={"ok": False})))
+
+    with pytest.raises(InvalidResponseError):
+        await _stop(clock, 3)

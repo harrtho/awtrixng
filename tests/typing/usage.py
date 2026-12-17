@@ -1464,6 +1464,21 @@ def start_a_phone_with_the_wrong_types(clock: AwtrixClient) -> None:
     clock.gamepad.start_remote("Phone", 2, 3)  # type: ignore[call-arg]
 
 
+def end_a_phone(clock: AwtrixClient, session: GamepadRemoteSession) -> None:
+    assert_type(clock.gamepad.stop_remote(session.session), None)
+
+
+async def end_a_phone_with_the_async_clock(
+    clock: AsyncAwtrixClient, session: GamepadRemoteSession
+) -> None:
+    assert_type(await clock.gamepad.stop_remote(session.session), None)
+
+
+def end_a_phone_with_the_wrong_types(clock: AwtrixClient) -> None:
+    clock.gamepad.stop_remote("7")  # type: ignore[arg-type]
+    clock.gamepad.stop_remote()  # type: ignore[call-arg]
+
+
 def read_a_remote_gamepad_session(session: GamepadRemoteSession) -> None:
     assert_type(session.port, int)
     assert_type(session.token, SecretStr)

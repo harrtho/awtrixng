@@ -15,7 +15,7 @@ from awtrixng import (
     UnavailableError,
 )
 from awtrixng._requests.base import BodyLimit, read_answer
-from awtrixng._requests.gamepad import start_remote_gamepad
+from awtrixng._requests.gamepad import start_remote_gamepad, stop_remote_gamepad
 from awtrixng._transport import client_config, request_arguments
 from awtrixng.models.base import UNSET
 
@@ -241,3 +241,96 @@ def test_the_errors_of_the_clock_are_the_usual_ones_with_code_and_field(
     assert caught.value.status == status
     assert caught.value.code == code
     assert caught.value.field == field
+
+
+# Ending a session.
+
+
+def test_ending_a_session_is_a_delete_without_a_body_and_without_a_query() -> None:
+    operation = stop_remote_gamepad(7)
+
+    assert operation.method == "DELETE"
+    assert operation.path == f"{_PATH}/7"
+    assert dict(operation.query) == {}
+    assert operation.json_body is UNSET
+    assert operation.content is None
+    assert operation.files == ()
+    assert dict(operation.headers) == {}
+    assert operation.web_ui_header is None
+    assert operation.drops_capabilities is False
+    arguments = request_arguments(_config(), operation)
+    assert arguments["method"] == "DELETE"
+    assert arguments["content"] is None
+    assert arguments["params"] is None
+
+
+@pytest.mark.parametrize("session", [1, 7, 4294967295, 10, 100])
+def test_the_session_is_the_last_segment_of_the_path(session: int) -> None:
+    assert stop_remote_gamepad(session).path == f"{_PATH}/{session}"
+
+
+def test_ending_a_session_needs_the_flag_gamepad_remote_and_no_platform() -> None:
+    requirement = stop_remote_gamepad(1).requires
+
+    assert requirement is not None
+    assert requirement.feature == "the virtual gamepad"
+    assert requirement.flags == {"gamepadRemote"}
+    assert requirement.platforms == frozenset()
+
+
+@pytest.mark.parametrize("session", [True, False, 1.0, "7", b"7", None, [7], 7j])
+def test_a_session_that_is_no_int_is_refused_with_its_type(session: Any) -> None:
+    with pytest.raises(ValueError, match="session must be an int, not ") as caught:
+        stop_remote_gamepad(session)
+
+    assert type(session).__name__ in str(caught.value)
+
+
+@pytest.mark.parametrize("session", [0, -1, 2**32, 2**64, 123456789012])
+def test_a_session_out_of_range_is_refused_without_the_value(session: int) -> None:
+    with pytest.raises(ValueError, match="between 1 and 4294967295") as caught:
+        stop_remote_gamepad(session)
+
+    assert str(session) not in str(caught.value)
+
+
+def test_ending_a_session_takes_exactly_one_argument() -> None:
+    with pytest.raises(TypeError):
+        stop_remote_gamepad()  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        stop_remote_gamepad(1, 2)  # type: ignore[call-arg]
+
+
+def test_a_success_answer_returns_nothing() -> None:
+    assert read_answer(stop_remote_gamepad(7), 200, {}, b'{"ok":true}') is None
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"", b"null", b"[]", b"{}", b'{"ok":false}', b'{"ok":1}', b"not json"],
+)
+def test_an_answer_that_is_no_success_is_an_invalid_response(content: bytes) -> None:
+    with pytest.raises(InvalidResponseError) as caught:
+        read_answer(stop_remote_gamepad(7), 200, {}, content)
+
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "error"),
+    [
+        (404, "notFound", NotFoundError),
+        (401, "unauthorized", AuthenticationError),
+        (405, "methodNotAllowed", ApiError),
+        (500, "internal", ApiError),
+    ],
+)
+def test_the_errors_of_ending_a_session_are_the_usual_ones(
+    status: int, code: str, error: type[ApiError]
+) -> None:
+    with pytest.raises(error) as caught:
+        read_answer(stop_remote_gamepad(7), status, {}, _error(code))
+
+    assert caught.value.status == status
+    assert caught.value.code == code

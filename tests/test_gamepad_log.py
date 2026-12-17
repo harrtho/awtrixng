@@ -318,3 +318,28 @@ def test_the_operation_does_not_show_what_it_sends() -> None:
     operation = start_remote_gamepad(f"{_MARK}-phone", 2)
 
     assert _MARK not in repr(operation)
+
+
+async def test_ending_a_session_logs_no_token_and_no_session_text(
+    connect: Connect, caplog: pytest.LogCaptureFixture
+) -> None:
+    clock = connect(_remote(httpx.Response(200, json={"ok": True})))
+    _levels(caplog)
+
+    await resolve(clock.client.gamepad.stop_remote(5))
+
+    assert caplog.records
+    assert _TOKEN not in caplog.text
+
+
+@pytest.mark.parametrize("session", [True, 0, 2**32, "7", None])
+async def test_a_session_that_is_refused_is_not_shown(
+    connect: Connect, caplog: pytest.LogCaptureFixture, session: Any
+) -> None:
+    clock = connect(_remote(httpx.Response(200, json={"ok": True})))
+    _levels(caplog)
+
+    with pytest.raises(ValueError, match="session must") as caught:
+        await resolve(clock.client.gamepad.stop_remote(session))
+
+    assert str(2**32) not in str(caught.value)
