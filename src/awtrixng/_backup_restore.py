@@ -15,11 +15,13 @@ from awtrixng._backup_plan import (
     check_kinds,
     is_app_name,
     is_sendable_text,
+    printable,
     scripts_unavailable,
 )
 from awtrixng._requests.apps import set_app_order
 from awtrixng._requests.audio import get_stations, replace_stations
 from awtrixng._requests.base import Operation, require_confirmation
+from awtrixng._requests.capabilities import get_capabilities
 from awtrixng._requests.files import download_file, upload_file
 from awtrixng._requests.icons import set_icon_origin
 from awtrixng._requests.scripts import (
@@ -302,7 +304,7 @@ def plan_restore_backup(
                 dry_run=True, applied=prepared.counts(), skipped=tuple(skipped)
             )
         )
-    return _restore(prepared, skipped)
+    return _restore(prepared, skipped, backup.platform)
 
 
 def _finished(result: BackupRestoreResult) -> Plan[BackupRestoreResult]:
@@ -769,8 +771,52 @@ def _restore_stations(outcome: _Outcome, prepared: Prepared) -> Plan[None]:
         outcome.applied["radio_stations"] += taken
 
 
+_LOGIN_FIELDS = frozenset({"auth_enabled", "auth_user", "auth_pass"})
+_WIFI_FIELDS = frozenset(
+    {
+        "wifi_ssid",
+        "wifi_pass",
+        "net_static",
+        "ip",
+        "gateway",
+        "subnet",
+        "dns1",
+        "dns2",
+        "hostname",
+        "web_port",
+    }
+)
+
+
+def _restore_system(outcome: _Outcome, prepared: Prepared, platform: str) -> Plan[None]:
+    """Write the system configuration, if the clock is of the platform of the backup.
+
+    Nothing is restarted. The result says that a restart is needed, and whether
+    the login or the way to reach the clock may have changed.
+    """
+    if prepared.system is None:
+        return
+    capabilities, error = yield from _try(get_capabilities())
+    if error is not None:
+        _record(outcome, "system", "system.json", error)
+        return
+    if printable(capabilities.platform.id) != platform:
+        outcome.skipped.append(BackupSkipped(kind="system", reason="platform_mismatch"))
+        return
+    done, _ = yield from _write(
+        outcome, "system", "system.json", update_system, prepared.system
+    )
+    if not done:
+        return
+    sent = prepared.system.model_fields_set
+    outcome.applied["system"] += 1
+    outcome.restart_needed = True
+    outcome.login_changed = bool(sent & _LOGIN_FIELDS)
+    outcome.wifi_changed = bool(sent & _WIFI_FIELDS)
+
+
 def _restore(
-    prepared: Prepared, skipped: list[BackupSkipped]
+    prepared: Prepared, skipped: list[BackupSkipped], platform: str
 ) -> Plan[BackupRestoreResult]:
     """Put what the backup holds on the clock, and return what was done."""
     outcome = _Outcome(skipped)
@@ -780,6 +826,7 @@ def _restore(
         yield from _restore_settings(outcome, prepared)
         yield from _restore_app_order(outcome, prepared)
         yield from _restore_stations(outcome, prepared)
+        yield from _restore_system(outcome, prepared, platform)
     except AwtrixError as error:
         outcome.aborted = True
         if outcome.writes == 0:
