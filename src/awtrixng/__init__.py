@@ -194,10 +194,12 @@ from awtrixng.models.types import DurationValue
 from awtrixng.models.voice import VoiceConfig, VoiceState, VoiceUpdate
 from awtrixng.virtual_gamepad import (
     AsyncGamepadSender,
+    AsyncGamepadSession,
     GamepadButton,
     GamepadControls,
     GamepadSender,
     GamepadSendError,
+    GamepadSession,
     encode_controls,
 )
 
@@ -221,6 +223,7 @@ __all__ = [
     "AsyncFilesResource",
     "AsyncGamepadResource",
     "AsyncGamepadSender",
+    "AsyncGamepadSession",
     "AsyncIconsResource",
     "AsyncIndicatorsResource",
     "AsyncMaintenanceResource",
@@ -295,6 +298,7 @@ __all__ = [
     "GamepadResource",
     "GamepadSendError",
     "GamepadSender",
+    "GamepadSession",
     "GamepadState",
     "GpioRules",
     "Hsv",

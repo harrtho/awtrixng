@@ -96,6 +96,7 @@ def test_the_resources_have_the_documented_methods() -> None:
             "state",
             "pair",
             "forget",
+            "remote",
             "start_remote",
             "stop_remote",
         }

@@ -20,6 +20,7 @@ from awtrixng import (
     AppName,
     AsyncAwtrixClient,
     AsyncGamepadSender,
+    AsyncGamepadSession,
     AudioGroupState,
     AudioState,
     AwtrixClient,
@@ -52,6 +53,7 @@ from awtrixng import (
     GamepadRemoteSession,
     GamepadSender,
     GamepadSendError,
+    GamepadSession,
     GamepadState,
     Hsv,
     IconMode,
@@ -1527,6 +1529,38 @@ async def send_the_controls_from_async_code_with_wrong_types() -> None:
     sender = AsyncGamepadSender("127.0.0.1", 4214, bytes(16))
     sender.send(GamepadControls())  # type: ignore[unused-coroutine]
     await sender.send(None)  # type: ignore[arg-type]
+
+
+def run_a_phone_session(clock: AwtrixClient) -> int:
+    with clock.gamepad.remote("Phone", 2) as phone:
+        assert_type(phone, GamepadSession)
+        assert_type(phone.info, GamepadRemoteSession)
+        assert_type(phone.send(GamepadControls(buttons=["A"])), int)
+        return phone.release()
+
+
+def run_a_phone_session_with_a_port(clock: AwtrixClient) -> None:
+    with clock.gamepad.remote(port=14214) as phone:
+        phone.release()
+    with clock.gamepad.remote(name="x", player=1, port=None):
+        pass
+
+
+async def run_a_phone_session_with_the_async_clock(clock: AsyncAwtrixClient) -> int:
+    async with clock.gamepad.remote("Phone", 2, port=14214) as phone:
+        assert_type(phone, AsyncGamepadSession)
+        assert_type(phone.info, GamepadRemoteSession)
+        assert_type(await phone.send(GamepadControls(dpad=1)), int)
+        return await phone.release()
+
+
+def run_a_phone_session_with_the_wrong_types(clock: AwtrixClient) -> None:
+    with clock.gamepad.remote(5):  # type: ignore[arg-type]
+        pass
+    with clock.gamepad.remote("x", 1, 14214):  # type: ignore[call-arg]
+        pass
+    with clock.gamepad.remote(port="1"):  # type: ignore[arg-type]
+        pass
 
 
 def send_the_controls_with_the_wrong_types() -> None:

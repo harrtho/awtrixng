@@ -36,6 +36,7 @@ from typing import Any, Final, NoReturn, Self, TypeAlias
 from pydantic import SecretStr
 
 from awtrixng.exceptions import AwtrixError
+from awtrixng.models.gamepad import GamepadRemoteSession
 
 # The datagram, in the little-endian order of the upstream description: the
 # version (1), the 16 bytes of the token, the sequence, the buttons, the D-pad,
@@ -565,3 +566,63 @@ class AsyncGamepadSender:
 
     def __reduce__(self) -> NoReturn:
         raise TypeError("an AsyncGamepadSender cannot be pickled or copied")
+
+
+class GamepadSession:
+    """A session of a phone that plays through the clock, and its sender.
+
+    ``gamepad.remote()`` of a client yields it. ``info`` is the answer of the clock
+    (the port, the token, the player and the number of the session), and ``send``
+    and ``release`` send the controls to the clock with a ``GamepadSender``. It is
+    no more than that: it does not keep the session alive by itself, as UDP gives
+    no feedback and by the upstream description the clock ends a session a second
+    after the last datagram. ``repr`` and a pickle show no token.
+    """
+
+    __slots__ = ("_sender", "info")
+
+    def __init__(self, info: GamepadRemoteSession, sender: GamepadSender) -> None:
+        self.info = info
+        self._sender = sender
+
+    def send(self, controls: GamepadControls) -> int:
+        """Send the controls and return the sequence, as ``GamepadSender.send``."""
+        return self._sender.send(controls)
+
+    def release(self) -> int:
+        """Send the controls with everything released and return the sequence."""
+        return self._sender.release()
+
+    def __repr__(self) -> str:
+        return f"<GamepadSession player={self.info.player}>"
+
+    def __reduce__(self) -> NoReturn:
+        raise TypeError("a GamepadSession cannot be pickled or copied")
+
+
+class AsyncGamepadSession:
+    """A session of a phone, as ``GamepadSession`` is, for asynchronous code.
+
+    ``gamepad.remote()`` of an ``AsyncAwtrixClient`` yields it, and ``send`` and
+    ``release`` are coroutines that use an ``AsyncGamepadSender``.
+    """
+
+    __slots__ = ("_sender", "info")
+
+    def __init__(self, info: GamepadRemoteSession, sender: AsyncGamepadSender) -> None:
+        self.info = info
+        self._sender = sender
+
+    async def send(self, controls: GamepadControls) -> int:
+        """Send the controls and return the sequence."""
+        return await self._sender.send(controls)
+
+    async def release(self) -> int:
+        """Send the controls with everything released and return the sequence."""
+        return await self._sender.release()
+
+    def __repr__(self) -> str:
+        return f"<AsyncGamepadSession player={self.info.player}>"
+
+    def __reduce__(self) -> NoReturn:
+        raise TypeError("an AsyncGamepadSession cannot be pickled or copied")

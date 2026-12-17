@@ -69,6 +69,15 @@ All notable changes to this package are listed here. The format follows
   coroutines. A task that is cancelled before `send` runs sends nothing and uses
   no sequence, and a datagram that a full buffer of the system cannot take is
   dropped like a lost one, without an error.
+- `gamepad.remote(name=None, player=None, *, port=None)` is a context manager of
+  both clients (`with` and `async with`). It calls `start_remote`, opens a sender
+  to the host of the client and to the port of the answer, or to `port`, and
+  yields a `GamepadSession` (`AsyncGamepadSession`) with `info`, `send` and
+  `release`. Leaving the block closes the sender and then calls `stop_remote`,
+  and ignores a 404, as a session that timed out is gone; any other error is
+  raised. If the sender cannot be made, the session is ended as well as it can be
+  and the error is raised. Nothing is sent in the background, and no confirmation
+  is asked for.
 
 ## [0.6.0] - 2026-12-17
 

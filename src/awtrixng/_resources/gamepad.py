@@ -1,6 +1,10 @@
 """The ``gamepad`` methods of the clients."""
 
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager, suppress
 from typing import TYPE_CHECKING
+
+import httpx
 
 from awtrixng._requests.gamepad import (
     forget_gamepad,
@@ -9,12 +13,35 @@ from awtrixng._requests.gamepad import (
     start_remote_gamepad,
     stop_remote_gamepad,
 )
+from awtrixng.exceptions import AwtrixError, NotFoundError
 from awtrixng.models.gamepad import GamepadRemoteSession, GamepadState
+from awtrixng.virtual_gamepad import (
+    AsyncGamepadSender,
+    AsyncGamepadSession,
+    GamepadSender,
+    GamepadSession,
+)
 
 if TYPE_CHECKING:
     # The clients import this module.
     from awtrixng.aio import AsyncAwtrixClient
     from awtrixng.client import AwtrixClient
+
+
+def _check_port(port: object) -> int | None:
+    """Return the port that overrides the one of the answer, or None."""
+    if port is None:
+        return None
+    if type(port) is not int:
+        raise ValueError(f"port must be an int or None, not {type(port).__name__}")
+    if not 1 <= port <= 65535:
+        raise ValueError("port must be between 1 and 65535")
+    return port
+
+
+def _clock_host(base_url: str) -> str:
+    """Return the host of a client, to which the datagrams of a session go."""
+    return httpx.URL(base_url).host
 
 
 class GamepadResource:
@@ -188,6 +215,70 @@ class GamepadResource:
         """
         return self._client._send(stop_remote_gamepad(session))
 
+    @contextmanager
+    def remote(
+        self,
+        name: str | None = None,
+        player: int | None = None,
+        *,
+        port: int | None = None,
+    ) -> Iterator[GamepadSession]:
+        """Run a session of a phone, and end it when the block ends.
+
+        EXPERIMENTAL: the routes and the datagram follow the upstream description,
+        and may still change.
+
+        Use it as ``with clock.gamepad.remote("Phone", 2) as phone:``. Entering
+        calls ``start_remote(name, player)``, resolves the host of this client once
+        (IPv4 only) and opens a ``GamepadSender`` to the port of the answer, or to
+        ``port`` if it is given, which is needed where a published port differs
+        from the one that the clock reports, such as with a container. The value is
+        a ``GamepadSession``: ``phone.send(controls)`` and ``phone.release()`` send
+        datagrams, and ``phone.info`` is the ``GamepadRemoteSession``. The block
+        decides when and how often to send: by the upstream description the clock
+        ends a session a second after the last datagram, so send whenever the
+        controls change and at least every 100 ms. Nothing is sent in the
+        background, and UDP gives no feedback, so ``state().remotes`` is the way to
+        see whether the clock lists the session.
+
+        Leaving the block, also by an exception, closes the sender first, and then
+        calls ``stop_remote``. A 404 there is ignored, as a session that timed out
+        is gone already; any other error is raised. If the sender cannot be made
+        after the session was opened, the session is ended on a best effort and the
+        error of the sender is raised. The token is a secret and travels in clear;
+        it is never part of an error, of ``repr`` or of a log record of this
+        library. ``port`` must be an ``int`` from 1 to 65535 or ``None``,
+        otherwise ``ValueError`` is raised before anything is
+        sent. The errors of ``start_remote`` apply.
+
+        Seen on awtrix-linux, which reports ``gamepadRemote``: the answer names the
+        port 4214, and a session that received no datagram was listed for about a
+        second. Datagrams every 80 ms kept a session listed, a datagram of
+        another token, with a sequence that was not higher, of 31 bytes or with
+        another version did not extend it, and it was gone about a second after
+        the last valid one. Nothing was seen on a TC002, and what a button or a
+        stick does to the player was not seen.
+        """
+        override = _check_port(port)
+        info = self.start_remote(name, player)
+        try:
+            sender = GamepadSender(
+                _clock_host(self._client._config.base_url),
+                override or info.port,
+                info.token,
+            )
+        except BaseException:
+            # The session is ended as well as it can be, and the cause is raised.
+            with suppress(AwtrixError):
+                self.stop_remote(info.session)
+            raise
+        try:
+            yield GamepadSession(info, sender)
+        finally:
+            sender.close()
+            with suppress(NotFoundError):
+                self.stop_remote(info.session)
+
 
 class AsyncGamepadResource:
     """The gamepads of the clock. Use it as ``client.gamepad``."""
@@ -359,3 +450,70 @@ class AsyncGamepadResource:
         other methods as well. A TC002 was not seen.
         """
         return await self._client._send(stop_remote_gamepad(session))
+
+    @asynccontextmanager
+    async def remote(
+        self,
+        name: str | None = None,
+        player: int | None = None,
+        *,
+        port: int | None = None,
+    ) -> AsyncIterator[AsyncGamepadSession]:
+        """Run a session of a phone, and end it when the block ends.
+
+        EXPERIMENTAL: the routes and the datagram follow the upstream description,
+        and may still change.
+
+        Use it as ``async with clock.gamepad.remote("Phone", 2) as phone:``. Entering
+        calls ``start_remote(name, player)``, resolves the host of this client once through the loop
+        (IPv4 only) and opens an ``AsyncGamepadSender`` to the port of the answer, or to
+        ``port`` if it is given, which is needed where a published port differs
+        from the one that the clock reports, such as with a container. The value is
+        an ``AsyncGamepadSession``: ``await phone.send(controls)`` and
+        ``await phone.release()`` send datagrams, and ``phone.info`` is the ``GamepadRemoteSession``. The block
+        decides when and how often to send: by the upstream description the clock
+        ends a session a second after the last datagram, so send whenever the
+        controls change and at least every 100 ms. Nothing is sent in the
+        background, and UDP gives no feedback, so ``state().remotes`` is the way to
+        see whether the clock lists the session.
+
+        Leaving the block, also by an exception, closes the sender first, and then
+        calls ``stop_remote``. A 404 there is ignored, as a session that timed out
+        is gone already; any other error is raised. If the sender cannot be made
+        after the session was opened, the session is ended on a best effort and the
+        error of the sender is raised. The token is a secret and travels in clear;
+        it is never part of an error, of ``repr`` or of a log record of this
+        library. ``port`` must be an ``int`` from 1 to 65535 or ``None``,
+        otherwise ``ValueError`` is raised before anything is
+        sent. The errors of ``start_remote`` apply.
+
+        Seen on awtrix-linux, which reports ``gamepadRemote``: the answer names the
+        port 4214, and a session that received no datagram was listed for about a
+        second. Datagrams every 80 ms kept a session listed, a datagram of
+        another token, with a sequence that was not higher, of 31 bytes or with
+        another version did not extend it, and it was gone about a second after
+        the last valid one. Nothing was seen on a TC002, and what a button or a
+        stick does to the player was not seen.
+        """
+        override = _check_port(port)
+        info = await self.start_remote(name, player)
+        sender: AsyncGamepadSender | None = None
+        try:
+            sender = AsyncGamepadSender(
+                _clock_host(self._client._config.base_url),
+                override or info.port,
+                info.token,
+            )
+            await sender.open()
+        except BaseException:
+            if sender is not None:
+                await sender.close()
+            with suppress(AwtrixError):
+                await self.stop_remote(info.session)
+            raise
+        try:
+            yield AsyncGamepadSession(info, sender)
+        finally:
+            await sender.close()
+            with suppress(NotFoundError):
+                await self.stop_remote(info.session)

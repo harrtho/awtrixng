@@ -2957,12 +2957,12 @@ and a short guide is in
 **EXPERIMENTAL.** `gamepad.state()` reads the two slots for Bluetooth controllers
 and the phones that play through the clock, `gamepad.pair()` starts the search for
 a controller, `gamepad.forget(slot)` forgets one, `gamepad.start_remote()` opens a
-session for a phone that plays through the clock, and `gamepad.stop_remote()` ends
-it. The routes and their
+session for a phone that plays through the clock, `gamepad.stop_remote()` ends it,
+and `gamepad.remote()` runs a session for the length of a block. The routes and their
 answers follow the upstream description and may still change.
 
 ```python
-from awtrixng import AwtrixClient
+from awtrixng import AwtrixClient, GamepadControls
 
 with AwtrixClient("awtrix.local") as clock:
     state = clock.gamepad.state()  # GamepadState
@@ -2975,6 +2975,9 @@ with AwtrixClient("awtrix.local") as clock:
     session = clock.gamepad.start_remote("Phone", 2)  # GamepadRemoteSession
     session.port, session.player, session.session  # the token is a SecretStr
     clock.gamepad.stop_remote(session.session)  # returns None
+    with clock.gamepad.remote("Phone", 2) as phone:  # starts and ends a session
+        phone.send(GamepadControls(buttons=["A"], dpad=2))  # a datagram
+        phone.release()
 ```
 
 `state()` needs the capability flag `gamepad`. `devices` lists the slots, each with
@@ -3011,6 +3014,19 @@ otherwise `ValueError` is raised before anything is sent, with a message that
 shows no value. By the upstream description a phone that asks for a player that
 another phone plays takes it over. 503 with the code `unavailable`
 (`UnavailableError`) is not asked again.
+
+`remote(name=None, player=None, *, port=None)` is a context manager (`with` on the
+client, `async with` on the asynchronous one). It calls `start_remote`, opens a
+`GamepadSender` to the host of the client, and yields a `GamepadSession` whose
+`send(controls)` and `release()` send the datagrams of `GamepadControls`. Leaving
+the block closes the sender and calls `stop_remote`; a 404 there is ignored, as a
+session that timed out is gone, and any other error is raised. `port` replaces the
+port of the answer, which a published port of a container needs. Nothing is sent
+in the background: by the upstream description the clock ends a session a second
+after the last datagram, so the block sends whenever the controls change and at
+least every 100 ms. UDP gives no feedback, and `gamepad.state().remotes` shows
+whether the clock lists the session. The datagrams go over IPv4 only, to one
+resolved address, and the token travels in clear.
 
 `stop_remote(session)` needs the same flag and returns `None`. A `session` that is
 no `int` (a `bool` is none) or not between 1 and 4294967295 raises `ValueError`
