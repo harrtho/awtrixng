@@ -1,0 +1,80 @@
+"""A made-up clock for the tests of the backup, as a handler of a mock transport.
+
+It answers by method and path, keeps every request, and holds a few things that a
+backup reads, so that a test sets only what it needs. It is only for the tests.
+"""
+
+import json
+from collections.abc import Callable, Mapping
+from typing import Any
+from urllib.parse import parse_qsl
+
+import httpx
+
+from tests.answers import LINUX_CAPABILITIES, SETTINGS_LINUX
+
+Reply = httpx.Response | Callable[[httpx.Request], httpx.Response]
+
+
+def reply(status: int, body: Any, **headers: str) -> httpx.Response:
+    """Return an answer with a JSON body, or with raw bytes for a ``bytes`` body."""
+    if isinstance(body, bytes):
+        return httpx.Response(status, content=body, headers=headers)
+    return httpx.Response(status, json=body, headers=headers)
+
+
+def missing(request: httpx.Request | None = None) -> httpx.Response:
+    """Return the answer of a clock to a route that does not know the file."""
+    return reply(404, {"error": {"code": "notFound", "message": "file not found"}})
+
+
+def key_of(request: httpx.Request) -> str:
+    """Return ``METHOD /path`` or ``METHOD /path?name=value`` of a request."""
+    query = "&".join(f"{k}={v}" for k, v in parse_qsl(request.url.query.decode()))
+    return f"{request.method} {request.url.path}" + (f"?{query}" if query else "")
+
+
+class BackupClock:
+    """A handler that answers from a table and keeps what it was asked.
+
+    ``routes`` maps ``"GET /api/v1/settings"``, with a query as
+    ``"GET /api/v1/files?dir=/ICONS"``, to an answer or to a function of the
+    request. A request without a route is answered with 404 and noted in
+    ``unrouted``, so that a test can say that nothing else was asked.
+    """
+
+    def __init__(self, routes: Mapping[str, Reply] | None = None) -> None:
+        self.routes: dict[str, Reply] = {
+            "GET /api/v1/capabilities": reply(200, LINUX_CAPABILITIES),
+            "GET /api/v1/version": reply(200, {"version": "1.3.0"}),
+            "GET /api/v1/settings": reply(200, SETTINGS_LINUX),
+        }
+        self.routes.update(routes or {})
+        self.requests: list[httpx.Request] = []
+        self.unrouted: list[str] = []
+
+    def set(self, key: str, answer: Reply) -> None:
+        """Put or replace the answer of a route."""
+        self.routes[key] = answer
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        key = key_of(request)
+        answer = self.routes.get(key)
+        if answer is None:
+            self.unrouted.append(key)
+            return missing()
+        return answer(request) if callable(answer) else answer
+
+    @property
+    def keys(self) -> list[str]:
+        """Return the method and path of every request, in order."""
+        return [key_of(request) for request in self.requests]
+
+    def bodies(self, key: str) -> list[Any]:
+        """Return the JSON bodies of the requests of one route."""
+        return [
+            json.loads(request.content)
+            for request in self.requests
+            if key_of(request) == key
+        ]
