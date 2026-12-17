@@ -44,6 +44,8 @@ from awtrixng import (
     FileList,
     FirmwareUpdateError,
     FirmwareUpdateResult,
+    GamepadButton,
+    GamepadControls,
     GamepadDevice,
     GamepadRemote,
     GamepadRemoteSession,
@@ -112,6 +114,7 @@ from awtrixng import (
     VoiceUpdate,
     WeekdayBar,
     WeekdayBarUpdate,
+    encode_controls,
     icon_data_url,
 )
 from awtrixng.discovery import (
@@ -1462,6 +1465,29 @@ def start_a_phone_with_the_wrong_types(clock: AwtrixClient) -> None:
     clock.gamepad.start_remote("Phone", "2")  # type: ignore[arg-type]
     clock.gamepad.start_remote(player=1.0)  # type: ignore[arg-type]
     clock.gamepad.start_remote("Phone", 2, 3)  # type: ignore[call-arg]
+
+
+def build_the_controls_of_a_virtual_gamepad(session: GamepadRemoteSession) -> bytes:
+    controls = GamepadControls(
+        buttons=[GamepadButton.A, "start"], dpad=2, lx=0, lt=10, rt=255
+    )
+    assert_type(controls.mask, int)
+    assert_type(controls.pressed, frozenset[GamepadButton])
+    assert_type(GamepadControls.released(), GamepadControls)
+    assert_type(GamepadControls(buttons=0x801).dpad, int)
+    datagram = encode_controls(session.token, 1, controls)
+    assert_type(datagram, bytes)
+    encode_controls("00112233445566778899aabbccddeeff", 2, controls)
+    encode_controls(bytes(16), 3, controls)
+    return datagram
+
+
+def build_the_controls_with_the_wrong_types(session: GamepadRemoteSession) -> None:
+    GamepadControls(dpad="2")  # type: ignore[arg-type]
+    GamepadControls(buttons=1.5)  # type: ignore[arg-type]
+    encode_controls(session.token, "1", GamepadControls())  # type: ignore[arg-type]
+    encode_controls(5, 1, GamepadControls())  # type: ignore[arg-type]
+    encode_controls(session.token, 1, None)  # type: ignore[arg-type]
 
 
 def end_a_phone(clock: AwtrixClient, session: GamepadRemoteSession) -> None:

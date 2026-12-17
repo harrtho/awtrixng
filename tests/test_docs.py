@@ -37,6 +37,7 @@ from awtrixng import (
     DrawPixel,
     DrawPixels,
     FilesResource,
+    GamepadControls,
     GamepadResource,
     Hsv,
     IconsResource,
@@ -68,6 +69,7 @@ from awtrixng import (
     VoiceUpdate,
     WebUiRoutesDisabledError,
     WeekdayBarUpdate,
+    encode_controls,
     icon_data_url,
 )
 from awtrixng._firmware import check_arguments as check_firmware_arguments
@@ -2137,6 +2139,40 @@ _CASES: list[_Case] = [
             lambda: stop_remote_gamepad(_bad(0)),
             lambda: stop_remote_gamepad(_bad(-1)),
             lambda: stop_remote_gamepad(_bad(2**32)),
+        )
+    ),
+    *(
+        (
+            "A `buttons`, `dpad`, `lx`, `ly`, `rx`, `ry`, `lt` or `rt` of `GamepadControls`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: GamepadControls(buttons=_bad(True)),
+            lambda: GamepadControls(buttons=_bad("START")),
+            lambda: GamepadControls(buttons=_bad(["NOPE"])),
+            lambda: GamepadControls(buttons=_bad(1 << 2)),
+            lambda: GamepadControls(dpad=_bad(True)),
+            lambda: GamepadControls(dpad=_bad(8)),
+            lambda: GamepadControls(lx=_bad(1.0)),
+            lambda: GamepadControls(ry=_bad(256)),
+            lambda: GamepadControls(lt=_bad("1")),
+            lambda: GamepadControls(rt=_bad(-1)),
+        )
+    ),
+    *(
+        (
+            "A `token`, `sequence` or `controls` of `encode_controls`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: encode_controls(_bad("00"), 1, GamepadControls()),
+            lambda: encode_controls(_bad(None), 1, GamepadControls()),
+            lambda: encode_controls(bytes(16), _bad(True), GamepadControls()),
+            lambda: encode_controls(bytes(16), _bad(-1), GamepadControls()),
+            lambda: encode_controls(bytes(16), _bad(2**32), GamepadControls()),
+            lambda: encode_controls(bytes(16), 1, _bad(None)),
         )
     ),
     # MQTT TLS.

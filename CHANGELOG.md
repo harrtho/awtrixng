@@ -40,6 +40,15 @@ All notable changes to this package are listed here. The format follows
   text. The clock needs the capability flag `gamepadRemote`.
 - The hardware transport refuses both routes with every option, as they lie below
   `/api/v1/gamepad`.
+- `GamepadControls`, `GamepadButton` and `encode_controls` of the new module
+  `awtrixng.virtual_gamepad` (also exported by `awtrixng`) describe the controls
+  of a virtual gamepad and write them as the datagram of 32 bytes of the upstream
+  description: the version 1, the 16 bytes of the token, a sequence, the mask of
+  the buttons, the D-pad, two sticks and two triggers. `GamepadControls` checks
+  every value and converts none: a `bool`, a `float`, a text and a value out of
+  its range raise `ValueError`, and the names of buttons are matched in ASCII
+  only. `encode_controls` does no I/O, takes the token as 32 hexadecimal digits,
+  as a `SecretStr` or as 16 bytes, and never shows it in an error.
 
 ## [0.6.0] - 2026-12-17
 

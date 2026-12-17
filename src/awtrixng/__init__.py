@@ -192,6 +192,7 @@ from awtrixng.models.text import (
 )
 from awtrixng.models.types import DurationValue
 from awtrixng.models.voice import VoiceConfig, VoiceState, VoiceUpdate
+from awtrixng.virtual_gamepad import GamepadButton, GamepadControls, encode_controls
 
 __all__ = [
     "UNSET",
@@ -278,6 +279,8 @@ __all__ = [
     "FirmwareUpdateResult",
     "FontMetrics",
     "ForbiddenError",
+    "GamepadButton",
+    "GamepadControls",
     "GamepadDevice",
     "GamepadRemote",
     "GamepadRemoteSession",
@@ -398,6 +401,7 @@ __all__ = [
     "WeekendDay",
     "WifiNetwork",
     "__version__",
+    "encode_controls",
     "icon_data_url",
 ]
 
