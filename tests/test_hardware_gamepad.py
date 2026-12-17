@@ -34,12 +34,21 @@ _PATHS = [
     "/api/v1/gamepad/3",
     "/api/v1/gamepad/abc",
     "/api/v1/gamepad/remote",
+    "/api/v1/gamepad/remote/",
+    "/api/v1/gamepad/remote/7",
+    "/api/v1/gamepad/remote/7/",
+    "/api/v1/gamepad/remote/4294967295",
+    "/api/v1/gamepad/remote/abc",
     "/api/v1/gamepad/anything/deeper",
     "/api/v1/gamepad?x=1",
     "/api/v1/gamepad?player=2",
     "/api/v1/gamepad/?x=1",
     "/api/v1/gamepad/pair?x=1",
     "/api/v1/gamepad/1?x=1",
+    "/api/v1/gamepad/remote?x=1",
+    "/api/v1/gamepad/remote?player=2",
+    "/api/v1/gamepad/remote/?x=1",
+    "/api/v1/gamepad/remote/7?x=1",
 ]
 _SPELLINGS = [
     "/API/V1/Gamepad",
@@ -59,6 +68,17 @@ _SPELLINGS = [
     "/api/v1%2fgamepad",
     "/api/v1/gamepad%2fpair",
     "/api/v1/gamepad%2f1",
+    "/api/v1/gamepad/%72emote",
+    "/api/v1/gamepad/remote/%37",
+    "/api/v1/gamepad/Remote/7",
+    "/api/v1/GAMEPAD/REMOTE",
+    "/api/v1/%67amepad/remote/7",
+    "/api/v1/gamepad%2fremote",
+    "/api/v1/gamepad%2fremote%2f7",
+    "/api/v1/gamepad/remote/../remote",
+    "/api/v1/gamepad/remote//7",
+    "/api/v1/gamepad/remote;a=b",
+    "/api/v1/gamepad/remote/7;a=b",
     "/api/v1/gamepad?%78=1",
     "/api/v1/gamepad?x=%31#fragment",
     # What follows the name does not take the path out of the rule.
@@ -144,6 +164,7 @@ def test_no_refusal_of_the_gamepads_shows_the_path_the_query_or_the_body(
     assert _MARK not in message
     assert "/" not in message
     assert "pair" not in message.casefold()
+    assert "remote" not in message.casefold()
     assert "?" not in message
     assert "v1" not in message
 
@@ -152,7 +173,15 @@ def test_no_refusal_of_the_gamepads_shows_the_path_the_query_or_the_body(
 # like it: the rule of the gamepads does not catch these, and the table of routes
 # decides.
 @pytest.mark.parametrize("writes", [False, True])
-@pytest.mark.parametrize("path", ["/api/v1/x/gamepad", "/api/v1/game-pad"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/x/gamepad",
+        "/api/v1/game-pad",
+        "/api/v1/x/gamepad/remote",
+        "/api/v1/remote/gamepad",
+    ],
+)
 def test_the_paths_near_the_gamepads_are_not_caught_by_the_rule(
     path: str, writes: bool
 ) -> None:
@@ -182,6 +211,12 @@ def test_the_gamepads_are_refused_if_they_were_routes_that_change(
     routes = (
         ("POST", transport._template_pattern("/api/v1/gamepad/pair"), "F73"),
         ("DELETE", transport._template_pattern("/api/v1/gamepad/{slot}"), "F74"),
+        ("POST", transport._template_pattern("/api/v1/gamepad/remote"), "F75"),
+        (
+            "DELETE",
+            transport._template_pattern("/api/v1/gamepad/remote/{session}"),
+            "F76",
+        ),
     )
     monkeypatch.setattr(transport, "_WRITE_ROUTES", routes)
     monkeypatch.setattr(transport, "_FORBIDDEN_WORDS", ())
@@ -190,6 +225,23 @@ def test_the_gamepads_are_refused_if_they_were_routes_that_change(
         _check("POST", "/api/v1/gamepad/pair", writes=True)
     with pytest.raises(RefusedRequestError, match=_REASON):
         _check("DELETE", "/api/v1/gamepad/1", writes=True)
+    with pytest.raises(RefusedRequestError, match=_REASON):
+        _check("POST", "/api/v1/gamepad/remote", writes=True)
+    with pytest.raises(RefusedRequestError, match=_REASON):
+        _check("DELETE", "/api/v1/gamepad/remote/7", writes=True)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_starting_and_ending_a_phone_are_refused_with_every_option(
+    writes: bool,
+) -> None:
+    for method, path, body in (
+        ("POST", "/api/v1/gamepad/remote", None),
+        ("POST", "/api/v1/gamepad/remote", b'{"name":"x","player":2}'),
+        ("DELETE", "/api/v1/gamepad/remote/7", None),
+    ):
+        with pytest.raises(RefusedRequestError, match=_REASON):
+            _check(method, path, writes=writes, content=body)
 
 
 def test_the_state_is_decided_on_by_the_rule_of_the_gamepads() -> None:
