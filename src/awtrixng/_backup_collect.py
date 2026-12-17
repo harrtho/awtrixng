@@ -1,5 +1,6 @@
 """The plan that reads a clock into a ``Backup``. Nothing here does I/O."""
 
+import json
 from collections import Counter
 from collections.abc import Collection, Iterator
 from datetime import UTC, datetime
@@ -15,8 +16,16 @@ from awtrixng._backup_format import (
     is_script_name,
     is_sound_name,
 )
-from awtrixng._backup_plan import Plan, check_kinds, printable, scripts_unavailable
+from awtrixng._backup_plan import (
+    Plan,
+    check_kinds,
+    is_app_name,
+    is_sendable_text,
+    printable,
+    scripts_unavailable,
+)
 from awtrixng._requests.apps import list_apps
+from awtrixng._requests.audio import get_stations
 from awtrixng._requests.base import encode_json
 from awtrixng._requests.capabilities import get_capabilities
 from awtrixng._requests.device import get_version
@@ -293,7 +302,75 @@ def _collect_scripts(found: _Collection) -> Plan[None]:
     found.merge_warnings(gathered)
 
 
+def _names_of(value: object) -> list[object] | None:
+    return value if isinstance(value, list) else None
+
+
+def _collect_app_order(found: _Collection) -> Plan[None]:
+    """Read the order of the apps and the apps that are switched off.
+
+    The file does not exist until an order or a switch has been saved, which is
+    no error. A name that this library cannot send again is counted as a warning.
+    """
+    missing = False
+    content = b""
+    try:
+        content = yield download_file("/apploop.json")
+    except NotFoundError:
+        missing = True
+    if missing:
+        return
+    document: object = None
+    try:
+        document = json.loads(content)
+    except ValueError:
+        pass
+    order = _names_of(document.get("order")) if isinstance(document, dict) else None
+    disabled = (
+        _names_of(document.get("disabled")) if isinstance(document, dict) else None
+    )
+    if order is None or disabled is None:
+        found.skip("app_order", "unreadable")
+        return
+    kept: dict[str, list[str]] = {"order": [], "disabled": []}
+    for key, names in (("order", order), ("disabled", disabled)):
+        for name in names:
+            if isinstance(name, str) and is_app_name(name):
+                kept[key].append(name)
+            else:
+                found.warn("app_order", "name_not_portable")
+    if kept["order"] or kept["disabled"]:
+        found.add("app_order", "apploop.json", encode_json(kept))
+
+
+def _collect_radio_stations(found: _Collection) -> Plan[None]:
+    """Read the radio stations, on the platforms that have them.
+
+    The address of a stream can hold a token, so it is kept as a secret of the
+    clock would be: in the backup, and in no message or log.
+    """
+    unsupported = False
+    stations = []
+    try:
+        stations = yield get_stations()
+    except UnsupportedFeatureError:
+        unsupported = True
+    if unsupported:
+        found.skip("radio_stations", "unsupported")
+        return
+    kept = []
+    for station in stations:
+        if is_sendable_text(station.name, station.url):
+            kept.append({"name": station.name, "url": station.url})
+        else:
+            found.warn("radio_stations", "name_not_portable")
+    if kept:
+        found.add("radio_stations", "radio.json", encode_json({"stations": kept}))
+
+
 _COLLECTORS = {
+    "app_order": _collect_app_order,
+    "radio_stations": _collect_radio_stations,
     "scripts": _collect_scripts,
     "settings": _collect_settings,
     "icons": _collect_icons,

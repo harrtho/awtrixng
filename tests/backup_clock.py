@@ -72,6 +72,9 @@ class BackupClock:
         self.vanished: set[str] = set()
         self.origins: list[dict[str, str]] = []
         self.scripts: dict[str, Script] = {}
+        # The file of the order of the apps, if the clock has one, and the stations.
+        self.apploop: bytes | None = None
+        self.stations: list[dict[str, str]] = []
 
     def set(self, key: str, answer: Reply) -> None:
         """Put or replace the answer of a route."""
@@ -99,6 +102,10 @@ class BackupClock:
             )
         if request.method == "GET" and path == "/api/v1/icons/origins":
             return reply(200, {"icons": self.origins})
+        if request.method == "GET" and path == "/apploop.json" and self.apploop:
+            return reply(200, self.apploop)
+        if request.method == "GET" and path == "/api/v1/audio/stations":
+            return reply(200, {"stations": self.stations})
         answer = self._script(request, path)
         if answer is not None:
             return answer
