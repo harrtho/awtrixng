@@ -137,3 +137,40 @@ def a_backup(files: Mapping[str, bytes] | None = None, **changes: Any) -> Backup
     }
     details.update(changes)
     return Backup({} if files is None else files, **details)
+
+
+GIF = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01"
+MP3 = b"\xff\xfb\x90\x00" + bytes(range(200))
+SOURCE = '# @config who text "Name"\r\nreturn nil # ü \U0001f600'
+ORIGIN = {
+    "name": "mail.gif",
+    "hub": "https://hub.example.invalid/icons/",
+    "slug": "mail",
+    "sha256": "a" * 64,
+}
+# What a full backup holds, by entry. The values are made up.
+FULL_FILES: dict[str, bytes] = {
+    "settings.json": b'{"brightness":20,"textColor":"#33CC99"}',
+    "system.json": (
+        b'{"wifiSsid":"net-a","wifiPass":"wifi-pass-1","hostname":"clock-a",'
+        b'"authEnabled":true,"authUser":"adm","authPass":"auth-pass-1"}'
+    ),
+    "apploop.json": b'{"order":["Time","weather"],"disabled":["Date"]}',
+    "radio.json": b'{"stations":[{"name":"A","url":"http://a.invalid/s"}]}',
+    "icon-origins.json": json.dumps([ORIGIN]).encode(),
+    "ICONS/mail.gif": GIF,
+    "ICONS/b.gif": GIF + b"x",
+    "MELODIES/tune.txt": b"tune:d=4,o=5,b=100:e,c",
+    "PALETTES/warm": b"FF0000\n00FF00\n",
+    "MP3/ding.mp3": MP3,
+    "scripts/clock/source.ax": SOURCE.encode(),
+    "scripts/clock/config.json": b'{"who":"Ada","every":30}',
+    "scripts/clock/data.json": b'{"best":[1,2],"starts":3}',
+    "scripts/clock/sounds/ding.mp3": MP3,
+    "scripts/plain/source.ax": b"return nil",
+}
+
+
+def a_full_backup(**changes: Any) -> Backup:
+    """Return a backup that holds every kind, with the details of ``a_backup``."""
+    return a_backup(FULL_FILES, **changes)
