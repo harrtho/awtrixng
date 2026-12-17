@@ -21,6 +21,7 @@ import awtrixng
 from awtrixng import (
     ActivationResource,
     AppsResource,
+    AsyncGamepadSender,
     AudioMelodiesResource,
     AudioMp3Resource,
     AudioResource,
@@ -39,6 +40,7 @@ from awtrixng import (
     FilesResource,
     GamepadControls,
     GamepadResource,
+    GamepadSender,
     Hsv,
     IconsResource,
     IndicatorsResource,
@@ -157,6 +159,7 @@ from awtrixng._requests.system import wifi_setup_update
 from awtrixng._requests.voice import start_voice, update_voice
 from awtrixng._resources.audio import _read_clip, read_source
 from awtrixng._resources.files import _read_source as read_file_source
+from awtrixng._resources.gamepad import _check_port as _check_remote_port
 from awtrixng._resources.maintenance import _read_backup as read_backup
 from awtrixng._resources.maintenance import _resolve_image as resolve_image
 from awtrixng._transport import check_web_ui, client_config
@@ -167,6 +170,7 @@ from awtrixng.discovery import (
     discover_mdns,
     discover_mdns_async,
 )
+from awtrixng.virtual_gamepad import _check_interval, _check_keepalive
 from tests.pems import CA as _CA
 
 _ROOT = Path(__file__).parent.parent
@@ -2173,6 +2177,71 @@ _CASES: list[_Case] = [
             lambda: encode_controls(bytes(16), _bad(-1), GamepadControls()),
             lambda: encode_controls(bytes(16), _bad(2**32), GamepadControls()),
             lambda: encode_controls(bytes(16), 1, _bad(None)),
+        )
+    ),
+    *(
+        (
+            "A `host` of `GamepadSender` and `AsyncGamepadSender` that is no `str`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: GamepadSender(_bad(None), 4214, bytes(16)),
+            lambda: GamepadSender(_bad(b"127.0.0.1"), 4214, bytes(16)),
+            lambda: GamepadSender("", 4214, bytes(16)),
+            lambda: AsyncGamepadSender(_bad(5), 4214, bytes(16)),
+            lambda: AsyncGamepadSender("", 4214, bytes(16)),
+        )
+    ),
+    *(
+        (
+            "A `port` of `gamepad.remote`, `GamepadSender` and `AsyncGamepadSender`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: _check_remote_port(_bad(True)),
+            lambda: _check_remote_port(_bad(1.0)),
+            lambda: _check_remote_port(_bad("4214")),
+            lambda: _check_remote_port(0),
+            lambda: _check_remote_port(65536),
+            lambda: GamepadSender("127.0.0.1", _bad(True), bytes(16)),
+            lambda: GamepadSender("127.0.0.1", _bad("4214"), bytes(16)),
+            lambda: GamepadSender("127.0.0.1", 0, bytes(16)),
+            lambda: AsyncGamepadSender("127.0.0.1", _bad(4214.0), bytes(16)),
+            lambda: AsyncGamepadSender("127.0.0.1", 65536, bytes(16)),
+        )
+    ),
+    *(
+        (
+            "A `keepalive` of `gamepad.remote`, `GamepadSender` and `AsyncGamepadSender`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: _check_keepalive(_bad(1)),
+            lambda: _check_keepalive(_bad("yes")),
+            lambda: _check_keepalive(_bad(None)),
+            lambda: GamepadSender("127.0.0.1", 4214, bytes(16), keepalive=_bad(1)),
+            lambda: AsyncGamepadSender(
+                "127.0.0.1", 4214, bytes(16), keepalive=_bad("yes")
+            ),
+        )
+    ),
+    *(
+        (
+            "An `interval` of `gamepad.remote`, `GamepadSender` and `AsyncGamepadSender`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: _check_interval(_bad(True)),
+            lambda: _check_interval(_bad("0.05")),
+            lambda: _check_interval(0.004),
+            lambda: _check_interval(0.2),
+            lambda: _check_interval(math.nan),
+            lambda: GamepadSender("127.0.0.1", 4214, bytes(16), interval=_bad(None)),
+            lambda: AsyncGamepadSender("127.0.0.1", 4214, bytes(16), interval=0),
         )
     ),
     # MQTT TLS.

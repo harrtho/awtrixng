@@ -27,7 +27,8 @@ import re
 import socket
 import struct
 import threading
-from collections.abc import Iterable, Sequence
+import weakref
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from enum import IntEnum
 from types import TracebackType
@@ -52,6 +53,13 @@ _DPAD_RELEASED: Final = -1
 _DPAD_LIMIT: Final = 7
 
 _PORT_LIMIT: Final = 65535
+# The seconds between two datagrams of the keepalive: the clock ends a session a
+# second after the last datagram, by the upstream description.
+_INTERVAL_DEFAULT: Final = 0.05
+_INTERVAL_MIN: Final = 0.005
+_INTERVAL_MAX: Final = 0.1
+# How long close waits for the thread of the keepalive.
+_JOIN_LIMIT: Final = 1.0
 _BROADCAST: Final = ipaddress.IPv4Address("255.255.255.255")
 
 assert _DATAGRAM.size == 32
@@ -299,6 +307,48 @@ def _first_address(infos: Sequence[tuple[Any, ...]]) -> str:
     raise _failed("the host has no IPv4 address")
 
 
+def _check_keepalive(keepalive: object) -> bool:
+    if type(keepalive) is not bool:
+        raise ValueError(f"keepalive must be a bool, not {type(keepalive).__name__}")
+    return keepalive
+
+
+def _check_interval(interval: object) -> float:
+    """Return the seconds between two datagrams of the keepalive."""
+    if type(interval) not in (int, float):
+        raise ValueError(f"interval must be a number, not {type(interval).__name__}")
+    # A comparison with NaN is false, so it is refused here as well.
+    if not _INTERVAL_MIN <= interval <= _INTERVAL_MAX:  # type: ignore[operator]
+        raise ValueError(
+            f"interval must be between {_INTERVAL_MIN} and {_INTERVAL_MAX} seconds"
+        )
+    return float(interval)  # type: ignore[arg-type]
+
+
+def _drop(udp: socket.socket, stop: threading.Event) -> None:
+    """Stop the keepalive and close the socket of a sender that is gone."""
+    stop.set()
+    udp.close()
+
+
+def _keepalive(
+    reference: "weakref.ReferenceType[GamepadSender]",
+    stop: threading.Event,
+    interval: float,
+) -> None:
+    """Send the last controls again until the sender is closed or gone.
+
+    The thread holds no strong reference to the sender between two datagrams, so
+    that a sender that is dropped without ``close`` is collected, and its
+    finalizer ends the thread.
+    """
+    while not stop.wait(interval):
+        sender = reference()
+        if sender is None or not sender._tick():
+            return
+        del sender
+
+
 class GamepadSender:
     """Sends the controls of a virtual gamepad to a clock as UDP datagrams.
 
@@ -321,6 +371,22 @@ class GamepadSender:
     least every 100 ms, and ``gamepad.state().remotes`` tells whether the clock
     lists the session. The token travels in clear.
 
+    Nothing is sent in the background unless ``keepalive=True``. Then one daemon
+    thread starts with the first ``send`` and sends the last controls again every
+    ``interval`` seconds (0.005 to 0.1, 0.05 by default), so that the session
+    stays alive between the changes. It also uses sequence numbers: at 0.005
+    seconds the 4294967295 of them last about 248 days. While it runs, a program
+    that stalls leaves the last controls held on the clock, such as a pressed
+    button: call ``release()`` and then ``close`` (or leave the ``with`` block)
+    when the controls are no longer needed. ``close`` stops the thread and joins
+    it. A sender that is dropped without ``close`` is closed when it is
+    collected, as the thread holds no reference to it, but the moment of that is
+    up to the interpreter, so ``close`` or a ``with`` block is the way. An
+    error of the thread, such as a sequence that is used up, is kept and raised
+    by the next ``send`` or ``close``, whichever comes first, and stops the
+    thread; it is neither swallowed nor logged. The next ``send`` that
+    succeeds starts the thread again.
+
     ``send`` is safe to call from several threads: the sequence is counted up from
     1 and written under a lock, so that no two datagrams share a number and the
     order of the numbers is the order of sending. The sequence is never reused or
@@ -330,12 +396,36 @@ class GamepadSender:
     ``repr``, and it cannot be pickled or copied.
     """
 
-    __slots__ = ("_address", "_key", "_lock", "_sequence", "_socket")
+    __slots__ = (
+        "__weakref__",
+        "_address",
+        "_error",
+        "_finalizer",
+        "_interval",
+        "_keepalive",
+        "_key",
+        "_last",
+        "_lock",
+        "_sequence",
+        "_socket",
+        "_stop",
+        "_thread",
+    )
 
-    def __init__(self, host: str, port: int, token: str | SecretStr | bytes) -> None:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        token: str | SecretStr | bytes,
+        *,
+        keepalive: bool = False,
+        interval: float = _INTERVAL_DEFAULT,
+    ) -> None:
         host = _check_host(host)
         port = _check_port(port)
         key = _token_bytes(token)
+        self._keepalive = _check_keepalive(keepalive)
+        self._interval = _check_interval(interval)
         # The errors are raised outside of the handlers, so that the text of an
         # error of the system, which can name an address, is no context.
         failure: GamepadSendError | None = None
@@ -359,43 +449,98 @@ class GamepadSender:
         self._address = (address, port)
         self._key = key
         self._sequence = 0
+        self._last: GamepadControls | None = None
+        self._error: GamepadSendError | None = None
+        self._thread: threading.Thread | None = None
+        self._stop = threading.Event()
         self._lock = threading.Lock()
+        # Closes the socket and stops the thread of a sender that is dropped.
+        self._finalizer = weakref.finalize(self, _drop, udp, self._stop)
+
+    def _transmit(self, controls: GamepadControls) -> int:
+        """Send the controls as the next datagram. The lock must be held."""
+        if self._socket is None:
+            raise _failed("the sender is closed")
+        if self._sequence >= _SEQUENCE_LIMIT:
+            raise _failed("the sequence is used up")
+        sequence = self._sequence + 1
+        datagram = encode_controls(self._key, sequence, controls)
+        failure: GamepadSendError | None = None
+        try:
+            self._socket.sendto(datagram, self._address)
+        except OSError as error:
+            failure = _failed("the datagram cannot be sent", error)
+        if failure is not None:
+            raise failure
+        self._sequence = sequence
+        return sequence
+
+    def _raise_stored(self) -> None:
+        """Raise the error of the thread, once. The lock must be held."""
+        error, self._error = self._error, None
+        if error is not None:
+            raise error
 
     def send(self, controls: GamepadControls) -> int:
         """Send the controls and return the sequence of the datagram.
 
         ``GamepadSendError`` is raised for a sender that is closed, for a sequence
-        that is used up and for a datagram that the system refuses; the datagram of
-        a refusal is not counted. A UDP datagram that is lost on its way is not
-        noticed.
+        that is used up, for a datagram that the system refuses and for an error
+        that the thread of ``keepalive`` kept; the datagram of a refusal is not
+        counted. A UDP datagram that is lost on its way is not noticed.
         """
         with self._lock:
-            if self._socket is None:
-                raise _failed("the sender is closed")
-            if self._sequence >= _SEQUENCE_LIMIT:
-                raise _failed("the sequence is used up")
-            sequence = self._sequence + 1
-            datagram = encode_controls(self._key, sequence, controls)
-            failure: GamepadSendError | None = None
-            try:
-                self._socket.sendto(datagram, self._address)
-            except OSError as error:
-                failure = _failed("the datagram cannot be sent", error)
-            if failure is not None:
-                raise failure
-            self._sequence = sequence
+            self._raise_stored()
+            sequence = self._transmit(controls)
+            self._last = controls
+            if self._keepalive and (
+                self._thread is None or not self._thread.is_alive()
+            ):
+                self._thread = threading.Thread(
+                    target=_keepalive,
+                    args=(weakref.ref(self), self._stop, self._interval),
+                    name="awtrixng-gamepad-keepalive",
+                    daemon=True,
+                )
+                self._thread.start()
             return sequence
 
     def release(self) -> int:
         """Send the controls with every button released and return the sequence."""
         return self.send(GamepadControls.released())
 
+    def _tick(self) -> bool:
+        """Send the last controls again. Return whether the keepalive goes on."""
+        with self._lock:
+            if self._socket is None:
+                return False
+            if self._last is None:
+                return True
+            try:
+                self._transmit(self._last)
+            except GamepadSendError as error:
+                self._error = error
+                return False
+            return True
+
     def close(self) -> None:
-        """Close the socket. Calling it again does nothing."""
+        """Close the socket and stop the thread. Calling it again does nothing.
+
+        An error that the thread of ``keepalive`` kept is raised, once, after
+        everything is closed.
+        """
+        self._stop.set()
         with self._lock:
             udp, self._socket = self._socket, None
+            thread = self._thread
+            error, self._error = self._error, None
+        self._finalizer.detach()
         if udp is not None:
             udp.close()
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=_JOIN_LIMIT)
+        if error is not None:
+            raise error
 
     def __enter__(self) -> Self:
         return self
@@ -416,6 +561,25 @@ class GamepadSender:
         raise TypeError("a GamepadSender cannot be pickled or copied")
 
 
+async def _keepalive_task(
+    reference: "weakref.ReferenceType[AsyncGamepadSender]",
+    sleep: Callable[[float], Awaitable[None]],
+    interval: float,
+) -> None:
+    """Send the last controls again until the sender is closed or gone.
+
+    The task holds no strong reference to the sender while it sleeps, so that a
+    sender that is dropped without ``close`` is collected; the task then ends at
+    its next wake-up, at most ``interval`` seconds later.
+    """
+    while True:
+        await sleep(interval)
+        sender = reference()
+        if sender is None or not sender._tick():
+            return
+        del sender
+
+
 class AsyncGamepadSender:
     """Sends the controls of a virtual gamepad from asynchronous code.
 
@@ -429,6 +593,21 @@ class AsyncGamepadSender:
     does both, and ``async with`` calls it. The arguments are checked when the
     sender is made, and nothing is resolved or opened before ``open()``.
 
+    Nothing is sent in the background unless ``keepalive=True``. Then one
+    ``asyncio.Task`` starts with the first ``send`` and sends the last controls
+    again every ``interval`` seconds (0.005 to 0.1, 0.05 by default). It also
+    uses sequence numbers: at 0.005 seconds the 4294967295 of them last about 248
+    days. While it runs, a program that stalls leaves the last controls held on
+    the clock, such as a pressed button: ``await release()`` and then ``close``
+    (or leave the ``async with`` block) when the controls are no longer needed.
+    ``close`` cancels the task and waits for it. A sender that is dropped without
+    ``close`` has its socket closed when it is collected and its task ends at
+    its next wake-up, as the task holds no reference to the sender, but the
+    moment of that is up to the interpreter, so ``close`` or an ``async with``
+    block is the way. An error of the task is kept and raised by the
+    next ``send`` or ``close``, whichever comes first, and ends the task; the
+    next ``send`` that succeeds starts the task again.
+
     ``send`` has no point at which it waits, so a task that is cancelled before
     it runs sends nothing and uses no sequence. A datagram that the system cannot
     take at once because its buffer is full (``BlockingIOError``) is dropped like a
@@ -441,23 +620,46 @@ class AsyncGamepadSender:
     """
 
     __slots__ = (
+        "__weakref__",
         "_address",
         "_closed",
+        "_error",
+        "_finalizer",
         "_host",
+        "_interval",
+        "_keepalive",
         "_key",
+        "_last",
         "_port",
         "_sequence",
+        "_sleep",
         "_socket",
+        "_task",
     )
 
-    def __init__(self, host: str, port: int, token: str | SecretStr | bytes) -> None:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        token: str | SecretStr | bytes,
+        *,
+        keepalive: bool = False,
+        interval: float = _INTERVAL_DEFAULT,
+    ) -> None:
         self._host: str | None = _check_host(host)
         self._port = _check_port(port)
         self._key = _token_bytes(token)
+        self._keepalive = _check_keepalive(keepalive)
+        self._interval = _check_interval(interval)
         self._sequence = 0
         self._socket: socket.socket | None = None
         self._address: tuple[str, int] | None = None
         self._closed = False
+        self._last: GamepadControls | None = None
+        self._error: GamepadSendError | None = None
+        self._task: asyncio.Task[None] | None = None
+        self._finalizer: weakref.finalize[..., Any] | None = None
+        self._sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
 
     async def open(self) -> Self:
         """Resolve the host and open the socket. Calling it again does nothing.
@@ -503,16 +705,12 @@ class AsyncGamepadSender:
         self._address = (address, self._port)
         self._host = None
         self._socket = udp
+        # Closes the socket of a sender that is dropped without close.
+        self._finalizer = weakref.finalize(self, udp.close)
         return self
 
-    async def send(self, controls: GamepadControls) -> int:
-        """Send the controls and return the sequence of the datagram.
-
-        ``GamepadSendError`` is raised for a sender that is not open or is closed,
-        for a sequence that is used up and for a datagram that the system refuses;
-        the datagram of a refusal is not counted. A datagram that is dropped
-        because the buffer is full, or that is lost on its way, is not noticed.
-        """
+    def _transmit(self, controls: GamepadControls) -> int:
+        """Send the controls as the next datagram, and return its sequence."""
         if self._socket is None or self._address is None:
             raise _failed("the sender is closed" if self._closed else "not open")
         if self._sequence >= _SEQUENCE_LIMIT:
@@ -532,17 +730,67 @@ class AsyncGamepadSender:
         self._sequence = sequence
         return sequence
 
+    def _raise_stored(self) -> None:
+        """Raise the error of the task, once."""
+        error, self._error = self._error, None
+        if error is not None:
+            raise error
+
+    async def send(self, controls: GamepadControls) -> int:
+        """Send the controls and return the sequence of the datagram.
+
+        ``GamepadSendError`` is raised for a sender that is not open or is closed,
+        for a sequence that is used up, for a datagram that the system refuses and
+        for an error that the task of ``keepalive`` kept; the datagram of a refusal
+        is not counted. A datagram that is dropped because the buffer is full, or
+        that is lost on its way, is not noticed.
+        """
+        self._raise_stored()
+        sequence = self._transmit(controls)
+        self._last = controls
+        if self._keepalive and (self._task is None or self._task.done()):
+            self._task = asyncio.get_running_loop().create_task(
+                _keepalive_task(weakref.ref(self), self._sleep, self._interval)
+            )
+        return sequence
+
     async def release(self) -> int:
         """Send the controls with every button released and return the sequence."""
         return await self.send(GamepadControls.released())
 
+    def _tick(self) -> bool:
+        """Send the last controls again. Return whether the keepalive goes on."""
+        if self._socket is None:
+            return False
+        if self._last is None:
+            return True
+        try:
+            self._transmit(self._last)
+        except GamepadSendError as error:
+            self._error = error
+            return False
+        return True
+
     async def close(self) -> None:
-        """Close the socket. Calling it again does nothing."""
+        """Close the socket and stop the task. Calling it again does nothing.
+
+        An error that the task of ``keepalive`` kept is raised, once, after
+        everything is closed.
+        """
         self._closed = True
         udp, self._socket = self._socket, None
         self._host = None
+        task, self._task = self._task, None
+        error, self._error = self._error, None
+        if self._finalizer is not None:
+            self._finalizer.detach()
         if udp is not None:
             udp.close()
+        if task is not None and task is not asyncio.current_task():
+            task.cancel()
+            await asyncio.wait([task])
+        if error is not None:
+            raise error
 
     async def __aenter__(self) -> Self:
         return await self.open()

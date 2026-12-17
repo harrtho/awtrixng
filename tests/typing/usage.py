@@ -1554,6 +1554,30 @@ async def run_a_phone_session_with_the_async_clock(clock: AsyncAwtrixClient) -> 
         return await phone.release()
 
 
+def keep_a_phone_session_alive(clock: AwtrixClient) -> None:
+    with clock.gamepad.remote("Phone", keepalive=True, interval=0.02) as phone:
+        phone.send(GamepadControls())
+    sender = GamepadSender("127.0.0.1", 4214, bytes(16), keepalive=True, interval=0.1)
+    sender.close()
+
+
+async def keep_an_async_phone_session_alive(clock: AsyncAwtrixClient) -> None:
+    async with clock.gamepad.remote(keepalive=True, interval=0.05) as phone:
+        await phone.release()
+    async with AsyncGamepadSender(
+        "127.0.0.1", 4214, bytes(16), keepalive=True
+    ) as sender:
+        await sender.release()
+
+
+def keep_a_phone_session_alive_with_the_wrong_types(clock: AwtrixClient) -> None:
+    with clock.gamepad.remote(keepalive="yes"):  # type: ignore[arg-type]
+        pass
+    with clock.gamepad.remote(interval="1"):  # type: ignore[arg-type]
+        pass
+    GamepadSender("127.0.0.1", 4214, bytes(16), True)  # type: ignore[call-arg]
+
+
 def run_a_phone_session_with_the_wrong_types(clock: AwtrixClient) -> None:
     with clock.gamepad.remote(5):  # type: ignore[arg-type]
         pass

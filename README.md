@@ -2321,6 +2321,10 @@ last column says where to read more.
 | A `session` of `gamepad.stop_remote` that is no `int`, such as `True`, `1.0` or `"7"`, or that is not between 1 and 4294967295 | `ValueError` | A choice of this library: the session is a number of at most 32 bits that starts at 1, and a `bool` or a text must not be read as a number in the path. awtrix-linux answered 404 for 0 and for 4294967296. | Gamepad |
 | A `buttons`, `dpad`, `lx`, `ly`, `rx`, `ry`, `lt` or `rt` of `GamepadControls` that is no `int` (`True` and `1.0` included), a `buttons` that is a text, names no button or sets a bit that is no button, a `dpad` that is not between -1 and 7, and a stick or trigger that is not between 0 and 255 | `ValueError` | A choice of this library: the datagram has fixed fields, and a clock reads a D-pad outside of 0 to 7 as released, so a value that would be changed on its way is refused. Names are matched in ASCII only. | Gamepad |
 | A `token`, `sequence` or `controls` of `encode_controls` that is of another type, a `token` that is not 32 hexadecimal digits or 16 bytes, and a `sequence` that is not between 0 and 4294967295 | `ValueError` | A choice of this library: the datagram is 32 bytes with a token of 16 bytes and a sequence of 32 bits. The message never shows the token. | Gamepad |
+| A `host` of `GamepadSender` and `AsyncGamepadSender` that is no `str` or is empty | `ValueError` | A choice of this library: the host is resolved once and names where the datagrams go, so nothing is converted. A host that cannot be resolved, has no IPv4 address or is a multicast, broadcast or unspecified address raises `GamepadSendError` instead. | Gamepad |
+| A `port` of `gamepad.remote`, `GamepadSender` and `AsyncGamepadSender` that is no `int`, such as `True`, `1.0` or `"4214"`, or that is not between 1 and 65535 | `ValueError` | A choice of this library: the port of a UDP socket is a number of 16 bits, and a `bool` or a text must not be read as one. | Gamepad |
+| A `keepalive` of `gamepad.remote`, `GamepadSender` and `AsyncGamepadSender` that is no `bool`, such as `1`, `"yes"` or `None` | `ValueError` | A choice of this library: the keepalive keeps sending the last controls, so a value that only looks like a yes must not start it. | Gamepad |
+| An `interval` of `gamepad.remote`, `GamepadSender` and `AsyncGamepadSender` that is no number (`True` included), is `nan`, or is not between 0.005 and 0.1 seconds | `ValueError` | A choice of this library: by the upstream description a clock ends a session a second after the last datagram, and a shorter interval than 5 ms only floods the clock. | Gamepad |
 | **MQTT TLS** | | | |
 | A `pem` of `mqtt_tls.set_ca` that is no `str`, or holds a lone surrogate | `ValueError` | A choice of this library: only text is sent as the certificate, and a lone surrogate has no UTF-8 form. | MQTT TLS |
 | A `pem` of `mqtt_tls.set_ca` that is empty or only white space | `ValueError` | awtrix-linux answered 422 `expected a PEM string` for an empty text and 422 `invalid certificate` for white space. | MQTT TLS |
@@ -3026,7 +3030,12 @@ in the background: by the upstream description the clock ends a session a second
 after the last datagram, so the block sends whenever the controls change and at
 least every 100 ms. UDP gives no feedback, and `gamepad.state().remotes` shows
 whether the clock lists the session. The datagrams go over IPv4 only, to one
-resolved address, and the token travels in clear.
+resolved address, and the token travels in clear. With `keepalive=True` (and an
+`interval` of 0.005 to 0.1 seconds, 0.05 by default) one daemon thread, or one
+task with the asynchronous client, sends the last controls again, so that a block
+that sends only when the controls change keeps the session. It is off by default,
+as nothing runs in the background otherwise. A second without a datagram ends the
+session, by the upstream description, and `stop_remote` for it is answered with 404.
 
 `stop_remote(session)` needs the same flag and returns `None`. A `session` that is
 no `int` (a `bool` is none) or not between 1 and 4294967295 raises `ValueError`

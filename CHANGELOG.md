@@ -76,8 +76,24 @@ All notable changes to this package are listed here. The format follows
   `release`. Leaving the block closes the sender and then calls `stop_remote`,
   and ignores a 404, as a session that timed out is gone; any other error is
   raised. If the sender cannot be made, the session is ended as well as it can be
-  and the error is raised. Nothing is sent in the background, and no confirmation
-  is asked for.
+  and the error is raised. Nothing is sent in the background unless
+  `keepalive=True` is given, and no confirmation is asked for.
+- `keepalive=True` of `GamepadSender`, `AsyncGamepadSender` and `gamepad.remote`
+  is off by default. It starts one daemon thread (one `asyncio.Task` for the
+  asynchronous classes) with the first `send`, which sends the last controls
+  again every `interval` seconds (0.005 to 0.1, 0.05 by default), so that a
+  program that sends only when the controls change keeps its session; `close`
+  stops it and waits for it. An error of the thread is kept and raised by the
+  next `send` or by `close`, never swallowed. By the upstream description a
+  missed second ends the session, and `gamepad.stop_remote` after that is
+  answered with 404. The thread and the task hold no reference to the sender, so
+  that a sender that is dropped without `close` is collected, and its socket is
+  closed and the thread or task ends then; `close` or a `with` block remains the
+  way. While the keepalive runs, a program that stalls leaves the last controls
+  held on the clock, such as a pressed button: `release()` and then `close` end
+  that. The datagrams of the keepalive use sequence numbers as well, which last
+  about 248 days at 0.005 seconds. A `keepalive` that is no `bool` and an
+  `interval` that is no number raise `ValueError`.
 
 ## [0.6.0] - 2026-12-17
 

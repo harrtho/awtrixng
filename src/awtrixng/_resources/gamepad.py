@@ -20,6 +20,8 @@ from awtrixng.virtual_gamepad import (
     AsyncGamepadSession,
     GamepadSender,
     GamepadSession,
+    _check_interval,
+    _check_keepalive,
 )
 
 if TYPE_CHECKING:
@@ -222,6 +224,8 @@ class GamepadResource:
         player: int | None = None,
         *,
         port: int | None = None,
+        keepalive: bool = False,
+        interval: float = 0.05,
     ) -> Iterator[GamepadSession]:
         """Run a session of a phone, and end it when the block ends.
 
@@ -229,27 +233,43 @@ class GamepadResource:
         and may still change.
 
         Use it as ``with clock.gamepad.remote("Phone", 2) as phone:``. Entering
-        calls ``start_remote(name, player)``, resolves the host of this client once
-        (IPv4 only) and opens a ``GamepadSender`` to the port of the answer, or to
-        ``port`` if it is given, which is needed where a published port differs
-        from the one that the clock reports, such as with a container. The value is
-        a ``GamepadSession``: ``phone.send(controls)`` and ``phone.release()`` send
-        datagrams, and ``phone.info`` is the ``GamepadRemoteSession``. The block
-        decides when and how often to send: by the upstream description the clock
-        ends a session a second after the last datagram, so send whenever the
-        controls change and at least every 100 ms. Nothing is sent in the
-        background, and UDP gives no feedback, so ``state().remotes`` is the way to
-        see whether the clock lists the session.
+        calls ``start_remote(name, player)``, resolves the host of this client
+        once (IPv4 only) and opens a ``GamepadSender`` to the port of the answer,
+        or to ``port`` if it is given, which is needed where a published port
+        differs from the one that the clock reports, such as with a container. The
+        value is a ``GamepadSession``: ``phone.send(controls)`` and
+        ``phone.release()`` send datagrams, and ``phone.info`` is the
+        ``GamepadRemoteSession``. The block decides when and how often to send: by the
+        upstream description the clock ends a session a second after the last
+        datagram, so send whenever the controls change and at least every 100 ms.
+        Nothing is sent in the background unless ``keepalive=True``, and UDP gives
+        no feedback, so ``state().remotes`` is the way to see whether the clock
+        lists the session. With ``keepalive=True`` one daemon thread sends the last
+        controls again every ``interval`` seconds, from 0.005 to 0.1 and 0.05 by
+        default, so that a block that sends only when the controls change keeps
+        the session; it starts with the first ``send``. It also uses sequence
+        numbers: at 0.005 seconds the 4294967295 of them last about 248 days. An
+        error of the keepalive is raised by the next ``send`` or by the end of the
+        block, never swallowed.
 
-        Leaving the block, also by an exception, closes the sender first, and then
-        calls ``stop_remote``. A 404 there is ignored, as a session that timed out
-        is gone already; any other error is raised. If the sender cannot be made
-        after the session was opened, the session is ended on a best effort and the
-        error of the sender is raised. The token is a secret and travels in clear;
-        it is never part of an error, of ``repr`` or of a log record of this
-        library. ``port`` must be an ``int`` from 1 to 65535 or ``None``,
-        otherwise ``ValueError`` is raised before anything is
-        sent. The errors of ``start_remote`` apply.
+        While the keepalive runs, the last controls stay held on the clock for as
+        long as the block lives: a program that stalls inside the block leaves a
+        button pressed. Call ``release()`` before the end of what the controls
+        are for, and leave the block at once; the end of the block stops the
+        keepalive and ends the session.
+
+        Leaving the block, also by an exception, closes the sender first, and
+        then calls ``stop_remote``. A 404 there is ignored, as a session that
+        timed out is gone already; any other error is raised. An error of the
+        closing or of ``stop_remote`` replaces an exception that is in flight in
+        the block, which stays as its ``__context__``. If the sender cannot be
+        made after the session was opened, the session is ended on a best effort
+        and the error of the sender is raised. The token is a secret and travels
+        in clear; it is never part of an error, of ``repr`` or of a log record of
+        this library. ``port`` must be an ``int`` from 1 to 65535 or ``None``,
+        ``keepalive`` a ``bool`` and ``interval`` a number from 0.005 to 0.1,
+        otherwise ``ValueError`` is raised before anything is sent. The errors of
+        ``start_remote`` apply.
 
         Seen on awtrix-linux, which reports ``gamepadRemote``: the answer names the
         port 4214, and a session that received no datagram was listed for about a
@@ -260,12 +280,16 @@ class GamepadResource:
         stick does to the player was not seen.
         """
         override = _check_port(port)
+        _check_keepalive(keepalive)
+        _check_interval(interval)
         info = self.start_remote(name, player)
         try:
             sender = GamepadSender(
                 _clock_host(self._client._config.base_url),
                 override or info.port,
                 info.token,
+                keepalive=keepalive,
+                interval=interval,
             )
         except BaseException:
             # The session is ended as well as it can be, and the cause is raised.
@@ -275,9 +299,11 @@ class GamepadResource:
         try:
             yield GamepadSession(info, sender)
         finally:
-            sender.close()
-            with suppress(NotFoundError):
-                self.stop_remote(info.session)
+            try:
+                sender.close()
+            finally:
+                with suppress(NotFoundError):
+                    self.stop_remote(info.session)
 
 
 class AsyncGamepadResource:
@@ -458,34 +484,53 @@ class AsyncGamepadResource:
         player: int | None = None,
         *,
         port: int | None = None,
+        keepalive: bool = False,
+        interval: float = 0.05,
     ) -> AsyncIterator[AsyncGamepadSession]:
         """Run a session of a phone, and end it when the block ends.
 
         EXPERIMENTAL: the routes and the datagram follow the upstream description,
         and may still change.
 
-        Use it as ``async with clock.gamepad.remote("Phone", 2) as phone:``. Entering
-        calls ``start_remote(name, player)``, resolves the host of this client once through the loop
-        (IPv4 only) and opens an ``AsyncGamepadSender`` to the port of the answer, or to
-        ``port`` if it is given, which is needed where a published port differs
-        from the one that the clock reports, such as with a container. The value is
-        an ``AsyncGamepadSession``: ``await phone.send(controls)`` and
-        ``await phone.release()`` send datagrams, and ``phone.info`` is the ``GamepadRemoteSession``. The block
-        decides when and how often to send: by the upstream description the clock
-        ends a session a second after the last datagram, so send whenever the
-        controls change and at least every 100 ms. Nothing is sent in the
-        background, and UDP gives no feedback, so ``state().remotes`` is the way to
-        see whether the clock lists the session.
+        Use it as ``async with clock.gamepad.remote("Phone", 2) as phone:``.
+        Entering calls ``start_remote(name, player)``, resolves the host of this
+        client once through the event loop (IPv4 only) and opens an
+        ``AsyncGamepadSender`` to the port of the answer, or to ``port`` if it is
+        given, which is needed where a published port differs from the one that
+        the clock reports, such as with a container. The value is an
+        ``AsyncGamepadSession``: ``await phone.send(controls)`` and
+        ``await phone.release()`` send datagrams, and ``phone.info`` is the
+        ``GamepadRemoteSession``. The block decides when and how often to send: by the
+        upstream description the clock ends a session a second after the last
+        datagram, so send whenever the controls change and at least every 100 ms.
+        Nothing is sent in the background unless ``keepalive=True``, and UDP gives
+        no feedback, so ``state().remotes`` is the way to see whether the clock
+        lists the session. With ``keepalive=True`` one ``asyncio.Task`` sends the last
+        controls again every ``interval`` seconds, from 0.005 to 0.1 and 0.05 by
+        default, so that a block that sends only when the controls change keeps
+        the session; it starts with the first ``send``. It also uses sequence
+        numbers: at 0.005 seconds the 4294967295 of them last about 248 days. An
+        error of the keepalive is raised by the next ``send`` or by the end of the
+        block, never swallowed.
 
-        Leaving the block, also by an exception, closes the sender first, and then
-        calls ``stop_remote``. A 404 there is ignored, as a session that timed out
-        is gone already; any other error is raised. If the sender cannot be made
-        after the session was opened, the session is ended on a best effort and the
-        error of the sender is raised. The token is a secret and travels in clear;
-        it is never part of an error, of ``repr`` or of a log record of this
-        library. ``port`` must be an ``int`` from 1 to 65535 or ``None``,
-        otherwise ``ValueError`` is raised before anything is
-        sent. The errors of ``start_remote`` apply.
+        While the keepalive runs, the last controls stay held on the clock for as
+        long as the block lives: a program that stalls inside the block leaves a
+        button pressed. Call ``release()`` before the end of what the controls
+        are for, and leave the block at once; the end of the block stops the
+        keepalive and ends the session.
+
+        Leaving the block, also by an exception, closes the sender first, and
+        then calls ``stop_remote``. A 404 there is ignored, as a session that
+        timed out is gone already; any other error is raised. An error of the
+        closing or of ``stop_remote`` replaces an exception that is in flight in
+        the block, which stays as its ``__context__``. If the sender cannot be
+        made after the session was opened, the session is ended on a best effort
+        and the error of the sender is raised. The token is a secret and travels
+        in clear; it is never part of an error, of ``repr`` or of a log record of
+        this library. ``port`` must be an ``int`` from 1 to 65535 or ``None``,
+        ``keepalive`` a ``bool`` and ``interval`` a number from 0.005 to 0.1,
+        otherwise ``ValueError`` is raised before anything is sent. The errors of
+        ``start_remote`` apply.
 
         Seen on awtrix-linux, which reports ``gamepadRemote``: the answer names the
         port 4214, and a session that received no datagram was listed for about a
@@ -496,6 +541,8 @@ class AsyncGamepadResource:
         stick does to the player was not seen.
         """
         override = _check_port(port)
+        _check_keepalive(keepalive)
+        _check_interval(interval)
         info = await self.start_remote(name, player)
         sender: AsyncGamepadSender | None = None
         try:
@@ -503,6 +550,8 @@ class AsyncGamepadResource:
                 _clock_host(self._client._config.base_url),
                 override or info.port,
                 info.token,
+                keepalive=keepalive,
+                interval=interval,
             )
             await sender.open()
         except BaseException:
@@ -514,6 +563,8 @@ class AsyncGamepadResource:
         try:
             yield AsyncGamepadSession(info, sender)
         finally:
-            await sender.close()
-            with suppress(NotFoundError):
-                await self.stop_remote(info.session)
+            try:
+                await sender.close()
+            finally:
+                with suppress(NotFoundError):
+                    await self.stop_remote(info.session)
