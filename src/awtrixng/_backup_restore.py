@@ -10,11 +10,17 @@ from typing import Any
 from pydantic import ValidationError
 
 from awtrixng._backup_format import entry_kind
-from awtrixng._backup_plan import Plan, check_kinds, scripts_unavailable
+from awtrixng._backup_plan import (
+    Plan,
+    check_kinds,
+    is_app_name,
+    is_sendable_text,
+    scripts_unavailable,
+)
 from awtrixng._requests.apps import set_app_order
-from awtrixng._requests.audio import replace_stations
+from awtrixng._requests.audio import get_stations, replace_stations
 from awtrixng._requests.base import Operation, require_confirmation
-from awtrixng._requests.files import upload_file
+from awtrixng._requests.files import download_file, upload_file
 from awtrixng._requests.icons import set_icon_origin
 from awtrixng._requests.scripts import (
     get_script_config,
@@ -39,6 +45,7 @@ from awtrixng.exceptions import (
     InvalidResponseError,
     NotFoundError,
     PayloadTooLargeError,
+    UnsupportedFeatureError,
 )
 from awtrixng.models.audio import RadioStation
 from awtrixng.models.backup import (
@@ -650,6 +657,118 @@ def _restore_sounds(outcome: _Outcome, name: str, script: ScriptData) -> Plan[st
     return status
 
 
+_MAX_STATIONS = 32
+
+
+def _restore_settings(outcome: _Outcome, prepared: Prepared) -> Plan[None]:
+    if prepared.settings is None:
+        return
+    done, _ = yield from _write(
+        outcome, "settings", "settings.json", update_settings, prepared.settings
+    )
+    if done:
+        outcome.applied["settings"] += 1
+
+
+def _disabled_on_clock(outcome: _Outcome) -> Plan[list[str] | None]:
+    """Read the apps that the clock has switched off, or ``None`` if that is unknown.
+
+    A clock that has no file of the order has none switched off. An answer that
+    cannot be read is a failure, as a restore must not switch on what it cannot see.
+    A name that this library cannot send again is counted as a warning and left out.
+    """
+    content, error = yield from _try(download_file("/apploop.json"))
+    if isinstance(error, NotFoundError):
+        return []
+    if error is not None:
+        _record(outcome, "app_order", "apploop.json", error)
+        return None
+    document: object = None
+    try:
+        document = json.loads(content)
+    except ValueError:
+        pass
+    listed = document.get("disabled") if isinstance(document, dict) else None
+    if not isinstance(listed, list):
+        outcome.fail("app_order", "apploop.json", "invalid_response", None)
+        return None
+    names: list[str] = []
+    for name in listed:
+        if isinstance(name, str) and is_app_name(name):
+            names.append(name)
+        else:
+            outcome.warn("app_order", "name_not_portable")
+    return names
+
+
+def _restore_app_order(outcome: _Outcome, prepared: Prepared) -> Plan[None]:
+    """Set the order, and switch off the apps of the backup and those switched off already.
+
+    A clock takes the complete list of the apps that are off, so the list that is
+    sent is that of the clock and then the apps of the backup that are not in it:
+    a restore never switches on an app that the backup does not name.
+    """
+    if prepared.app_order is None:
+        return
+    disabled, order = prepared.app_order
+    current = yield from _disabled_on_clock(outcome)
+    if current is None:
+        return
+    union = [*current, *(name for name in disabled if name not in current)]
+    done, _ = yield from _write(
+        outcome, "app_order", "apploop.json", set_app_order, union, order
+    )
+    if done:
+        outcome.applied["app_order"] += 1
+
+
+def _restore_stations(outcome: _Outcome, prepared: Prepared) -> Plan[None]:
+    """Merge the stations: those of the clock stay, those of the backup are added.
+
+    A station of the clock whose name is in the backup is taken with the address of
+    the backup, in its place. The others of the backup follow, as far as the clock
+    has room for them (32 stations): the rest is left out and counted as a warning,
+    so that no station of the clock is ever dropped. A station of the clock that
+    cannot be sent again, as it holds a control character, is counted as a warning
+    and is lost with the replacement of the list.
+    """
+    if prepared.stations is None:
+        return
+    try:
+        current, error = yield from _try(get_stations())
+    except UnsupportedFeatureError:
+        outcome.skipped.append(
+            BackupSkipped(kind="radio_stations", reason="unsupported")
+        )
+        return
+    if error is not None:
+        _record(outcome, "radio_stations", "radio.json", error)
+        return
+    own: list[RadioStation] = []
+    for station in current:
+        if is_sendable_text(station.name, station.url):
+            own.append(station)
+        else:
+            outcome.warn("radio_stations", "name_not_portable")
+    backup = {station.name: station for station in prepared.stations}
+    present = {station.name for station in own}
+    merged = [backup.get(station.name, station) for station in own]
+    taken = sum(1 for station in own if station.name in backup)
+    for station in prepared.stations:
+        if station.name in present:
+            continue
+        if len(merged) >= _MAX_STATIONS:
+            outcome.warn("radio_stations", "stations_over_limit")
+            continue
+        merged.append(station)
+        taken += 1
+    done, _ = yield from _write(
+        outcome, "radio_stations", "radio.json", replace_stations, merged
+    )
+    if done:
+        outcome.applied["radio_stations"] += taken
+
+
 def _restore(
     prepared: Prepared, skipped: list[BackupSkipped]
 ) -> Plan[BackupRestoreResult]:
@@ -658,6 +777,9 @@ def _restore(
     try:
         yield from _restore_files(outcome, prepared)
         yield from _restore_scripts(outcome, prepared)
+        yield from _restore_settings(outcome, prepared)
+        yield from _restore_app_order(outcome, prepared)
+        yield from _restore_stations(outcome, prepared)
     except AwtrixError as error:
         outcome.aborted = True
         if outcome.writes == 0:
