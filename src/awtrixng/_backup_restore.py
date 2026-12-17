@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from collections import Counter
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -9,14 +10,18 @@ from typing import Any
 from pydantic import ValidationError
 
 from awtrixng._backup_format import entry_kind
-from awtrixng._backup_plan import Plan, check_kinds
+from awtrixng._backup_plan import Plan, check_kinds, scripts_unavailable
 from awtrixng._requests.apps import set_app_order
 from awtrixng._requests.audio import replace_stations
-from awtrixng._requests.base import require_confirmation
+from awtrixng._requests.base import Operation, require_confirmation
 from awtrixng._requests.files import upload_file
 from awtrixng._requests.icons import set_icon_origin
 from awtrixng._requests.scripts import (
+    get_script_config,
+    get_script_data,
+    get_script_source,
     install_script,
+    list_script_sounds,
     update_script_config,
     update_script_data,
     upload_script_sound,
@@ -24,12 +29,24 @@ from awtrixng._requests.scripts import (
 from awtrixng._requests.settings import update_settings
 from awtrixng._requests.system import update_system
 from awtrixng.backup import Backup
-from awtrixng.exceptions import BackupFormatError, PayloadTooLargeError
+from awtrixng.exceptions import (
+    ApiError,
+    AuthenticationError,
+    AwtrixError,
+    BackupFormatError,
+    BackupRestoreError,
+    ForbiddenError,
+    InvalidResponseError,
+    NotFoundError,
+    PayloadTooLargeError,
+)
 from awtrixng.models.audio import RadioStation
 from awtrixng.models.backup import (
+    BackupFailure,
     BackupKind,
     BackupRestoreResult,
     BackupSkipped,
+    BackupWarning,
 )
 from awtrixng.models.settings_update import SettingsUpdate
 from awtrixng.models.system import SystemUpdate
@@ -278,7 +295,7 @@ def plan_restore_backup(
                 dry_run=True, applied=prepared.counts(), skipped=tuple(skipped)
             )
         )
-    raise NotImplementedError("restoring a backup on a clock is not implemented yet")
+    return _restore(prepared, skipped)
 
 
 def _finished(result: BackupRestoreResult) -> Plan[BackupRestoreResult]:
@@ -301,3 +318,352 @@ def _left_out(
             for kind in sorted(wanted - held)
         )
     return skipped
+
+
+# The folders of files, in the order in which they are restored.
+_FOLDERS: tuple[tuple[BackupKind, str], ...] = (
+    ("icons", "ICONS"),
+    ("melodies", "MELODIES"),
+    ("palettes", "PALETTES"),
+    ("mp3", "MP3"),
+)
+
+
+class _Outcome:
+    """What a restore has done so far.
+
+    ``writes`` counts the requests that changed or may have changed the clock and
+    that the clock answered, with an error or not. A restore that stops before the
+    first of them has sent nothing that matters, and raises the error itself.
+    """
+
+    def __init__(self, skipped: list[BackupSkipped]) -> None:
+        self.applied: Counter[BackupKind] = Counter()
+        self.failures: list[BackupFailure] = []
+        self.skipped = skipped
+        self.warnings: Counter[tuple[BackupKind, str]] = Counter()
+        self.writes = 0
+        self.aborted = False
+        self.login_changed = False
+        self.wifi_changed = False
+        self.restart_needed = False
+
+    def __repr__(self) -> str:
+        return f"_Outcome(writes={self.writes}, failures={len(self.failures)})"
+
+    def fail(
+        self, kind: BackupKind, entry: str, reason: str, status: int | None
+    ) -> None:
+        self.failures.append(
+            BackupFailure(kind=kind, reason=reason, status=status, name=entry)
+        )
+
+    def warn(self, kind: BackupKind, code: str) -> None:
+        self.warnings[(kind, code)] += 1
+
+    def result(self) -> BackupRestoreResult:
+        return BackupRestoreResult(
+            dry_run=False,
+            applied=dict(self.applied),
+            failures=tuple(self.failures),
+            skipped=tuple(self.skipped),
+            warnings=tuple(
+                BackupWarning(kind=kind, code=code, count=count)
+                for (kind, code), count in self.warnings.items()
+            ),
+            login_changed=self.login_changed,
+            wifi_changed=self.wifi_changed,
+            restart_needed=self.restart_needed,
+            aborted=self.aborted,
+        )
+
+
+def _try(operation: Operation[Any]) -> Plan[tuple[Any, AwtrixError | None]]:
+    """Send an operation, and return its answer or the error of the clock.
+
+    An answer with an error that belongs to the entry, and an answer that cannot be
+    read, are returned. A login that is refused, a connection that is lost and a
+    request that times out leave the plan, as nothing after them can succeed.
+    """
+    try:
+        answer = yield operation
+    except (AuthenticationError, ForbiddenError):
+        raise
+    except (ApiError, InvalidResponseError) as error:
+        return None, error
+    return answer, None
+
+
+def _record(
+    outcome: _Outcome, kind: BackupKind, entry: str, error: AwtrixError
+) -> None:
+    if isinstance(error, PayloadTooLargeError):
+        outcome.fail(kind, entry, "too_large", error.status)
+    elif isinstance(error, ApiError):
+        outcome.fail(kind, entry, "rejected", error.status)
+    else:
+        outcome.fail(kind, entry, "invalid_response", None)
+
+
+def _built(
+    outcome: _Outcome, kind: BackupKind, entry: str, builder: Any, *arguments: Any
+) -> Operation[Any] | None:
+    """Build a request, or record why it cannot be built and return ``None``.
+
+    A value that the builder refuses is a failure with the reason ``"invalid"``,
+    and a request that is too large for the clock one with ``"too_large"``. The
+    message of the error is dropped, as it can name a field.
+    """
+    try:
+        return builder(*arguments)  # type: ignore[no-any-return]
+    except ValueError:
+        outcome.fail(kind, entry, "invalid", None)
+    except PayloadTooLargeError as error:
+        outcome.fail(kind, entry, "too_large", error.status)
+    return None
+
+
+def _write(
+    outcome: _Outcome, kind: BackupKind, entry: str, builder: Any, *arguments: Any
+) -> Plan[tuple[bool, Any]]:
+    """Build and send a request that changes the clock, and record a failure of it.
+
+    The request is counted once the clock has answered, so that an error that
+    stops the restore at the first request is the error of a restore that has
+    changed nothing.
+    """
+    operation = _built(outcome, kind, entry, builder, *arguments)
+    if operation is None:
+        return False, None
+    answer, error = yield from _try(operation)
+    outcome.writes += 1
+    if error is None:
+        return True, answer
+    _record(outcome, kind, entry, error)
+    return False, None
+
+
+def _restore_files(outcome: _Outcome, prepared: Prepared) -> Plan[None]:
+    for kind, folder in _FOLDERS:
+        for name, content in prepared.files.get(kind, {}).items():
+            done, _ = yield from _write(
+                outcome,
+                kind,
+                f"{folder}/{name}",
+                upload_file,
+                content,
+                f"/{folder}",
+                name,
+            )
+            if done:
+                outcome.applied[kind] += 1
+            elif kind == "mp3" and _without_mp3(outcome):
+                break
+        if kind == "icons":
+            yield from _restore_origins(outcome, prepared)
+
+
+def _without_mp3(outcome: _Outcome) -> bool:
+    """Turn a refusal of an MP3 file by a clock without MP3 into a skipped kind.
+
+    The clock is asked and not the capabilities: ``awtrix-linux`` takes MP3 files
+    although it reports no MP3. The answers ``404``, ``409`` and ``503`` are those
+    that ``create_backup`` takes for a clock that has none.
+    """
+    last = outcome.failures[-1]
+    if last.kind != "mp3" or last.status not in (404, 409, 503):
+        return False
+    outcome.failures.pop()
+    outcome.skipped.append(BackupSkipped(kind="mp3", reason="unsupported"))
+    return True
+
+
+def _restore_origins(outcome: _Outcome, prepared: Prepared) -> Plan[None]:
+    for link in prepared.origins:
+        done, _ = yield from _write(
+            outcome,
+            "icon_origins",
+            "icon-origins.json",
+            set_icon_origin,
+            link["name"],
+            link["hub"],
+            link["slug"],
+            link["sha256"],
+        )
+        if done:
+            outcome.applied["icon_origins"] += 1
+
+
+def _same(left: object, right: object) -> bool:
+    """Tell whether two values of JSON are the same, a ``bool`` being no number."""
+    return left == right and isinstance(left, bool) == isinstance(right, bool)
+
+
+# What a step of the restore of a script says: it went well, it failed and the
+# other steps go on, it failed so that nothing else of the script can be put on
+# the clock, or the clock cannot take scripts at all.
+_OK, _FAILED, _STOP, _UNAVAILABLE = "ok", "failed", "stop", "unavailable"
+
+
+def _restore_scripts(outcome: _Outcome, prepared: Prepared) -> Plan[None]:
+    for name, script in prepared.scripts.items():
+        stop = yield from _restore_script(outcome, name, script)
+        if stop:
+            outcome.skipped.append(BackupSkipped(kind="scripts", reason="unavailable"))
+            return
+
+
+def _restore_script(outcome: _Outcome, name: str, script: ScriptData) -> Plan[bool]:
+    """Restore one script and return whether the clock cannot take scripts.
+
+    The parts go in this order: the source, the settings, the data and the sounds.
+    Each of them is written only where it differs from the clock, and each of them
+    can restart the script on the clock, so a script restarts up to three times
+    after its install. A part that fails does not keep the others from being
+    written, unless the script is not on the clock: that is a source that could not
+    be installed, or a script that is still absent.
+    """
+    failed = False
+    for step in (_restore_source, _restore_config, _restore_data, _restore_sounds):
+        status = yield from step(outcome, name, script)
+        if status == _UNAVAILABLE:
+            return True
+        failed = failed or status != _OK
+        if status == _STOP:
+            break
+    if not failed:
+        outcome.applied["scripts"] += 1
+    return False
+
+
+def _script_write(
+    outcome: _Outcome, entry: str, builder: Any, *arguments: Any
+) -> Plan[str]:
+    """Send a write for a script, and say how it went."""
+    operation = _built(outcome, "scripts", entry, builder, *arguments)
+    if operation is None:
+        return _FAILED
+    answer, error = yield from _try(operation)
+    outcome.writes += 1
+    if scripts_unavailable(error):
+        return _UNAVAILABLE
+    if error is not None:
+        _record(outcome, "scripts", entry, error)
+        return _FAILED
+    if answer.error is not None:
+        outcome.warn("scripts", "script_error")
+    return _OK
+
+
+def _restore_source(outcome: _Outcome, name: str, script: ScriptData) -> Plan[str]:
+    if script.source is None:
+        return _OK
+    entry = f"scripts/{name}/source.ax"
+    current, error = yield from _try(get_script_source(name))
+    if scripts_unavailable(error):
+        return _UNAVAILABLE
+    if error is None and current == script.source:
+        return _OK
+    if error is not None and not isinstance(error, NotFoundError):
+        _record(outcome, "scripts", entry, error)
+        return _STOP
+    status = yield from _script_write(
+        outcome, entry, install_script, name, script.source
+    )
+    return _STOP if status == _FAILED else status
+
+
+def _restore_config(outcome: _Outcome, name: str, script: ScriptData) -> Plan[str]:
+    if not script.config:
+        return _OK
+    entry = f"scripts/{name}/config.json"
+    current, error = yield from _try(get_script_config(name))
+    if scripts_unavailable(error):
+        return _UNAVAILABLE
+    if error is not None:
+        _record(outcome, "scripts", entry, error)
+        return _STOP if isinstance(error, NotFoundError) else _FAILED
+    values = {field.key: field.value for field in current.fields}
+    changes = {}
+    for key, value in script.config.items():
+        if key not in values:
+            outcome.warn("scripts", "setting_not_declared")
+        elif not _same(values[key], value):
+            changes[key] = value
+    if not changes:
+        return _OK
+    return (
+        yield from _script_write(outcome, entry, update_script_config, name, changes)
+    )
+
+
+def _restore_data(outcome: _Outcome, name: str, script: ScriptData) -> Plan[str]:
+    if not script.data:
+        return _OK
+    entry = f"scripts/{name}/data.json"
+    current, error = yield from _try(get_script_data(name))
+    if scripts_unavailable(error):
+        return _UNAVAILABLE
+    if error is not None:
+        _record(outcome, "scripts", entry, error)
+        return _STOP if isinstance(error, NotFoundError) else _FAILED
+    changes = {
+        key: value
+        for key, value in script.data.items()
+        if key not in current or not _same(current[key], value)
+    }
+    if not changes:
+        return _OK
+    return (yield from _script_write(outcome, entry, update_script_data, name, changes))
+
+
+def _restore_sounds(outcome: _Outcome, name: str, script: ScriptData) -> Plan[str]:
+    if not script.sounds:
+        return _OK
+    listing, error = yield from _try(list_script_sounds(name))
+    known: dict[str, str | None] = {}
+    if isinstance(error, NotFoundError):
+        # A script that has no sound has no folder of sounds yet.
+        pass
+    elif scripts_unavailable(error):
+        return _UNAVAILABLE
+    elif error is not None:
+        _record(outcome, "scripts", f"scripts/{name}/sounds", error)
+        return _FAILED
+    else:
+        known = {sound.name: sound.sha256 for sound in listing.files if sound.name}
+    status = _OK
+    for sound, content in script.sounds.items():
+        if known.get(sound) == script.hashes[sound]:
+            continue
+        done, _ = yield from _write(
+            outcome,
+            "scripts",
+            f"scripts/{name}/sounds/{sound}",
+            upload_script_sound,
+            name,
+            content,
+            sound.removesuffix(".mp3"),
+        )
+        if not done:
+            status = _FAILED
+    return status
+
+
+def _restore(
+    prepared: Prepared, skipped: list[BackupSkipped]
+) -> Plan[BackupRestoreResult]:
+    """Put what the backup holds on the clock, and return what was done."""
+    outcome = _Outcome(skipped)
+    try:
+        yield from _restore_files(outcome, prepared)
+        yield from _restore_scripts(outcome, prepared)
+    except AwtrixError as error:
+        outcome.aborted = True
+        if outcome.writes == 0:
+            raise
+        raise BackupRestoreError(outcome.result()) from error
+    result = outcome.result()
+    if result.failures:
+        raise BackupRestoreError(result)
+    return result

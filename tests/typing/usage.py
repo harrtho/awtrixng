@@ -29,6 +29,7 @@ from awtrixng import (
     BackupFailure,
     BackupFormatError,
     BackupKind,
+    BackupRestoreError,
     BackupRestoreResult,
     BackupSkipped,
     BackupWarning,
@@ -1339,6 +1340,15 @@ def describe_and_restore_a_backup(clock: AwtrixClient, backup: Backup) -> None:
     assert_type(
         clock.maintenance.restore_backup(b"PK", dry_run=True), BackupRestoreResult
     )
+
+
+def a_restore_that_failed(clock: AwtrixClient, backup: Backup) -> None:
+    try:
+        clock.maintenance.restore_backup(backup, confirm=True)
+    except BackupRestoreError as error:
+        assert_type(error.result, BackupRestoreResult)
+        assert_type(error.result.aborted, bool)
+        assert_type(error.result.failures[0].name, str | None)
 
 
 async def describe_and_restore_a_backup_on_the_async_clock(

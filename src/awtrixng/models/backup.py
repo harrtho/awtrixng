@@ -118,7 +118,8 @@ class BackupRestoreResult(_BackupNote):
     address of the client. ``restart_needed`` is true if the system configuration
     was sent: by the upstream description it takes effect with a restart, which
     this library never does. All three say that something may have changed, not
-    that it did. ``dry_run`` is true if nothing was sent.
+    that it did. ``dry_run`` is true if nothing was sent. ``aborted`` is true if
+    the restore was stopped before its end, which ``BackupRestoreError`` reports.
     """
 
     dry_run: bool
@@ -129,3 +130,4 @@ class BackupRestoreResult(_BackupNote):
     login_changed: bool = False
     wifi_changed: bool = False
     restart_needed: bool = False
+    aborted: bool = False

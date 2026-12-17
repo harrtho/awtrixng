@@ -3,7 +3,8 @@
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    # Only the annotation needs it, so nothing is imported at run time.
+    # Only the annotations need them, so nothing is imported at run time.
+    from awtrixng.models.backup import BackupRestoreResult
     from awtrixng.models.restore import RestoreResult
 
 
@@ -115,6 +116,31 @@ class BackupFormatError(BackupError):
 
     def __str__(self) -> str:
         return _BACKUP_FORMAT_MESSAGES.get(self.reason, "the backup is not valid")
+
+
+class BackupRestoreError(AwtrixError):
+    """A restore of a backup did not complete: entries failed, or it was stopped.
+
+    ``result`` is the ``BackupRestoreResult`` of what was done up to the end or to
+    the stop. It lists the ``failures`` and says with ``aborted`` whether the
+    restore was stopped before its end by a connection that was lost, a request
+    that timed out or a login that was refused, in which case ``__cause__`` is
+    that error. What was applied stays applied: a restore merges and has no way
+    back. The text holds numbers only, and never a name or a value. ``result``
+    does carry the names of the failed entries (``BackupFailure.name``), so
+    pickling the error, or dumping its ``result``, includes them.
+    """
+
+    def __init__(self, result: "BackupRestoreResult") -> None:
+        super().__init__(result)
+        self.result = result
+
+    def __str__(self) -> str:
+        failed = len(self.result.failures)
+        text = f"{failed} entries of the backup were not restored"
+        if self.result.aborted:
+            text = "the restore of the backup was stopped, and " + text
+        return text
 
 
 class ApiError(AwtrixError):
