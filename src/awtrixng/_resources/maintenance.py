@@ -2,9 +2,12 @@
 
 import asyncio
 import os
+from collections.abc import Collection
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeAlias
 
+from awtrixng._backup_collect import plan_create_backup
+from awtrixng._backup_plan import run_plan, run_plan_async
 from awtrixng._firmware import (
     IMAGE_LIMIT,
     TOLERATED_POLLING,
@@ -26,6 +29,7 @@ from awtrixng._requests.maintenance import (
     require_restore_confirmation,
     restore_backup,
 )
+from awtrixng.backup import Backup
 from awtrixng.exceptions import (
     ApiError,
     AwtrixError,
@@ -34,6 +38,7 @@ from awtrixng.exceptions import (
     InvalidResponseError,
     RequestTimeout,
 )
+from awtrixng.models.backup import BackupKind
 from awtrixng.models.firmware import FirmwareUpdateResult
 from awtrixng.models.restore import RestoreResult
 
@@ -282,6 +287,38 @@ class MaintenanceResource:
         require_restore_confirmation(confirm)
         data, name = _read_backup(backup)
         return self._client._send(restore_backup(data, name, confirm=confirm))
+
+    def create_backup(
+        self,
+        *,
+        include_secrets: bool = False,
+        kinds: Collection[BackupKind] | None = None,
+    ) -> Backup:
+        """Read the settings and data of the clock into a ``Backup`` of this library.
+
+        This only reads: nothing on the clock changes. The result is not the ZIP
+        file that the web UI of a clock makes, which the clock has no route to
+        make, but a format of this library (``Backup.to_bytes`` and ``save``),
+        which ``restore_backup`` takes back. ``kinds`` limits the backup to some
+        of ``"settings"``, ``"system"``, ``"app_order"``, ``"radio_stations"``,
+        ``"icons"``, ``"icon_origins"``, ``"melodies"``, ``"palettes"``,
+        ``"mp3"`` and ``"scripts"``; ``None`` takes all. A kind that the clock
+        cannot give is listed in ``Backup.skipped`` with a reason code, and
+        anything left out inside a kind in ``Backup.warnings`` with a code and a
+        count. Neither holds a name or a value.
+
+        ``include_secrets`` asks for the secrets of the system configuration,
+        which are left out by default. Nothing is asked for them without it.
+
+        ``ValueError`` is raised, before anything is read, for an
+        ``include_secrets`` that is no ``bool`` and for ``kinds`` that is a ``str``,
+        is empty or holds a value that is no kind. A connection that fails, a
+        request that times out, a wrong login (``AuthenticationError``) and any
+        answer with an error that is not named for a kind are raised at once, and
+        no partial backup is returned.
+        """
+        plan = plan_create_backup(include_secrets=include_secrets, kinds=kinds)
+        return run_plan(self._client, plan)
 
     def update_firmware(
         self,
@@ -645,6 +682,38 @@ class AsyncMaintenanceResource:
         require_restore_confirmation(confirm)
         data, name = await _read_backup_async(backup)
         return await self._client._send(restore_backup(data, name, confirm=confirm))
+
+    async def create_backup(
+        self,
+        *,
+        include_secrets: bool = False,
+        kinds: Collection[BackupKind] | None = None,
+    ) -> Backup:
+        """Read the settings and data of the clock into a ``Backup`` of this library.
+
+        This only reads: nothing on the clock changes. The result is not the ZIP
+        file that the web UI of a clock makes, which the clock has no route to
+        make, but a format of this library (``Backup.to_bytes`` and ``save``),
+        which ``restore_backup`` takes back. ``kinds`` limits the backup to some
+        of ``"settings"``, ``"system"``, ``"app_order"``, ``"radio_stations"``,
+        ``"icons"``, ``"icon_origins"``, ``"melodies"``, ``"palettes"``,
+        ``"mp3"`` and ``"scripts"``; ``None`` takes all. A kind that the clock
+        cannot give is listed in ``Backup.skipped`` with a reason code, and
+        anything left out inside a kind in ``Backup.warnings`` with a code and a
+        count. Neither holds a name or a value.
+
+        ``include_secrets`` asks for the secrets of the system configuration,
+        which are left out by default. Nothing is asked for them without it.
+
+        ``ValueError`` is raised, before anything is read, for an
+        ``include_secrets`` that is no ``bool`` and for ``kinds`` that is a ``str``,
+        is empty or holds a value that is no kind. A connection that fails, a
+        request that times out, a wrong login (``AuthenticationError``) and any
+        answer with an error that is not named for a kind are raised at once, and
+        no partial backup is returned.
+        """
+        plan = plan_create_backup(include_secrets=include_secrets, kinds=kinds)
+        return await run_plan_async(self._client, plan)
 
     async def update_firmware(
         self,

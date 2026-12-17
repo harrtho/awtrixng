@@ -1313,6 +1313,24 @@ def read_a_backup_of_the_library(data: bytes) -> None:
     assert_type(kind, BackupKind)
 
 
+def make_a_backup_of_the_clock(clock: AwtrixClient) -> None:
+    assert_type(clock.maintenance.create_backup(), Backup)
+    assert_type(
+        clock.maintenance.create_backup(include_secrets=True, kinds=["settings"]),
+        Backup,
+    )
+    assert_type(clock.maintenance.create_backup(kinds=("icons", "mp3")), Backup)
+    clock.maintenance.create_backup(True)  # type: ignore[call-arg]
+
+
+async def make_a_backup_of_the_async_clock(clock: AsyncAwtrixClient) -> None:
+    assert_type(await clock.maintenance.create_backup(), Backup)
+    assert_type(
+        await clock.maintenance.create_backup(include_secrets=False, kinds={"mp3"}),
+        Backup,
+    )
+
+
 async def restore_a_backup_on_the_async_clock(clock: AsyncAwtrixClient) -> None:
     result = await clock.maintenance.restore("backup.zip", confirm=True)
     assert_type(result, RestoreResult)
