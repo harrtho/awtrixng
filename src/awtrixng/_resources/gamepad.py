@@ -7,6 +7,7 @@ from awtrixng._requests.gamepad import (
     get_gamepad,
     pair_gamepad,
     start_remote_gamepad,
+    stop_remote_gamepad,
 )
 from awtrixng.models.gamepad import GamepadRemoteSession, GamepadState
 
@@ -159,6 +160,34 @@ class GamepadResource:
         """
         return self._client._send(start_remote_gamepad(name, player))
 
+    def stop_remote(self, session: int) -> None:
+        """End the session of a phone.
+
+        EXPERIMENTAL: the route and its answer follow the upstream description,
+        and may still change.
+
+        ``session`` must be an ``int`` between 1 and 4294967295, and no ``bool``,
+        otherwise ``ValueError`` is raised before anything is sent, with a message
+        that shows no value. Nothing is returned. A session that is unknown or has
+        ended is answered with 404 (``NotFoundError``): a session ends by itself
+        about a second after the last datagram, so a call after a pause gets the
+        404.
+
+        The clock must report the capability flag ``gamepadRemote``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. No
+        platform is named. A 404 makes the client read the capabilities again
+        once. ``AuthenticationError`` is raised for a wrong login, and a busy
+        clock (``serviceBusy``) is asked again.
+
+        Seen on awtrix-linux: the first call for a session answered
+        ``{"ok":true}``, and the session was no longer listed; a second call
+        answered 404 ``notFound`` with the message ``no such session``. A session
+        of 0, with a leading zero, of 11 digits, above 4294967295, a text and a
+        negative number were answered with the same 404 by the router, for
+        other methods as well. A TC002 was not seen.
+        """
+        return self._client._send(stop_remote_gamepad(session))
+
 
 class AsyncGamepadResource:
     """The gamepads of the clock. Use it as ``client.gamepad``."""
@@ -302,3 +331,31 @@ class AsyncGamepadResource:
         effect of a token that is replaced were not seen.
         """
         return await self._client._send(start_remote_gamepad(name, player))
+
+    async def stop_remote(self, session: int) -> None:
+        """End the session of a phone.
+
+        EXPERIMENTAL: the route and its answer follow the upstream description,
+        and may still change.
+
+        ``session`` must be an ``int`` between 1 and 4294967295, and no ``bool``,
+        otherwise ``ValueError`` is raised before anything is sent, with a message
+        that shows no value. Nothing is returned. A session that is unknown or has
+        ended is answered with 404 (``NotFoundError``): a session ends by itself
+        about a second after the last datagram, so a call after a pause gets the
+        404.
+
+        The clock must report the capability flag ``gamepadRemote``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. No
+        platform is named. A 404 makes the client read the capabilities again
+        once. ``AuthenticationError`` is raised for a wrong login, and a busy
+        clock (``serviceBusy``) is asked again.
+
+        Seen on awtrix-linux: the first call for a session answered
+        ``{"ok":true}``, and the session was no longer listed; a second call
+        answered 404 ``notFound`` with the message ``no such session``. A session
+        of 0, with a leading zero, of 11 digits, above 4294967295, a text and a
+        negative number were answered with the same 404 by the router, for
+        other methods as well. A TC002 was not seen.
+        """
+        return await self._client._send(stop_remote_gamepad(session))

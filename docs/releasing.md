@@ -213,7 +213,7 @@ Run these on the commit that you will tag, in this order.
 
    No hardware test reads or changes the gamepads: the hardware transport
    refuses every request to a path that starts with `/api/v1/gamepad` (F72 to
-   F75) with every option, whatever its method, body or query. What is known
+   F76) with every option, whatever its method, body or query. What is known
    about the gamepads was seen on `awtrix-linux` only, and without Bluetooth.
 
    No hardware test reads or changes the MQTT trust: the hardware transport

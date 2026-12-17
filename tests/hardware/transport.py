@@ -168,9 +168,10 @@ read, and the others follow in the order of their numbers:
    before the table of routes and the list of forbidden words are looked at.
    Reading the state (F72) is refused, as it names the controllers and the
    phones with their addresses, pairing (F73) and forgetting (F74) change
-   what is paired with the clock, and opening a session for a phone (F75) gives
-   out a token that lets anyone on the network play. The message of such a refusal never holds the
-   path, a query or a body.
+   what is paired with the clock, opening a session for a phone (F75) gives out
+   a token that lets anyone on the network play, and ending one (F76) stops a
+   phone that plays. The message of such a refusal never holds the path, a query
+   or a body.
 20. The MQTT trust. Any request, with any method, whose normalized path starts
    with ``/api/v1/mqtt``, whatever follows, such as a slash, a dot, a space, a
    semicolon or more letters, is refused by a rule of its own, with every option,
@@ -328,9 +329,10 @@ REVERSIBLE_FEATURES: Final = frozenset(
 # neither of the two sets. F73 starts the search for a Bluetooth controller and F74
 # forgets one, which changes what is paired with the clock: both are refused with every
 # option, whatever their method, body or query, by the same rule. F75 opens a session
-# for a phone, which gives out a token that lets anyone on the network play: it is
-# refused in the same way. The datagrams of such a session are no HTTP and are not
-# seen by this transport, so no hardware test may import the sender of them.
+# for a phone, which gives out a token that lets anyone on the network play, and F76
+# ends one: both are refused in the same way. The datagrams of such a session are no
+# HTTP and this transport does not see them, so no hardware test may import the sender
+# of them.
 # F77 reads the state of the MQTT trust, with the fingerprint of a refused broker: it is
 # refused by the rule for the MQTT trust, with every option, and is in neither of the
 # two sets. F78 uploads the certificate of an authority that the clock trusts for its
@@ -417,6 +419,7 @@ REFUSED_FEATURES: Final = frozenset(
         "F73",
         "F74",
         "F75",
+        "F76",
         "F78",
         "F79",
         "F81",

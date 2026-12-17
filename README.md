@@ -85,9 +85,8 @@ upstream description a report that was sent cannot be taken back. No
 confirmation is asked for.
 
 Not implemented, deferred on purpose: the actions of the script host
-(`POST /api/v1/scripthost/act`), the end of the virtual gamepad of a phone
-(`DELETE /api/v1/gamepad/remote/{session}`), a command-line tool, the creation of
-a backup and the push again of the apps that were pushed.
+(`POST /api/v1/scripthost/act`), a command-line tool, the creation of a backup and
+the push again of the apps that were pushed.
 
 The rest of the API of the firmware is not covered, for example the features that
 are specific to a platform. By the rules of semantic versioning, the interface can
@@ -2319,6 +2318,7 @@ last column says where to read more.
 | A `slot` of `gamepad.forget` that is no `int`, such as `True`, `1.0` or `"1"`, or that is not 1 or 2 | `ValueError` | A choice of this library: the clock has two slots, and a `bool` or a text must not be read as a number in the path. | Gamepad |
 | A `name` of `gamepad.start_remote` that is no `str` and not `None`, that is longer than 32 characters, or that holds a lone surrogate | `ValueError` | awtrix-linux answered 400 `invalidName` for 33 characters, counted as code points, and for a name that was no text; a lone surrogate has no UTF-8 form. | Gamepad |
 | A `player` of `gamepad.start_remote` that is no `int` and not `None`, such as `True`, `1.0` or `"1"`, or that is not 1 or 2 | `ValueError` | awtrix-linux answered 400 `invalidPlayer` for 0, 3, `"1"`, `1.0` and `true`; a `bool` or a text must not be read as a number. | Gamepad |
+| A `session` of `gamepad.stop_remote` that is no `int`, such as `True`, `1.0` or `"7"`, or that is not between 1 and 4294967295 | `ValueError` | A choice of this library: the session is a number of at most 32 bits that starts at 1, and a `bool` or a text must not be read as a number in the path. awtrix-linux answered 404 for 0 and for 4294967296. | Gamepad |
 | **MQTT TLS** | | | |
 | A `pem` of `mqtt_tls.set_ca` that is no `str`, or holds a lone surrogate | `ValueError` | A choice of this library: only text is sent as the certificate, and a lone surrogate has no UTF-8 form. | MQTT TLS |
 | A `pem` of `mqtt_tls.set_ca` that is empty or only white space | `ValueError` | awtrix-linux answered 422 `expected a PEM string` for an empty text and 422 `invalid certificate` for white space. | MQTT TLS |
@@ -2954,8 +2954,9 @@ and a short guide is in
 
 **EXPERIMENTAL.** `gamepad.state()` reads the two slots for Bluetooth controllers
 and the phones that play through the clock, `gamepad.pair()` starts the search for
-a controller, `gamepad.forget(slot)` forgets one, and `gamepad.start_remote()`
-opens a session for a phone that plays through the clock. The routes and their
+a controller, `gamepad.forget(slot)` forgets one, `gamepad.start_remote()` opens a
+session for a phone that plays through the clock, and `gamepad.stop_remote()` ends
+it. The routes and their
 answers follow the upstream description and may still change.
 
 ```python
@@ -2971,6 +2972,7 @@ with AwtrixClient("awtrix.local") as clock:
     clock.gamepad.forget(slot)  # returns None
     session = clock.gamepad.start_remote("Phone", 2)  # GamepadRemoteSession
     session.port, session.player, session.session  # the token is a SecretStr
+    clock.gamepad.stop_remote(session.session)  # returns None
 ```
 
 `state()` needs the capability flag `gamepad`. `devices` lists the slots, each with
@@ -3007,6 +3009,12 @@ otherwise `ValueError` is raised before anything is sent, with a message that
 shows no value. By the upstream description a phone that asks for a player that
 another phone plays takes it over. 503 with the code `unavailable`
 (`UnavailableError`) is not asked again.
+
+`stop_remote(session)` needs the same flag and returns `None`. A `session` that is
+no `int` (a `bool` is none) or not between 1 and 4294967295 raises `ValueError`
+before anything is sent, with a message that shows no value. A session that is
+unknown or ended is answered with 404 (`NotFoundError`): a session ends by itself
+about a second after the last datagram.
 
 Seen on `awtrix-linux` 1.3.0 in containers of their own, and checked by
 `tests/integration/test_gamepad.py`:
@@ -3996,7 +4004,7 @@ every option, whatever its method, body or query. What is known about the script
 host was seen on `awtrix-linux` only.
 
 No hardware test reads or changes the gamepads: the hardware transport refuses
-every request to a path that starts with `/api/v1/gamepad` (F72 to F75) with
+every request to a path that starts with `/api/v1/gamepad` (F72 to F76) with
 every option, whatever its method, body or query. What is known about the
 gamepads was seen on `awtrix-linux` only, and without Bluetooth.
 
@@ -4077,9 +4085,8 @@ uv run python -m scripts.check_upstream_routes path/to/openapi.yaml
 
 It lists the routes that only the file has and those that only the table has. Its
 exit status is 0 if there are no differences, 1 if there are some and 2 if the
-file cannot be used. Two differences are expected, as the package does not have
-these routes: `DELETE /api/v1/gamepad/remote/{session}` and
-`POST /api/v1/scripthost/act`. Any other difference is a gap.
+file cannot be used. One difference is expected, as the package does not have this
+route: `POST /api/v1/scripthost/act`. Any other difference is a gap.
 
 ### Releasing
 

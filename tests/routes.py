@@ -62,6 +62,7 @@ from awtrixng._requests.gamepad import (
     get_gamepad,
     pair_gamepad,
     start_remote_gamepad,
+    stop_remote_gamepad,
 )
 from awtrixng._requests.icons import (
     delete_icon_origin,
@@ -431,6 +432,13 @@ ROUTES: Final = (
     Route("F73", "POST", "/api/v1/gamepad/pair", pair_gamepad),
     Route("F74", "DELETE", "/api/v1/gamepad/{id}", forget_gamepad, {"slot": 1}),
     Route("F75", "POST", "/api/v1/gamepad/remote", start_remote_gamepad),
+    Route(
+        "F76",
+        "DELETE",
+        "/api/v1/gamepad/remote/{session}",
+        stop_remote_gamepad,
+        {"session": 1},
+    ),
     # The fingerprint of a refused broker identifies it. The hardware transport
     # never reads the state.
     Route("F77", "GET", "/api/v1/mqtt/tls", get_mqtt_tls),

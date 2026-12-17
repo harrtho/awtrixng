@@ -34,6 +34,8 @@ _REMOTE: Final = Requirement("the virtual gamepad", flags=frozenset({"gamepadRem
 # players 1 and 2.
 _NAME_LIMIT: Final = 32
 _PLAYERS: Final = (1, 2)
+# A session is a number of at most 32 bits, which starts at 1.
+_SESSION_LIMIT: Final = 2**32 - 1
 
 
 def get_gamepad() -> Operation[GamepadState]:
@@ -165,5 +167,29 @@ def start_remote_gamepad(
         path=_REMOTE_PATH,
         parse=model_parser(GamepadRemoteSession),
         json_body=body or UNSET,
+        requires=_REMOTE,
+    )
+
+
+def stop_remote_gamepad(session: int) -> Operation[None]:
+    """End the session of a phone.
+
+    The request is a ``DELETE`` without a body. The answer must be
+    ``{"ok": true}``, and nothing is returned. ``ValueError`` is raised for a
+    ``session`` that is no ``int`` (a ``bool`` is none) or that is not between 1
+    and 4294967295; the message names the argument and the type or the rule and
+    never the value. A session that is unknown or has ended is answered with 404
+    (``NotFoundError``): a session ends by itself about a second after the last
+    datagram. The clock must report the capability flag ``gamepadRemote``, and no
+    platform is named.
+    """
+    if type(session) is not int:
+        raise ValueError(f"session must be an int, not {type(session).__name__}")
+    if not 1 <= session <= _SESSION_LIMIT:
+        raise ValueError(f"session must be between 1 and {_SESSION_LIMIT}")
+    return Operation(
+        method="DELETE",
+        path=f"{_REMOTE_PATH}/{quote_segment(str(session))}",
+        parse=parse_ok,
         requires=_REMOTE,
     )

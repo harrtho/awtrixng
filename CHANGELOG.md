@@ -30,7 +30,15 @@ All notable changes to this package are listed here. The format follows
   session, took names of 32 characters and refused 33 with 400 `invalidName`, and
   answered 400 `invalidPlayer` for a player that is not 1 or 2. Nothing was seen
   on a TC002, and the 503 was not seen.
-- The hardware transport refuses the route with every option, as it lies below
+- `gamepad.stop_remote(session)` on both clients ends the session of a phone and
+  returns `None`. `session` must be an `int` between 1 and 4294967295 and no
+  `bool` (`ValueError` otherwise, with no value in the message). A session that is
+  unknown or has ended is answered with 404 `notFound` (`NotFoundError`); the
+  clock ends a session by itself about a second after the last datagram.
+  `awtrix-linux` answered `{"ok":true}` for a live session, and 404 `no such
+  session` for it again, and for 0, a leading zero, 11 digits, 4294967296 and a
+  text. The clock needs the capability flag `gamepadRemote`.
+- The hardware transport refuses both routes with every option, as they lie below
   `/api/v1/gamepad`.
 
 ## [0.6.0] - 2026-12-17
