@@ -6,7 +6,7 @@ its classes exist. The tests also run this code.
 
 from collections.abc import AsyncGenerator, Generator, Sequence
 from contextlib import aclosing, closing
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, assert_type
 
@@ -24,6 +24,11 @@ from awtrixng import (
     AudioGroupState,
     AudioState,
     AwtrixClient,
+    Backup,
+    BackupFormatError,
+    BackupKind,
+    BackupSkipped,
+    BackupWarning,
     BadRequestError,
     BuiltinAppConfig,
     BuiltinAppField,
@@ -1284,6 +1289,24 @@ def restore_a_backup(clock: AwtrixClient) -> None:
         clock.maintenance.restore(memoryview(b"PK"), confirm=True), RestoreResult
     )
     assert_type(clock.maintenance.restore("backup.zip"), RestoreResult)
+
+
+def read_a_backup_of_the_library(data: bytes) -> None:
+    try:
+        backup = Backup.from_bytes(data)
+    except BackupFormatError as error:
+        assert_type(error.reason, str)
+        return
+    assert_type(backup.created_at, datetime)
+    assert_type(backup.platform, str)
+    assert_type(backup.firmware_version, str)
+    assert_type(backup.library_version, str)
+    assert_type(backup.contains_secrets, bool)
+    assert_type(backup.skipped, tuple[BackupSkipped, ...])
+    assert_type(backup.warnings, tuple[BackupWarning, ...])
+    assert_type(backup.to_bytes(), bytes)
+    kind: BackupKind = backup.skipped[0].kind if backup.skipped else "mp3"
+    assert_type(kind, BackupKind)
 
 
 async def restore_a_backup_on_the_async_clock(clock: AsyncAwtrixClient) -> None:

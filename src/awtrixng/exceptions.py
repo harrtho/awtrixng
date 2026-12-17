@@ -73,6 +73,50 @@ class ScriptError(AwtrixError):
         return f"{self.message} ({', '.join(details)})"
 
 
+class BackupError(AwtrixError):
+    """A backup of the library cannot be made, read or written.
+
+    The message names the kind of the problem and never a value or the name of an
+    entry or a file.
+    """
+
+
+_BACKUP_FORMAT_MESSAGES = {
+    "not_an_archive": "the data is not a readable ZIP archive",
+    "damaged_entry": "an entry of the archive cannot be read",
+    "too_large": "the archive or an entry of it is larger than the library takes",
+    "too_many_entries": "the archive has more entries than the library takes",
+    "bad_entry_name": "the archive has an entry with a name that a backup never has",
+    "unsupported_entry": "the archive has an entry of a kind that a backup never has",
+    "duplicate_entry": "the archive has two entries of one name",
+    "encrypted": "the archive is encrypted, which a backup never is",
+    "manifest_missing": "the archive has no manifest",
+    "manifest_not_first": "the manifest is not the first entry of the archive",
+    "wrong_format": "the archive is no backup of this library",
+    "unsupported_version": "the backup has a format version that this library lacks",
+    "bad_manifest": "the manifest of the backup is not valid",
+    "entry_mismatch": "the entries of the archive differ from those of the manifest",
+    "bad_content": "an entry of the backup holds data that is not valid",
+}
+
+
+class BackupFormatError(BackupError):
+    """The data is no backup of this library, or is damaged or not valid.
+
+    ``reason`` is a short stable code, such as ``"wrong_format"`` for a ZIP file
+    that the web UI of a clock made and ``"entry_mismatch"`` for an entry whose
+    size or checksum differs from the manifest. The message holds a fixed text
+    for the reason and nothing of the data.
+    """
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+    def __str__(self) -> str:
+        return _BACKUP_FORMAT_MESSAGES.get(self.reason, "the backup is not valid")
+
+
 class ApiError(AwtrixError):
     """The clock answered a request with an error.
 

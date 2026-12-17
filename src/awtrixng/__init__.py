@@ -43,11 +43,14 @@ from awtrixng._resources.speech import AsyncSpeechResource, SpeechResource
 from awtrixng._resources.system import AsyncSystemResource, SystemResource
 from awtrixng._resources.voice import AsyncVoiceResource, VoiceResource
 from awtrixng.aio import AsyncAwtrixClient
+from awtrixng.backup import Backup
 from awtrixng.client import AwtrixClient
 from awtrixng.exceptions import (
     ApiError,
     AuthenticationError,
     AwtrixError,
+    BackupError,
+    BackupFormatError,
     BadRequestError,
     ConfirmationRequiredError,
     ConflictError,
@@ -98,6 +101,7 @@ from awtrixng.models.audio import (
     ScriptSound,
     ScriptSoundList,
 )
+from awtrixng.models.backup import BackupKind, BackupSkipped, BackupWarning
 from awtrixng.models.base import (
     UNSET,
     RequestModel,
@@ -248,6 +252,12 @@ __all__ = [
     "AuthenticationError",
     "AwtrixClient",
     "AwtrixError",
+    "Backup",
+    "BackupError",
+    "BackupFormatError",
+    "BackupKind",
+    "BackupSkipped",
+    "BackupWarning",
     "BadRequestError",
     "BuiltinAppConfig",
     "BuiltinAppField",
