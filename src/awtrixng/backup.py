@@ -1,15 +1,23 @@
 """A backup of a clock that this library makes and reads itself."""
 
+import contextlib
+import errno
+import os
+import stat
+import tempfile
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, NoReturn
 
 from awtrixng._backup_format import (
+    MAX_ARCHIVE_BYTES,
     BackupMeta,
     check_entries,
     read_archive,
     write_archive,
 )
+from awtrixng.exceptions import BackupError
 from awtrixng.models.backup import BackupSkipped, BackupWarning
 
 _TEXT_MAX = 64
@@ -23,6 +31,90 @@ def _check_text(value: object, what: str) -> str:
     ):
         raise ValueError(f"{what} must be 1 to 64 printable ASCII characters")
     return value
+
+
+def _as_path(path: object) -> Path:
+    """Return ``path`` as a ``Path``, or raise ``ValueError`` without showing it."""
+    if not isinstance(path, str | os.PathLike):
+        raise ValueError(  # noqa: TRY004
+            f"path must be a str or a path, not {type(path).__name__}"
+        )
+    try:
+        result = Path(path)
+    except TypeError:
+        # A path-like object of bytes.
+        raise ValueError("path must be a str or a path") from None
+    if not result.name:
+        raise ValueError("path must name a file")
+    return result
+
+
+def _nameless(error: OSError) -> OSError:
+    """Return an error of the same class without the name of a file.
+
+    The text of an ``OSError`` holds the path, which a message of this library
+    never does. The number of the error and its description stay.
+    """
+    if error.errno is None:
+        return OSError("the file cannot be used")
+    return type(error)(error.errno, os.strerror(error.errno))
+
+
+def _is_link(path: Path) -> bool:
+    try:
+        return stat.S_ISLNK(path.lstat().st_mode)
+    except OSError:
+        return False
+
+
+def _put_without_replacing(temporary: str, target: Path) -> None:
+    """Link ``temporary`` to ``target``, and raise ``FileExistsError`` if it exists."""
+    try:
+        # Fails if there is a file or a link, and never replaces one.
+        os.link(temporary, target)
+    except FileExistsError:
+        raise
+    except OSError:
+        # A file system without hard links: the check is not atomic.
+        if os.path.lexists(target):
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST)) from None
+        os.replace(temporary, target)
+
+
+def _write_atomically(target: Path, data: bytes, *, overwrite: bool) -> None:
+    """Write ``data`` to a new file of the rights ``0600`` and put it at ``target``.
+
+    The file is written beside the target, flushed to the disk and then moved
+    into place, so that a failure leaves nothing of it behind and an older file
+    stays whole. Without ``overwrite`` an existing file is never replaced.
+    """
+    handle, temporary = tempfile.mkstemp(
+        prefix=".awtrixng-backup-", suffix=".tmp", dir=target.parent
+    )
+    try:
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if overwrite:
+            os.replace(temporary, target)
+        else:
+            _put_without_replacing(temporary, target)
+    finally:
+        # Gone after a move, and removed after a link or a failure.
+        with contextlib.suppress(OSError):
+            os.unlink(temporary)
+    _sync_folder(target.parent)
+
+
+def _sync_folder(folder: Path) -> None:
+    """Flush the folder entry to the disk where the system allows it."""
+    with contextlib.suppress(OSError):
+        descriptor = os.open(folder, os.O_RDONLY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
 
 
 class Backup:
@@ -157,6 +249,72 @@ class Backup:
             )
         meta, files = read_archive(data)
         return cls._from_parts(meta, files)
+
+    def save(self, path: str | os.PathLike[str], *, overwrite: bool = False) -> None:
+        """Write the backup to a file, which only its owner can read.
+
+        The file is created with the rights ``0600``, written beside its final
+        place, flushed to the disk and then moved into place, so that a failure
+        leaves neither a part of the file nor a temporary file, and an older file
+        stays whole. An existing file raises ``FileExistsError`` unless
+        ``overwrite`` is ``True``, and then it is replaced. A link is never
+        followed or replaced: a target that is a link raises ``BackupError``. The
+        folder must exist. **The file holds secrets** if the backup does, in
+        plain text: it is not encrypted.
+
+        ``ValueError`` is raised for a ``path`` that is neither a ``str`` nor a
+        path, and for an ``overwrite`` that is not a ``bool``. Problems of the
+        file system raise the usual ``OSError`` subclass, with the number and the
+        description of the error and without the path, which a message of this
+        library never holds. The rights are those of the file that
+        ``tempfile.mkstemp`` creates, so a system without Unix rights keeps its
+        own.
+        """
+        target = _as_path(path)
+        if not isinstance(overwrite, bool):
+            raise ValueError("overwrite must be a bool")  # noqa: TRY004
+        data = self.to_bytes()
+        failure: OSError | None = None
+        try:
+            if _is_link(target):
+                raise BackupError("the target of a backup file is a link")
+            _write_atomically(target, data, overwrite=overwrite)
+        except OSError as error:
+            failure = _nameless(error)
+        if failure is not None:
+            raise failure
+
+    @classmethod
+    def load(cls, path: str | os.PathLike[str]) -> "Backup":
+        """Read a backup from a file that ``save`` or ``to_bytes`` wrote.
+
+        At most the size of the largest archive that a backup takes is read, and
+        ``BackupFormatError`` with the reason ``"too_large"`` is raised for a
+        larger file without reading the rest. A file that is no regular file, such
+        as a pipe or a device, raises ``BackupError``, and is not read. Anything
+        else that ``from_bytes`` refuses raises ``BackupFormatError``. A link is
+        followed. ``ValueError`` is raised for a ``path`` that is neither a
+        ``str`` nor a path. Problems of the file system raise the usual
+        ``OSError`` subclass, without the path in the message.
+        """
+        source = _as_path(path)
+        failure: OSError | None = None
+        data = b""
+        not_regular = False
+        try:
+            # Not blocking, so that a pipe is not waited for before it is refused.
+            descriptor = os.open(source, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+            with os.fdopen(descriptor, "rb") as stream:
+                not_regular = not stat.S_ISREG(os.fstat(stream.fileno()).st_mode)
+                if not not_regular:
+                    data = stream.read(MAX_ARCHIVE_BYTES + 1)
+        except OSError as error:
+            failure = _nameless(error)
+        if failure is not None:
+            raise failure
+        if not_regular:
+            raise BackupError("a backup file must be a regular file")
+        return cls.from_bytes(data)
 
     def __repr__(self) -> str:
         return (

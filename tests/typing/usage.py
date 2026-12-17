@@ -1305,6 +1305,10 @@ def read_a_backup_of_the_library(data: bytes) -> None:
     assert_type(backup.skipped, tuple[BackupSkipped, ...])
     assert_type(backup.warnings, tuple[BackupWarning, ...])
     assert_type(backup.to_bytes(), bytes)
+    assert_type(backup.save("backup.zip"), None)
+    assert_type(backup.save(Path("backup.zip"), overwrite=True), None)
+    assert_type(Backup.load(Path("backup.zip")), Backup)
+    assert_type(Backup.load("backup.zip"), Backup)
     kind: BackupKind = backup.skipped[0].kind if backup.skipped else "mp3"
     assert_type(kind, BackupKind)
 
