@@ -6,6 +6,33 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+#### Gamepad (experimental)
+
+- `gamepad.start_remote(name=None, player=None)` on both clients opens a session
+  for a phone that plays through the clock, and returns a `GamepadRemoteSession`
+  with the UDP `port`, the `token`, the `player` and the number of the `session`.
+  The route and its answer follow the upstream description and may still change.
+  The `token` is a `SecretStr` of 32 hexadecimal digits and a secret: by the
+  upstream description it is the only authentication of the datagrams of the
+  phone, which travel in clear, so it is never part of `repr`, of a dump, of an
+  error or of a log record. The call sends no datagram.
+- `name` is `None` or a `str` of at most 32 characters, and `player` is `None`, 1
+  or 2 and no `bool`: `ValueError` is raised before anything is sent, with no
+  value in the message. By the upstream description a phone that asks for a
+  player that another phone plays takes it over.
+- The clock needs the capability flag `gamepadRemote`, with no platform named:
+  `UnsupportedFeatureError` is raised before the request is sent without it.
+  503 `unavailable` (`UnavailableError`) is not asked again, and a busy clock
+  (`serviceBusy`) is.
+- `awtrix-linux` answered the port 4214 (inside its container), a token and the
+  session, took names of 32 characters and refused 33 with 400 `invalidName`, and
+  answered 400 `invalidPlayer` for a player that is not 1 or 2. Nothing was seen
+  on a TC002, and the 503 was not seen.
+- The hardware transport refuses the route with every option, as it lies below
+  `/api/v1/gamepad`.
+
 ## [0.6.0] - 2026-12-17
 
 This release adds layouts, an audio clip, an option for the client that lets the

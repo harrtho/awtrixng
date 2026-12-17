@@ -106,7 +106,7 @@ from awtrixng._requests.files import (
     upload_file,
 )
 from awtrixng._requests.firmware import update_firmware
-from awtrixng._requests.gamepad import forget_gamepad
+from awtrixng._requests.gamepad import forget_gamepad, start_remote_gamepad
 from awtrixng._requests.icons import (
     delete_icon_origin,
     rename_icon,
@@ -2090,6 +2090,33 @@ _CASES: list[_Case] = [
             lambda: forget_gamepad(_bad(None)),
             lambda: forget_gamepad(_bad(0)),
             lambda: forget_gamepad(_bad(3)),
+        )
+    ),
+    *(
+        (
+            "A `name` of `gamepad.start_remote` that is no `str`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: start_remote_gamepad(name=_bad(5)),
+            lambda: start_remote_gamepad(name=_bad(b"x")),
+            lambda: start_remote_gamepad(name="a" * 33),
+            lambda: start_remote_gamepad(name="\ud800"),
+        )
+    ),
+    *(
+        (
+            "A `player` of `gamepad.start_remote` that is no `int`",
+            call,
+            ValueError,
+        )
+        for call in (
+            lambda: start_remote_gamepad(player=_bad(True)),
+            lambda: start_remote_gamepad(player=_bad(1.0)),
+            lambda: start_remote_gamepad(player=_bad("1")),
+            lambda: start_remote_gamepad(player=_bad(0)),
+            lambda: start_remote_gamepad(player=_bad(3)),
         )
     ),
     # MQTT TLS.

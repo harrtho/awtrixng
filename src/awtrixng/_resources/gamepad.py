@@ -2,8 +2,13 @@
 
 from typing import TYPE_CHECKING
 
-from awtrixng._requests.gamepad import forget_gamepad, get_gamepad, pair_gamepad
-from awtrixng.models.gamepad import GamepadState
+from awtrixng._requests.gamepad import (
+    forget_gamepad,
+    get_gamepad,
+    pair_gamepad,
+    start_remote_gamepad,
+)
+from awtrixng.models.gamepad import GamepadRemoteSession, GamepadState
 
 if TYPE_CHECKING:
     # The clients import this module.
@@ -106,6 +111,54 @@ class GamepadResource:
         """
         return self._client._send(forget_gamepad(slot))
 
+    def start_remote(
+        self, name: str | None = None, player: int | None = None
+    ) -> GamepadRemoteSession:
+        """Open a session for a phone that plays through the clock.
+
+        EXPERIMENTAL: the route and its answer follow the upstream description,
+        and may still change.
+
+        The answer is a ``GamepadRemoteSession``: the UDP ``port`` to which the
+        controls are sent, the ``token`` that authenticates them, the ``player``
+        and the number of the ``session``. The ``token`` is a secret. It is the
+        only authentication of the datagrams, and by the upstream description it
+        travels in clear over the network, so it must not be written to a log
+        or shown. It is a ``SecretStr``, never part of an error, of ``repr`` or
+        of a log record of this library, and ``get_secret_value()`` is the way to
+        it. The call sends no datagram: the controls are sent by the caller.
+
+        ``name`` is ``None`` or a ``str`` of at most 32 characters, counted as
+        code points, and by the upstream description the clock calls a phone
+        without a name ``Phone``. ``player`` is ``None``, 1 or 2, and no ``bool``;
+        without it the clock picks a free player. By the upstream description a
+        phone that asks for a player that another phone plays takes it over, and
+        the token of the other phone stops working without a message. A wrong
+        ``name`` or ``player`` raises ``ValueError`` before anything is sent, with
+        a message that shows no value.
+
+        The clock must report the capability flag ``gamepadRemote``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. No
+        platform is named. ``AuthenticationError`` is raised for a wrong login, a
+        busy clock (``serviceBusy``) is asked again, and by the upstream
+        description 503 ``unavailable`` (``UnavailableError``), which says that no
+        token could be made or the socket would not open, is not.
+
+        Seen on awtrix-linux, which reports ``gamepadRemote`` while the scripting
+        is on: the answer holds the port 4214 (the port inside the container),
+        a token of 32 hexadecimal digits, the player and the session. A
+        call without a body and a call with ``{}`` were answered alike. Names of
+        32 characters were taken, also with letters that are no ASCII and with
+        characters that need four bytes, and 33 were answered with 400
+        ``invalidName``. A player that is not 1 or 2, also ``"1"``, ``1.0``
+        and ``true``, was answered with 400 ``invalidPlayer``. Without a name the
+        phone was listed as ``Phone`` in ``state().remotes``, and the second of two
+        phones of the same player was the only one listed. With the scripting off
+        the flag was gone and the route answered 404. The 503, a TC002 and the
+        effect of a token that is replaced were not seen.
+        """
+        return self._client._send(start_remote_gamepad(name, player))
+
 
 class AsyncGamepadResource:
     """The gamepads of the clock. Use it as ``client.gamepad``."""
@@ -201,3 +254,51 @@ class AsyncGamepadResource:
         seen. Nothing was seen on a TC002 or with a real controller.
         """
         return await self._client._send(forget_gamepad(slot))
+
+    async def start_remote(
+        self, name: str | None = None, player: int | None = None
+    ) -> GamepadRemoteSession:
+        """Open a session for a phone that plays through the clock.
+
+        EXPERIMENTAL: the route and its answer follow the upstream description,
+        and may still change.
+
+        The answer is a ``GamepadRemoteSession``: the UDP ``port`` to which the
+        controls are sent, the ``token`` that authenticates them, the ``player``
+        and the number of the ``session``. The ``token`` is a secret. It is the
+        only authentication of the datagrams, and by the upstream description it
+        travels in clear over the network, so it must not be written to a log
+        or shown. It is a ``SecretStr``, never part of an error, of ``repr`` or
+        of a log record of this library, and ``get_secret_value()`` is the way to
+        it. The call sends no datagram: the controls are sent by the caller.
+
+        ``name`` is ``None`` or a ``str`` of at most 32 characters, counted as
+        code points, and by the upstream description the clock calls a phone
+        without a name ``Phone``. ``player`` is ``None``, 1 or 2, and no ``bool``;
+        without it the clock picks a free player. By the upstream description a
+        phone that asks for a player that another phone plays takes it over, and
+        the token of the other phone stops working without a message. A wrong
+        ``name`` or ``player`` raises ``ValueError`` before anything is sent, with
+        a message that shows no value.
+
+        The clock must report the capability flag ``gamepadRemote``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. No
+        platform is named. ``AuthenticationError`` is raised for a wrong login, a
+        busy clock (``serviceBusy``) is asked again, and by the upstream
+        description 503 ``unavailable`` (``UnavailableError``), which says that no
+        token could be made or the socket would not open, is not.
+
+        Seen on awtrix-linux, which reports ``gamepadRemote`` while the scripting
+        is on: the answer holds the port 4214 (the port inside the container),
+        a token of 32 hexadecimal digits, the player and the session. A
+        call without a body and a call with ``{}`` were answered alike. Names of
+        32 characters were taken, also with letters that are no ASCII and with
+        characters that need four bytes, and 33 were answered with 400
+        ``invalidName``. A player that is not 1 or 2, also ``"1"``, ``1.0``
+        and ``true``, was answered with 400 ``invalidPlayer``. Without a name the
+        phone was listed as ``Phone`` in ``state().remotes``, and the second of two
+        phones of the same player was the only one listed. With the scripting off
+        the flag was gone and the route answered 404. The 503, a TC002 and the
+        effect of a token that is replaced were not seen.
+        """
+        return await self._client._send(start_remote_gamepad(name, player))

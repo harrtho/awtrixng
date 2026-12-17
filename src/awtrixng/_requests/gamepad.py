@@ -11,7 +11,8 @@ from awtrixng._requests.base import (
     parse_ok,
     quote_segment,
 )
-from awtrixng.models.gamepad import GamepadState
+from awtrixng.models.base import UNSET
+from awtrixng.models.gamepad import GamepadRemoteSession, GamepadState
 
 _PATH: Final = "/api/v1/gamepad"
 # The route exists only where the capability flag gamepad is true, and no
@@ -25,6 +26,14 @@ _PAIR: Final = Requirement("pairing a gamepad", flags=_BLUETOOTH)
 _FORGET: Final = Requirement("forgetting a gamepad", flags=_BLUETOOTH)
 # The clock has two slots for controllers.
 _SLOTS: Final = (1, 2)
+_REMOTE_PATH: Final = "/api/v1/gamepad/remote"
+# A phone needs neither Bluetooth nor a platform: the flag gamepadRemote is the
+# only requirement, and it is not tied to the flag gamepad by the library.
+_REMOTE: Final = Requirement("the virtual gamepad", flags=frozenset({"gamepadRemote"}))
+# The clock takes a name of at most 32 characters, counted as code points, and the
+# players 1 and 2.
+_NAME_LIMIT: Final = 32
+_PLAYERS: Final = (1, 2)
 
 
 def get_gamepad() -> Operation[GamepadState]:
@@ -95,4 +104,66 @@ def forget_gamepad(slot: int) -> Operation[None]:
         path=f"{_PATH}/{quote_segment(str(slot))}",
         parse=parse_ok,
         requires=_FORGET,
+    )
+
+
+def _check_name(name: object) -> str | None:
+    """Return the name of a phone, after it has been checked.
+
+    The message names the argument and the rule, and never the name.
+    """
+    if name is None:
+        return None
+    if type(name) is not str:
+        raise ValueError(f"name must be a str or None, not {type(name).__name__}")
+    if len(name) > _NAME_LIMIT:
+        raise ValueError(f"name must be at most {_NAME_LIMIT} characters")
+    try:
+        name.encode()
+    except UnicodeEncodeError:
+        # The error holds the name, so it is not the cause of the new one.
+        error = ValueError("name must not hold a lone surrogate")
+    else:
+        return name
+    raise error
+
+
+def start_remote_gamepad(
+    name: str | None = None, player: int | None = None
+) -> Operation[GamepadRemoteSession]:
+    """Open a session for a phone that plays through the clock.
+
+    The request is a ``POST``. It has no body without arguments, and a JSON
+    object with the given keys, in the order ``name`` and ``player``, with them.
+    The answer is read as a ``GamepadRemoteSession``, whose token is a secret
+    and never part of an error, of ``repr`` or of a log record. The clock must
+    report the capability flag ``gamepadRemote``, and no platform is named.
+
+    ``name`` is ``None`` or a ``str`` of at most 32 characters, counted as code
+    points, without a lone surrogate; an empty one is sent, and by the upstream
+    description the clock calls the phone ``Phone`` then. ``player`` is ``None``
+    or the ``int`` 1 or 2, and no ``bool``; without it the clock picks a free
+    player, and a phone that asks for a player that another phone plays takes it
+    over. ``ValueError`` is raised for any other value, before anything is sent;
+    the message names the argument and the type or the rule and never the value.
+    """
+    checked = _check_name(name)
+    if player is not None:
+        if type(player) is not int:
+            raise ValueError(
+                f"player must be an int or None, not {type(player).__name__}"
+            )
+        if player not in _PLAYERS:
+            raise ValueError("player must be 1 or 2")
+    body: dict[str, object] = {}
+    if checked is not None:
+        body["name"] = checked
+    if player is not None:
+        body["player"] = player
+    return Operation(
+        method="POST",
+        path=_REMOTE_PATH,
+        parse=model_parser(GamepadRemoteSession),
+        json_body=body or UNSET,
+        requires=_REMOTE,
     )
