@@ -192,7 +192,13 @@ from awtrixng.models.text import (
 )
 from awtrixng.models.types import DurationValue
 from awtrixng.models.voice import VoiceConfig, VoiceState, VoiceUpdate
-from awtrixng.virtual_gamepad import GamepadButton, GamepadControls, encode_controls
+from awtrixng.virtual_gamepad import (
+    GamepadButton,
+    GamepadControls,
+    GamepadSender,
+    GamepadSendError,
+    encode_controls,
+)
 
 __all__ = [
     "UNSET",
@@ -285,6 +291,8 @@ __all__ = [
     "GamepadRemote",
     "GamepadRemoteSession",
     "GamepadResource",
+    "GamepadSendError",
+    "GamepadSender",
     "GamepadState",
     "GpioRules",
     "Hsv",

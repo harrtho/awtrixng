@@ -49,6 +49,8 @@ from awtrixng import (
     GamepadDevice,
     GamepadRemote,
     GamepadRemoteSession,
+    GamepadSender,
+    GamepadSendError,
     GamepadState,
     Hsv,
     IconMode,
@@ -1488,6 +1490,26 @@ def build_the_controls_with_the_wrong_types(session: GamepadRemoteSession) -> No
     encode_controls(session.token, "1", GamepadControls())  # type: ignore[arg-type]
     encode_controls(5, 1, GamepadControls())  # type: ignore[arg-type]
     encode_controls(session.token, 1, None)  # type: ignore[arg-type]
+
+
+def send_the_controls_of_a_virtual_gamepad(session: GamepadRemoteSession) -> int:
+    with GamepadSender("clock.invalid", session.port, session.token) as sender:
+        assert_type(sender.send(GamepadControls(buttons=["A"])), int)
+        assert_type(sender.release(), int)
+        sender.close()
+    plain = GamepadSender("127.0.0.1", 4214, "00112233445566778899aabbccddeeff")
+    try:
+        return plain.send(GamepadControls())
+    except GamepadSendError:
+        return 0
+    finally:
+        plain.close()
+
+
+def send_the_controls_with_the_wrong_types() -> None:
+    GamepadSender(1, 4214, bytes(16))  # type: ignore[arg-type]
+    GamepadSender("127.0.0.1", "4214", bytes(16))  # type: ignore[arg-type]
+    GamepadSender("127.0.0.1", 4214, 5)  # type: ignore[arg-type]
 
 
 def end_a_phone(clock: AwtrixClient, session: GamepadRemoteSession) -> None:

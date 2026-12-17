@@ -49,6 +49,20 @@ All notable changes to this package are listed here. The format follows
   its range raise `ValueError`, and the names of buttons are matched in ASCII
   only. `encode_controls` does no I/O, takes the token as 32 hexadecimal digits,
   as a `SecretStr` or as 16 bytes, and never shows it in an error.
+- `GamepadSender` of the same module sends the controls to a clock as UDP
+  datagrams: `GamepadSender(host, port, token)` resolves the host once, to an IPv4
+  address only, and refuses a multicast, the broadcast and the unspecified
+  address with `GamepadSendError` before a socket is opened. `send(controls)`
+  returns the sequence, which counts up from 1 under a lock and is never reused or
+  wrapped (`GamepadSendError` after 4294967295 datagrams), `release()` sends the
+  controls with everything released, and `close()` can be called again. It is a
+  context manager. UDP gives no feedback: `gamepad.state().remotes` tells whether
+  the clock lists the session. The error names the class of the cause and never
+  the host, the address or the token, and neither `repr` nor a pickle shows them;
+  a pickle is refused. A host that no codec takes, such as a label of more than 63
+  characters, an empty label or a lone surrogate, raises `GamepadSendError` as
+  well, without the host. A `host` or `port` of another type raises
+  `ValueError`.
 
 ## [0.6.0] - 2026-12-17
 

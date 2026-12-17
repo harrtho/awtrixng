@@ -16,17 +16,25 @@ and one with 0, was accepted by awtrix-linux; the upstream text names no such
 exception.
 
 The token is a secret. It is the only authentication of the datagrams, and by
-the upstream description it travels in clear. Nothing here shows it in an error.
+the upstream description it travels in clear. Nothing here shows it in an error,
+in ``repr`` or in a pickle. ``GamepadSender`` sends the datagrams to one host over
+IPv4 and nowhere else.
 """
 
+import ipaddress
 import re
+import socket
 import struct
-from collections.abc import Iterable
+import threading
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from enum import IntEnum
-from typing import Final, TypeAlias
+from types import TracebackType
+from typing import Any, Final, NoReturn, Self, TypeAlias
 
 from pydantic import SecretStr
+
+from awtrixng.exceptions import AwtrixError
 
 # The datagram, in the little-endian order of the upstream description: the
 # version (1), the 16 bytes of the token, the sequence, the buttons, the D-pad,
@@ -40,6 +48,9 @@ _AXIS_LIMIT: Final = 255
 _AXIS_CENTRE: Final = 128
 _DPAD_RELEASED: Final = -1
 _DPAD_LIMIT: Final = 7
+
+_PORT_LIMIT: Final = 65535
+_BROADCAST: Final = ipaddress.IPv4Address("255.255.255.255")
 
 assert _DATAGRAM.size == 32
 
@@ -227,3 +238,177 @@ def encode_controls(
         controls.lt,
         controls.rt,
     )
+
+
+class GamepadSendError(AwtrixError):
+    """A datagram of a virtual gamepad could not be sent, or may not be.
+
+    The message names what went wrong and the class of the exception that caused
+    it, if there was one, and never the host, the address, the port or the token.
+    The cause is not kept, as the text of an error of the system can name an
+    address. A wrong argument is no such error: it raises ``ValueError``.
+    """
+
+
+def _failed(what: str, cause: BaseException | None = None) -> GamepadSendError:
+    """Return an error that names what failed, and the class of its cause only."""
+    if cause is None:
+        return GamepadSendError(what)
+    return GamepadSendError(f"{what}: {type(cause).__name__}")
+
+
+def _check_host(host: object) -> str:
+    if type(host) is not str:
+        raise ValueError(f"host must be a str, not {type(host).__name__}")
+    if not host:
+        raise ValueError("host must not be empty")
+    return host
+
+
+def _check_port(port: object) -> int:
+    return _check_int(port, "port", 1, _PORT_LIMIT)
+
+
+def _check_address(address: str) -> str:
+    """Return a resolved address, if datagrams may be sent to it.
+
+    Only the address of one host is allowed, so that a datagram never reaches more
+    than one: a multicast address, the broadcast address and the unspecified
+    address (which stands for this host on some systems) are refused.
+    """
+    try:
+        ip = ipaddress.IPv4Address(address)
+    except ValueError:
+        ip = None
+    # Raised outside of the handler, so that the text of the error is no context.
+    if ip is None:
+        raise _failed("the destination is no IPv4 address")
+    if ip.is_multicast or ip.is_unspecified or ip == _BROADCAST:
+        raise _failed("the destination is not the address of one host")
+    return address
+
+
+def _first_address(infos: Sequence[tuple[Any, ...]]) -> str:
+    """Return the first IPv4 address of the result of ``getaddrinfo``."""
+    for info in infos:
+        sockaddr = info[4]
+        if isinstance(sockaddr, tuple) and isinstance(sockaddr[0], str):
+            return _check_address(sockaddr[0])
+    raise _failed("the host has no IPv4 address")
+
+
+class GamepadSender:
+    """Sends the controls of a virtual gamepad to a clock as UDP datagrams.
+
+    EXPERIMENTAL: the datagram follows the upstream description, and may still
+    change.
+
+    ``host`` and ``port`` name where the datagrams go, and ``token`` is the token
+    of the session that ``gamepad.start_remote`` returned (32 hexadecimal digits,
+    a ``SecretStr`` or 16 bytes). The host is resolved once, when the sender is
+    made, and only to an IPv4 address; an IPv6 literal, a host that has none, a
+    multicast address, the broadcast address and the unspecified address raise
+    ``GamepadSendError`` before a socket is opened. A changed address of the host
+    is not followed: a new session needs a new sender.
+
+    One UDP socket that is not connected is opened, and every datagram goes to the
+    one address with ``sendto``. UDP gives no feedback: a datagram that is lost, a
+    session that ended and a token that is wrong are not reported. By the
+    upstream description a clock ends a session a second after the last datagram
+    that it accepted, so the controls should be sent whenever they change and at
+    least every 100 ms, and ``gamepad.state().remotes`` tells whether the clock
+    lists the session. The token travels in clear.
+
+    ``send`` is safe to call from several threads: the sequence is counted up from
+    1 and written under a lock, so that no two datagrams share a number and the
+    order of the numbers is the order of sending. The sequence is never reused or
+    wrapped, so the sender raises ``GamepadSendError`` after 4294967295
+    datagrams. The sender is a context manager that closes the socket, and
+    ``close`` can be called again. It shows neither the token nor the address in
+    ``repr``, and it cannot be pickled or copied.
+    """
+
+    __slots__ = ("_address", "_key", "_lock", "_sequence", "_socket")
+
+    def __init__(self, host: str, port: int, token: str | SecretStr | bytes) -> None:
+        host = _check_host(host)
+        port = _check_port(port)
+        key = _token_bytes(token)
+        # The errors are raised outside of the handlers, so that the text of an
+        # error of the system, which can name an address, is no context.
+        failure: GamepadSendError | None = None
+        try:
+            infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_DGRAM)
+        except (OSError, ValueError) as error:
+            # A host that no codec takes (too long a label, an empty label, a
+            # lone surrogate) raises UnicodeError, a ValueError whose text can
+            # quote it.
+            failure = _failed("the host cannot be resolved", error)
+        if failure is not None:
+            raise failure
+        address = _first_address(infos)
+        try:
+            udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        except OSError as error:
+            failure = _failed("a socket cannot be opened", error)
+        if failure is not None:
+            raise failure
+        self._socket: socket.socket | None = udp
+        self._address = (address, port)
+        self._key = key
+        self._sequence = 0
+        self._lock = threading.Lock()
+
+    def send(self, controls: GamepadControls) -> int:
+        """Send the controls and return the sequence of the datagram.
+
+        ``GamepadSendError`` is raised for a sender that is closed, for a sequence
+        that is used up and for a datagram that the system refuses; the datagram of
+        a refusal is not counted. A UDP datagram that is lost on its way is not
+        noticed.
+        """
+        with self._lock:
+            if self._socket is None:
+                raise _failed("the sender is closed")
+            if self._sequence >= _SEQUENCE_LIMIT:
+                raise _failed("the sequence is used up")
+            sequence = self._sequence + 1
+            datagram = encode_controls(self._key, sequence, controls)
+            failure: GamepadSendError | None = None
+            try:
+                self._socket.sendto(datagram, self._address)
+            except OSError as error:
+                failure = _failed("the datagram cannot be sent", error)
+            if failure is not None:
+                raise failure
+            self._sequence = sequence
+            return sequence
+
+    def release(self) -> int:
+        """Send the controls with every button released and return the sequence."""
+        return self.send(GamepadControls.released())
+
+    def close(self) -> None:
+        """Close the socket. Calling it again does nothing."""
+        with self._lock:
+            udp, self._socket = self._socket, None
+        if udp is not None:
+            udp.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    def __repr__(self) -> str:
+        state = "closed" if self._socket is None else "open"
+        return f"<GamepadSender {state}>"
+
+    def __reduce__(self) -> NoReturn:
+        raise TypeError("a GamepadSender cannot be pickled or copied")
