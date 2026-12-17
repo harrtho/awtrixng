@@ -3,6 +3,8 @@
 Nothing here opens a socket.
 """
 
+from pathlib import Path
+
 import httpx
 import pytest
 
@@ -513,3 +515,30 @@ async def test_no_gamepad_stop_remote_call_reaches_the_transport_with_the_async_
 
     assert inner.paths == [_CAPABILITIES]
     assert "/" not in str(error.value)
+
+
+# The datagrams of a virtual gamepad are no HTTP, so the guard of the transport does
+# not see them. The tests of the hardware must therefore never use the code that
+# sends them, and never open a session of a phone.
+_UDP_NAMES = (
+    "virtual_gamepad",
+    "GamepadSender",
+    "AsyncGamepadSender",
+    "GamepadSession",
+    "GamepadControls",
+    "encode_controls",
+    "start_remote",
+    "stop_remote",
+    "gamepad.remote",
+)
+
+
+def test_no_test_of_the_hardware_uses_the_sender_of_datagrams() -> None:
+    folder = Path(transport.__file__).parent
+    files = sorted(folder.glob("*.py"))
+
+    assert files
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        for name in _UDP_NAMES:
+            assert name not in text, (path.name, name)
