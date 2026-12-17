@@ -89,6 +89,8 @@ class BackupClock:
         self.stations: list[dict[str, str]] = []
         # The bodies of the changes of the settings.
         self.settings_changes: list[dict[str, Any]] = []
+        # The bodies of the changes of the system configuration.
+        self.system_changes: list[dict[str, Any]] = []
 
     def set(self, key: str, answer: Reply) -> None:
         """Put or replace the answer of a route."""
@@ -211,6 +213,13 @@ class BackupClock:
         if request.method == "PATCH" and path == "/api/v1/settings":
             self.settings_changes.append(json.loads(request.content))
             return reply(200, SETTINGS_LINUX)
+        if request.method == "PUT" and path == "/api/v1/system":
+            changes = json.loads(request.content)
+            self.system_changes.append(changes)
+            self.system.update(
+                {k: v for k, v in changes.items() if k not in self.system_secrets}
+            )
+            return reply(200, self.system)
         if request.method == "PUT" and path == "/api/v1/apps/order":
             self.apploop = request.content
             return reply(200, {"ok": True})
