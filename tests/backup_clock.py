@@ -87,6 +87,8 @@ class BackupClock:
         }
         self.leak_secrets = False
         self.stations: list[dict[str, str]] = []
+        # The bodies of the changes of the settings.
+        self.settings_changes: list[dict[str, Any]] = []
 
     def set(self, key: str, answer: Reply) -> None:
         """Put or replace the answer of a route."""
@@ -205,6 +207,15 @@ class BackupClock:
             name, data = _upload_of(request)
             folder = request.url.params["dir"].lstrip("/")
             self.folders.setdefault(folder, {})[name] = data
+            return reply(200, {"ok": True})
+        if request.method == "PATCH" and path == "/api/v1/settings":
+            self.settings_changes.append(json.loads(request.content))
+            return reply(200, SETTINGS_LINUX)
+        if request.method == "PUT" and path == "/api/v1/apps/order":
+            self.apploop = request.content
+            return reply(200, {"ok": True})
+        if request.method == "PUT" and path == "/api/v1/audio/stations":
+            self.stations = json.loads(request.content)["stations"]
             return reply(200, {"ok": True})
         if request.method == "PUT" and path == "/api/v1/icons/origins":
             link = json.loads(request.content)
