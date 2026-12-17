@@ -3,7 +3,9 @@
 A Python library for the HTTP API of pixel clocks running
 [AWTRIX NG](https://blueforcer.github.io/awtrix-ng/).
 
-- **Status:** design decisions made, nothing is implemented yet
+- **Status:** version 0.6.0 implements phases 1 to 7 except the optional
+  features F71, F75 and F76. Phase 8 (the optional extras L11 to L13, the
+  interface review and 1.0.0) is open.
 - **Analyzed:** firmware 1.3.0, repository commit `8137cee` (2026-11-28)
 - **Sources:** the
   [HTTP API](https://blueforcer.github.io/awtrix-ng/reference/http/),
