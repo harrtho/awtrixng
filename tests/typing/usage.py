@@ -46,6 +46,7 @@ from awtrixng import (
     FirmwareUpdateResult,
     GamepadDevice,
     GamepadRemote,
+    GamepadRemoteSession,
     GamepadState,
     Hsv,
     IconMode,
@@ -1438,6 +1439,14 @@ async def read_the_gamepads_of_the_async_clock(
     state = await clock.gamepad.state()
     assert_type(state, GamepadState)
     return state
+
+
+def read_a_remote_gamepad_session(session: GamepadRemoteSession) -> None:
+    assert_type(session.port, int)
+    assert_type(session.token, SecretStr)
+    assert_type(session.player, int)
+    assert_type(session.session, int)
+    assert_type(session.token.get_secret_value(), str)
 
 
 def read_the_gamepads_with_an_argument(clock: AwtrixClient) -> None:

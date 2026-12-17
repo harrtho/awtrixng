@@ -1,8 +1,20 @@
 """The state of the gamepads of the clock."""
 
-from pydantic import Field, StrictInt, StrictStr
+import re
+from typing import Annotated, Any, Final
 
-from awtrixng.models.base import ResponseModel
+from pydantic import (
+    Field,
+    SecretStr,
+    StrictInt,
+    StrictStr,
+    field_validator,
+    model_validator,
+)
+
+from awtrixng.models.base import ResponseModel, _hide_unknown_secrets
+
+_TOKEN: Final = re.compile(r"[0-9a-fA-F]{32}")
 
 
 class GamepadDevice(ResponseModel):
@@ -62,3 +74,47 @@ class GamepadState(ResponseModel):
 
     devices: list[GamepadDevice]
     remotes: list[GamepadRemote] = Field(default_factory=list)
+
+
+class GamepadRemoteSession(ResponseModel):
+    """A session of a phone that plays through the clock, as the clock opens it.
+
+    ``port`` is the UDP port to which the controls are sent, ``token`` is the
+    key of the session, ``player`` the player that the phone plays, 1 or 2, and
+    ``session`` the number of the session. All four are required, and the types
+    are strict: a missing one, or one of another type, fails the whole answer.
+
+    ``token`` is a ``SecretStr`` of exactly 32 hexadecimal digits, capital
+    letters included. It is the only authentication of the datagrams that the
+    phone sends, so ``repr``, ``str``, ``model_dump`` and ``model_dump_json``
+    show a mask, never the text, and ``get_secret_value()`` is the deliberate
+    way to it. A key that is not known and holds ``pass``, ``key``, ``secret``,
+    ``token``, ``pwd``, ``psk``, ``cred``, ``auth`` or ``bearer`` in its name is
+    kept in ``model_extra`` and hidden the same way, as ``SystemConfig`` does
+    it. Only those forms hide the token: the input of a failed validation is
+    part of ``ValidationError.errors()`` and ``.json()``, and a pickle of the
+    model holds the token. The library never exposes it that way, as an answer
+    that cannot be read raises ``InvalidResponseError``, which shows no value
+    of the answer.
+
+    On ``awtrix-linux`` ``port`` was 4214 in every answer, which is the port in
+    the container and not the one that a published port may have on the host.
+    """
+
+    port: Annotated[StrictInt, Field(ge=1, le=65535)]
+    token: SecretStr
+    player: Annotated[StrictInt, Field(ge=1, le=2)]
+    session: Annotated[StrictInt, Field(ge=1, le=2**32 - 1)]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _mask_unknown_secrets(cls, data: Any) -> Any:
+        return _hide_unknown_secrets(cls, data)
+
+    @field_validator("token", mode="before")
+    @classmethod
+    def _check_token(cls, value: object) -> object:
+        text = value.get_secret_value() if isinstance(value, SecretStr) else value
+        if type(text) is not str or _TOKEN.fullmatch(text) is None:
+            raise ValueError("expected 32 hexadecimal digits")
+        return text
