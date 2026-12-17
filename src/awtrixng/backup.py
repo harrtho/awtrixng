@@ -203,7 +203,14 @@ class Backup:
 
     @property
     def contains_secrets(self) -> bool:
-        """Whether the backup holds secrets that were asked for, in plain text."""
+        """Whether the four secrets of the system configuration are in the backup.
+
+        These are the Wi-Fi password, the MQTT password, the login password and the
+        key of the script host, which ``include_secrets=True`` asks for and writes
+        in plain text. This says nothing about the rest: the source and the data of a
+        script and the addresses of radio stations can hold credentials too, so the
+        whole backup is to be treated as sensitive, whatever this says.
+        """
         return self._meta.contains_secrets
 
     @property

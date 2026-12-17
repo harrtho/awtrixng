@@ -3,9 +3,10 @@
 This page is a checklist for the owner of a TC001 and a TC002 who wants to run
 the read-only steps of the system configuration, the Wi-Fi scan, the log, the
 status of the script host, the MQTT trust, the voice assistant and the discovery
-by hand, one reboot and, on a TC002, the steps of the gamepad, of the speech
-voice, of the activation, of the script sign-in, of the API keys and of the audio
-clip that change the clock or make a noise. It is not run by any test, agent or
+by hand, one reboot, the read and the restores of a library backup (on a TC001
+or a TC002) and, on a TC002, the steps of the gamepad, of the speech
+voice, of the activation, of the script sign-in, of the API keys and of the
+audio clip that change the clock or make a noise. It is not run by any test, agent or
 CI job.
 *Upstream* is the documentation of the firmware.
 
@@ -26,12 +27,13 @@ in [platforms.md](platforms.md).
   `AwtrixClient` in a session of Python, outside `tests/hardware` and outside its
   guard, one clock at a time.
 - Never run a factory reset, a firmware upload, a restore or a change of the system
-  configuration from automation. This page contains none of them. The steps of the
-  gamepad change the pairing of the clock, those of the sign-in and of the API
-  keys change what a script holds, and all are run by hand only. The upload
-  and the deletion of the CA of the MQTT broker (`mqtt_tls.set_ca` and
-  `mqtt_tls.delete_ca`) are not run on a clock that is in use, and none is part of
-  this page.
+  configuration from automation. This page contains none of them, apart from
+  the restores of a library backup in the steps 51 to 53, which are run by
+  hand. The steps of the gamepad change the pairing of the clock, those of the
+  sign-in and of the API keys change what a script holds, and all are run by
+  hand only. The upload and the deletion of the CA of the MQTT broker
+  (`mqtt_tls.set_ca` and `mqtt_tls.delete_ca`) are not run on a clock that is in
+  use, and none is part of this page.
 - The output of the system configuration, the scan, the log and the status of the
   script host is private. It can hold the names of networks, addresses, logins, the
   host of the MQTT broker, the address of the script host and the output of
@@ -53,16 +55,17 @@ in [platforms.md](platforms.md).
 The kinds follow from the text of each step. A step can be of more than one
 kind. No step has been run.
 
-- Read only: 1 to 9, 13 to 15, 19, 20, 24, 26, 30, 33, 36, 43 and 44. Step 8 is
-  refused by the library for a `tc002`.
+- Read only: 1 to 9, 13 to 15, 19, 20, 24, 26, 30, 33, 36, 43, 44, 49 and 50.
+  Step 8 is refused by the library for a `tc002`.
 - Change the clock or what it holds: 10 and 11 (the pairing), 12 (a restart), 16
   and 18 (the voice pack), 21 (a privacy choice), 25, 27 to 29, 31, 32 and 34
   to 41 (the scripts, the sign-ins and the API keys, where step 37 lets a script
-  call a real service), and 45 to 48 (the sessions of the virtual gamepad).
+  call a real service), 45 to 48 (the sessions of the virtual gamepad) and 51 to
+  53 (the restores of a library backup).
 - Make a noise: 17, 18 and 42. A person is next to the clock for these.
 - Never run: 22 and 23.
 - For a TC002 only: 9 to 11 and 13 to 48. The steps 1 to 7 and 12 are for both
-  clocks, and step 8 for a TC001.
+  clocks, and step 8 for a TC001. The steps 49 to 53 are for a TC001 or a TC002.
 
 ## Read-only steps
 
@@ -466,6 +469,56 @@ and nothing is renumbered.
     that the first token stops working without a message, as the upstream
     description says.
 
+## Library backup
+
+**These steps read the whole clock and, from step 51, change it.** They are run by
+hand on a TC001 or a TC002, never by an agent, a test or a CI job, and never with
+`pytest --hardware`. The hardware transport stops `create_backup` at its first
+refused read and `restore_backup` at its first write, so the steps use an ordinary
+`AwtrixClient` in a session of Python, outside `tests/hardware`. Nothing was seen
+on a TC001 or a TC002. The file that `save` writes is sensitive: it is not
+encrypted, and it can hold credentials even without `include_secrets` (the source
+and the data of scripts, the addresses of radio stations). It is kept in a folder
+that only its owner reads, is not pasted anywhere, and is deleted after the checks.
+Numbering continues after step 48, and nothing is renumbered.
+
+49. `maintenance.create_backup()`, then `backup.describe()` and
+    `backup.save("clock.backup")`. Note `counts` by kind, `skipped` and
+    `warnings` (codes and numbers only), `platform` and `firmware_version`, and
+    that `contains_secrets` is false. Nothing is written to the clock.
+50. Look at the file: its mode must be 0600 (`ls -l`), and it must hold no Wi-Fi
+    password, no password of the login and no password of the MQTT broker. To look,
+    open a copy of the ZIP file with an archive tool and search `system.json`
+    for the passwords that the clock holds, without printing them. Note the result
+    as present or absent only. A second file saved with `include_secrets=True`
+    holds them, and is deleted at once.
+51. Change a setting by hand, such as the brightness, and call
+    `maintenance.restore_backup("clock.backup", confirm=True, kinds=["settings"])`.
+    Note that the setting is back, the `applied` counts, and that nothing else
+    was changed. A call with `dry_run=True` first must send no request.
+52. Change by hand an app order, switch an app off, add an icon and, where there is
+    one, change the settings of a script. Call `restore_backup(..., confirm=True)`
+    without `system=True`. Note the result: `applied`, `failures`, `skipped` and
+    `warnings`, and whether a script restarted. The restore is a merge, so note
+    that the icon that was added stays, that the apps that were off stay off, and
+    that the radio stations of the clock were all kept. A refused entry raises
+    `BackupRestoreError`, whose `result` is to be read.
+53. Only after a second look at the Wi-Fi and the login of the clock, with a way
+    to reach it again (the web UI, or the button of the setup mode of the clock):
+    call `restore_backup(..., confirm=True, kinds=["system"], system=True)` with
+    a backup that was taken from this clock. Use the backup of step 49, made
+    without `include_secrets`: the four secrets are then not in it, so the
+    passwords of the clock are not sent. The flags follow the fields that the
+    backup holds, not whether a value differs, so `login_changed` and
+    `wifi_changed` are expected to be true if the clock sent its login and
+    Wi-Fi fields (the user name, the network name), and `restart_needed` is
+    expected to be true. A backup made with `include_secrets=True` also writes
+    the passwords, so it is used only if the passwords are known to be those of
+    the clock. Note the three flags, whether the client can still reach the
+    clock, and what the clock does after it is restarted by hand. The library
+    does not restart it. A backup of another platform must be skipped with
+    `platform_mismatch`.
+
 ## Web UI routes
 
 The routes of the voice assistant exist on a TC002 only by the upstream description.
@@ -486,7 +539,8 @@ A plan for a later, fuller manual test combines automated and manual validation:
 content of the screen is read through the API with `display.screen()` before and
 after, the clock is backed up first with the web UI, which makes the ZIP file that
 `maintenance.restore` takes, the settings are changed, and the backup is restored
-afterwards. This is not part of the steps above, and no step restores a backup.
+afterwards. This is not part of the steps above. The only steps that restore a
+backup are 51 to 53, with a backup of the library.
 
 ## Writing the results down
 

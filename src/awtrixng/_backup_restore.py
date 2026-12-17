@@ -707,8 +707,10 @@ def _restore_app_order(outcome: _Outcome, prepared: Prepared) -> Plan[None]:
     """Set the order, and switch off the apps of the backup and those switched off already.
 
     A clock takes the complete list of the apps that are off, so the list that is
-    sent is that of the clock and then the apps of the backup that are not in it:
-    a restore never switches on an app that the backup does not name.
+    sent is that of the clock and then the apps of the backup that are not in it,
+    so a restore does not switch on an app that the backup does not name. The
+    one exception is an app of the clock whose name this library cannot send again:
+    it is left out of the list, so it is switched on again.
     """
     if prepared.app_order is None:
         return

@@ -332,8 +332,12 @@ all. The full manual test is planned before version 1.0.0.
   hardware transport refuses every request to `/api/v1/secrets`, so no hardware
   test does any of it. The steps 33 to 41 of `docs/manual-checks.md` are run by
   hand, and nothing was seen on a TC002.
+- The backup of the library (`maintenance.create_backup` and
+  `maintenance.restore_backup`), the steps 49 to 53 of `docs/manual-checks.md`
+  (TC001 or TC002). The hardware transport stops both at the first request that it
+  refuses.
 
-The steps 8 to 48 of `docs/manual-checks.md` are run by hand by the owner, and no
+The steps 8 to 53 of `docs/manual-checks.md` are run by hand by the owner, and no
 agent and no CI job runs them.
 
 Write the results into the sections of the TC001 and the TC002 in

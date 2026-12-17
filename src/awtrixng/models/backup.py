@@ -64,7 +64,8 @@ class BackupFailure(_BackupNote):
     """An entry of a backup that the clock did not take, when it was restored.
 
     ``reason`` is a stable code: ``"rejected"`` for an answer of the clock with an
-    error, ``"invalid_response"`` for an answer that could not be read, and
+    error, ``"invalid_response"`` for an answer that could not be read,
+    ``"invalid"`` for an entry that this library refused to send, and
     ``"too_large"`` for an entry that the clock refused as too large. ``status``
     is the HTTP status of the answer, if there was one. ``name`` is the name of
     the entry in the backup, which is the name of a file or a script and so can
@@ -87,7 +88,10 @@ class BackupDescription(_BackupNote):
     the settings, the system configuration and the order of the apps, the number
     of stations, of links of icons, of files and of scripts for the others (a
     count is 1 for an entry that cannot be read as a list). ``size_bytes`` is the
-    size of all entries together, uncompressed.
+    size of all entries together, uncompressed. ``contains_secrets`` is true if the
+    four secrets of the system configuration are in the backup, and says nothing
+    about the rest: scripts and radio stations can hold credentials as well, so the
+    whole backup is sensitive.
     """
 
     format_version: int

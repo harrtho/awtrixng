@@ -8,6 +8,51 @@ All notable changes to this package are listed here. The format follows
 
 ### Added
 
+#### Library backup (experimental)
+
+- `maintenance.create_backup(include_secrets=False, kinds=None)` on both
+  clients reads the settings, the system configuration, the order of the apps,
+  the radio stations, the files of the four folders, the links of the icons
+  and the scripts into a `Backup`, and `maintenance.restore_backup(backup,
+  confirm=False, kinds=None, system=False, dry_run=False)` puts it back. This
+  is a format of the library: `maintenance.restore` refuses it, and
+  `Backup.from_bytes` refuses the ZIP file of the web UI. The clock has no
+  route that makes a backup.
+- `Backup` has `to_bytes`, `from_bytes`, `save(path, overwrite=False)`, `load`
+  and `describe`. `save` writes a file for its owner only (mode 0600), and
+  Windows ignores the mode bits. The reader is bounded and refuses links,
+  encrypted entries and names that are not on its list. New names: `Backup`,
+  `BackupDescription`, `BackupError`, `BackupFormatError`, `BackupKind`,
+  `BackupFailure`, `BackupRestoreError`, `BackupRestoreResult`,
+  `BackupSkipped` and `BackupWarning`.
+- The file is not encrypted and is wholly sensitive. `contains_secrets` covers
+  only the four secrets of the system configuration, which
+  `include_secrets=True` writes in plain text; the source and data of scripts
+  and the addresses of radio stations can hold credentials all the same. The
+  API keys, the sign-ins, the CA of the MQTT broker, the voice assistant, the
+  pairings of gamepads, the shared values of scripts, the pushed apps and the
+  consent of the activation are never read.
+- A restore is a merge: it deletes nothing, is not atomic and has no way back.
+  A dry run sends nothing. The system configuration is written only with
+  `system=True`, last, and only to a clock of the platform of the backup; the
+  result has `login_changed`, `wifi_changed` and `restart_needed`, and the
+  library never restarts the clock. The apps that are off on the clock stay
+  off and the stations of the clock are all kept, except an app or a station
+  whose name cannot be sent again (a control character): the clock takes the
+  whole list, so such an app is switched on again and such a station is lost,
+  and each is counted as `name_not_portable`. A script is written only where
+  it differs and can restart up to three times. An entry that the clock
+  refuses is recorded, and `BackupRestoreError` with the `BackupRestoreResult`
+  is raised at the end or, with `aborted`, when the connection is lost or the
+  login is refused.
+- Seen on `awtrix-linux` with a restore into the same and a second new
+  container. A script host, a platform that differs, a lost connection,
+  stations over the limit and the flags of the login and the Wi-Fi were not
+  seen there, and nothing was seen on a TC001 or a TC002. The steps 49 to 53
+  of `docs/manual-checks.md` are for the owner.
+- `maintenance.restore` now says that the clock has no route that makes a
+  backup.
+
 #### Gamepad (experimental)
 
 - `gamepad.start_remote(name=None, player=None)` on both clients opens a session

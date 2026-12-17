@@ -239,7 +239,10 @@ class MaintenanceResource:
         """Restore a backup of the clock, which overwrites what the backup holds.
 
         By the upstream description, a backup is the ZIP file that the web UI of
-        the clock makes. The library makes none, and sends the file as it is.
+        the clock makes. The clock has no route that makes a backup, so the library
+        makes no such file and sends the file as it is. A ``Backup`` of this
+        library is another format: this method does not take it and the clock
+        refuses it, and ``restore_backup`` does not take the file of the web UI.
         ``backup`` is a path (``str`` or ``os.PathLike``) or the data itself as
         ``bytes``, ``bytearray`` or ``memoryview``. A ``str`` is always a path,
         never the content. A path is sent under the name of its file, and bytes
@@ -678,7 +681,10 @@ class AsyncMaintenanceResource:
         """Restore a backup of the clock, which overwrites what the backup holds.
 
         By the upstream description, a backup is the ZIP file that the web UI of
-        the clock makes. The library makes none, and sends the file as it is.
+        the clock makes. The clock has no route that makes a backup, so the library
+        makes no such file and sends the file as it is. A ``Backup`` of this
+        library is another format: this method does not take it and the clock
+        refuses it, and ``restore_backup`` does not take the file of the web UI.
         ``backup`` is a path (``str`` or ``os.PathLike``) or the data itself as
         ``bytes``, ``bytearray`` or ``memoryview``. A ``str`` is always a path,
         never the content. A path is sent under the name of its file, and bytes

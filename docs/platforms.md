@@ -55,6 +55,61 @@ hardware transport does not carry them. The package sends them only through
 `GamepadSender` and `AsyncGamepadSender`, to the one resolved address of the host
 that the sender was given, and no hardware test imports either of them.
 
+## Library backup
+
+`maintenance.create_backup` and `maintenance.restore_backup` use only routes that
+the library has had before (see the [README](../README.md#library-backup-experimental)),
+so the table above has no row for them. The library checks the platform for two
+parts only: the system configuration is restored only to a clock with the platform
+id of the backup, and the radio stations are skipped where the platform has none.
+The rest is decided by what the clock answers. Which kind a platform gives:
+
+| Kind | esp32 | esp32s3 | tc002 | linux | Decided by |
+| --- | --- | --- | --- | --- | --- |
+| `settings` | yes | yes | yes | yes | the clock |
+| `system` | yes | yes | yes | yes | the platform id of the backup must be the clock's |
+| `app_order` | yes | yes | yes | yes | the file `/apploop.json`, which a clock has only after an order was saved |
+| `radio_stations` | refused | yes | yes | yes | platform, `UnsupportedFeatureError` is a skipped kind |
+| `icons`, `melodies`, `palettes` | yes | yes | yes | yes | the clock; 404, 409 or 503 is a skipped kind |
+| `icon_origins` | yes | yes | yes | yes | the clock |
+| `mp3` | upstream | upstream | upstream | yes | the answer of the clock; 404, 409 or 503 is a skipped kind |
+| `scripts` | upstream | upstream | upstream | yes | the answer of the clock; 409 `scriptsOnHost` or 503 is a skipped kind |
+
+"yes" means that the library does not refuse the platform, and "upstream" that the
+support for it comes from the upstream description only. Nothing in this section
+was seen on a TC001 or a TC002.
+
+Seen on `awtrix-linux` (see the release in the section below), in containers of
+their own, with the probes and with `tests/integration/test_backup.py`:
+
+- A backup of the settings, the system configuration, the order of the apps, the
+  radio stations, icons, a palette, an MP3 file and a script, restored after
+  changes and into a second new container, read back equal. A script was restored
+  with its source, its settings, its data and its sounds. Its counter of starts
+  was 3 after the install and the writes of the settings and the data, so each
+  of these restarted it. Whether the upload of a sound restarts it was not seen.
+- `/apploop.json` was answered with 404 until the first order or switch was saved.
+  Radio stations kept their addresses, which can hold a token.
+- The capabilities reported the MP3 flag (`audio.mp3`) as false, and an MP3 file was all the
+  same uploaded, listed and downloaded back equal. An upload of 8 MiB was
+  answered with 413. A restore therefore asks the clock and does not rely on the
+  capability flag of MP3 files.
+- The settings and the system configuration converted into the form that the
+  clock takes back, with no difference after a write in a second container. With
+  the secrets asked for, the secrets were equal there.
+- A script without a successful compile was stored and readable, and its entry in
+  the list of the apps had an `error`.
+- A backup of the library sent to `/api/v1/restore` was refused with
+  `BadRequestError` (the integration test passed), and a probe showed the
+  message that it is not a backup of the clock. Nothing changed.
+
+Not seen on `awtrix-linux`, so only tested with a made-up clock: a script host
+(409 `scriptsOnHost` or 503 for scripts), a platform that differs from the backup,
+a connection lost in the middle of a restore, more stations than the clock takes,
+the flags `login_changed`, `wifi_changed` and `restart_needed`, and a restore of the
+system configuration through `restore_backup`. `awtrix-linux` still answered the
+routes of scripts with a script host set and with scripting off.
+
 ## awtrix-linux
 
 `awtrix-linux` is the firmware as a Linux program. It was observed on 1 December

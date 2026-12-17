@@ -85,8 +85,9 @@ upstream description a report that was sent cannot be taken back. No
 confirmation is asked for.
 
 Not implemented, deferred on purpose: the actions of the script host
-(`POST /api/v1/scripthost/act`), a command-line tool, the creation of a backup and
-the push again of the apps that were pushed.
+(`POST /api/v1/scripthost/act`), a command-line tool, the creation of the ZIP file
+of the web UI, and the push again of the apps that were pushed. A backup of the
+library's own kind is described in the section Library backup (experimental).
 
 The rest of the API of the firmware is not covered, for example the features that
 are specific to a platform. By the rules of semantic versioning, the interface can
@@ -2648,7 +2649,10 @@ clock.maintenance.factory_reset(confirm=True)
 
 `maintenance.restore(backup, confirm=True)` restores a backup of the clock and
 returns a `RestoreResult`. By the upstream description, a backup is the ZIP file
-that the web UI of the clock makes, and the library makes none. `backup` is a path
+that the web UI of the clock makes. The clock has no route that makes a backup, so
+the library cannot make that file; its own backup is another format (see the
+section Library backup (experimental)), and each of the two restores
+refuses the file of the other. `backup` is a path
 (`str` or `os.PathLike`) or the data as `bytes`, `bytearray` or `memoryview`; a
 `str` is always a path, never the content. A path is sent under the name of its
 file, and bytes under `backup.zip`. The file is read completely into memory, and the
@@ -2705,6 +2709,154 @@ file counted as applied, but `awtrix-linux` shows no network name, so nothing is
 known there about the Wi-Fi details taking effect. The tests and the probes used
 generated backups only. Nothing was seen on a hardware clock, and the hardware
 transport refuses every request to `/api/v1/restore`.
+
+### Library backup (experimental)
+
+The clock has no route that makes a backup, so the library reads the clock
+piece by piece into a `Backup` of its own, and puts it back the same way. This
+is not the ZIP file of the web UI: `maintenance.restore` refuses a `Backup`
+(`BadRequestError`), and `Backup.from_bytes` refuses the ZIP file of the web
+UI. The format is a ZIP file whose first entry is `manifest.json` (`format` and
+`formatVersion` 1, the time, the version of the library, the platform id and
+the firmware version of the clock, whether it `contains_secrets`, the skipped
+kinds, the warnings, and a size and a SHA-256 for every entry). It holds no
+address or name of the clock it was read from, but it does hold addresses that
+the clock itself keeps, such as those of radio stations, of the system
+configuration and of an MQTT broker. The reader is bounded (at most 4096
+entries, 16 MiB for an entry, 64 MiB all together), refuses links, encrypted
+entries and names that are not on its list, and shows nothing of an archive
+that it refuses in the message of the error.
+
+```python
+backup = clock.maintenance.create_backup()
+backup.save("clock.backup")
+print(backup.describe().counts)
+
+result = clock.maintenance.restore_backup("clock.backup", dry_run=True)
+result = clock.maintenance.restore_backup(
+    "clock.backup", confirm=True, kinds=["settings", "icons"]
+)
+```
+
+`maintenance.create_backup(include_secrets=False, kinds=None)` returns a
+`Backup`. `kinds` is a collection of `"settings"`, `"system"`, `"app_order"`,
+`"radio_stations"`, `"icons"`, `"icon_origins"`, `"melodies"`, `"palettes"`,
+`"mp3"` and `"scripts"`, and `None` means all of them. A kind that is left out
+as a whole is a `BackupSkipped` with a reason code: `unsupported` (the clock has
+no such feature), `unavailable` (scripts on a script host), `unreadable` (data
+that the library cannot hold), `not_requested` (the system configuration
+without `system=True`), `not_in_backup` (the backup holds none of the kind) or
+`platform_mismatch` (the system configuration of another platform). An entry
+that was left out is counted in a `BackupWarning` with a code and a number,
+such as `name_not_portable`, `too_large`, `file_vanished`, `script_unreadable`,
+`script_error` and `stations_over_limit`. Neither names an entry.
+
+What a backup holds: the settings as the clock takes them back, the system
+configuration, the order of the apps and those switched off, the radio
+stations, the files of the four folders (icons, melodies, palettes, MP3
+files), the links of the icons to the hub, and for every script its source, its
+settings, its data and its sounds. A script that is stored with an error is
+backed up as it is. What it never holds: the apps pushed with `apps.push`, the
+API keys of scripts, the sign-ins of scripts, the CA of the MQTT broker, the
+voice assistant token and pack, the pairings of gamepads, the values that
+scripts share, and the consent of the activation. No request goes to
+`/api/v1/secrets` or `/api/v1/oauth`.
+
+`Backup` has `to_bytes()`, `Backup.from_bytes(data)`,
+`save(path, overwrite=False)`, `Backup.load(path)` and `describe()`, and the
+read-only `created_at`, `library_version`, `platform`, `firmware_version`,
+`contains_secrets`, `skipped` and `warnings`. `describe()` returns a
+`BackupDescription` with the counts by kind and the size, and shows no name and
+no content. A `Backup` is no pydantic model and cannot be pickled or copied.
+Its `repr` shows the platform, the number of entries and `contains_secrets`,
+and no name or content. `save` writes a file that only its owner can read (mode
+0600), through a temporary file in the same folder, and refuses an existing
+file unless `overwrite=True` and a link in place of the file. `load` reads a
+regular file only. The write is atomic where the operating system makes a
+rename atomic. Windows ignores the mode bits, so a file saved there is
+protected by the rights of its folder only.
+
+**The whole file is sensitive.** `contains_secrets` says only that the four
+secrets of the system configuration are in it (the Wi-Fi password, the MQTT
+password, the login password and the key of the script host), which
+`include_secrets=True` asks the clock for and writes in plain text. Without
+that option they are not asked for and are dropped even if the clock sends
+them. Other entries can hold credentials all the same, whatever the option: the
+source and the data of a script (a script can keep a token in its data), the
+addresses of radio stations (which can hold a token), the names of networks in
+the settings and the host of a broker. The file is not encrypted, and the
+library does not encrypt it. It is to be kept, copied and deleted like a
+password file.
+
+`maintenance.restore_backup(backup, confirm=False, kinds=None, system=False,
+dry_run=False)` takes a `Backup`, a path or the bytes, and returns a
+`BackupRestoreResult`. Nothing is sent, and no file is read, unless `confirm`
+is `True` itself (`ConfirmationRequiredError` otherwise); a dry run needs none,
+sends no request at all, and says by kind what would be sent. The whole backup
+is checked before the first request, and `BackupFormatError` is raised for an
+entry that cannot be sent. A restore is a merge and never deletes anything
+that the backup could name:
+
+- Files, links of icons and scripts are written. A script is installed only if
+  its source differs, and its settings, data and sounds are written only where
+  they differ, so a script can restart on the clock up to three times after its
+  install. A script that cannot be installed gets none of its other parts.
+- The settings are sent as one change.
+- The apps switched off are those of the clock and those of the backup
+  together, so an app that the backup does not name stays as it is on the clock;
+  the order is that of the backup. The exception is an app that is switched off
+  on the clock under a name that the library cannot send again (a control
+  character in it). The clock takes the whole list of the apps that are off, so
+  such an app is left out of the list, is switched on again, and is counted as
+  the warning `name_not_portable`.
+- The stations of the clock all stay. A station of the clock with a name that is
+  in the backup takes the address of the backup, the other stations of the
+  backup are added as far as the clock has room (32), and those that do not fit
+  are left out and counted as the warning `stations_over_limit`. The exception
+  is a station of the clock whose name or address holds a control character:
+  the clock takes the whole list too, so such a station is lost with the
+  replacement and is counted as the warning `name_not_portable`.
+- The system configuration is sent only with `system=True`, last, and only to a
+  clock whose platform id is that of the backup (else it is skipped with
+  `platform_mismatch`). The result then has `restart_needed=True`, and
+  `login_changed` and `wifi_changed` say that the login, the Wi-Fi or the
+  address may have changed, so the client may no longer reach the clock. The
+  library never restarts the clock.
+- A clock without a radio skips the stations, a clock that answers 404, 409 or
+  503 to MP3 files skips them, and scripts that run on a script host are skipped
+  as `unavailable`. The capability flags are not used for this, as
+  `awtrix-linux` 1.3.0 reported no MP3 in its capabilities and still took,
+  listed and returned an MP3 file.
+
+A restore is not atomic and has no way back. An entry that the clock refuses is
+recorded and the restore goes on; at the end `BackupRestoreError` is raised
+with the `BackupRestoreResult` in `result`. A lost connection, a timeout or a
+refused login stops the restore: if it happens before the first write was
+answered the error is raised as it is, and after it as `BackupRestoreError`
+with `result.aborted` true and the error as `__cause__`. What was applied stays
+applied. A `BackupFailure` has the `kind`, a reason (`rejected`,
+`invalid_response`, `invalid` or `too_large`), the `status` and the `name` of
+the entry. The name is a field, so a dump or a pickle of the result or of the
+error holds it, while `repr`, `str`, the messages and the log do not. The
+library records no value in a message or a log.
+
+Seen on `awtrix-linux` in containers of their own: a backup of a clock
+with settings, an icon, a palette, an MP3 file, radio stations, an order of the
+apps and a script was restored after the clock had been changed, and also into
+a second new container, and what was read back was equal. Files came back byte
+for byte, a script source verbatim (CRLF, no final newline and characters
+outside the first plane), the settings and the system configuration without a
+difference, and with the secrets asked for the system configuration was equal
+in the second container. The default backup held no secret. The file of the web
+UI is refused by `from_bytes`, and a library backup was refused by
+`maintenance.restore` with `BadRequestError`, which changed nothing. Not seen
+on `awtrix-linux`, so only tested with a made-up clock: scripts on a host (409
+or 503), a platform that differs, a connection lost in the middle of a
+restore, stations over the limit, the flags of the login and the Wi-Fi, and a
+restore of the system configuration by `restore_backup`. Nothing was seen on a
+hardware clock: the hardware transport stops `create_backup` at its first
+refused read and `restore_backup` at its first write, and no hardware test
+makes or restores one.
 
 ### Firmware upload
 
