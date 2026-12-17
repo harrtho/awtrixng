@@ -200,16 +200,26 @@ def free_port() -> int:
         return int(probe.getsockname()[1])
 
 
+def free_udp_port() -> int:
+    """Return a UDP port of the loopback address that nothing uses now."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
 class FixedPortContainer(Container):
     """A container whose program stays on one host port, also after a restart.
 
     A container with a random host port can get another one when Docker starts
     it again, which a client that waits for the restart cannot follow.
+    ``udp_port`` is the port of the loopback address to which the UDP port 4214
+    of the program is published, if it is.
     """
 
-    def __init__(self, name: str, port: int) -> None:
+    def __init__(self, name: str, port: int, udp_port: int | None = None) -> None:
         super().__init__(name)
         self.port = port
+        self.udp_port = udp_port
 
     def url(self, end: float) -> str | None:
         """Return the address of the program, which never changes."""
@@ -217,20 +227,26 @@ class FixedPortContainer(Container):
 
 
 @contextmanager
-def start_container_on_fixed_port(prefix: str) -> Iterator[FixedPortContainer]:
+def start_container_on_fixed_port(
+    prefix: str, *, udp: bool = False
+) -> Iterator[FixedPortContainer]:
     """Start a container like ``start_container`` does, on a port that is fixed.
 
     The port is a free one of the loopback address that is picked first. It stays
     the one of the container for as long as it exists. If another program takes
     the port in between, Docker refuses to start the container, and a new port is
-    picked, up to five times.
+    picked, up to five times. With ``udp`` the UDP port 4214 of the program is
+    published as well, to a free UDP port of the loopback address and to nothing
+    else, which the container tells as ``udp_port``.
     """
     image = image_or_skip()
     name = f"{prefix}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     attempts = 5
     while True:
         port = free_port()
-        container = FixedPortContainer(name, port)
+        udp_port = free_udp_port() if udp else None
+        container = FixedPortContainer(name, port, udp_port)
+        published = ["--publish", f"127.0.0.1:{udp_port}:4214/udp"] if udp_port else []
         try:
             docker(
                 "run",
@@ -243,6 +259,7 @@ def start_container_on_fixed_port(prefix: str) -> Iterator[FixedPortContainer]:
                 name,
                 "--publish",
                 f"127.0.0.1:{port}:8080",
+                *published,
                 image,
             )
             break
