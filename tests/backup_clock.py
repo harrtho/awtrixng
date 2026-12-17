@@ -4,7 +4,9 @@ It answers by method and path, keeps every request, and holds a few things that 
 backup reads, so that a test sets only what it needs. It is only for the tests.
 """
 
+import hashlib
 import json
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -101,6 +103,10 @@ class BackupClock:
     def _stored(self, request: httpx.Request, key: str) -> httpx.Response:
         """Answer from the files and links that the clock holds, or with 404."""
         path = request.url.path
+        if request.method != "GET":
+            written = self._written(request, path)
+            if written is not None:
+                return written
         if request.method == "GET" and path == "/api/v1/files":
             folder = request.url.params["dir"]
             files = self.folders.get(folder.lstrip("/"), {})
@@ -170,7 +176,11 @@ class BackupClock:
                 )
             if parts[2:] == ["sounds"]:
                 files = [
-                    {"name": name, "size": len(data), "sha256": "0" * 64}
+                    {
+                        "name": name,
+                        "size": len(data),
+                        "sha256": hashlib.sha256(data).hexdigest(),
+                    }
                     for name, data in script.sounds.items()
                 ]
                 return reply(
@@ -189,6 +199,46 @@ class BackupClock:
             )
         return None
 
+    def _written(self, request: httpx.Request, path: str) -> httpx.Response | None:
+        """Take a write of a file, a link or a script, or return ``None``."""
+        if request.method == "POST" and path == "/api/v1/files":
+            name, data = _upload_of(request)
+            folder = request.url.params["dir"].lstrip("/")
+            self.folders.setdefault(folder, {})[name] = data
+            return reply(200, {"ok": True})
+        if request.method == "PUT" and path == "/api/v1/icons/origins":
+            link = json.loads(request.content)
+            self.origins = [o for o in self.origins if o["name"] != link["name"]]
+            self.origins.append(link)
+            return reply(200, {"ok": True})
+        parts = path.removeprefix("/api/v1/apps/").split("/")
+        if not path.startswith("/api/v1/apps/"):
+            return None
+        if request.method == "PUT" and parts[0] == "script" and len(parts) == 2:
+            script = self.scripts.setdefault(parts[1], Script())
+            script.source = request.content.decode()
+            return reply(200, {"ok": True, "name": parts[1], "error": script.error})
+        if (
+            request.method == "POST"
+            and parts[0] == "script"
+            and parts[2:] == ["sounds"]
+        ):
+            name, data = _upload_of(request)
+            self.scripts.setdefault(parts[1], Script()).sounds[name] = data
+            return reply(200, {"ok": True})
+        if request.method == "PATCH" and len(parts) == 2 and parts[0] in self.scripts:
+            script = self.scripts[parts[0]]
+            changes = json.loads(request.content)
+            if parts[1] == "data":
+                script.data.update(changes)
+            else:
+                script.config = [
+                    {**f, "value": changes.get(f["key"], f["value"])}
+                    for f in script.config
+                ]
+            return reply(200, {"ok": True, "name": parts[0], "error": script.error})
+        return None
+
     @property
     def keys(self) -> list[str]:
         """Return the method and path of every request, in order."""
@@ -201,3 +251,13 @@ class BackupClock:
             for request in self.requests
             if key_of(request) == key
         ]
+
+
+def _upload_of(request: httpx.Request) -> tuple[str, bytes]:
+    """Return the file name and the content of the one file of a multipart body."""
+    body = request.content
+    head, _, rest = body.partition(b"\r\n\r\n")
+    name = re.search(rb'filename="([^"]*)"', head)
+    assert name is not None
+    boundary = head.split(b"\r\n", 1)[0]
+    return name.group(1).decode(), rest.rsplit(b"\r\n" + boundary, 1)[0]
