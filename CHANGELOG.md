@@ -63,6 +63,12 @@ All notable changes to this package are listed here. The format follows
   characters, an empty label or a lone surrogate, raises `GamepadSendError` as
   well, without the host. A `host` or `port` of another type raises
   `ValueError`.
+- `AsyncGamepadSender` does the same from asynchronous code, and blocks nothing:
+  `open()` (which `async with` calls) resolves the host with `loop.getaddrinfo`
+  and opens a non-blocking socket, and `send`, `release` and `close` are
+  coroutines. A task that is cancelled before `send` runs sends nothing and uses
+  no sequence, and a datagram that a full buffer of the system cannot take is
+  dropped like a lost one, without an error.
 
 ## [0.6.0] - 2026-12-17
 

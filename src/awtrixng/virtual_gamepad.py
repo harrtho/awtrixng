@@ -17,10 +17,11 @@ exception.
 
 The token is a secret. It is the only authentication of the datagrams, and by
 the upstream description it travels in clear. Nothing here shows it in an error,
-in ``repr`` or in a pickle. ``GamepadSender`` sends the datagrams to one host over
-IPv4 and nowhere else.
+in ``repr`` or in a pickle. ``GamepadSender`` and ``AsyncGamepadSender`` send the
+datagrams to one host over IPv4 and nowhere else.
 """
 
+import asyncio
 import ipaddress
 import re
 import socket
@@ -412,3 +413,155 @@ class GamepadSender:
 
     def __reduce__(self) -> NoReturn:
         raise TypeError("a GamepadSender cannot be pickled or copied")
+
+
+class AsyncGamepadSender:
+    """Sends the controls of a virtual gamepad from asynchronous code.
+
+    EXPERIMENTAL: the datagram follows the upstream description, and may still
+    change.
+
+    It does what ``GamepadSender`` does, with the same rules for the host, the
+    address, the sequence and the token, but nothing blocks the event loop: the
+    host is resolved with ``loop.getaddrinfo`` when the sender is opened, and the
+    datagrams go through a non-blocking UDP socket with ``sendto``. ``open()``
+    does both, and ``async with`` calls it. The arguments are checked when the
+    sender is made, and nothing is resolved or opened before ``open()``.
+
+    ``send`` has no point at which it waits, so a task that is cancelled before
+    it runs sends nothing and uses no sequence. A datagram that the system cannot
+    take at once because its buffer is full (``BlockingIOError``) is dropped like a
+    datagram that is lost on the way: the number is used and returned, and no
+    error is raised. The sender is meant for one event loop and is not safe to
+    share between threads.
+
+    The token travels in clear. ``repr`` shows neither it nor the host, and the
+    sender cannot be pickled or copied.
+    """
+
+    __slots__ = (
+        "_address",
+        "_closed",
+        "_host",
+        "_key",
+        "_port",
+        "_sequence",
+        "_socket",
+    )
+
+    def __init__(self, host: str, port: int, token: str | SecretStr | bytes) -> None:
+        self._host: str | None = _check_host(host)
+        self._port = _check_port(port)
+        self._key = _token_bytes(token)
+        self._sequence = 0
+        self._socket: socket.socket | None = None
+        self._address: tuple[str, int] | None = None
+        self._closed = False
+
+    async def open(self) -> Self:
+        """Resolve the host and open the socket. Calling it again does nothing.
+
+        ``GamepadSendError`` is raised if the sender was closed, if the host
+        cannot be resolved to the address of one host over IPv4, or if the socket
+        cannot be opened; the socket is opened only after the address was
+        accepted.
+        """
+        if self._closed:
+            raise _failed("the sender is closed")
+        if self._socket is not None:
+            return self
+        assert self._host is not None
+        failure: GamepadSendError | None = None
+        try:
+            infos = await asyncio.get_running_loop().getaddrinfo(
+                self._host, self._port, family=socket.AF_INET, type=socket.SOCK_DGRAM
+            )
+        except (OSError, ValueError) as error:
+            # A host that no codec takes (too long a label, an empty label, a
+            # lone surrogate) raises UnicodeError, a ValueError whose text can
+            # quote it.
+            failure = _failed("the host cannot be resolved", error)
+        if failure is not None:
+            raise failure
+        address = _first_address(infos)
+        try:
+            udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            udp.setblocking(False)
+        except OSError as error:
+            failure = _failed("a socket cannot be opened", error)
+        if failure is not None:
+            raise failure
+        if self._closed:
+            # Closed while the host was resolved.
+            udp.close()
+            raise _failed("the sender is closed")
+        if self._socket is not None:
+            # Opened by another task while the host was resolved.
+            udp.close()
+            return self
+        self._address = (address, self._port)
+        self._host = None
+        self._socket = udp
+        return self
+
+    async def send(self, controls: GamepadControls) -> int:
+        """Send the controls and return the sequence of the datagram.
+
+        ``GamepadSendError`` is raised for a sender that is not open or is closed,
+        for a sequence that is used up and for a datagram that the system refuses;
+        the datagram of a refusal is not counted. A datagram that is dropped
+        because the buffer is full, or that is lost on its way, is not noticed.
+        """
+        if self._socket is None or self._address is None:
+            raise _failed("the sender is closed" if self._closed else "not open")
+        if self._sequence >= _SEQUENCE_LIMIT:
+            raise _failed("the sequence is used up")
+        sequence = self._sequence + 1
+        datagram = encode_controls(self._key, sequence, controls)
+        failure: GamepadSendError | None = None
+        try:
+            self._socket.sendto(datagram, self._address)
+        except BlockingIOError:
+            # The buffer is full: the datagram is dropped, as UDP may drop it.
+            pass
+        except OSError as error:
+            failure = _failed("the datagram cannot be sent", error)
+        if failure is not None:
+            raise failure
+        self._sequence = sequence
+        return sequence
+
+    async def release(self) -> int:
+        """Send the controls with every button released and return the sequence."""
+        return await self.send(GamepadControls.released())
+
+    async def close(self) -> None:
+        """Close the socket. Calling it again does nothing."""
+        self._closed = True
+        udp, self._socket = self._socket, None
+        self._host = None
+        if udp is not None:
+            udp.close()
+
+    async def __aenter__(self) -> Self:
+        return await self.open()
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        await self.close()
+
+    def __repr__(self) -> str:
+        if self._closed:
+            state = "closed"
+        elif self._socket is None:
+            state = "not open"
+        else:
+            state = "open"
+        return f"<AsyncGamepadSender {state}>"
+
+    def __reduce__(self) -> NoReturn:
+        raise TypeError("an AsyncGamepadSender cannot be pickled or copied")

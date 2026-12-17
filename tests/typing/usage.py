@@ -19,6 +19,7 @@ from awtrixng import (
     AppInfo,
     AppName,
     AsyncAwtrixClient,
+    AsyncGamepadSender,
     AudioGroupState,
     AudioState,
     AwtrixClient,
@@ -1504,6 +1505,28 @@ def send_the_controls_of_a_virtual_gamepad(session: GamepadRemoteSession) -> int
         return 0
     finally:
         plain.close()
+
+
+async def send_the_controls_from_async_code(session: GamepadRemoteSession) -> int:
+    async with AsyncGamepadSender("clock.invalid", session.port, session.token) as s:
+        assert_type(s, AsyncGamepadSender)
+        assert_type(await s.send(GamepadControls(dpad=1)), int)
+        assert_type(await s.release(), int)
+    plain = AsyncGamepadSender("127.0.0.1", 4214, bytes(16))
+    assert_type(await plain.open(), AsyncGamepadSender)
+    try:
+        return await plain.send(GamepadControls())
+    except GamepadSendError:
+        return 0
+    finally:
+        await plain.close()
+
+
+async def send_the_controls_from_async_code_with_wrong_types() -> None:
+    AsyncGamepadSender("127.0.0.1", "4214", bytes(16))  # type: ignore[arg-type]
+    sender = AsyncGamepadSender("127.0.0.1", 4214, bytes(16))
+    sender.send(GamepadControls())  # type: ignore[unused-coroutine]
+    await sender.send(None)  # type: ignore[arg-type]
 
 
 def send_the_controls_with_the_wrong_types() -> None:

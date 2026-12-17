@@ -193,6 +193,7 @@ from awtrixng.models.text import (
 from awtrixng.models.types import DurationValue
 from awtrixng.models.voice import VoiceConfig, VoiceState, VoiceUpdate
 from awtrixng.virtual_gamepad import (
+    AsyncGamepadSender,
     GamepadButton,
     GamepadControls,
     GamepadSender,
@@ -219,6 +220,7 @@ __all__ = [
     "AsyncDisplayResource",
     "AsyncFilesResource",
     "AsyncGamepadResource",
+    "AsyncGamepadSender",
     "AsyncIconsResource",
     "AsyncIndicatorsResource",
     "AsyncMaintenanceResource",
