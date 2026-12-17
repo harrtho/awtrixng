@@ -12,7 +12,7 @@ from urllib.parse import parse_qsl
 
 import httpx
 
-from tests.answers import LINUX_CAPABILITIES, SETTINGS_LINUX
+from tests.answers import LINUX_CAPABILITIES, SETTINGS_LINUX, SYSTEM_LINUX
 
 Reply = httpx.Response | Callable[[httpx.Request], httpx.Response]
 
@@ -74,6 +74,16 @@ class BackupClock:
         self.scripts: dict[str, Script] = {}
         # The file of the order of the apps, if the clock has one, and the stations.
         self.apploop: bytes | None = None
+        # The system configuration, and the secrets that come with ``secrets=1``
+        # or, if ``leak_secrets`` is true, with every read.
+        self.system: dict[str, Any] = dict(SYSTEM_LINUX)
+        self.system_secrets: dict[str, str] = {
+            "wifiPass": "wifi-pass-1",
+            "mqttPass": "mqtt-pass-1",
+            "authPass": "auth-pass-1",
+            "scriptHostKey": "a" * 64,
+        }
+        self.leak_secrets = False
         self.stations: list[dict[str, str]] = []
 
     def set(self, key: str, answer: Reply) -> None:
@@ -102,6 +112,9 @@ class BackupClock:
             )
         if request.method == "GET" and path == "/api/v1/icons/origins":
             return reply(200, {"icons": self.origins})
+        if request.method == "GET" and path == "/api/v1/system":
+            asked = "secrets" in request.url.params or self.leak_secrets
+            return reply(200, {**self.system, **(self.system_secrets if asked else {})})
         if request.method == "GET" and path == "/apploop.json" and self.apploop:
             return reply(200, self.apploop)
         if request.method == "GET" and path == "/api/v1/audio/stations":

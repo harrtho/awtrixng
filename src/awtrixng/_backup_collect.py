@@ -6,7 +6,9 @@ from collections.abc import Collection, Iterator
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _library_version
-from typing import Any
+from typing import Any, Final
+
+from pydantic import SecretStr
 
 from awtrixng._backup_format import (
     MAX_ENTRIES,
@@ -38,6 +40,7 @@ from awtrixng._requests.scripts import (
     list_script_sounds,
 )
 from awtrixng._requests.settings import get_settings, update_settings
+from awtrixng._requests.system import get_system, update_system
 from awtrixng.backup import Backup
 from awtrixng.exceptions import (
     ConflictError,
@@ -48,6 +51,7 @@ from awtrixng.exceptions import (
 )
 from awtrixng.models.backup import BackupKind, BackupSkipped, BackupWarning
 from awtrixng.models.capabilities import Capabilities
+from awtrixng.models.system import SystemConfig, SystemUpdate
 
 # The order in which the kinds are read and written.
 _ORDER: tuple[BackupKind, ...] = (
@@ -85,6 +89,7 @@ class _Collection:
         self.capabilities = capabilities
         self.files: dict[str, bytes] = {}
         self.total = 0
+        self.contains_secrets = False
         self.skipped: list[BackupSkipped] = []
         self._warnings: Counter[tuple[BackupKind, str]] = Counter()
 
@@ -157,6 +162,76 @@ def _collect_settings(found: _Collection) -> Plan[None]:
 
 # What a clock answers for a route that it does not have or cannot serve now.
 _UNAVAILABLE = (NotFoundError, UnavailableError, ConflictError, UnsupportedFeatureError)
+
+
+# The fields of the system configuration that hold a secret.
+_SECRETS: Final = ("wifi_pass", "mqtt_pass", "auth_pass", "script_host_key")
+
+
+def _system_update(
+    config: SystemConfig, include_secrets: bool
+) -> tuple[SystemUpdate | None, int]:
+    """Return the update that sets what the clock sent, and the fields left out.
+
+    A field is left out if it is ``None``, if it is a secret and ``include_secrets``
+    is false (whatever the clock sent), if it is an empty secret, which the clock
+    ignores, if it is an empty ``wifi_ssid``, which the clock refuses, if it is a
+    ``script_host_key`` without a ``script_host``, which the clock ignores, or if
+    ``SystemUpdate`` refuses its value. The number of fields that were left out
+    because of their value is the second result, and nothing about them is kept.
+    The update is ``None`` if nothing is left.
+    """
+    values: dict[str, object] = {}
+    for name in config.model_fields_set:
+        if name not in SystemUpdate.model_fields:
+            continue
+        value = getattr(config, name)
+        if value is None:
+            continue
+        if name in _SECRETS and (
+            not include_secrets
+            or not isinstance(value, SecretStr)
+            or not value.get_secret_value()
+        ):
+            continue
+        if name == "wifi_ssid" and not value:
+            continue
+        if name == "script_host_key" and not config.script_host:
+            continue
+        values[name] = value
+    refused = 0
+    accepted: dict[str, object] = {}
+    for name, value in values.items():
+        try:
+            SystemUpdate.model_validate({name: value}, by_name=True)
+        except ValueError:
+            refused += 1
+        else:
+            accepted[name] = value
+    if not accepted:
+        return None, refused
+    return SystemUpdate.model_validate(accepted, by_name=True), refused
+
+
+def _collect_system(found: _Collection) -> Plan[None]:
+    """Read the configuration of the system, with the secrets only if they are asked for."""
+    config = yield get_system(include_secrets=found.include_secrets)
+    update, refused = _system_update(config, found.include_secrets)
+    for _ in range(refused):
+        found.warn("system", "value_not_portable")
+    body: object | None = None
+    if update is not None:
+        try:
+            body = update_system(update).json_body
+        except ValueError:
+            pass
+    if body is None:
+        found.skip("system", "unreadable")
+        return
+    found.add("system", "system.json", encode_json(body))
+    found.contains_secrets = any(
+        isinstance(getattr(update, name, None), SecretStr) for name in _SECRETS
+    )
 
 
 def _collect_folder(found: _Collection, kind: BackupKind, folder: str) -> Plan[None]:
@@ -369,6 +444,7 @@ def _collect_radio_stations(found: _Collection) -> Plan[None]:
 
 
 _COLLECTORS = {
+    "system": _collect_system,
     "app_order": _collect_app_order,
     "radio_stations": _collect_radio_stations,
     "scripts": _collect_scripts,
@@ -409,7 +485,7 @@ def _create(include_secrets: bool, wanted: frozenset[str]) -> Plan[Backup]:
         library_version=_installed_version(),
         platform=platform,
         firmware_version=firmware,
-        contains_secrets=False,
+        contains_secrets=found.contains_secrets,
         skipped=found.skipped,
         warnings=found.warnings,
     )
