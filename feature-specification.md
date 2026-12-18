@@ -234,8 +234,8 @@ Rules for connections:
 | `AuthenticationError` | 401 |
 | `ForbiddenError` | 403 (`forbidden`, `forbiddenOrigin`) |
 | `NotFoundError` | 404 |
-| `ConflictError` | 409 (`nameTaken`, `scriptChanged`, `notNewer`, …) |
-| `PayloadTooLargeError` | 413, also raised locally before sending |
+| `ConflictError` | 409 (`nameTaken`, `scriptChanged`; E, S: `scriptsOnHost`; T: `notNewer`, `updateBusy`, `gamepadsFull`, `voiceUnavailable`, and `insufficientStorage` for an update that does not fit) |
+| `PayloadTooLargeError` | 413 (`payloadTooLarge`, also raised locally before sending; T: `insufficientMemory` from `POST /update`) |
 | `InvalidValueError` | 422 |
 | `InsufficientStorageError` | 507, subclass `NotPersistedError` for Q10 |
 | `UnavailableError` | 503, subclass `DeviceBusyError` for `serviceBusy` |
