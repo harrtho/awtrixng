@@ -63,7 +63,8 @@ The library reads it instead of hard-coding these values.
 ### 2.2 Transport
 
 - Plain HTTP at `http://<host>[:port]`. The port is 80 unless `webPort` was
-  changed (E, S).
+  changed (E, S; setup mode always uses 80). T always uses 80. L uses its
+  `--port` option (default 8080).
 - Optional HTTP Basic authentication, off by default. When on, it protects
   every route.
 - JSON bodies with `camelCase` keys. `PUT` and `PATCH` with any other
