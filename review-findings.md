@@ -43,6 +43,14 @@ These decisions were taken while the findings were fixed:
 - N-02: `icon_data_url` is included in the fix.
 - N-03: names are judged by `orig_filename`, a folder is a stored name that
   ends in `/`, and a test covers the Unicode Path Extra Field (0x7075).
+- N-05: the scope includes `_write_atomically` in `Backup.save`, beside
+  `Backup.load`.
+- T-02: the fix includes three more changes: the fake clock is kept off the
+  reply port, `DatagramReceiver` binds port 0 itself, and the free-port probes
+  use the wildcard address.
+- T-03: flow control in the test with batches of 8 and a window of 32; no
+  change of `SO_RCVBUF`, and `tests/discovery_fake.py` stays untouched.
+- Follow-up to T-03 (pacing of the fake clock): recorded only, no branch.
 
 The findings are addressed on these branches (not merged into `development`),
 each created from `a1f9357`:
