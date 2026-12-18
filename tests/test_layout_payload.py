@@ -194,6 +194,26 @@ def test_the_message_names_the_fields_in_order_and_not_their_values() -> None:
     assert "secret" not in str(caught.value)
 
 
+@pytest.mark.parametrize(
+    ("model", "allowed"),
+    [
+        (Payload, "duration_ms, repeat"),
+        (PushedApp, "duration_ms, repeat, lifetime_ms, lifetime_expiry"),
+        (Notification, "duration_ms, repeat, name, hold, stack, wakeup, sound"),
+    ],
+)
+def test_the_message_names_the_fields_that_may_stand_beside_a_layout(
+    model: type[Payload], allowed: str
+) -> None:
+    with pytest.raises(ValidationError) as caught:
+        model(layout=_layout(), text="secret-text")
+
+    message = caught.value.errors()[0]["msg"]
+    assert message.endswith(f"beside a layout except {allowed}")
+    assert "secret" not in message
+    assert "secret" not in str(caught.value)
+
+
 def test_assignments_and_copies_are_checked() -> None:
     app = PushedApp(layout=_layout())
 
