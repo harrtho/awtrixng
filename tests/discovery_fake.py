@@ -157,6 +157,36 @@ def record_sockets(monkeypatch: pytest.MonkeyPatch) -> list[socket.socket]:
     return made
 
 
+def _bind_other_than(reply_port: int, attempts: int = 10) -> socket.socket:
+    """Bind a UDP socket of the loopback address to a port other than ``reply_port``.
+
+    The system can hand out the reply port, which the discovery binds later. The
+    socket is bound again while that happens, and the test fails after the first
+    bind and ``attempts`` more.
+    """
+    taken: socket.socket | None = None
+    for _ in range(attempts + 1):
+        bound = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            bound.bind((LOOPBACK, 0))
+        except BaseException:
+            bound.close()
+            raise
+        finally:
+            # The old socket stays bound until the new one is, so that the
+            # system cannot hand out the same port again.
+            if taken is not None:
+                taken.close()
+        if bound.getsockname()[1] != reply_port:
+            return bound
+        taken = bound
+    if taken is not None:
+        taken.close()
+    raise AssertionError(
+        f"the fake clock got the reply port {reply_port} {attempts + 1} times"
+    )
+
+
 class FakeClock:
     """A clock that listens for the request and answers it.
 
@@ -178,8 +208,7 @@ class FakeClock:
         self.extras = extras or []
         self.extras_sent: list[bool] = []
         self.requests: list[bytes] = []
-        self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self._socket.bind((LOOPBACK, 0))
+        self._socket = _bind_other_than(reply_port)
         self._socket.settimeout(0.05)
         self.port: int = self._socket.getsockname()[1]
         self._stop = threading.Event()
