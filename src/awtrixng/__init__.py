@@ -43,7 +43,7 @@ from awtrixng._resources.speech import AsyncSpeechResource, SpeechResource
 from awtrixng._resources.system import AsyncSystemResource, SystemResource
 from awtrixng._resources.voice import AsyncVoiceResource, VoiceResource
 from awtrixng.aio import AsyncAwtrixClient
-from awtrixng.backup import Backup
+from awtrixng.backup import Backup, FirmwareExport
 from awtrixng.client import AwtrixClient
 from awtrixng.exceptions import (
     ApiError,
@@ -308,6 +308,7 @@ __all__ = [
     "DurationValue",
     "FileList",
     "FilesResource",
+    "FirmwareExport",
     "FirmwareUpdateError",
     "FirmwareUpdateResult",
     "FontMetrics",

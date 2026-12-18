@@ -5,11 +5,13 @@ import errno
 import os
 import stat
 import tempfile
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from datetime import UTC, datetime
 from itertools import islice
 from pathlib import Path
 from typing import Any, BinaryIO, NoReturn, TypeVar
+
+from pydantic import SecretStr
 
 from awtrixng._backup_format import (
     MAX_ARCHIVE_BYTES,
@@ -21,8 +23,14 @@ from awtrixng._backup_format import (
     read_archive,
     write_archive,
 )
+from awtrixng._backup_plan import check_kinds
 from awtrixng.exceptions import BackupError
-from awtrixng.models.backup import BackupDescription, BackupSkipped, BackupWarning
+from awtrixng.models.backup import (
+    BackupDescription,
+    BackupKind,
+    BackupSkipped,
+    BackupWarning,
+)
 
 _TEXT_MAX = 64
 _Note = TypeVar("_Note", BackupSkipped, BackupWarning)
@@ -147,6 +155,43 @@ def _write_atomically(target: Path, data: bytes, *, overwrite: bool) -> None:
         with contextlib.suppress(OSError):
             os.unlink(temporary)
     _sync_folder(target.parent)
+
+
+def _save(data: bytes, path: object, overwrite: object) -> None:
+    """Write ``data`` to the file ``path`` of its owner only, without showing the path.
+
+    A target that is a link raises ``BackupError``, and problems of the file
+    system raise the usual ``OSError`` subclass without the path.
+    """
+    target = _as_path(path)
+    if not isinstance(overwrite, bool):
+        raise ValueError("overwrite must be a bool")  # noqa: TRY004
+    failure: OSError | None = None
+    try:
+        if _is_link(target):
+            raise BackupError("the target of a backup file is a link")
+        _write_atomically(target, data, overwrite=overwrite)
+    except OSError as error:
+        failure = _nameless(error)
+    if failure is not None:
+        raise failure
+
+
+def _check_wifi_password(value: object) -> SecretStr | None:
+    """Return the password of the Wi-Fi as a ``SecretStr``, or raise ``ValueError``.
+
+    The message names the argument and never the value.
+    """
+    if value is None:
+        return None
+    text = value.get_secret_value() if isinstance(value, SecretStr) else value
+    if not isinstance(text, str):
+        raise ValueError(  # noqa: TRY004
+            f"wifi_password must be a str or a SecretStr, not {type(value).__name__}"
+        )
+    if not text:
+        raise ValueError("wifi_password must not be empty")
+    return SecretStr(text)
 
 
 def _sync_folder(folder: Path) -> None:
@@ -348,19 +393,7 @@ class Backup:
         ``tempfile.mkstemp`` creates, so a system without Unix rights keeps its
         own.
         """
-        target = _as_path(path)
-        if not isinstance(overwrite, bool):
-            raise ValueError("overwrite must be a bool")  # noqa: TRY004
-        data = self.to_bytes()
-        failure: OSError | None = None
-        try:
-            if _is_link(target):
-                raise BackupError("the target of a backup file is a link")
-            _write_atomically(target, data, overwrite=overwrite)
-        except OSError as error:
-            failure = _nameless(error)
-        if failure is not None:
-            raise failure
+        _save(self.to_bytes(), path, overwrite)
 
     @classmethod
     def load(cls, path: str | os.PathLike[str]) -> "Backup":
@@ -398,6 +431,63 @@ class Backup:
             raise BackupError("a backup file must be a regular file")
         return cls.from_bytes(data)
 
+    def to_firmware_zip(
+        self,
+        *,
+        kinds: Collection[BackupKind] | None = None,
+        system: bool = False,
+        wifi_password: SecretStr | str | None = None,
+    ) -> "FirmwareExport":
+        """Return the backup as the ZIP file that the clock restores itself.
+
+        The file has the layout of the backup that the web UI of a clock makes,
+        which ``maintenance.restore`` sends to ``POST /api/v1/restore``: stored
+        entries, ``manifest.json`` first, and the names of the clock, such as
+        ``config/settings.json`` and ``SCRIPTS/<script>.ax``. ``kinds`` limits
+        the file to some kinds, as for ``create_backup``. The system
+        configuration and the Wi-Fi are in it only with ``system=True``. The
+        Wi-Fi goes into ``config/wifi.json`` only with its password, which is
+        ``wifi_password`` if it is given and else the one of the backup; without
+        one it is left out with the warning ``wifi_without_password``, so that a
+        restored clock is not left without a network that it can join.
+
+        What the clock would skip, or what cannot be mapped, is left out and
+        counted in ``FirmwareExport.warnings``: the switch of a login that is
+        switched on without its password (``login_without_password``, the name
+        of the user is kept), a script host without its key
+        (``script_host_without_key``), a JSON entry over 64 KiB or links of
+        icons over 16 KiB or 64 links (``too_large``), a link of an icon with a
+        name that the clock cannot link or with the icon of an earlier link
+        (``name_not_portable``), a link with a hub, a slug or a checksum that
+        the clock refuses (``invalid_link``), a script without its source
+        (``script_without_source``) and a script with a key in both its
+        settings and its data (``store_key_conflict``, the setting is kept).
+        Nothing is sent to a clock and nothing is written.
+
+        ``ValueError`` is raised for ``kinds`` that is a ``str``, empty or holds
+        a value that is no kind, for a ``system`` that is no ``bool``, for a
+        ``wifi_password`` that is empty or neither a ``str`` nor a
+        ``SecretStr``, and for a ``wifi_password`` without ``system=True``. An
+        entry that cannot be sent raises
+        ``BackupFormatError`` with the reason ``"bad_content"``. No message
+        holds a name or a value.
+        """
+        wanted = check_kinds(kinds)
+        if not isinstance(system, bool):
+            raise ValueError("system must be a bool")  # noqa: TRY004
+        password = _check_wifi_password(wifi_password)
+        if password is not None and not system:
+            raise ValueError("wifi_password needs system=True")
+        # Imported here: the export checks the backup as a restore does, and the
+        # module of the restore imports this one.
+        from awtrixng._backup_firmware import export_firmware
+
+        return export_firmware(
+            self,
+            wanted if system else wanted - {"system"},
+            wifi_password=password,
+        )
+
     def __repr__(self) -> str:
         return (
             f"Backup(platform={self._meta.platform!r}, "
@@ -414,3 +504,92 @@ class Backup:
 
     def __reduce_ex__(self, protocol: Any) -> NoReturn:
         raise TypeError("a Backup cannot be pickled or copied: it can hold secrets")
+
+
+class FirmwareExport:
+    """A backup in the format that the clock restores, which ``to_firmware_zip`` returns.
+
+    ``data`` is the ZIP file, which ``maintenance.restore`` sends to the clock,
+    ``categories`` the categories of the web UI that it holds (such as
+    ``"settings"`` and ``"icons"``), and ``warnings`` what was left out, as
+    codes with counts. ``contains_secrets`` is true if the file holds the
+    password of the Wi-Fi or a password or key of the system configuration.
+    The four values cannot be changed.
+
+    **The data is sensitive** in the same way as the backup that it was made
+    from: scripts and radio stations can hold credentials whatever
+    ``contains_secrets`` says. ``repr`` shows no data, and an export cannot be
+    pickled or copied by ``copy``.
+    """
+
+    __slots__ = ("_categories", "_contains_secrets", "_data", "_warnings")
+
+    def __init__(
+        self,
+        *,
+        data: bytes,
+        categories: tuple[str, ...],
+        warnings: tuple[BackupWarning, ...],
+        contains_secrets: bool,
+    ) -> None:
+        self._data = data
+        self._categories = categories
+        self._warnings = warnings
+        self._contains_secrets = contains_secrets
+
+    @property
+    def data(self) -> bytes:
+        """The ZIP file, which holds secrets if ``contains_secrets`` is true."""
+        return self._data
+
+    @property
+    def categories(self) -> tuple[str, ...]:
+        """The categories of the web UI that the file holds, in its order."""
+        return self._categories
+
+    @property
+    def warnings(self) -> tuple[BackupWarning, ...]:
+        """What was left out, as codes with counts."""
+        return self._warnings
+
+    @property
+    def contains_secrets(self) -> bool:
+        """Whether the file holds a password of the Wi-Fi or of the system."""
+        return self._contains_secrets
+
+    def save(self, path: str | os.PathLike[str], *, overwrite: bool = False) -> None:
+        """Write the file to ``path``, which only its owner can read.
+
+        The file is written as ``Backup.save`` writes one: with the rights
+        ``0600``, beside its final place and then moved there. An existing file
+        raises ``FileExistsError`` unless ``overwrite`` is ``True``, and a target
+        that is a link raises ``BackupError``. ``ValueError`` is raised for a
+        ``path`` that is neither a ``str`` nor a path and for an ``overwrite``
+        that is no ``bool``. Problems of the file system raise the usual
+        ``OSError`` subclass, without the path in the message.
+        """
+        _save(self._data, path, overwrite)
+
+    def __repr__(self) -> str:
+        return (
+            f"FirmwareExport(categories={self._categories!r}, "
+            f"warnings={self._warnings!r}, "
+            f"contains_secrets={self._contains_secrets})"
+        )
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, FirmwareExport):
+            return NotImplemented
+        return (
+            self._data == other._data
+            and self._categories == other._categories
+            and self._warnings == other._warnings
+            and self._contains_secrets == other._contains_secrets
+        )
+
+    __hash__ = None  # type: ignore[assignment]
+
+    def __reduce_ex__(self, protocol: Any) -> NoReturn:
+        raise TypeError(
+            "a FirmwareExport cannot be pickled or copied: it can hold secrets"
+        )
