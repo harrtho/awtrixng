@@ -412,10 +412,12 @@ class Payload(RequestModel):
 
     ``layout`` is a ``Layout``, a picture that is put together from regions. It
     replaces everything else that a payload shows: with a layout set, no other
-    field can be set except ``duration_ms`` and ``repeat``, and the clock
-    refused any other one with 422, so it is refused here. A ``Layout`` counts
-    as content, as the text does. The rules of a layout are described at
-    ``Layout``.
+    field can be set except ``duration_ms`` and ``repeat``, the ``lifetime_ms``
+    and ``lifetime_expiry`` of a ``PushedApp`` and the ``name``, ``hold``,
+    ``stack``, ``wakeup`` and ``sound`` of a ``Notification``. The clock refused
+    any other one with 422, so it is refused here; a ``sound`` beside a layout
+    was not tried. A ``Layout`` counts as content, as the text does. The rules
+    of a layout are described at ``Layout``.
 
     A pushed app that was sent again without ``draw`` lost its drawing. The
     client refuses a request of more than 8192 bytes on an ESP32, and one of more

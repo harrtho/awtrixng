@@ -147,6 +147,14 @@ All notable changes to this package are listed here. The format follows
   hardware transport still refuses every request to `/api/v1/gamepad` and carries
   no datagram.
 
+### Fixed
+
+- The message of the `ValueError` for a field beside a `layout` named only
+  `duration_ms` and `repeat` as allowed. It names every field that may stand
+  beside a layout now: `lifetime_ms` and `lifetime_expiry` for a `PushedApp`,
+  and `name`, `hold`, `stack`, `wakeup` and `sound` for a `Notification`. The
+  docstring of `Payload`, the README and `docs/payload.md` name them as well.
+
 ## [0.6.0] - 2026-12-17
 
 This release adds layouts, an audio clip, an option for the client that lets the
