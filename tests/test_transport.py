@@ -1,5 +1,6 @@
 """Tests for the rules that both clients follow."""
 
+import base64
 import json
 import math
 from collections.abc import Mapping
@@ -38,6 +39,16 @@ from awtrixng._transport import (
 )
 
 _BUSY = json.dumps({"error": {"code": "serviceBusy", "message": "busy"}}).encode()
+
+
+def _basic(username: str, password: str) -> str:
+    return "Basic " + base64.b64encode(f"{username}:{password}".encode()).decode()
+
+
+def _authorization(auth: httpx.Auth | None) -> str:
+    assert auth is not None
+    request = next(auth.sync_auth_flow(httpx.Request("GET", "http://clock.invalid/")))
+    return request.headers["Authorization"]
 
 
 def _config(
@@ -443,8 +454,12 @@ def test_operation_can_replace_the_credentials() -> None:
         auth=BasicAuth("other", SecretStr("secret")),
     )
 
-    assert request_arguments(config, plain)["auth"] is config.auth
-    assert request_arguments(config, other)["auth"] is not config.auth
+    assert _authorization(request_arguments(config, plain)["auth"]) == _basic(
+        "admin", "hunter2"
+    )
+    assert _authorization(request_arguments(config, other)["auth"]) == _basic(
+        "other", "secret"
+    )
 
 
 @pytest.mark.parametrize(
@@ -585,7 +600,7 @@ def test_web_ui_operation_keeps_the_credentials() -> None:
 
     arguments = request_arguments(config, _web_ui_operation())
 
-    assert arguments["auth"] is config.auth
+    assert _authorization(arguments["auth"]) == _basic("a", "b")
     assert set(arguments["headers"]) == {"X-Awtrix-Header", "Origin"}
 
 
