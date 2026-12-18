@@ -93,7 +93,17 @@ def _write_atomically(target: Path, data: bytes, *, overwrite: bool) -> None:
         prefix=".awtrixng-backup-", suffix=".tmp", dir=target.parent
     )
     try:
-        with os.fdopen(handle, "wb") as stream:
+        try:
+            stream = os.fdopen(handle, "wb")
+        except OSError:
+            # fdopen does not close a descriptor it refuses, and an open file
+            # cannot be removed on Windows. Only OSError: it is raised before
+            # FileIO owns the descriptor, and once FileIO owns it, io.open
+            # closes it itself.
+            with contextlib.suppress(OSError):
+                os.close(handle)
+            raise
+        with stream:
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
