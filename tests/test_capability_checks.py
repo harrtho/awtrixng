@@ -394,6 +394,50 @@ async def test_not_found_on_a_route_without_flags_reads_nothing_again(
     assert handler.paths.count(_CAPABILITIES) == (0 if requires is None else 1)
 
 
+_BLE = Requirement("bluetooth", flags=frozenset({"ble"}))
+_GAMEPAD = Requirement("the gamepad", flags=frozenset({"gamepad"}))
+
+
+async def test_not_found_without_a_further_feature_is_unsupported(
+    connect: Connect,
+) -> None:
+    handler = _Missing(_TC002, _answers(_NO_GAMEPAD))
+    clock = connect(handler)
+    operation = Operation(
+        method="GET", path="/a", parse=parse_ok, also_requires=(_GAMEPAD,)
+    )
+
+    with pytest.raises(UnsupportedFeatureError) as caught:
+        await clock.send(operation)
+
+    assert (caught.value.feature, caught.value.platform) == ("the gamepad", "tc002")
+    assert handler.paths == [_CAPABILITIES, "/a", _CAPABILITIES]
+
+
+@pytest.mark.parametrize(
+    ("after", "error"),
+    [(_TC002, NotFoundError), (_NO_GAMEPAD, UnsupportedFeatureError)],
+    ids=["kept", "dropped"],
+)
+async def test_not_found_checks_all_flags_with_one_read(
+    connect: Connect, after: dict[str, Any], error: type[Exception]
+) -> None:
+    handler = _Missing(_TC002, _answers(after))
+    clock = connect(handler)
+    operation = Operation(
+        method="GET",
+        path="/a",
+        parse=parse_ok,
+        requires=_BLE,
+        also_requires=(_GAMEPAD,),
+    )
+
+    with pytest.raises(error):
+        await clock.send(operation)
+
+    assert handler.paths == [_CAPABILITIES, "/a", _CAPABILITIES]
+
+
 @pytest.mark.parametrize(
     ("status", "code", "error"),
     [
