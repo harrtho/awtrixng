@@ -8,13 +8,17 @@ A Python library for the HTTP API of pixel clocks running
   interface review and 1.0.0) is open.
 - **Analyzed:** firmware 1.3.0, repository commit `8137cee` (2026-11-28)
 - **Sources:** the
-  [HTTP API](https://blueforcer.github.io/awtrix-ng/reference/http/),
-  [payload](https://blueforcer.github.io/awtrix-ng/reference/payload/),
-  [settings](https://blueforcer.github.io/awtrix-ng/reference/settings/),
-  [errors](https://blueforcer.github.io/awtrix-ng/reference/errors/) and
-  [limits](https://blueforcer.github.io/awtrix-ng/reference/limits/)
+  [HTTP API](https://blueforcer.github.io/awtrix-ng/tc002/reference/http/),
+  [payload](https://blueforcer.github.io/awtrix-ng/tc002/reference/payload/),
+  [settings](https://blueforcer.github.io/awtrix-ng/tc002/reference/settings/),
+  [errors](https://blueforcer.github.io/awtrix-ng/tc002/reference/errors/) and
+  [limits](https://blueforcer.github.io/awtrix-ng/tc002/reference/limits/)
   references, and `docs/api/openapi.yaml` in the
-  [firmware repository](https://github.com/Blueforcer/awtrix-ng)
+  [firmware repository](https://github.com/Blueforcer/awtrix-ng). The website
+  is built per clock: these links open the TC002 pages, the pages for E and S
+  are under `/esp32/` and `/esp32-s3/`, and a link without the clock opens a
+  clock chooser. The files `docs/reference/*.md` of the repository hold all
+  clocks in one file, with `<!-- only … -->` marks
 - **Not verified:** nothing here has been tested against a running device
 
 ## 1. Goals and scope
@@ -519,7 +523,7 @@ addresses and logins from environment variables, which are never committed.
   but a TC002 can differ in what the hardware adds (audio, sensors). It builds
   on Linux only; on macOS
   use a Linux container as described in
-  [Building from source](https://blueforcer.github.io/awtrix-ng/developers/building/).
+  [Building from source](https://blueforcer.github.io/awtrix-ng/tc002/developers/building/).
   Start it with `--lan --listen 0.0.0.0` to reach it from outside the
   container.
 - It has no audio, sensors, Wi-Fi setup or firmware updates, so those need
