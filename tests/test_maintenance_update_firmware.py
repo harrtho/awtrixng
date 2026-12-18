@@ -1,6 +1,7 @@
 """Tests for ``maintenance.update_firmware`` on both clients."""
 
 import asyncio
+import errno
 import inspect
 import logging
 from collections.abc import Callable
@@ -33,6 +34,7 @@ from awtrixng.exceptions import ApiError
 from awtrixng.models.capabilities import Capabilities
 from tests.answers import ESP32_CAPABILITIES, TC002_CAPABILITIES
 from tests.clients import Connect, Driver, Handler, error_answer, resolve
+from tests.windows_folders import open_folders_as_on_windows
 
 _PATH = "/update"
 _DEVICE = "/api/v1/device"
@@ -823,6 +825,23 @@ async def test_a_directory_is_not_sent(connect: Connect, tmp_path: Path) -> None
     with pytest.raises(IsADirectoryError):
         await _update(clock, tmp_path / _NAME)
 
+    assert device.uploads == []
+
+
+async def test_a_directory_is_not_sent_as_on_windows(
+    connect: Connect, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / _NAME
+    folder.mkdir()
+    open_folders_as_on_windows(monkeypatch)
+    device = _Device()
+    clock = connect(device)
+
+    with pytest.raises(IsADirectoryError) as caught:
+        await _update(clock, folder)
+
+    assert f"[Errno {errno.EISDIR}]" in str(caught.value)
+    assert repr(str(folder)) in str(caught.value)
     assert device.uploads == []
 
 

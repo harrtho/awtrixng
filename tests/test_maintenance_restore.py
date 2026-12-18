@@ -1,6 +1,7 @@
 """Tests for ``maintenance.restore`` on both clients."""
 
 import asyncio
+import errno
 import inspect
 import logging
 from collections.abc import Callable
@@ -37,6 +38,7 @@ from tests.answers import ESP32_CAPABILITIES, TC002_CAPABILITIES
 from tests.clients import Connect, Driver, Handler, error_answer, resolve
 from tests.hardware.transport import REFUSED_FEATURES, REVERSIBLE_FEATURES
 from tests.routes import ROUTES
+from tests.windows_folders import open_folders_as_on_windows
 
 _PATH = "/api/v1/restore"
 _CAPABILITIES = "/api/v1/capabilities"
@@ -281,6 +283,23 @@ async def test_a_directory_is_not_sent(connect: Connect, tmp_path: Path) -> None
     with pytest.raises(IsADirectoryError):
         await _restore(clock, tmp_path / "backup.zip", confirm=True)
 
+    assert handler.requests == []
+
+
+async def test_a_directory_is_not_sent_as_on_windows(
+    connect: Connect, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "backup.zip"
+    folder.mkdir()
+    open_folders_as_on_windows(monkeypatch)
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(IsADirectoryError) as caught:
+        await _restore(clock, folder, confirm=True)
+
+    assert f"[Errno {errno.EISDIR}]" in str(caught.value)
+    assert repr(str(folder)) in str(caught.value)
     assert handler.requests == []
 
 

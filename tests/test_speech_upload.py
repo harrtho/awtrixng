@@ -2,6 +2,7 @@
 
 import asyncio
 import ctypes
+import errno
 import inspect
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,7 @@ from awtrixng._requests.limits import LARGE_LIMIT
 from awtrixng._requests.speech import upload_speech_voice
 from tests.answers import ESP32_CAPABILITIES, LINUX_CAPABILITIES, TC002_CAPABILITIES
 from tests.clients import Connect, Driver, error_answer, resolve
+from tests.windows_folders import open_folders_as_on_windows
 
 _PATH = "/api/v1/speech/voice"
 _CAPABILITIES = "/api/v1/capabilities"
@@ -292,6 +294,36 @@ async def test_a_file_that_cannot_be_read_is_passed_on(
     with pytest.raises(OSError):
         await _upload(clock, source)
 
+    assert handler.requests == []
+
+
+async def test_a_directory_is_not_sent(connect: Connect, tmp_path: Path) -> None:
+    folder = tmp_path / "voice.atts"
+    folder.mkdir()
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(IsADirectoryError) as caught:
+        await _upload(clock, folder)
+
+    assert repr(str(folder)) in str(caught.value)
+    assert handler.requests == []
+
+
+async def test_a_directory_is_not_sent_as_on_windows(
+    connect: Connect, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "voice.atts"
+    folder.mkdir()
+    open_folders_as_on_windows(monkeypatch)
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(IsADirectoryError) as caught:
+        await _upload(clock, folder)
+
+    assert f"[Errno {errno.EISDIR}]" in str(caught.value)
+    assert repr(str(folder)) in str(caught.value)
     assert handler.requests == []
 
 
