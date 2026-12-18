@@ -274,10 +274,15 @@ def test_username_and_password_go_together(
 
 
 @pytest.mark.parametrize(
-    ("username", "password"), [("admin", "hunter2\ud800"), ("\ud800", "hunter2")]
+    ("username", "password"),
+    [
+        ("admin", "hunter2\ud800"),
+        ("admin", SecretStr("hunter2\ud800")),
+        ("\ud800", "hunter2"),
+    ],
 )
 def test_credentials_that_cannot_be_encoded_are_not_shown(
-    username: str, password: str
+    username: str, password: str | SecretStr
 ) -> None:
     with pytest.raises(ValueError, match="cannot be encoded") as caught:
         _config(username, password)
@@ -357,7 +362,12 @@ def test_username_with_a_colon_is_rejected(username: str) -> None:
 
 
 def test_password_can_contain_a_colon() -> None:
-    assert _config("admin", "a:b").auth is not None
+    config = _config("admin", "a:b")
+    operation = Operation(method="GET", path="/a", parse=parse_ok)
+
+    assert _authorization(request_arguments(config, operation)["auth"]) == _basic(
+        "admin", "a:b"
+    )
 
 
 @pytest.mark.parametrize(
@@ -386,6 +396,50 @@ def test_configuration_does_not_show_the_password() -> None:
 
     assert config.auth is not None
     assert "hunter2" not in repr(config)
+
+
+@pytest.mark.parametrize("password", ["hunter2", SecretStr("hunter2")])
+def test_configuration_keeps_the_password_as_a_secret(
+    password: str | SecretStr,
+) -> None:
+    config = _config("admin", password)
+
+    assert isinstance(config.auth, BasicAuth)
+    assert config.auth.username == "admin"
+    assert isinstance(config.auth.password, SecretStr)
+    assert config.auth.password.get_secret_value() == "hunter2"
+    assert not any(isinstance(value, httpx.Auth) for value in vars(config).values())
+
+
+def test_configuration_shows_neither_the_password_nor_its_encoding() -> None:
+    config = _config("admin", "hunter2")
+    shown = repr(config) + str(config) + repr(vars(config))
+    encoded = base64.b64encode(b"admin:hunter2").decode()
+
+    assert "hunter2" not in shown
+    assert encoded not in shown
+    assert "auth=" not in repr(config)
+    assert "admin" not in repr(config)
+
+
+def test_each_request_gets_its_own_http_auth() -> None:
+    config = _config("admin", "hunter2")
+    operation = Operation(method="GET", path="/a", parse=parse_ok)
+
+    first = request_arguments(config, operation)["auth"]
+    second = request_arguments(config, operation)["auth"]
+
+    assert isinstance(first, httpx.BasicAuth)
+    assert isinstance(second, httpx.BasicAuth)
+    assert first is not second
+    assert _authorization(first) == _basic("admin", "hunter2")
+    assert _authorization(second) == _basic("admin", "hunter2")
+
+
+def test_request_without_credentials_has_no_http_auth() -> None:
+    operation = Operation(method="GET", path="/a", parse=parse_ok)
+
+    assert request_arguments(_config(), operation)["auth"] is None
 
 
 def test_arguments_of_a_request_without_a_body() -> None:
