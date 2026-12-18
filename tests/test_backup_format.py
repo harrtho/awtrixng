@@ -163,9 +163,7 @@ def test_a_name_that_a_backup_never_has_is_refused(name: str) -> None:
         a_backup({name: b"x"})
 
 
-@pytest.mark.parametrize(
-    "name", [n for n in _INVALID if n != "manifest.json" and "\x00" not in n]
-)
+@pytest.mark.parametrize("name", [n for n in _INVALID if n != "manifest.json"])
 def test_a_hostile_name_is_refused_also_when_the_manifest_lists_it(name: str) -> None:
     data = make_archive([(name, b"x")], listed={name: b"x"})
 

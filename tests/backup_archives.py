@@ -63,7 +63,9 @@ def make_archive(
     The manifest is the right one for ``listed``, which is the entries unless it
     is given. ``manifest`` replaces it, and ``None`` leaves it out. ``mode`` gives
     the Unix mode of an entry, ``flags`` the flag bits that are or-ed in.
-    Duplicate names are written.
+    Duplicate names are written. Every name is stored exactly as it is given: the
+    clean-up of ``zipfile``, which cuts a name at a NUL and turns the separator of
+    the system into ``/``, is bypassed on purpose.
     """
     pairs = list(entries)
     if manifest is ...:
@@ -84,6 +86,7 @@ def make_archive(
         )
         for name, content in ordered:
             info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+            info.filename = name
             info.compress_type = compression
             info.create_system = 3
             info.external_attr = (
