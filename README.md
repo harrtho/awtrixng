@@ -2747,9 +2747,10 @@ no such feature), `unavailable` (scripts on a script host), `unreadable` (data
 that the library cannot hold), `not_requested` (the system configuration
 without `system=True`), `not_in_backup` (the backup holds none of the kind) or
 `platform_mismatch` (the system configuration of another platform). An entry
-that was left out is counted in a `BackupWarning` with a code and a number,
-such as `name_not_portable`, `too_large`, `file_vanished`, `script_unreadable`,
-`script_error` and `stations_over_limit`. Neither names an entry.
+that was left out or taken with care is counted in a `BackupWarning` with a
+code and a number, such as `name_not_portable`, `too_large`, `file_vanished`,
+`script_unreadable`, `script_error`, `stations_over_limit` and
+`not_persisted`. Neither names an entry.
 
 What a backup holds: the settings as the clock takes them back, the system
 configuration, the order of the apps and those switched off, the radio
@@ -2820,8 +2821,9 @@ that the backup could name:
   clock whose platform id is that of the backup (else it is skipped with
   `platform_mismatch`). The result then has `restart_needed=True`, and
   `login_changed` and `wifi_changed` say that the login, the Wi-Fi or the
-  address may have changed, so the client may no longer reach the clock. The
-  library never restarts the clock.
+  address may have changed, so the client may no longer reach the clock. That
+  holds as well for a configuration that the clock applied but did not save.
+  The library never restarts the clock.
 - A clock without a radio skips the stations, a clock that answers 404, 409 or
   503 to MP3 files skips them, and scripts that run on a script host are skipped
   as `unavailable`. The capability flags are not used for this, as
@@ -2834,7 +2836,18 @@ with the `BackupRestoreResult` in `result`. A lost connection, a timeout or a
 refused login stops the restore: if it happens before the first write was
 answered the error is raised as it is, and after it as `BackupRestoreError`
 with `result.aborted` true and the error as `__cause__`. What was applied stays
-applied. A `BackupFailure` has the `kind`, a reason (`rejected`,
+applied. An entry that the clock applied but did not save (a 507 with the
+message "applied, not saved yet") counts as applied and as the warning
+`not_persisted`, and raises nothing; a restart of the clock before the restore
+is repeated loses it. By the firmware 1.3.0 source, the clock sends this answer
+for the system configuration, the order of the apps and the stations; every
+other write, such as a script or an upload, is handled the same way in case the
+clock sends it. The warning counts entries, that is files, while `applied`
+counts scripts and stations: a script whose source, settings, data and one
+sound were not saved counts 1 in `applied` and has the count 4 in the warning,
+and a `radio.json` with two stations counts 2 in `applied` and 1 in the
+warning. Any other 507, such as "storage full" or "not enough memory", is the
+failure `rejected`. A `BackupFailure` has the `kind`, a reason (`rejected`,
 `invalid_response`, `invalid` or `too_large`), the `status` and the `name` of
 the entry. The name is a field, so a dump or a pickle of the result or of the
 error holds it, while `repr`, `str`, the messages and the log do not. The
@@ -2853,10 +2866,11 @@ UI is refused by `from_bytes`, and a library backup was refused by
 on `awtrix-linux`, so only tested with a made-up clock: scripts on a host (409
 or 503), a platform that differs, a connection lost in the middle of a
 restore, stations over the limit, the flags of the login and the Wi-Fi, and a
-restore of the system configuration by `restore_backup`. Nothing was seen on a
-hardware clock: the hardware transport stops `create_backup` at its first
-refused read and `restore_backup` at its first write, and no hardware test
-makes or restores one.
+restore of the system configuration by `restore_backup`. Neither 507 answer
+("applied, not saved yet" or "storage full") was seen on `awtrix-linux` in
+`restore_backup`. Nothing was seen on a hardware clock: the hardware
+transport stops `create_backup` at its first refused read and `restore_backup`
+at its first write, and no hardware test makes or restores one.
 
 ### Firmware upload
 

@@ -44,12 +44,17 @@ All notable changes to this package are listed here. The format follows
   it differs and can restart up to three times. An entry that the clock
   refuses is recorded, and `BackupRestoreError` with the `BackupRestoreResult`
   is raised at the end or, with `aborted`, when the connection is lost or the
-  login is refused.
+  login is refused. An entry that the clock applied but did not save (507
+  "applied, not saved yet") counts as applied and as the warning
+  `not_persisted`, sets the flags of the system configuration and raises
+  nothing; a restart of the clock before the restore is repeated loses it. Any
+  other 507 is the failure `rejected`.
 - Seen on `awtrix-linux` with a restore into the same and a second new
   container. A script host, a platform that differs, a lost connection,
   stations over the limit and the flags of the login and the Wi-Fi were not
-  seen there, and nothing was seen on a TC001 or a TC002. The steps 49 to 53
-  of `docs/manual-checks.md` are for the owner.
+  seen there, nor was either 507 answer ("applied, not saved yet" or "storage
+  full") in `restore_backup`, and nothing was seen on a TC001 or a TC002. The
+  steps 49 to 53 of `docs/manual-checks.md` are for the owner.
 - `maintenance.restore` now says that the clock has no route that makes a
   backup.
 
