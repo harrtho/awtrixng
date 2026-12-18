@@ -1,8 +1,10 @@
 """Tests for the UDP discovery of clocks, on the loopback network only."""
 
+import errno
 import logging
 import socket
 import time
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -246,6 +248,59 @@ def test_a_reset_of_the_connection_does_not_end_the_call(
 
     assert raised
     assert found == [DiscoveredClock("clock-1", LOOPBACK, 80)]
+
+
+class _WindowsMessageTooLong(OSError):
+    """The error of Windows for a datagram longer than the buffer of the read."""
+
+    winerror = 10040
+
+
+@pytest.mark.parametrize(
+    "make_error",
+    [
+        lambda: OSError(errno.EMSGSIZE, "Message too long"),
+        lambda: OSError(10040, "Message too long"),
+        lambda: _WindowsMessageTooLong(errno.EIO, "Message too long"),
+    ],
+    ids=["emsgsize", "wsaemsgsize-errno-only", "winerror-only"],
+)
+def test_an_oversized_datagram_does_not_end_the_call(
+    monkeypatch: pytest.MonkeyPatch, make_error: Callable[[], OSError]
+) -> None:
+    real = socket.socket.recvfrom
+    reply_port = free_udp_port()
+    # What each read of the discovery gave, None for the error that was raised.
+    reads: list[bytes | None] = []
+
+    def recvfrom(self: socket.socket, size: int) -> tuple[bytes, Any]:
+        # Only the second read of the discovery fails, not those of the fake clock.
+        if self.getsockname()[1] != reply_port:
+            return real(self, size)
+        if len(reads) == 1:
+            reads.append(None)
+            raise make_error()
+        data, source = real(self, size)
+        reads.append(data)
+        return data, source
+
+    monkeypatch.setattr(socket.socket, "recvfrom", recvfrom)
+
+    with fake_clock([b"first", b"second:81"], reply_port) as clock:
+        found = _discover(clock.port, reply_port)
+
+    assert reads == [b"first", None, b"second:81"]
+    assert found == [
+        DiscoveredClock("first", LOOPBACK, 80),
+        DiscoveredClock("second", LOOPBACK, 81),
+    ]
+
+
+def test_a_datagram_longer_than_an_answer_between_two_answers_is_ignored() -> None:
+    assert _found([b"first", b"x" * 4096, b"second:81"]) == [
+        DiscoveredClock("first", LOOPBACK, 80),
+        DiscoveredClock("second", LOOPBACK, 81),
+    ]
 
 
 def test_the_errors_are_library_errors() -> None:

@@ -75,6 +75,15 @@ async def test_malformed_answers_are_ignored_and_a_good_one_is_kept() -> None:
     assert await _found([*bad, b"good:81"]) == [DiscoveredClock("good", LOOPBACK, 81)]
 
 
+async def test_a_datagram_longer_than_an_answer_between_two_answers_is_ignored() -> (
+    None
+):
+    assert await _found([b"first", b"x" * 4096, b"second:81"]) == [
+        DiscoveredClock("first", LOOPBACK, 80),
+        DiscoveredClock("second", LOOPBACK, 81),
+    ]
+
+
 async def test_doubles_are_dropped_and_the_result_is_sorted() -> None:
     found = await _found([b"c:90", b"a:81", b"first", b"second", b"first"])
 
