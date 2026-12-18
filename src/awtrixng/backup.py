@@ -9,7 +9,7 @@ from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from itertools import islice
 from pathlib import Path
-from typing import Any, NoReturn, TypeVar
+from typing import Any, BinaryIO, NoReturn, TypeVar
 
 from awtrixng._backup_format import (
     MAX_ARCHIVE_BYTES,
@@ -147,6 +147,21 @@ def _sync_folder(folder: Path) -> None:
             os.fsync(descriptor)
         finally:
             os.close(descriptor)
+
+
+def _open_to_read(path: Path) -> BinaryIO:
+    """Open ``path`` to read bytes, and close the descriptor if that fails."""
+    # Not blocking, so that a pipe is not waited for before it is refused.
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    try:
+        return os.fdopen(descriptor, "rb")
+    except OSError:
+        # fdopen does not close a descriptor it refuses, such as one of a
+        # folder on Linux. Only OSError: it is raised before FileIO owns the
+        # descriptor, and once FileIO owns it, io.open closes it itself.
+        with contextlib.suppress(OSError):
+            os.close(descriptor)
+        raise
 
 
 class Backup:
@@ -356,9 +371,7 @@ class Backup:
         data = b""
         not_regular = False
         try:
-            # Not blocking, so that a pipe is not waited for before it is refused.
-            descriptor = os.open(source, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
-            with os.fdopen(descriptor, "rb") as stream:
+            with _open_to_read(source) as stream:
                 not_regular = not stat.S_ISREG(os.fstat(stream.fileno()).st_mode)
                 if not not_regular:
                     data = stream.read(MAX_ARCHIVE_BYTES + 1)
