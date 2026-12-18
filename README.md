@@ -4025,6 +4025,27 @@ uv run pytest
 uv build
 ```
 
+CI runs these checks on Linux with Python 3.11 to 3.14, and the unit tests on
+Windows with Python 3.14. The main systems of the development are Linux and
+macOS, and macOS is not tested in CI. On Windows, the unit tests run with:
+
+```sh
+uv run pytest --ignore=tests/integration --ignore=tests/hardware
+```
+
+The two folders are left out, as the integration tests need Docker and
+`awtrix-linux` on Linux and the hardware tests need a clock.
+
+These tests are skipped on Windows:
+
+- the tests of the release step that runs in bash on Linux;
+- the tests of `sendmsg` in the guard of the datagrams, as Windows has no
+  `sendmsg`;
+- the tests of the Unix mode of a backup file, of links and named pipes, of
+  `/dev/zero`, and of files that their owner cannot read;
+- two cases of the refusals with a path that holds a backslash, which separates
+  folders on Windows, so that the file name holds no backslash.
+
 Some tests are skipped unless they are asked for:
 
 | Marker | Runs when |

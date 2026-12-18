@@ -257,6 +257,29 @@ def test_ci_runs_the_unit_tests_on_windows() -> None:
     assert setup_uv["with"] == {"version": "0.13.10", "python-version": "3.14"}
 
 
+def test_every_check_of_ci_is_listed_as_required_in_the_release_doc() -> None:
+    doc = " ".join((_ROOT / "docs" / "releasing.md").read_text("utf-8").split())
+    names = []
+    for job in _load("ci.yml")["jobs"].values():
+        name = job["name"]
+        if "${{ matrix.python-version }}" in name:
+            versions = job["strategy"]["matrix"]["python-version"]
+            names += [name.replace("${{ matrix.python-version }}", v) for v in versions]
+        else:
+            names.append(name)
+
+    assert names == [
+        "Python 3.11",
+        "Python 3.12",
+        "Python 3.13",
+        "Python 3.14",
+        "Windows, Python 3.14",
+        "awtrix-linux",
+    ]
+    for name in names:
+        assert f"`{name}`" in doc, name
+
+
 def test_the_release_jobs_need_each_other_in_a_chain() -> None:
     jobs = _load("release.yml")["jobs"]
 

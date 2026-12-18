@@ -147,6 +147,12 @@ All notable changes to this package are listed here. The format follows
   hardware transport still refuses every request to `/api/v1/gamepad` and carries
   no datagram.
 
+### Changed
+
+- CI runs the unit tests on Windows with Python 3.14 as well, and the README
+  under Development names the systems that the tests run on and the tests that
+  are skipped on Windows.
+
 ## [0.6.0] - 2026-12-17
 
 This release adds layouts, an audio clip, an option for the client that lets the

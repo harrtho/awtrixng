@@ -102,8 +102,11 @@ Settings, Rules, Rulesets, New branch ruleset:
 - Allowed merge methods of the pull request rule: Rebase only.
 - Status checks: tick "Require branches to be up to date before merging" and add
   the jobs of `ci.yml` by their names: `Python 3.11`, `Python 3.12`,
-  `Python 3.13`, `Python 3.14` (the `gate` job of the matrix) and `awtrix-linux`
-  (the `integration` job). A check can only be added after it has run once.
+  `Python 3.13`, `Python 3.14` (the `gate` job of the matrix),
+  `Windows, Python 3.14` (the `windows` job) and `awtrix-linux` (the
+  `integration` job). A check can only be added after it has run once.
+  `Windows, Python 3.14` is to be made required only once the job is green on
+  `development`; it fails until the fixes for Windows are merged.
 - Bypass list: leave it empty to bind everyone, or add the repository admin role
   to let the owner push to `main` directly.
 
