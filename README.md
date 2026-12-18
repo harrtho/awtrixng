@@ -3966,6 +3966,11 @@ with a closed client raises `RuntimeError`.
   the user name and the password**. Anyone who can read the network traffic can
   read them, and all that is sent and answered. Use the clock only in a network
   that you trust.
+- The client keeps the password as a `SecretStr` and encodes it with the user
+  name only when a request is built, so the encoded header exists only while
+  a request is sent. `repr` and the log of the client never show it. The
+  password is still in the memory of the process, where a crash dump or a
+  debugger can read it. A pickle of the configuration holds it as well.
 - The client follows no redirects and ignores the proxy settings of the
   environment.
 - The discovery of clocks (`awtrixng.discovery.discover`) sends one broadcast
