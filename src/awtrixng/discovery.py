@@ -1,6 +1,7 @@
 """Find clocks on the local network by the UDP discovery of the firmware."""
 
 import asyncio
+import errno
 import ipaddress
 import socket
 import time
@@ -51,6 +52,10 @@ _MAX_DEVICE_ID: Final = 32
 _MAX_RESOLUTIONS: Final = 4 * MAX_RESULTS
 _LIMITED_BROADCAST: Final = ipaddress.IPv4Address("255.255.255.255")
 _MAX_PORT: Final = 65535
+# The Windows error WSAEMSGSIZE: a datagram longer than the buffer of the read.
+# Windows raises it instead of cutting the datagram, as other systems do, and
+# reports it with this number as errno, not as errno.EMSGSIZE.
+_WSAEMSGSIZE: Final = 10040
 
 
 def _check_port(name: str, value: object) -> None:
@@ -279,6 +284,14 @@ def _listen_error(port: int, error: OSError) -> DiscoveryError:
     )
 
 
+def _is_oversized(error: OSError) -> bool:
+    # getattr, as only Windows gives an OSError the attribute winerror.
+    return getattr(error, "winerror", None) == _WSAEMSGSIZE or error.errno in (
+        errno.EMSGSIZE,
+        _WSAEMSGSIZE,
+    )
+
+
 def _send_error(port: int, error: OSError) -> DiscoveryError:
     return DiscoveryError(
         f"the discovery cannot send its request to UDP port {port} "
@@ -375,6 +388,10 @@ def discover(
                 # Some systems report an unreachable sender on the next read.
                 continue
             except OSError as error:
+                if _is_oversized(error):
+                    # A datagram too long for an answer, which Windows does not
+                    # cut. It is ignored like any other malformed answer.
+                    continue
                 raise _listen_error(reply_port, error) from error
             replies.add(data, source[0])
     return replies.result()
