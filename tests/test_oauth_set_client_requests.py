@@ -63,13 +63,13 @@ def test_the_change_is_a_post_with_the_marker_and_a_limit() -> None:
     assert operation.success == {200}
 
 
-def test_the_change_needs_the_flag_oauth_and_no_platform() -> None:
+def test_the_change_needs_the_flag_oauth_and_tc002_or_linux() -> None:
     requirement = set_client("script-a", client_id="id").requires
 
     assert requirement is not None
     assert requirement.feature == "the script sign-ins"
     assert requirement.flags == {"oauth"}
-    assert requirement.platforms == frozenset()
+    assert requirement.platforms == frozenset({"tc002", "linux"})
 
 
 @pytest.mark.parametrize(

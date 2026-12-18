@@ -75,13 +75,13 @@ def test_the_delete_is_a_delete_without_a_body_and_without_a_query() -> None:
     assert operation.success == {200}
 
 
-def test_the_delete_needs_the_flag_secret_and_no_platform() -> None:
+def test_the_delete_needs_the_flag_secret_and_tc002_or_linux() -> None:
     requirement = delete_secret("script-a", "api_key").requires
 
     assert requirement is not None
     assert requirement.feature == "the API keys"
     assert requirement.flags == {"secret"}
-    assert requirement.platforms == frozenset()
+    assert requirement.platforms == frozenset({"tc002", "linux"})
 
 
 def test_the_request_has_no_body_and_the_headers_of_the_web_ui() -> None:

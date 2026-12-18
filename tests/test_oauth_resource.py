@@ -179,8 +179,17 @@ async def test_a_clock_without_the_flag_is_refused_before_the_request(
     assert caught.value.platform == platform
 
 
-async def test_the_flag_decides_and_the_platform_does_not(connect: Connect) -> None:
-    handler = _Clock(capabilities={**LINUX_CAPABILITIES, "oauth": True})
+@pytest.mark.parametrize("platform", ["tc002", "linux"])
+async def test_tc002_and_linux_with_the_flag_are_let_through(
+    connect: Connect, platform: str
+) -> None:
+    handler = _Clock(
+        capabilities={
+            **LINUX_CAPABILITIES,
+            "oauth": True,
+            "platform": {"id": platform},
+        }
+    )
     clock = connect(handler)
 
     await _list(clock)

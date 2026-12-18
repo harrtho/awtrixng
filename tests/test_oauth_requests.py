@@ -98,12 +98,12 @@ def test_the_list_is_a_get_without_a_body_a_query_or_a_header() -> None:
     assert arguments["headers"] == {}
 
 
-def test_the_list_needs_the_flag_oauth_and_no_platform() -> None:
+def test_the_list_needs_the_flag_oauth_and_tc002_or_linux() -> None:
     requirement = list_sign_ins().requires
 
     assert requirement is not None
     assert requirement.feature == "the script sign-ins"
-    assert requirement.platforms == frozenset()
+    assert requirement.platforms == frozenset({"tc002", "linux"})
     assert requirement.flags == {"oauth"}
 
 
@@ -122,18 +122,31 @@ def test_a_clock_without_the_flag_does_not_meet_the_requirement(
     assert not is_met(requirement, Capabilities.model_validate(answer))
 
 
-@pytest.mark.parametrize("platform", ["esp32", "esp32s3", "linux", "tc002", "other"])
-def test_the_flag_decides_and_the_platform_does_not(platform: str) -> None:
+@pytest.mark.parametrize(
+    ("platform", "met"),
+    [
+        ("esp32", False),
+        ("esp32s3", False),
+        ("tc002", True),
+        ("linux", True),
+        ("other", True),
+    ],
+)
+def test_the_platform_and_the_flag_decide(platform: str, met: bool) -> None:
     requirement = list_sign_ins().requires
     with_flag = Capabilities.model_validate(
         {**LINUX_CAPABILITIES, "oauth": True, "platform": {"id": platform}}
     )
-    without_flag = Capabilities.model_validate(
-        {**TC002_CAPABILITIES, "oauth": False, "platform": {"id": platform}}
-    )
 
     assert requirement is not None
-    assert is_met(requirement, with_flag)
+    assert is_met(requirement, with_flag) is met
+
+
+def test_tc002_without_the_flag_does_not_meet_the_requirement() -> None:
+    requirement = list_sign_ins().requires
+    without_flag = Capabilities.model_validate({**TC002_CAPABILITIES, "oauth": False})
+
+    assert requirement is not None
     assert not is_met(requirement, without_flag)
 
 
@@ -231,12 +244,12 @@ def test_one_sign_in_is_a_get_without_a_body_a_query_or_a_header() -> None:
     assert arguments["headers"] == {}
 
 
-def test_one_sign_in_needs_the_flag_oauth_and_no_platform() -> None:
+def test_one_sign_in_needs_the_flag_oauth_and_tc002_or_linux() -> None:
     requirement = get_sign_in("script-a").requires
 
     assert requirement is not None
     assert requirement.feature == "the script sign-ins"
-    assert requirement.platforms == frozenset()
+    assert requirement.platforms == frozenset({"tc002", "linux"})
     assert requirement.flags == {"oauth"}
 
 
