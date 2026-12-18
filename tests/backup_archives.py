@@ -17,6 +17,8 @@ from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
+
 from awtrixng import Backup
 
 CREATED = datetime(2026, 12, 17, 9, 30, 15, tzinfo=UTC)
@@ -94,6 +96,25 @@ def make_archive(
             ) << 16
             archive.writestr(info, content)
     return output.getvalue()
+
+
+def names_as_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make ``zipfile`` report the names of the entries as it does on Windows.
+
+    ``ZipFile.infolist`` is wrapped: every ``filename`` becomes the stored name,
+    cut at the first NUL and with every ``\\`` turned into ``/``. The stored name
+    stays in ``orig_filename``. The simulation depends on ``read_archive`` taking
+    the entries from ``infolist()``.
+    """
+    original = zipfile.ZipFile.infolist
+
+    def infolist(self: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
+        infos = original(self)
+        for info in infos:
+            info.filename = info.orig_filename.split("\x00", 1)[0].replace("\\", "/")
+        return infos
+
+    monkeypatch.setattr(zipfile.ZipFile, "infolist", infolist)
 
 
 def flagged(data: bytes, name: str, bits: int) -> bytes:

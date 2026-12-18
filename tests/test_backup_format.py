@@ -1,6 +1,7 @@
 """Tests of the ZIP format of a backup of the library, also with hostile archives."""
 
 import hashlib
+import io
 import json
 import stat
 import zipfile
@@ -16,6 +17,7 @@ from tests.backup_archives import (
     flagged,
     make_archive,
     manifest_of,
+    names_as_on_windows,
 )
 from tests.backups import make_backup
 
@@ -168,6 +170,84 @@ def test_a_hostile_name_is_refused_also_when_the_manifest_lists_it(name: str) ->
     data = make_archive([(name, b"x")], listed={name: b"x"})
 
     assert _reason(data) in {"bad_entry_name", "unsupported_entry"}
+
+
+def test_the_simulation_of_windows_reports_a_backslash_as_a_slash(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    data = make_archive([("ICONS\\a.gif", b"x")])
+    names_as_on_windows(monkeypatch)
+    patched = zipfile.ZipFile.infolist
+    calls: list[zipfile.ZipFile] = []
+
+    def spy(self: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
+        calls.append(self)
+        return patched(self)
+
+    monkeypatch.setattr(zipfile.ZipFile, "infolist", spy)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        info = archive.infolist()[1]
+    calls.clear()
+    fmt.read_archive(a_backup(_FILES).to_bytes())
+
+    assert info.filename == "ICONS/a.gif"
+    assert info.orig_filename == "ICONS\\a.gif"
+    assert calls, "read_archive does not take the entries from infolist()"
+
+
+@pytest.mark.parametrize("on_windows", [False, True])
+def test_a_backslash_name_is_refused_when_the_manifest_lists_it_with_a_slash(
+    monkeypatch: pytest.MonkeyPatch, on_windows: bool
+) -> None:
+    data = make_archive([("ICONS\\a.gif", b"x")], listed={"ICONS/a.gif": b"x"})
+    if on_windows:
+        names_as_on_windows(monkeypatch)
+
+    assert _reason(data) == "bad_entry_name"
+
+
+@pytest.mark.parametrize("name", [n for n in _INVALID if n != "manifest.json"])
+def test_a_hostile_name_is_refused_for_the_same_reason_on_windows(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    data = make_archive([(name, b"x")], listed={name: b"x"})
+    reason = _reason(data)
+    names_as_on_windows(monkeypatch)
+
+    assert _reason(data) == reason
+
+
+@pytest.mark.parametrize("on_windows", [False, True])
+def test_a_backslash_name_beside_its_slash_name_is_refused(
+    monkeypatch: pytest.MonkeyPatch, on_windows: bool
+) -> None:
+    files = {"ICONS\\a.gif": b"x", "ICONS/a.gif": b"x"}
+    data = make_archive(files.items())
+    if on_windows:
+        names_as_on_windows(monkeypatch)
+
+    assert _reason(data) == "bad_entry_name"
+
+
+@pytest.mark.parametrize("on_windows", [False, True])
+def test_a_folder_name_with_a_backslash_is_refused(
+    monkeypatch: pytest.MonkeyPatch, on_windows: bool
+) -> None:
+    data = make_archive([("ICONS\\", b"")])
+    if on_windows:
+        names_as_on_windows(monkeypatch)
+
+    assert _reason(data) == "bad_entry_name"
+
+
+def test_a_valid_backup_is_read_again_on_windows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    backups = [a_backup(_FILES), *(a_backup({name: b"x"}) for name in _VALID)]
+    names_as_on_windows(monkeypatch)
+
+    for backup in backups:
+        assert Backup.from_bytes(backup.to_bytes()) == backup
 
 
 def test_the_kinds_of_the_names() -> None:
