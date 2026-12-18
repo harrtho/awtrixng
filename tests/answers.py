@@ -187,6 +187,19 @@ ESP32_CAPABILITIES: dict[str, Any] = {
     "transitions": ["TransitionOne", "TransitionTwo"],
 }
 
+# An ESP32 clock paired with a script host. It reports the modules of the script
+# host as true, though it has none of their routes itself.
+ESP32_PAIRED_CAPABILITIES: dict[str, Any] = {
+    **ESP32_CAPABILITIES,
+    "oauth": True,
+    "secret": True,
+    "tcp": True,
+}
+ESP32S3_PAIRED_CAPABILITIES: dict[str, Any] = {
+    **ESP32_PAIRED_CAPABILITIES,
+    "platform": {"id": "esp32s3"},
+}
+
 # A TC002 with scripts switched on, which offers every feature.
 TC002_CAPABILITIES: dict[str, Any] = {
     "activation": True,
