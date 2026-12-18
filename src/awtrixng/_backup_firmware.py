@@ -17,9 +17,18 @@ import io
 import json
 import stat
 import zipfile
-from collections.abc import Iterable, Sequence
+from collections import Counter
+from collections.abc import Collection, Iterable, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Final
+
+from awtrixng._backup_restore import Prepared
+from awtrixng._requests.apps import set_app_order
+from awtrixng._requests.audio import replace_stations
+from awtrixng._requests.base import encode_json
+from awtrixng._requests.settings import update_settings
+from awtrixng.models.backup import BackupKind, BackupWarning
 
 APP: Final = "awtrix-ng"
 BACKUP_FORMAT: Final = 1
@@ -49,6 +58,30 @@ CATEGORIES: Final = (
     "radio",
     "scripts",
     "apporder",
+)
+# The parts of a backup of the clock in the order of the web UI, and the
+# category of the web UI that each of them belongs to.
+_SECTIONS: Final = (
+    ("apploop", "apporder"),
+    ("wifi", "wifi"),
+    ("system", "settings"),
+    ("settings", "settings"),
+    ("icons", "icons"),
+    ("icon_origins", "icons"),
+    ("melodies", "melodies"),
+    ("palettes", "palettes"),
+    ("mp3", "mp3"),
+    ("radio", "radio"),
+    ("scripts", "scripts"),
+    ("sounds", "scripts"),
+)
+# The kinds of files of a backup, by their folder, which is the same in both
+# formats.
+_FOLDERS: Final[tuple[tuple[BackupKind, str], ...]] = (
+    ("icons", "ICONS"),
+    ("melodies", "MELODIES"),
+    ("palettes", "PALETTES"),
+    ("mp3", "MP3"),
 )
 # The same time and mode as the backup of this library, so that the same backup
 # gives the same bytes.
@@ -114,3 +147,118 @@ def _add(archive: zipfile.ZipFile, name: str, content: bytes) -> None:
     info.create_system = _UNIX
     info.external_attr = _FILE_MODE
     archive.writestr(info, content)
+
+
+@dataclass
+class FirmwareMapping:
+    """The entries of a backup of the clock, and what could not be mapped.
+
+    ``entries`` are the entries after the manifest, in the order of the web UI,
+    and ``categories`` the categories of the web UI that they belong to, in its
+    order. ``warnings`` count what was left out, by kind and code, and name no
+    entry. ``repr`` shows no entry.
+    """
+
+    entries: list[tuple[str, bytes]] = field(default_factory=list, repr=False)
+    categories: list[str] = field(default_factory=list)
+    warnings: list[BackupWarning] = field(default_factory=list)
+
+
+class _Mapping:
+    """The entries mapped so far, by part, and the warnings."""
+
+    def __init__(self) -> None:
+        self.parts: dict[str, list[tuple[str, bytes]]] = {
+            part: [] for part, _ in _SECTIONS
+        }
+        self.warnings: Counter[tuple[BackupKind, str]] = Counter()
+
+    def __repr__(self) -> str:
+        return f"_Mapping(entries={sum(len(part) for part in self.parts.values())})"
+
+    def warn(self, kind: BackupKind, code: str, count: int = 1) -> None:
+        self.warnings[(kind, code)] += count
+
+    def put(self, part: str, name: str, content: bytes) -> None:
+        self.parts[part].append((name, content))
+
+    def put_json(self, part: str, kind: BackupKind, name: str, content: bytes) -> None:
+        """Keep a JSON entry, unless it is larger than the clock takes.
+
+        A larger one is left out and counted as the warning ``too_large``, as
+        the clock would skip it.
+        """
+        if len(content) > MAX_METADATA_BYTES:
+            self.warn(kind, "too_large")
+            return
+        self.put(part, name, content)
+
+    def result(self) -> FirmwareMapping:
+        entries: list[tuple[str, bytes]] = []
+        categories: list[str] = []
+        for part, category in _SECTIONS:
+            entries.extend(self.parts[part])
+            if self.parts[part] and category not in categories:
+                categories.append(category)
+        return FirmwareMapping(
+            entries=entries,
+            categories=[name for name in CATEGORIES if name in categories],
+            warnings=[
+                BackupWarning(kind=kind, code=code, count=count)
+                for (kind, code), count in self.warnings.items()
+            ],
+        )
+
+
+def _map_settings(mapping: _Mapping, prepared: Prepared) -> None:
+    """Map the settings to the body that ``PATCH /api/v1/settings`` would get.
+
+    The clock takes the file as the whole settings: a key that it lacks goes
+    back to its default.
+    """
+    if prepared.settings is None:
+        return
+    body = update_settings(prepared.settings).json_body
+    mapping.put_json("settings", "settings", SETTINGS, encode_json(body))
+
+
+def _map_app_order(mapping: _Mapping, prepared: Prepared) -> None:
+    if prepared.app_order is None:
+        return
+    disabled, order = prepared.app_order
+    body = set_app_order(disabled, order).json_body
+    mapping.put_json("apploop", "app_order", APP_LOOP, encode_json(body))
+
+
+def _map_stations(mapping: _Mapping, prepared: Prepared) -> None:
+    """Map the stations to the list that replaces those of the clock."""
+    if prepared.stations is None:
+        return
+    body = replace_stations(prepared.stations).json_body
+    mapping.put_json("radio", "radio_stations", RADIO, encode_json(body))
+
+
+def _map_files(mapping: _Mapping, prepared: Prepared, wanted: Collection[str]) -> None:
+    """Map the files of the four folders, under the same names."""
+    for kind, folder in _FOLDERS:
+        if kind not in wanted:
+            continue
+        for name, content in prepared.files.get(kind, {}).items():
+            mapping.put(kind, f"{folder}/{name}", content)
+
+
+def map_entries(prepared: Prepared, wanted: Collection[str]) -> FirmwareMapping:
+    """Map what a backup holds for the kinds in ``wanted`` to a backup of the clock.
+
+    ``prepared`` is what ``prepare`` checked, so every part can be sent. What
+    the clock would skip is left out and counted as a warning instead.
+    """
+    mapping = _Mapping()
+    if "settings" in wanted:
+        _map_settings(mapping, prepared)
+    if "app_order" in wanted:
+        _map_app_order(mapping, prepared)
+    if "radio_stations" in wanted:
+        _map_stations(mapping, prepared)
+    _map_files(mapping, prepared, wanted)
+    return mapping.result()
