@@ -7,11 +7,14 @@ import stat
 import tempfile
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
+from itertools import islice
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any, NoReturn, TypeVar
 
 from awtrixng._backup_format import (
     MAX_ARCHIVE_BYTES,
+    MAX_SKIPPED,
+    MAX_WARNINGS,
     BackupMeta,
     check_entries,
     describe_archive,
@@ -22,6 +25,7 @@ from awtrixng.exceptions import BackupError
 from awtrixng.models.backup import BackupDescription, BackupSkipped, BackupWarning
 
 _TEXT_MAX = 64
+_Note = TypeVar("_Note", BackupSkipped, BackupWarning)
 
 
 def _check_text(value: object, what: str) -> str:
@@ -32,6 +36,26 @@ def _check_text(value: object, what: str) -> str:
     ):
         raise ValueError(f"{what} must be 1 to 64 printable ASCII characters")
     return value
+
+
+def _check_notes(
+    notes: Iterable[_Note], kind: type[_Note], what: str, limit: int
+) -> tuple[_Note, ...]:
+    """Return ``notes`` as a tuple, or raise ``ValueError`` naming ``what``.
+
+    The notes are read once, so a generator works, and never more than one past
+    ``limit``. Each must be exactly of ``kind``, as the manifest writes no other.
+    """
+    try:
+        items = iter(notes)
+    except TypeError:
+        raise ValueError(f"{what} must hold {kind.__name__} notes") from None
+    result = tuple(islice(items, limit + 1))
+    if any(type(note) is not kind for note in result):
+        raise ValueError(f"{what} must hold {kind.__name__} notes")
+    if len(result) > limit:
+        raise ValueError(f"{what} must hold at most {limit} notes")
+    return result
 
 
 def _as_path(path: object) -> Path:
@@ -139,10 +163,13 @@ class Backup:
     content somewhere without notice.
 
     The constructor checks the names and the sizes of the entries by the rules of
-    the format and raises ``ValueError`` for what a backup never holds, with a
-    message that names the rule and never a name or content. It is meant for
-    ``create_backup`` and ``from_bytes``, and a backup that is made by hand has
-    to follow the names of the entries of the format.
+    the format, that ``skipped`` holds only notes of exactly the class
+    ``BackupSkipped``, no more than there are kinds, and that ``warnings`` holds
+    only notes of exactly the class ``BackupWarning``, at most 64. It raises
+    ``ValueError`` for what a backup never holds, with a message that names the
+    rule and never a name or content. It is meant for ``create_backup`` and
+    ``from_bytes``, and a backup that is made by hand has to follow the names of
+    the entries of the format.
     """
 
     __slots__ = ("_files", "_meta")
@@ -170,8 +197,8 @@ class Backup:
             platform=_check_text(platform, "platform"),
             firmware_version=_check_text(firmware_version, "firmware_version"),
             contains_secrets=contains_secrets,
-            skipped=tuple(skipped),
-            warnings=tuple(warnings),
+            skipped=_check_notes(skipped, BackupSkipped, "skipped", MAX_SKIPPED),
+            warnings=_check_notes(warnings, BackupWarning, "warnings", MAX_WARNINGS),
         )
 
     @classmethod
