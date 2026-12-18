@@ -350,8 +350,10 @@ after a restart; this was not tried. What was seen of them is in
 
 A `Layout` divides the display into rectangles, the regions, that each show one
 thing: a text, an icon, a chart, a progress bar or a drawing. It is the `layout`
-field of a `PushedApp` or a `Notification`, and with it only `duration_ms` and
-`repeat` can be set from the other fields of a payload. A region sits in a
+field of a `PushedApp` or a `Notification`. Of the shared fields of a payload,
+only `duration_ms` and `repeat` can be set with it; a `PushedApp` also takes
+`lifetime_ms` and `lifetime_expiry`, and a `Notification` also takes `name`,
+`hold`, `stack`, `wakeup` and `sound`. A region sits in a
 `LayoutBox(x, y, width, height)` of real pixels, with `(0, 0)` at the top left of
 a display of 52 by 16 pixels.
 
@@ -2211,7 +2213,7 @@ last column says where to read more.
 | A `Sound.station` as the `sound` of a notification, alone or in a list | `ValueError` | awtrix-linux answered both with 422. | Notifications |
 | Colors and `PaletteStop` in one palette, and a `dict` in place of a stop | `ValueError` | A choice of this library: a palette is a list of colors or a list of stops. | Display, `docs/payload.md` |
 | **Layouts** | | | |
-| A `layout` together with any field of a payload but `duration_ms` and `repeat` | `ValueError` | awtrix-linux answered every other field with 422, "not allowed with layout". | `docs/payload.md` |
+| A `layout` together with any field of a payload but `duration_ms`, `repeat`, the `lifetime_ms` and `lifetime_expiry` of a `PushedApp` and the `name`, `hold`, `stack`, `wakeup` and `sound` of a `Notification` | `ValueError` | awtrix-linux answered every other field with 422, "not allowed with layout". | `docs/payload.md` |
 | A `LayoutRegion` with none or more than one of `text`, `icon`, `chart`, `progress` and `draw` | `ValueError` | awtrix-linux answered both with 422. | `docs/payload.md` |
 | A `LayoutRegion` with an empty list of fragments, an empty drawing or an empty `id` | `ValueError` | awtrix-linux answered each with 422. The count of bytes of an `id` is left to the clock. | `docs/payload.md` |
 | `text_case`, `text_blink_ms`, `text_fade_ms`, `scroll` or `repeat` in a `LayoutRegion` that holds no text | `ValueError` | awtrix-linux answered them with 422. | `docs/payload.md` |

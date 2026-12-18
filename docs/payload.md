@@ -23,7 +23,9 @@ assigned to:
 - `backgroundColor` together with an `effect` that is not empty: the clock drew
   the effect and no background.
 - `layout` together with any other field of the shared payload except `duration_ms`
-  and `repeat`: the clock answered every other field with 422.
+  and `repeat`: the clock answered every other field with 422. Beside a layout, a
+  `PushedApp` also takes `lifetime_ms` and `lifetime_expiry`, and a `Notification`
+  takes `name`, `hold`, `stack`, `wakeup` and `sound`.
 
 What the library refuses in other cases is in the readme, under Inputs that the
 library refuses.
@@ -166,7 +168,7 @@ clock busy, and drawings were not tried on a clock.
 
 | Field | Wire name | Type and range | Notes |
 | --- | --- | --- | --- |
-| `layout` | `layout` | a `Layout` | A picture put together from regions, see [`layouts.md`](layouts.md). It counts as something to show. No other field can be set with it except `duration_ms` and `repeat`, `None` is refused, and a request with it needs the platform `tc002` or `linux`. |
+| `layout` | `layout` | a `Layout` | A picture put together from regions, see [`layouts.md`](layouts.md). It counts as something to show. No other field can be set with it except `duration_ms` and `repeat`, the `lifetime_ms` and `lifetime_expiry` of a `PushedApp` and the `name`, `hold`, `stack`, `wakeup` and `sound` of a `Notification`, `None` is refused, and a request with it needs the platform `tc002` or `linux`. |
 
 On awtrix-linux, `lifetimeMs` and `lifetimeExpiry` in a notification were taken beside
 a layout, but a `Notification` has no such fields, so the library cannot send them.
