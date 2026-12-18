@@ -46,6 +46,7 @@ from awtrixng.exceptions import (
     ForbiddenError,
     InvalidResponseError,
     NotFoundError,
+    NotPersistedError,
     PayloadTooLargeError,
     UnsupportedFeatureError,
 )
@@ -439,7 +440,9 @@ def _write(
 
     The request is counted once the clock has answered, so that an error that
     stops the restore at the first request is the error of a restore that has
-    changed nothing.
+    changed nothing. A change that the clock has applied but not saved counts as
+    done, with the warning ``"not_persisted"`` and no answer, as a reboot of the
+    clock loses it.
     """
     operation = _built(outcome, kind, entry, builder, *arguments)
     if operation is None:
@@ -448,6 +451,9 @@ def _write(
     outcome.writes += 1
     if error is None:
         return True, answer
+    if isinstance(error, NotPersistedError):
+        outcome.warn(kind, "not_persisted")
+        return True, None
     _record(outcome, kind, entry, error)
     return False, None
 
@@ -548,7 +554,11 @@ def _restore_script(outcome: _Outcome, name: str, script: ScriptData) -> Plan[bo
 def _script_write(
     outcome: _Outcome, entry: str, builder: Any, *arguments: Any
 ) -> Plan[str]:
-    """Send a write for a script, and say how it went."""
+    """Send a write for a script, and say how it went.
+
+    A write that the clock has applied but not saved goes well, with the warning
+    ``"not_persisted"``, as a reboot of the clock loses it.
+    """
     operation = _built(outcome, "scripts", entry, builder, *arguments)
     if operation is None:
         return _FAILED
@@ -556,6 +566,9 @@ def _script_write(
     outcome.writes += 1
     if scripts_unavailable(error):
         return _UNAVAILABLE
+    if isinstance(error, NotPersistedError):
+        outcome.warn("scripts", "not_persisted")
+        return _OK
     if error is not None:
         _record(outcome, "scripts", entry, error)
         return _FAILED
@@ -794,7 +807,9 @@ def _restore_system(outcome: _Outcome, prepared: Prepared, platform: str) -> Pla
     """Write the system configuration, if the clock is of the platform of the backup.
 
     Nothing is restarted. The result says that a restart is needed, and whether
-    the login or the way to reach the clock may have changed.
+    the login or the way to reach the clock may have changed. That holds as well
+    for a configuration that the clock has applied but not saved, which also has
+    the warning ``"not_persisted"``.
     """
     if prepared.system is None:
         return
