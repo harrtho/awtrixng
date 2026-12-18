@@ -174,6 +174,8 @@ class Backup:
     ZIP file that the web UI of a clock makes is another one, which
     ``from_bytes`` refuses, and which ``maintenance.restore`` takes, while a
     backup of this library is refused by ``maintenance.restore``.
+    ``to_firmware_zip`` writes the backup in the layout of the file of the web
+    UI, for ``maintenance.restore``.
 
     **A backup can hold secrets.** The data of scripts can hold tokens, and the
     system configuration holds the passwords of the clock if the backup was made

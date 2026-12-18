@@ -79,9 +79,12 @@ with AwtrixClient("awtrix.local") as clock:
     print(result.applied, len(result.warnings))
 ```
 
-The backup is the ZIP file that the web UI of the clock makes: the clock has no
-route that makes one, so the library does not. A backup of the library is another
-format, described next, and each of the two restores refuses the file of the other.
+The backup is the ZIP file that the web UI of the clock makes. The clock has no
+route that makes one, and `Backup.to_firmware_zip()` makes a file in the same
+layout from a backup of the library (see
+[Exporting for the clock's own restore](#exporting-for-the-clocks-own-restore)). A
+backup of the library is another format, described next, and each of the two
+restores refuses the file of the other.
 A restore
 overwrites what the backup holds, entry by entry, and a backup that the clock
 rejects raises `RestoreRejectedError` with entries that stay applied. Skipped
@@ -127,6 +130,62 @@ an app like that is switched on again, and each is counted as the warning
 `BackupRestoreError` at the end. See
 [Library backup](../README.md#library-backup-experimental) and
 [platforms.md](platforms.md).
+
+## Exporting for the clock's own restore
+
+```python
+from awtrixng import AwtrixClient, Backup
+
+backup = Backup.load("clock.backup")
+export = backup.to_firmware_zip(system=True, wifi_password="wifi-password")
+print(export.categories, export.warnings, export.contains_secrets)
+export.save("clock-restore.zip")
+
+with AwtrixClient("awtrix.local") as clock:
+    result = clock.maintenance.restore(export.data, confirm=True)
+    print(result.applied)
+    clock.device.reboot()
+```
+
+`to_firmware_zip` writes a backup of the library in the layout of the ZIP file of
+the web UI, which `maintenance.restore` sends to the clock. By the upstream
+description, that is the one write that a clock in setup mode takes, so a library
+backup comes back to a clock after a factory reset this way. Nothing is sent or
+written by the export itself, and the backup stays as it is. The system
+configuration and the Wi-Fi are in the file only with `system=True`, and a
+`wifi_password` without `system=True` raises `ValueError`. The clock replaces the
+settings as a whole, so missing settings go back to their defaults, and it
+replaces the order of the apps, the stations and the links of the icons. It checks
+no platform. A restart right after the restore keeps a running script from writing
+over its restored store.
+
+What the export leaves out, each with a warning in `export.warnings`:
+
+- The Wi-Fi without its password. `config/wifi.json` is written only with a
+  password, from `wifi_password` or from a backup made with
+  `include_secrets=True`; without one it is left out (`wifi_without_password`), so
+  the clock is never left with a network that it cannot join. This includes an
+  open Wi-Fi: a backup leaves an empty password out and an empty `wifi_password`
+  raises `ValueError`, so an open network is never exported.
+- The switch of a login that is on without its password
+  (`login_without_password`). The name of the user is kept.
+- A script host without its key (`script_host_without_key`), which the clock
+  refuses together with the whole system file.
+- Links of icons with a name that the clock cannot link, or with the icon of an
+  earlier link (`name_not_portable`), links with a hub, a slug or a checksum that
+  the clock refuses (`invalid_link`), and the whole file of the links that are
+  kept if it is over 16 KiB or 64 links (`too_large`). A link to an icon that is
+  not in the export stays in the file, and the clock drops it at the restore if it
+  does not have the icon.
+
+On an ESP32 that is paired with a script host, the web UI sends the sources and
+stores of the scripts to the script host, while `maintenance.restore(export.data)`
+sends the whole file to the clock; `restore_backup` reports such scripts as 409
+`scriptsOnHost` instead. `tests/integration/test_backup_firmware.py` ran against
+`awtrix-linux`: 8 tests passed and 2 were skipped: the synchronous and the
+asynchronous variant of the test of a clock in setup mode, as `awtrix-linux` has
+no setup mode. See
+[Export to the format of the clock](../README.md#export-to-the-format-of-the-clock).
 
 ## Firmware upload
 

@@ -50,8 +50,23 @@ All notable changes to this package are listed here. The format follows
   stations over the limit and the flags of the login and the Wi-Fi were not
   seen there, and nothing was seen on a TC001 or a TC002. The steps 49 to 53
   of `docs/manual-checks.md` are for the owner.
+- `Backup.to_firmware_zip(kinds=None, system=False, wifi_password=None)` writes a
+  backup in the layout of the ZIP file of the web UI and returns a
+  `FirmwareExport` with `data`, `categories`, `warnings`, `contains_secrets` and
+  `save(path, overwrite=False)`. `maintenance.restore` sends the data to the
+  clock's own restore, which a clock in setup mode takes by the upstream
+  description. The export sends and writes nothing, and the library format stays
+  as it is. The Wi-Fi goes into the file only with its password, a login is
+  switched on only with its password, a script host goes in only with its key, and
+  what the clock would skip is left out with a warning. The clock replaces the
+  settings as a whole, and the order of the apps, the stations and the links of
+  the icons. The export was checked with made-up clocks, and
+  `tests/integration/test_backup_firmware.py` ran against `awtrix-linux` with 8
+  tests passed and 2 skipped: the synchronous and the asynchronous variant of the
+  test of a clock in setup mode, as `awtrix-linux` has no setup mode. New name:
+  `FirmwareExport`.
 - `maintenance.restore` now says that the clock has no route that makes a
-  backup.
+  backup, and that `Backup.to_firmware_zip` makes a file in its layout.
 
 #### Gamepad (experimental)
 
