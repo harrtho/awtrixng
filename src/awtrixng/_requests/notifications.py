@@ -3,7 +3,7 @@
 from typing import Final
 
 from awtrixng._requests.base import Operation, parse_ok, quote_segment
-from awtrixng._requests.requirements import layout_requirement
+from awtrixng._requests.requirements import duration_requirements, layout_requirement
 from awtrixng.models.base import _wire_dump
 from awtrixng.models.notification import (
     _ACTIVE,
@@ -24,7 +24,10 @@ def send_notification(notification: Notification) -> Operation[None]:
     holds nothing to show or play, and for a combination of fields that the
     clock mishandles. The notification is checked again here, as it can have
     been changed in place or by an assignment that failed. A notification with
-    a layout needs a clock of the platform tc002 or linux, see ``LAYOUTS``.
+    a layout needs a clock of the platform tc002 or linux, see ``LAYOUTS``. A
+    notification with a ``duration_ms`` above 2147483647 ms needs one of the
+    platform linux, see ``LONG_DURATIONS``. Both rules are checked, the one of
+    layouts first.
     """
     # Every builder raises ValueError for a refused argument.
     if not isinstance(notification, Notification):
@@ -38,12 +41,14 @@ def send_notification(notification: Notification) -> Operation[None]:
             "awtrix-linux refused it with 422"
         )
     _check_notification_content(notification)
+    body = _wire_dump(notification)
     return Operation(
         method="POST",
         path=_PATH,
-        json_body=_wire_dump(notification),
+        json_body=body,
         parse=parse_ok,
         requires=layout_requirement(notification),
+        also_requires=duration_requirements(body),
     )
 
 

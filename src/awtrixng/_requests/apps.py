@@ -10,7 +10,7 @@ from awtrixng._requests.base import (
     parse_ok,
     quote_segment,
 )
-from awtrixng._requests.requirements import layout_requirement
+from awtrixng._requests.requirements import duration_requirements, layout_requirement
 from awtrixng.models.apps import AppInfo, BuiltinAppConfig, ConfigWriteResult
 from awtrixng.models.base import _wire_dump
 from awtrixng.models.colors import MAX_PACKED_COLOR, Color, Hsv, _color_to_wire
@@ -70,15 +70,20 @@ def push_app(name: str, app: PushedApp) -> Operation[None]:
     refuses, for anything but a ``PushedApp``, and for one that holds nothing
     to show. The app is checked again here, as it can have been changed in
     place or by an assignment that failed. An app with a layout needs a clock
-    of the platform tc002 or linux, see ``LAYOUTS``.
+    of the platform tc002 or linux, see ``LAYOUTS``. An app with a
+    ``duration_ms`` or a ``lifetime_ms`` above 2147483647 ms needs one of the
+    platform linux, see ``LONG_DURATIONS``. Both rules are checked, the one of
+    layouts first.
     """
     segment = _checked(name)
+    body = _wire_dump(_check_app(app))
     return Operation(
         method="PUT",
         path=f"{_PATH}/pushed/{segment}",
-        json_body=_wire_dump(_check_app(app)),
+        json_body=body,
         parse=parse_ok,
         requires=layout_requirement(app),
+        also_requires=duration_requirements(body),
     )
 
 
@@ -355,6 +360,7 @@ def push_apps(name: str, apps: Sequence[PushedApp]) -> Operation[None]:
     it has more than 32 characters, for anything but a non-empty sequence of
     ``PushedApp``, and for an app that holds nothing to show. Each app is
     checked again here. Errors name the index of an app and not its content.
+    The platform rules of ``push_app`` apply to the whole list.
     """
     segment = _checked(name)
     if isinstance(apps, str | bytes | PushedApp) or not isinstance(apps, Sequence):
@@ -376,4 +382,5 @@ def push_apps(name: str, apps: Sequence[PushedApp]) -> Operation[None]:
         json_body=bodies,
         parse=parse_ok,
         requires=layout_requirement(*apps),
+        also_requires=duration_requirements(*bodies),
     )

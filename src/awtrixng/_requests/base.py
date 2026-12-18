@@ -121,6 +121,9 @@ class Operation(Generic[_T_co]):
     success: frozenset[int] = _SUCCESS
     map_error: ErrorHook | None = None
     requires: Requirement | None = None
+    # Further requirements, checked in order after ``requires``. The first one
+    # that the clock does not meet names the error, see ``requirements``.
+    also_requires: tuple[Requirement, ...] = ()
     # Set for a request after which the clock may offer something else, such as
     # one that restarts it. The cached capabilities are dropped once it has been
     # sent, whether it succeeds or not, as it may have been carried out anyway.
@@ -170,6 +173,12 @@ class Operation(Generic[_T_co]):
             raise ValueError(
                 "a web UI header must be a header name that starts with X-Awtrix-"
             )
+
+    @property
+    def requirements(self) -> tuple[Requirement, ...]:
+        """Return ``requires`` and ``also_requires``, in the order of the checks."""
+        first = () if self.requires is None else (self.requires,)
+        return (*first, *self.also_requires)
 
 
 def require_confirmation(confirm: object, action: str) -> None:

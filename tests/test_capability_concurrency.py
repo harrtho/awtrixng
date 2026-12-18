@@ -299,9 +299,9 @@ async def test_closing_before_the_check_after_not_found_keeps_the_error() -> Non
     client = _client(handler)
     check = client._check_flags_after_not_found
 
-    async def close_and_check(requirement: Requirement | None) -> None:
+    async def close_and_check(requirements: tuple[Requirement, ...]) -> None:
         await client.aclose()
-        await check(requirement)
+        await check(requirements)
 
     client._check_flags_after_not_found = close_and_check  # type: ignore[method-assign]
 

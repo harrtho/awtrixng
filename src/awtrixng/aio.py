@@ -183,8 +183,8 @@ class AsyncAwtrixClient:
         # First of all, so that a refused operation reads no capabilities.
         check_web_ui(self._config, operation)
         # No lock is held here, as the check can send a request of its own.
-        if operation.requires is not None:
-            await self._require(operation.requires)
+        if operation.requirements:
+            await self._require(operation.requirements)
         arguments = request_arguments(self._config, operation)
         await self._check_body_size(operation, arguments)
         retries = 0
@@ -200,7 +200,7 @@ class AsyncAwtrixClient:
         try:
             return read_answer(operation, *answer)
         except NotFoundError:
-            await self._check_flags_after_not_found(operation.requires)
+            await self._check_flags_after_not_found(operation.requirements)
             raise
 
     async def _attempt(self, operation: Operation[_T]) -> _T:
@@ -271,26 +271,34 @@ class AsyncAwtrixClient:
         keep(capabilities)
         return capabilities
 
-    async def _require(self, requirement: Requirement) -> None:
-        """Raise ``UnsupportedFeatureError`` unless the clock meets a requirement."""
+    async def _require(self, requirements: tuple[Requirement, ...]) -> None:
+        """Raise ``UnsupportedFeatureError`` unless the clock meets all requirements.
+
+        The error names the first requirement, in order, that is not met.
+        """
         capabilities = self._capability_cache.value
-        if capabilities is None or not is_met(requirement, capabilities):
+        if capabilities is None or not all(
+            is_met(requirement, capabilities) for requirement in requirements
+        ):
             # Nothing is cached, or what is cached may be out of date.
             capabilities = await self._capabilities(refresh=True)
-            if not is_met(requirement, capabilities):
-                raise unsupported(requirement, capabilities)
+            for requirement in requirements:
+                if not is_met(requirement, capabilities):
+                    raise unsupported(requirement, capabilities)
 
     async def _check_flags_after_not_found(
-        self, requirement: Requirement | None
+        self, requirements: tuple[Requirement, ...]
     ) -> None:
         """Raise ``UnsupportedFeatureError`` if a 404 means that a feature is gone.
 
         A route behind a flag answers 404 once the clock has dropped the flag, but
         such a route can also miss what was asked for. So the capabilities are
-        read again to tell these apart. If that fails, also because the client has
-        been closed, nothing is raised.
+        read again to tell these apart, once for all requirements with flags.
+        If that fails, also because the client has been closed, nothing is
+        raised. The error names the first of them, in order, that is not met.
         """
-        if requirement is None or not requirement.flags:
+        flagged = [requirement for requirement in requirements if requirement.flags]
+        if not flagged:
             return
         try:
             capabilities = await self._capabilities(refresh=True)
@@ -301,8 +309,9 @@ class AsyncAwtrixClient:
             if not self._closed:
                 raise
             return
-        if not is_met(requirement, capabilities):
-            raise unsupported(requirement, capabilities)
+        for requirement in flagged:
+            if not is_met(requirement, capabilities):
+                raise unsupported(requirement, capabilities)
 
     async def _exchange(
         self, operation: Operation[object], arguments: RequestArguments
