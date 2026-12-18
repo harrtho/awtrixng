@@ -421,10 +421,13 @@ source, settings or data answers `409 scriptsOnHost`.
 | F68 | Firmware upload, image checked against `updateImage` | `POST /update` | `maintenance.update_firmware()` | all | 6 |
 | F69 | Restore a backup ZIP | `POST /api/v1/restore` | `maintenance.restore()` | all | 6 |
 
-System fields cover Wi-Fi and static IP, MQTT and Home Assistant discovery,
-time server and time zone, hostname and web login, sensor calibration,
-auto-brightness, panel wiring and GPIO pins (E, S), mirroring, and
-miscellaneous switches such as `scriptingEnabled`. Pin errors answer
+System fields cover Wi-Fi and static IP, MQTT (with TLS on T and L) and Home
+Assistant discovery, time server and time zone, hostname and web login,
+mirroring to and from other clocks, and miscellaneous switches such as
+`scriptingEnabled`. These take effect on E and S only: sensor calibration,
+auto-brightness tuning, panel wiring and GPIO pins, `webPort`, the Wi-Fi
+timeout and roaming, DFPlayer, Art-Net, `tempDecimals` and the script host
+pairing. T ignores the pin fields. Pin errors (E, S) answer
 `400 invalidPinConfig`. A wrong network setting can make the clock
 unreachable, so the documentation must warn about it.
 
