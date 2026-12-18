@@ -395,8 +395,9 @@ class MaintenanceResource:
         anything is sent, for a ``backup`` of another type, for ``kinds`` that is
         not valid and for a ``system`` or ``dry_run`` that is no ``bool``, and
         ``BackupFormatError`` for a backup that is no valid backup of this library
-        or holds an entry that cannot be sent. The whole backup is checked before
-        the first request.
+        or holds an entry that cannot be sent. A path of a folder raises
+        ``IsADirectoryError``, without the path, as ``Backup.load`` does. The whole
+        backup is checked before the first request.
         """
         wanted = check_restore_arguments(
             confirm=confirm, kinds=kinds, system=system, dry_run=dry_run
@@ -837,8 +838,9 @@ class AsyncMaintenanceResource:
         anything is sent, for a ``backup`` of another type, for ``kinds`` that is
         not valid and for a ``system`` or ``dry_run`` that is no ``bool``, and
         ``BackupFormatError`` for a backup that is no valid backup of this library
-        or holds an entry that cannot be sent. The whole backup is checked before
-        the first request.
+        or holds an entry that cannot be sent. A path of a folder raises
+        ``IsADirectoryError``, without the path, as ``Backup.load`` does. The whole
+        backup is checked before the first request.
         """
         wanted = check_restore_arguments(
             confirm=confirm, kinds=kinds, system=system, dry_run=dry_run

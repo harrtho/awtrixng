@@ -2796,9 +2796,10 @@ Its `repr` shows the platform, the number of entries and `contains_secrets`,
 and no name or content. `save` writes a file that only its owner can read (mode
 0600), through a temporary file in the same folder, and refuses an existing
 file unless `overwrite=True` and a link in place of the file. `load` reads a
-regular file only. The write is atomic where the operating system makes a
-rename atomic. Windows ignores the mode bits, so a file saved there is
-protected by the rights of its folder only.
+regular file only, and a folder raises `IsADirectoryError` without the path.
+The write is atomic where the operating system makes a rename atomic. Windows
+ignores the mode bits, so a file saved there is protected by the rights of its
+folder only.
 
 **The whole file is sensitive.** `contains_secrets` says only that the four
 secrets of the system configuration are in it (the Wi-Fi password, the MQTT

@@ -344,7 +344,8 @@ class Backup:
         At most the size of the largest archive that a backup takes is read, and
         ``BackupFormatError`` with the reason ``"too_large"`` is raised for a
         larger file without reading the rest. A file that is no regular file, such
-        as a pipe or a device, raises ``BackupError``, and is not read. Anything
+        as a pipe or a device, raises ``BackupError``, and is not read. A folder
+        raises ``IsADirectoryError`` on every system, without the path. Anything
         else that ``from_bytes`` refuses raises ``BackupFormatError``. A link is
         followed. ``ValueError`` is raised for a ``path`` that is neither a
         ``str`` nor a path. Problems of the file system raise the usual
