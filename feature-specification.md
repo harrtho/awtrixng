@@ -418,7 +418,7 @@ source, settings or data answers `409 scriptsOnHost`.
 | F65 | Read configuration, secrets only on request | `GET /api/v1/system` | `system.get(include_secrets=False)` | all | 6 |
 | F66 | Change configuration | `PUT /api/v1/system` | `system.update()` | all | 6 |
 | F67 | Wi-Fi scan | `GET /api/v1/system/wifi-scan` | `system.wifi_scan()` | all | 6 |
-| F68 | Firmware upload, image checked against `updateImage` | `POST /update` | `maintenance.update_firmware()` | all | 6 |
+| F68 | Firmware upload, image checked against `updateImage` of `GET /api/v1/device` | `POST /update` | `maintenance.update_firmware()` | all | 6 |
 | F69 | Restore a backup ZIP | `POST /api/v1/restore` | `maintenance.restore()` | all | 6 |
 
 System fields cover Wi-Fi and static IP, MQTT (with TLS on T and L) and Home
