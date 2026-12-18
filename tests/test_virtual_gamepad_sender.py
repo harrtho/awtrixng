@@ -23,6 +23,13 @@ _TOKEN = "00112233445566778899aabbccddeeff"
 _OTHER = "ffeeddccbbaa99887766554433221100"
 _MARK = "MARKER-3317-lq"
 _LOOPBACK = "127.0.0.1"
+# After every _BATCH sends, each gamepad thread waits until at most _WINDOW of
+# the datagrams up to its last sequence number are missing. Four threads then
+# keep at most _WINDOW + 4 * _BATCH (64) datagrams in flight, which needs about
+# 64 KiB of receive buffer on Linux. Each wait fails after _LIMIT seconds.
+_BATCH = 8
+_WINDOW = 32
+_LIMIT = 10
 
 
 def _sender(receiver: DatagramReceiver, token: Any = _TOKEN) -> GamepadSender:
@@ -469,18 +476,29 @@ def test_nothing_is_logged_with_the_token(caplog: pytest.LogCaptureFixture) -> N
 
 def test_four_threads_send_unique_and_increasing_sequences() -> None:
     returned: list[list[int]] = [[] for _ in range(4)]
+    errors: list[BaseException] = []
     with datagram_receiver() as receiver, _sender(receiver) as sender:
 
         def work(index: int) -> None:
-            for _ in range(100):
-                returned[index].append(sender.send(GamepadControls()))
+            try:
+                for count in range(1, 101):
+                    returned[index].append(sender.send(GamepadControls()))
+                    if count % _BATCH == 0:
+                        receiver.wait_for(
+                            max(0, returned[index][-1] - _WINDOW), limit=_LIMIT
+                        )
+            except BaseException as error:  # noqa: BLE001
+                errors.append(error)
 
         threads = [threading.Thread(target=work, args=(i,)) for i in range(4)]
         for thread in threads:
             thread.start()
         for thread in threads:
-            thread.join(timeout=10)
+            thread.join(timeout=_LIMIT + 5)
 
+        assert not errors, errors
+        for thread in threads:
+            assert not thread.is_alive(), "a worker thread hung"
         data = receiver.wait_for(400)
 
     everything = sorted(number for part in returned for number in part)
@@ -489,4 +507,4 @@ def test_four_threads_send_unique_and_increasing_sequences() -> None:
         assert part == sorted(part)
     # The lock covers the count and the send, so the datagrams arrive in order.
     sequences = [decoded[1].sequence for d in data if (decoded := decode(d))]
-    assert sequences == list(range(1, 401))
+    assert sequences == list(range(1, 401)), "the datagrams arrived out of order"
