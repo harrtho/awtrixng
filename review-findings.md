@@ -45,6 +45,7 @@ each created from `a1f9357`:
 | `fix/d03-layout-error-message` | D-03 |
 | `test/t01-windows-tests` | T-01 |
 | `fix/n02-directory-error-windows` | N-02 |
+| `fix/n03-backup-backslash-names` | N-03 |
 | `fix/n04-backup-load-folder` | N-04 |
 | `docs/spec-corrections` | S-01 to S-12 |
 
@@ -58,6 +59,7 @@ each created from `a1f9357`:
 | Spec sections 1 to 6 against the firmware docs | 12 findings (S-01 to S-12) |
 | Code review of all modules in `src/awtrixng/` | 9 code findings (C-01 to C-09), 3 documentation findings (D-01 to D-03) |
 | Checks on Windows 11 with CPython 3.14, made while planning the fixes | 2 code findings (N-02, N-04) |
+| Windows test run of T-01 (Windows 11, CPython 3.14) | 1 code finding (N-03) |
 
 Every finding below was checked against the code and the firmware docs or
 source. Findings from reading the firmware source only, without a test on a
@@ -78,6 +80,7 @@ are listed at the end, so they are not raised again.
 | [C-08](#c-08-the-basic-auth-password-is-not-kept-as-secretstr) | Spec deviation | Low | The Basic-auth password is not kept as `SecretStr` |
 | [C-09](#c-09-backup__init__-does-not-check-skipped-and-warnings) | Bug | Low | `Backup.__init__` does not check `skipped` and `warnings` |
 | [N-02](#n-02-a-folder-passed-as-a-file-raises-permissionerror-on-windows) | Bug | Low | A folder passed as a file raises `PermissionError` on Windows |
+| [N-03](#n-03-backup-entry-names-are-judged-after-zipfile-rewrites-them) | Bug | Low | Backup entry names are judged after `zipfile` rewrites them |
 | [N-04](#n-04-a-folder-given-to-backupload-raises-permissionerror-on-windows) | Bug | Low | A folder given to `Backup.load` raises `PermissionError` on Windows |
 | [D-01](#d-01-the-docs-say-the-library-cannot-make-the-backup-zip-of-the-web-ui) | Documentation, decided: option B | Medium | The docs say the library cannot make the backup ZIP of the web UI |
 | [D-02](#d-02-layout-docstrings-give-the-tc001-a-52--16-display) | Documentation | Low | Layout docstrings give the TC001 a 52 × 16 display |
@@ -406,6 +409,55 @@ path `is_dir()`; otherwise pass the `PermissionError` on. Checking after the
 failure avoids a race between a check and the read, and the path stays in the
 message as in the error of the system. Add tests for the sync and async
 methods.
+
+---
+
+### N-03: Backup entry names are judged after zipfile rewrites them
+
+**Reproduced on Windows 11 with CPython 3.14, and checked in the CPython 3.14
+source of `zipfile`.** Found by the Windows test run of T-01.
+
+**Where:**
+[src/awtrixng/_backup_format.py:282-309](src/awtrixng/_backup_format.py#L282-L309)
+(`_check_infos`),
+[src/awtrixng/_backup_format.py:366-379](src/awtrixng/_backup_format.py#L366-L379)
+(`read_archive`)
+
+**Description:** The reader of the library backup judges every entry by
+`ZipInfo.filename`: the duplicate check, the check that the manifest comes
+first, `info.is_dir()`, `entry_kind`, the size limit, and the comparison with
+the manifest. `zipfile` keeps the name as stored in `orig_filename` and
+rewrites `filename`: it cuts the name at the first NUL on every system,
+replaces `os.sep` and `os.altsep` with `/` (on Windows, `\` becomes `/`), and
+takes the name from a Unicode Path Extra Field (0x7075) instead. CPython 3.12
+and 3.14 do this; 3.11 was not checked.
+`ZipFile.open(info)` compares the local header with `orig_filename`, so the
+content is still read from the stored entry.
+
+**Failure scenario:** An archive that stores `ICONS\a.gif`, with a manifest
+that lists `ICONS/a.gif`, is accepted on Windows and refused with
+`bad_entry_name` on Linux. A stored `ICONS\` gives `unsupported_entry` on
+Windows and `bad_entry_name` on Linux, and the pair `ICONS\a.gif` and
+`ICONS/a.gif` gives `duplicate_entry` on Windows and `bad_entry_name` on
+Linux. The same file is judged differently by system, and a name that the
+library refuses on Linux is read on Windows under another name. The NUL cut
+and the 0x7075 field rewrite the name on every system, so a stored name that
+the library refuses is read under another name on Linux as well. The library
+backup is not released yet, so no released version is affected.
+
+**Fix plan:**
+
+1. Judge every name by `orig_filename`, the name as stored, in `_check_infos`
+   and `read_archive`, and keep passing the `ZipInfo` object to
+   `archive.open`.
+2. Replace `info.is_dir()` with a check that the stored name ends in `/`; a
+   name that ends in `\` falls to `bad_entry_name`.
+3. Tests: write the names of hostile archives exactly as given (the test
+   builder now has them cleaned by `zipfile` on Windows), and simulate the
+   Windows clean-up of `filename` on Linux, so that every case gives the same
+   reason with and without the simulation.
+4. A test for an entry whose 0x7075 field names another entry: it is judged
+   and returned under its stored name.
 
 ---
 
