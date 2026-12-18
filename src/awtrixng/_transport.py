@@ -7,7 +7,7 @@ import logging
 import re
 from collections.abc import Mapping
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 from ipaddress import IPv6Address
 from threading import TIMEOUT_MAX
@@ -61,7 +61,8 @@ class ClientConfig:
     # What a browser on the page of the clock would send as Origin. It equals
     # the Host header of httpx for ``base_url``, which has no path and no https.
     origin: str
-    auth: httpx.BasicAuth | None
+    # The password stays a SecretStr until a request is built.
+    auth: BasicAuth | None = field(repr=False)
     timeout: float
     upload_timeout: float
     max_retries: int
@@ -134,7 +135,7 @@ def _http_auth(credentials: BasicAuth) -> httpx.BasicAuth:
 
 def _client_auth(
     username: str | None, password: str | SecretStr | None
-) -> httpx.BasicAuth | None:
+) -> BasicAuth | None:
     if username is None and password is None:
         return None
     if username is None or password is None:
@@ -150,7 +151,10 @@ def _client_auth(
         isinstance(password, SecretStr) and isinstance(password.get_secret_value(), str)
     ):
         raise TypeError("password must be a str or SecretStr")
-    return _http_auth(BasicAuth(username, password))
+    credentials = BasicAuth(username, password)
+    # Fails here, not at the first request, when httpx cannot encode them.
+    _http_auth(credentials)
+    return credentials
 
 
 def _check_timeout(name: str, seconds: float) -> None:
@@ -280,13 +284,14 @@ def request_arguments(
     elif operation.files:
         content, headers["Content-Type"] = encode_multipart(operation.files)
     _check_headers(headers)
+    credentials = operation.auth if operation.auth is not None else config.auth
     return RequestArguments(
         method=operation.method,
         url=config.base_url + operation.path,
         params=operation.query or None,
         content=content,
         headers=headers,
-        auth=config.auth if operation.auth is None else _http_auth(operation.auth),
+        auth=None if credentials is None else _http_auth(credentials),
         timeout=_timeout(config, operation),
     )
 
