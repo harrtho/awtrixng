@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 import awtrixng
 from awtrixng import DrawPixel, Notification, Payload, PushedApp
+from awtrixng._requests.apps import push_apps
 from awtrixng.models.base import _wire_dump
 from awtrixng.models.payload import _CONTENT_FIELDS
 from awtrixng.models.pushed_app import _PUSHED_APP_CONTENT, _check_pushed_app_content
@@ -237,12 +238,27 @@ def test_an_app_without_content_is_refused(fields: dict[str, Any]) -> None:
         _check_pushed_app_content(app)
 
 
+def test_a_negative_progress_is_refused() -> None:
+    with pytest.raises(ValueError, match="something to show"):
+        _check_pushed_app_content(PushedApp(progress=-1))
+
+
+def test_a_progress_of_0_is_taken() -> None:
+    _check_pushed_app_content(PushedApp(progress=0))
+
+
+def test_a_list_with_only_a_negative_progress_is_refused() -> None:
+    with pytest.raises(ValueError, match=r"app 0: .*something to show"):
+        push_apps("stocks", [PushedApp(progress=-1)])
+
+
 def test_the_fields_that_count_are_named() -> None:
     with pytest.raises(ValueError, match="text, icon, icons") as caught:
         _check_pushed_app_content(PushedApp())
 
     assert "sound" not in str(caught.value)
     assert "lifetime" not in str(caught.value)
+    assert "line_chart, progress (0 or more), draw" in str(caught.value)
 
 
 def test_the_check_of_the_content_is_repeatable() -> None:
