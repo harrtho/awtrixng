@@ -12,7 +12,7 @@
 
 ## Implementation
 
-The open decisions were taken:
+The open decisions were taken, and one finding was withdrawn:
 
 - D-01: option B. The library backup can be exported to the backup ZIP of the
   web UI; the library format is kept.
@@ -20,6 +20,10 @@ The open decisions were taken:
   the firmware source, without a hardware check. TC002 and `awtrix-linux`
   accept longer values.
 - C-07 and C-08: change the code; the spec stays as it is.
+- N-01: withdrawn, as it did not hold on a second check; the reason is under
+  [Candidate findings that did not hold up](#candidate-findings-that-did-not-hold-up)
+  at the end. The handling of a folder given to `Backup.load` gets its own
+  branch.
 
 The findings are addressed on these branches (not merged into `development`),
 each created from `a1f9357`:
@@ -39,7 +43,6 @@ each created from `a1f9357`:
 | `docs/d02-layout-display-size` | D-02 |
 | `fix/d03-layout-error-message` | D-03 |
 | `test/t01-windows-tests` | T-01 |
-| `fix/n01-backup-load-binary` | N-01 |
 | `fix/n02-directory-error-windows` | N-02 |
 | `docs/spec-corrections` | S-01 to S-12 |
 
@@ -52,7 +55,7 @@ each created from `a1f9357`:
 | Unit tests on Windows | Every test errors in setup, see [T-01](#t-01-the-unit-tests-cannot-run-on-windows) |
 | Spec sections 1 to 6 against the firmware docs | 12 findings (S-01 to S-12) |
 | Code review of all modules in `src/awtrixng/` | 9 code findings (C-01 to C-09), 3 documentation findings (D-01 to D-03) |
-| Checks on Windows 11 with CPython 3.14, made while planning the fixes | 2 code findings (N-01, N-02) |
+| Checks on Windows 11 with CPython 3.14, made while planning the fixes | 1 code finding (N-02) |
 
 Every finding below was checked against the code and the firmware docs or
 source. Findings from reading the firmware source only, without a test on a
@@ -72,7 +75,6 @@ are listed at the end, so they are not raised again.
 | [C-07](#c-07-layout-region-periods-do-not-accept-a-timedelta) | Spec deviation | Low | Layout region periods do not accept a `timedelta` |
 | [C-08](#c-08-the-basic-auth-password-is-not-kept-as-secretstr) | Spec deviation | Low | The Basic-auth password is not kept as `SecretStr` |
 | [C-09](#c-09-backup__init__-does-not-check-skipped-and-warnings) | Bug | Low | `Backup.__init__` does not check `skipped` and `warnings` |
-| [N-01](#n-01-backupload-corrupts-a-backup-on-windows) | Bug | High (Windows) | `Backup.load` corrupts a backup on Windows |
 | [N-02](#n-02-a-folder-passed-as-a-file-raises-permissionerror-on-windows) | Bug | Low | A folder passed as a file raises `PermissionError` on Windows |
 | [D-01](#d-01-the-docs-say-the-library-cannot-make-the-backup-zip-of-the-web-ui) | Documentation, decided: option B | Medium | The docs say the library cannot make the backup ZIP of the web UI |
 | [D-02](#d-02-layout-docstrings-give-the-tc001-a-52--16-display) | Documentation | Low | Layout docstrings give the TC001 a 52 × 16 display |
@@ -91,9 +93,8 @@ are listed at the end, so they are not raised again.
 | [S-11](#s-11-the-p10-layout-keys-are-incomplete) | Spec | Low | The P10 layout keys are incomplete |
 | [S-12](#s-12-updateimage-comes-from-the-device-state-not-the-capabilities) | Spec | Low | `updateImage` comes from the device state, not the capabilities |
 
-Suggested order: C-01, C-02, C-03, N-01 and T-01 first, then D-01 (option B
-was chosen), then the rest. Spec findings can be done in one documentation
-change.
+Suggested order: C-01, C-02, C-03 and T-01 first, then D-01 (option B was
+chosen), then the rest. Spec findings can be done in one documentation change.
 
 ---
 
@@ -366,32 +367,6 @@ exception.
 
 **Fix plan:** Check that each item is a `BackupSkipped` or `BackupWarning`, and
 raise `TypeError` naming the argument otherwise. Add tests.
-
----
-
-### N-01: `Backup.load` corrupts a backup on Windows
-
-**Reproduced on Windows 11 with CPython 3.14.**
-
-**Where:** [src/awtrixng/backup.py:325](src/awtrixng/backup.py#L325)
-
-**Description:** `Backup.load` opens the file with
-`os.open(source, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))`, without
-`os.O_BINARY`. On Windows the C runtime then opens the file in text mode: `\r\n`
-becomes `\n`, and the byte `0x1A` ends the read. A file holding
-`b"a\r\nb\x1ac"` is read as `b"a\nb"`. `Backup.save` is not affected, because
-`tempfile.mkstemp` opens the file in binary mode.
-
-**Failure scenario:** A backup whose ZIP data contains `\r\n` or `0x1A`, which
-is likely for any compressed entry, is saved on Windows and loaded again.
-`Backup.load` receives changed or truncated bytes, so reading the archive fails
-or the content differs from what was saved.
-
-**Fix plan:** Add `getattr(os, "O_BINARY", 0)` to the flags of `os.open`. A
-save and load round trip cannot show the bug on Linux, and the entries are
-deflated, so the test checks the exact bytes that `load` passes on for a file
-that contains `\r\n` and `\x1a`, and the flags passed to `os.open`. A native
-confirmation on Windows follows once the unit tests run there (T-01).
 
 ---
 
@@ -753,3 +728,13 @@ So they are not raised again:
   `400 invalidJson` (not silent), and spec 3.4 does not ask for a local check.
 - Upload sizes on T are not checked locally: the clock answers 413, and the
   spec leaves this to the device.
+- N-01, "`Backup.load` corrupts a backup on Windows" (withdrawn; the id is not
+  reused): `Backup.load` opens the file with `os.open`
+  ([src/awtrixng/backup.py:325-326](src/awtrixng/backup.py#L325-L326)). The
+  descriptor that `os.open` returns without `os.O_BINARY` is in text mode on
+  Windows, and the first check read it with plain `os.read()` (`\r\n` becomes
+  `\n`, `0x1A` ends the read). But `Backup.load` wraps the descriptor with
+  `os.fdopen(descriptor, "rb")`, which switches it to binary mode on Windows.
+  A second check on Windows 11 with CPython 3.14.7 read `b"a\r\nb\x1ac"` back
+  exactly through `Backup.load`'s way of opening the file. Other Python
+  versions were not checked.
