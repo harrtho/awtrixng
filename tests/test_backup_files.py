@@ -13,6 +13,7 @@ import awtrixng._backup_format as fmt
 import awtrixng.backup as backup_module
 from awtrixng import Backup, BackupError, BackupFormatError
 from tests.backup_archives import a_backup
+from tests.windows_open import refuse_folders_as_on_windows
 
 _MARK = "FILEMARK-5531-ks"
 _FILES = {"system.json": b'{"wifiPass":"secret"}', "ICONS/a.gif": b"GIF89a"}
@@ -194,8 +195,49 @@ def test_a_missing_file_raises_without_its_name(tmp_path: Path) -> None:
 
 
 def test_a_folder_is_not_read(tmp_path: Path) -> None:
-    with pytest.raises(OSError, match=r"\[Errno"):
-        Backup.load(tmp_path)
+    folder = tmp_path / _MARK
+    folder.mkdir()
+
+    with pytest.raises(IsADirectoryError) as caught:
+        Backup.load(folder)
+
+    assert caught.value.errno == errno.EISDIR
+    assert _MARK not in _everything(caught.value)
+
+
+def test_a_folder_refused_as_on_windows_raises_is_a_directory_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / _MARK
+    folder.mkdir()
+    refuse_folders_as_on_windows(monkeypatch)
+
+    with pytest.raises(IsADirectoryError) as caught:
+        Backup.load(folder)
+
+    assert caught.value.errno == errno.EISDIR
+    assert caught.value.__context__ is None
+    assert _MARK not in _everything(caught.value)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="chmod does not lock a folder")
+def test_a_folder_that_cannot_be_read_raises_is_a_directory_error(
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / _MARK
+    folder.mkdir()
+    folder.chmod(0)
+
+    try:
+        if os.access(folder, os.R_OK):
+            pytest.skip("the folder can be read by this user")
+        with pytest.raises(IsADirectoryError) as caught:
+            Backup.load(folder)
+    finally:
+        folder.chmod(0o700)
+
+    assert caught.value.errno == errno.EISDIR
+    assert _MARK not in _everything(caught.value)
 
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs named pipes")

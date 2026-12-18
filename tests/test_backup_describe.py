@@ -19,6 +19,7 @@ from awtrixng import (
 from tests.backup_archives import CREATED, FULL_FILES, a_backup, a_full_backup
 from tests.backup_clock import BackupClock
 from tests.clients import AsyncDriver, Connect, Driver, SyncDriver, resolve
+from tests.windows_open import refuse_folders_as_on_windows
 
 _MARK = "DESCRIBEMARK-7702-ob"
 
@@ -178,6 +179,29 @@ async def test_the_source_can_be_a_path_or_bytes(
     by_array = await _restore(driver, bytearray(backup.to_bytes()), dry_run=True)
 
     assert by_backup == by_path == by_text == by_bytes == by_view == by_array
+    assert clock.requests == []
+
+
+@pytest.mark.parametrize("like_windows", [False, True])
+@pytest.mark.parametrize("as_text", [False, True])
+async def test_a_folder_is_refused_before_anything_is_sent(
+    connect: Connect,
+    tmp_path: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    as_text: bool,
+    like_windows: bool,
+) -> None:
+    folder = tmp_path / _MARK
+    folder.mkdir()
+    clock = BackupClock()
+    if like_windows:
+        refuse_folders_as_on_windows(monkeypatch)
+
+    with pytest.raises(IsADirectoryError) as caught:
+        await _restore(connect(clock), str(folder) if as_text else folder, confirm=True)
+
+    assert _MARK not in f"{caught.value!s} {caught.value!r} {caught.value.args!r}"
+    assert caught.value.filename is None
     assert clock.requests == []
 
 
