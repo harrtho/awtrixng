@@ -62,6 +62,7 @@ each created from `a1f9357`:
 | `docs/d02-layout-display-size` | D-02 |
 | `fix/d03-layout-error-message` | D-03 |
 | `test/t01-windows-tests` | T-01 |
+| `test/t02-discovery-free-ports` | T-02 |
 | `fix/n02-directory-error-windows` | N-02 |
 | `fix/n03-backup-backslash-names` | N-03 |
 | `fix/n04-backup-load-folder` | N-04 |
@@ -80,6 +81,7 @@ each created from `a1f9357`:
 | Checks on Windows 11 with CPython 3.14, made while planning the fixes | 2 code findings (N-02, N-04) |
 | Windows test run of T-01 (Windows 11, CPython 3.14) | 1 code finding (N-03) |
 | Checks made while the fixes were reviewed (Linux container, CPython 3.12.12) | 1 code finding (N-05) |
+| Gate runs of the fix branches (Linux container, Python 3.12) | 1 test finding (T-02) |
 
 Every finding below was checked against the code and the firmware docs or
 source. Findings from reading the firmware source only, without a test on a
@@ -107,6 +109,7 @@ are listed at the end, so they are not raised again.
 | [D-02](#d-02-layout-docstrings-give-the-tc001-a-52--16-display) | Documentation | Low | Layout docstrings give the TC001 a 52 × 16 display |
 | [D-03](#d-03-the-layout-error-message-names-too-few-allowed-fields) | Documentation | Low | The layout error message names too few allowed fields |
 | [T-01](#t-01-the-unit-tests-cannot-run-on-windows) | Tests | Medium | The unit tests cannot run on Windows |
+| [T-02](#t-02-a-discovery-test-can-draw-the-same-port-twice) | Tests | Low | A discovery test can draw the same port twice |
 | [S-01](#s-01-the-source-links-open-a-clock-chooser) | Spec | Low | The source links open a clock chooser |
 | [S-02](#s-02-restore-errors-also-use-the-normal-error-body-23) | Spec | Medium | Restore errors also use the normal error body (2.3) |
 | [S-03](#s-03-q10-does-not-name-the-restore-message) | Spec | Low | Q10 does not name the restore message |
@@ -686,6 +689,35 @@ C-03 shows that Windows has its own failures that tests would catch.
 3. Add a `windows-latest` job (one Python version) to `.github/workflows/ci.yml`
    for the unit tests, and fix what it finds.
 4. Document in `docs/releasing.md` or the README which systems are tested.
+
+---
+
+### T-02: A discovery test can draw the same port twice
+
+**Seen once in a gate run; the same commit passed on the next run.**
+
+**Where:** [tests/test_discovery.py:216-219](tests/test_discovery.py#L216-L219)
+(`test_a_failing_read_raises_and_closes_the_socket`), helper
+[tests/discovery_fake.py:22-26](tests/discovery_fake.py#L22-L26)
+(`free_udp_port`)
+
+**Description:** The test calls `free_udp_port()` twice, once for the reply
+port and once for the request port. The helper binds a socket to port 0, reads
+the port and closes the socket before it returns, so nothing holds the port,
+and the system can hand out the same port to the second call.
+`discover` then refuses the call with "request_port and reply_port must
+differ", and the test fails instead of reaching the read error it checks. The
+same pattern appears in other discovery tests, for example
+`tests/test_discovery.py:184` and `tests/test_discovery_async.py:211`.
+
+**Failure scenario:** A CI run or a gate run fails at random in
+`test_a_failing_read_raises_and_closes_the_socket`, and passes when it runs
+again.
+
+**Fix plan:** Add a helper that returns two (or n) distinct free UDP ports,
+for example by keeping the probe sockets bound until all ports are read, and
+use it wherever a test needs a request port and a reply port. Check the other
+callers of `free_udp_port` for the same pattern.
 
 ---
 
