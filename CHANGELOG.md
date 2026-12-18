@@ -213,6 +213,12 @@ All notable changes to this package are listed here. The format follows
   "Input should be a valid integer" before. The range stays 0 to 1000000 ms.
   `repeat` stays an `int` count.
 
+- The client configuration no longer holds an `httpx.BasicAuth`, which kept
+  the user name and the password as base64 text for the life of the client.
+  The password is kept as a `SecretStr` and encoded only when a request is
+  built. Credentials that cannot be encoded are still refused when the client
+  is created.
+
 ## [0.6.0] - 2026-12-17
 
 This release adds layouts, an audio clip, an option for the client that lets the
