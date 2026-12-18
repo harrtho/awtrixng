@@ -1,6 +1,7 @@
 """Tests for the icon types of the payload."""
 
 import base64
+import errno
 from pathlib import Path
 from typing import Any, get_args
 
@@ -12,6 +13,7 @@ from awtrixng import IconMode, PlacedIcon, Screen, icon_data_url
 from awtrixng.models import icons
 from awtrixng.models.base import _wire_dump
 from tests.images import gif_bytes, jpeg_stub
+from tests.windows_folders import open_folders_as_on_windows
 
 _GIF_PREFIX = "data:image/gif;base64,"
 _JPEG_PREFIX = "data:image/jpeg;base64,"
@@ -264,6 +266,30 @@ def test_a_missing_file_raises_the_error_of_the_system(tmp_path: Path) -> None:
 def test_a_folder_raises_the_error_of_the_system(tmp_path: Path) -> None:
     with pytest.raises(OSError):
         icon_data_url(tmp_path)
+
+
+def test_a_folder_raises_is_a_directory_error(tmp_path: Path) -> None:
+    folder = tmp_path / "lamp.gif"
+    folder.mkdir()
+
+    with pytest.raises(IsADirectoryError) as caught:
+        icon_data_url(folder)
+
+    assert repr(str(folder)) in str(caught.value)
+
+
+def test_a_folder_refused_as_on_windows_raises_is_a_directory_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "lamp.gif"
+    folder.mkdir()
+    open_folders_as_on_windows(monkeypatch)
+
+    with pytest.raises(IsADirectoryError) as caught:
+        icon_data_url(folder)
+
+    assert f"[Errno {errno.EISDIR}]" in str(caught.value)
+    assert repr(str(folder)) in str(caught.value)
 
 
 def test_the_size_limit_applies_to_files_and_bytes(

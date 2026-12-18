@@ -1,6 +1,7 @@
 """Tests for ``audio.mp3`` of both clients and for its place in the guard."""
 
 import asyncio
+import errno
 import inspect
 import os
 from collections.abc import Awaitable, Callable
@@ -35,6 +36,7 @@ from tests.hardware.transport import (
     check_request,
 )
 from tests.routes import ROUTES
+from tests.windows_folders import open_folders_as_on_windows
 
 _PATH = "/api/v1/audio/mp3"
 _SECRET = "SECRET VALUE 7731"
@@ -340,6 +342,23 @@ async def test_a_directory_is_not_sent(connect: Connect, tmp_path: Path) -> None
     with pytest.raises(IsADirectoryError):
         await _upload(clock, tmp_path / "ding", None)
 
+    assert handler.requests == []
+
+
+async def test_a_directory_is_not_sent_as_on_windows(
+    connect: Connect, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "ding"
+    folder.mkdir()
+    open_folders_as_on_windows(monkeypatch)
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(IsADirectoryError) as caught:
+        await _upload(clock, folder, None)
+
+    assert f"[Errno {errno.EISDIR}]" in str(caught.value)
+    assert repr(str(folder)) in str(caught.value)
     assert handler.requests == []
 
 
