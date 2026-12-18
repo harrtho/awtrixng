@@ -50,9 +50,14 @@ class BackupWarning(_BackupNote):
     ``code`` is a stable code made of lower case letters and underscores, such as
     ``"file_vanished"`` for a file that was listed and gone when it was read,
     ``"name_not_portable"`` for a file whose name this library cannot send again,
-    ``"script_error"`` for a script that is stored with an error, and
-    ``"too_large"`` for a file that is larger than a backup takes. ``count`` is
-    the number of entries. It never holds a name or any other data.
+    ``"script_error"`` for a script that is stored with an error,
+    ``"too_large"`` for a file that is larger than a backup takes, and
+    ``"not_persisted"`` for an entry of a restore that the clock applied but did
+    not save. ``count`` is the number of entries, which for a script are its
+    files and for the stations the one ``radio.json``: one script whose source
+    and data were applied but not saved has the count 2 for ``"not_persisted"``,
+    and stations that were not saved have the count 1, whatever their number. It
+    never holds a name or any other data.
     """
 
     kind: BackupKind
@@ -112,7 +117,14 @@ class BackupRestoreResult(_BackupNote):
     ``applied`` counts the items of each kind that the clock took (or, for a dry
     run, that would be sent). ``failures`` are the entries that the clock did not
     take, with the names of the entries (see ``BackupFailure``), and ``skipped`` the kinds that were left out as a whole, with a reason
-    code. ``warnings`` count entries that were taken with care, by a code.
+    code. ``warnings`` count entries that were taken with care, by a code. The
+    code ``"not_persisted"`` counts entries that the clock applied but did not
+    save: they are active and counted in ``applied``, and a restart of the clock
+    before the restore is repeated loses them. The warning counts entries, that
+    is files, while ``applied`` counts scripts and stations: a script whose
+    source, settings, data and one sound were not saved counts 1 in ``applied``
+    and has the count 4 in the warning, and a ``radio.json`` with two stations
+    counts 2 in ``applied`` and 1 in the warning.
 
     ``login_changed`` is true if the restored system configuration set the login
     of the clock (``auth_enabled``, ``auth_user`` or ``auth_pass``): the client
@@ -120,10 +132,13 @@ class BackupRestoreResult(_BackupNote):
     from the next request on. ``wifi_changed`` is true if it set the Wi-Fi, the
     network address or the name of the clock, which can make the clock leave the
     address of the client. ``restart_needed`` is true if the system configuration
-    was sent: by the upstream description it takes effect with a restart, which
-    this library never does. All three say that something may have changed, not
-    that it did. ``dry_run`` is true if nothing was sent. ``aborted`` is true if
-    the restore was stopped before its end, which ``BackupRestoreError`` reports.
+    was sent and the clock applied it, saved or not: by the upstream description
+    it takes effect with a restart, which this library never does. All three say
+    that something may have changed, not that it did, nor that it was saved.
+    With the warning ``"not_persisted"``, repeat the restore before the restart,
+    once the clock can save again.
+    ``dry_run`` is true if nothing was sent. ``aborted`` is true if the restore
+    was stopped before its end, which ``BackupRestoreError`` reports.
     """
 
     dry_run: bool

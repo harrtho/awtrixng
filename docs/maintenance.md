@@ -124,7 +124,9 @@ stay off, except a station or an app whose name cannot be sent again (a control
 character): the clock takes the whole list, so a station like that is lost and
 an app like that is switched on again, and each is counted as the warning
 `name_not_portable`. An entry that the clock refuses is recorded in a
-`BackupRestoreError` at the end. See
+`BackupRestoreError` at the end. An entry that the clock applied but did not
+save counts as applied and as the warning `not_persisted`, and a restart of the
+clock before the restore is repeated loses it. See
 [Library backup](../README.md#library-backup-experimental) and
 [platforms.md](platforms.md).
 
