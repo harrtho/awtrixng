@@ -79,7 +79,7 @@ setting was read.
 
 | Field | Wire name | Type and range | Notes |
 | --- | --- | --- | --- |
-| `duration_ms` | `durationMs` | 0 or more ms, or a `timedelta` of whole milliseconds | 0 and a missing value leave it to the usual duration. A negative number was replaced by the usual one on awtrix-linux, so it is refused. There is no upper limit. |
+| `duration_ms` | `durationMs` | 0 or more ms, or a `timedelta` of whole milliseconds | 0 and a missing value leave it to the usual duration. A negative number was replaced by the usual one on awtrix-linux, so it is refused. The model sets no upper limit. Above 2147483647 ms, a clock of the platform `esp32`, `esp32s3` or `tc002` gets `UnsupportedFeatureError` and nothing is sent, see below. |
 | `repeat` | `repeat` | 0 to 2147483647 | How often scrolling text runs. 0 applies the settings of the clock. |
 
 ## Charts
@@ -237,13 +237,26 @@ pushed: a value for `text`, `icon`, `icons`, a chart, a `progress` of 0 or more,
 
 | Field | Wire name | Type and range | Notes |
 | --- | --- | --- | --- |
-| `lifetime_ms` | `lifetimeMs` | 0 or more ms, or a `timedelta` | How long the app lasts. 0 and a missing value mean no limit. |
+| `lifetime_ms` | `lifetimeMs` | 0 or more ms, or a `timedelta` | How long the app lasts. 0 and a missing value mean no limit. Above 2147483647 ms, a clock of the platform `esp32`, `esp32s3` or `tc002` gets `UnsupportedFeatureError` and nothing is sent, see below. |
 | `lifetime_expiry` | `lifetimeExpiry` | `"remove"` or `"mark"` | What happens when the lifetime is over. It did nothing that was seen without a lifetime. |
+
+The ESP32 and TC002 builds of the upstream firmware keep `durationMs` and
+`lifetimeMs` in 32 bits, by their source. A larger value is cut to 32 bits, so a
+lifetime can turn negative (the app is kept for good), a duration negative (the
+usual duration applies), or either small (it ends early). So `apps.push`,
+`apps.push_many` and `notifications.send` read the platform for a `duration_ms`
+or `lifetime_ms` above 2147483647 ms and raise `UnsupportedFeatureError` for
+`esp32`, `esp32s3` and `tc002`. A clock of the platform `linux`, and one whose
+platform is not known, gets the value; `awtrix-linux` on a 32-bit host is not
+protected. A value up to 2147483647 ms does not by itself make the client read
+the platform.
 
 ## Not checked on a clock
 
 These stay open until they were tried on a TC001 and a TC002: what the palette
 effects do with a palette, the frame of an app that is marked, what `hold`,
 `stack` and `wakeup` do, whether a sound is played, the grid of a drawing on a
-TC002 and a TC001, how large a request a clock takes, and whether `duration_ms`
-is ignored for a held notification.
+TC002 and a TC001, how large a request a clock takes, whether `duration_ms`
+is ignored for a held notification, and whether a `duration_ms` or
+`lifetime_ms` above 2147483647 ms is cut to 32 bits on a TC001 and a TC002,
+which the library refuses from the firmware source alone.

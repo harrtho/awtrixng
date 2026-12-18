@@ -189,6 +189,19 @@ All notable changes to this package are listed here. The format follows
   negative one beside other content is sent as before. The message of the
   error names the field as `progress (0 or more)` in its list of fields.
 
+- A `duration_ms` or `lifetime_ms` above 2147483647 ms is no longer sent to a
+  clock of the platform `esp32`, `esp32s3` or `tc002`. By the source of the
+  upstream firmware, which was not checked on a clock, the ESP32 and TC002
+  builds keep both in 32 bits: a larger value is cut to 32 bits, so a lifetime
+  can turn negative (the app is kept for good), a duration negative (the usual
+  duration applies), or either small (it ends early). `apps.push`,
+  `apps.push_many` and `notifications.send` on both clients now raise
+  `UnsupportedFeatureError` there before anything is sent. Such a value costs
+  one extra request for the capabilities, which is cached. A clock of the
+  platform `linux`, and one whose platform is not known, still gets it;
+  `awtrix-linux` on a 32-bit host is not protected. A value up to 2147483647 ms
+  does not by itself make the client read the platform.
+
 ## [0.6.0] - 2026-12-17
 
 This release adds layouts, an audio clip, an option for the client that lets the

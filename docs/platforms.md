@@ -23,16 +23,18 @@ whether the clock reports the capability flag of the row. Whether a real clock o
 a platform reports the flag is not recorded here unless the last column says so.
 A platform that is not known is let through where the platform is checked.
 
-Every row except layouts and the audio clip is experimental: the routes follow
-the upstream description and may still change. The column "Seen" says where a
-row was seen: on `awtrix-linux`, "not seen" if no clock or container answered
-it, and "upstream description" for what the library relies on without having
-seen it. Nothing in the table was seen on a TC001 or a TC002.
+Every row except layouts, the long durations and the audio clip is
+experimental: the routes follow the upstream description and may still change.
+The column "Seen" says where a row was seen: on `awtrix-linux`, "not seen" if no
+clock or container answered it, and "upstream description" for what the library
+relies on without having seen it. Nothing in the table was seen on a TC001 or a
+TC002.
 
 | Features | Subject | esp32 | esp32s3 | tc002 | linux | Needs | Experimental | Seen |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | F35 | Audio clip, makes a noise | flag | flag | flag | flag | flag `audio.clip` | no | `awtrix-linux` answered 503, as it has no audio; the playing is the upstream description |
 | Layouts | Layout in a pushed app and a notification | refused | refused | yes | yes | platform `tc002` or `linux`, a choice of this library | no | `awtrix-linux` only |
+| Long durations | `duration_ms` or `lifetime_ms` above 2147483647 ms in a pushed app and a notification | refused | refused | refused | yes | platform `linux`, from the upstream firmware source | no | `awtrix-linux` took values up to 2**63-1; the refusals are from the upstream firmware source and not seen; a 32-bit `linux` host is not protected |
 | F70 | Script host status | yes | yes | refused | yes | platform `esp32`, `esp32s3` or `linux` | yes | `awtrix-linux` only |
 | F72 | Gamepad state | flag | flag | flag | flag | flag `gamepad` | yes | `awtrix-linux` only |
 | F73, F74 | Gamepad pairing and forgetting | flag | flag | flag | flag | flags `gamepad` and `ble` | yes | not seen, as `awtrix-linux` reports no `ble` |
@@ -4228,6 +4230,10 @@ Still to check by hand on this clock, which no test has done yet:
 - the limit of 50 pushed apps and the answer 507 beyond it;
 - a body of more than 8192 bytes, which the client refuses for this platform
   without sending it;
+- a `duration_ms` or `lifetime_ms` above 2147483647 ms, which the client
+  refuses for this platform without sending it, from the firmware source alone:
+  whether such a value is cut to 32 bits, so that a lifetime keeps the app for
+  good, a duration falls back to the usual one, or either ends early;
 - the reads of phase 4 and the calls of the audio, the melodies, the MP3 files,
   the files and the icons, apart from the six read tests, see "Hardware read
   tests of the audio, the files and the icons"; the stations are refused locally
@@ -4304,6 +4310,11 @@ Still to check by hand on this clock, which no test has done yet:
 - the knob and the brightness that it sets;
 - the grid of 26 by 8 for drawing with `enlargeApps` on;
 - a body between 8192 bytes and 2 MiB, which the client sends to this platform;
+- a `duration_ms` or `lifetime_ms` above 2147483647 ms, which the client
+  refuses for this platform without sending it, from the firmware source alone
+  (a 32-bit ARM build): whether such a value is cut to 32 bits, so that a
+  lifetime keeps the app for good, a duration falls back to the usual one, or
+  either ends early;
 - the reads of phase 4 and the calls of the audio, the melodies, the MP3 files,
   the files and the icons, apart from the six read tests, see "Hardware read
   tests of the audio, the files and the icons";
