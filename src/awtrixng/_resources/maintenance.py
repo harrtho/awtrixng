@@ -327,7 +327,8 @@ class MaintenanceResource:
         405 for GET, PUT, PATCH, DELETE and HEAD, and 403 with the code
         ``forbiddenOrigin`` for a foreign ``Origin``, which changed nothing; the
         library sends no ``Origin``. By the upstream description, the route
-        answers 404 on an ESP32 and an ESP32-S3.
+        answers a method other than POST with 404 on an ESP32 and an ESP32-S3,
+        and with 405 on a TC002.
 
         The tests and the probes used generated backups only. Nothing here was
         seen on a hardware clock.
@@ -773,7 +774,8 @@ class AsyncMaintenanceResource:
         405 for GET, PUT, PATCH, DELETE and HEAD, and 403 with the code
         ``forbiddenOrigin`` for a foreign ``Origin``, which changed nothing; the
         library sends no ``Origin``. By the upstream description, the route
-        answers 404 on an ESP32 and an ESP32-S3.
+        answers a method other than POST with 404 on an ESP32 and an ESP32-S3,
+        and with 405 on a TC002.
 
         The tests and the probes used generated backups only. Nothing here was
         seen on a hardware clock.
