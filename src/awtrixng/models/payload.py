@@ -47,7 +47,10 @@ def _check_duration(milliseconds: int) -> int:
 # a number that is not whole or not a number was cut or ignored. A duration
 # beyond 32 bits did not wrap around: 4294968796 stayed for more than 15
 # seconds, and so did 9223372036854775807. No upper limit was seen up to
-# 2**63-1, so none is set here.
+# 2**63-1, so none is set here. The ESP32 and TC002 builds of the upstream
+# firmware keep the duration in 32 bits, by their source, so the request
+# builders refuse a duration above 2147483647 for the platforms esp32, esp32s3
+# and tc002, see LONG_DURATIONS. The model cannot know the platform.
 _Duration: TypeAlias = Annotated[DurationValue, AfterValidator(_check_duration)]
 
 # How often scrolling text runs. On awtrix-linux, a negative number gave
@@ -318,9 +321,18 @@ class Payload(RequestModel):
     a fraction was cut to a whole number, so a ``float`` is refused too.
     Nothing wrapped around there, and a duration of 2147483648 or larger kept
     the notification for more than 12 seconds. No upper limit was seen up to
-    9223372036854775807 (2**63-1), so none is set here. By the upstream
-    documentation, which was not checked on a clock, a notification that is
-    held ignores the duration.
+    9223372036854775807 (2**63-1), so the model sets none. The ESP32 and TC002
+    builds of the upstream firmware keep the duration in 32 bits, by their
+    source: a larger one is cut to 32 bits, so it can turn negative (a
+    notification falls back to its default duration) or small (it ends
+    early). This was not tried on a clock. So a duration above 2147483647 is
+    refused with ``UnsupportedFeatureError`` for a clock of the platform
+    ``esp32``, ``esp32s3`` or ``tc002``, after the platform has been read, and
+    nothing is sent. A clock of the platform ``linux``, and one whose platform
+    is not known, gets it; a ``linux`` clock on a 32-bit host is not
+    protected. A duration up to 2147483647 does not by itself make the client
+    read the platform. By the upstream documentation, which was not checked on
+    a clock, a notification that is held ignores the duration.
 
     ``repeat`` is how often scrolling text runs. 0, or leaving it out, applies
     the settings of the clock. By the upstream documentation, and not observed
