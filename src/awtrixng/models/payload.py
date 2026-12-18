@@ -78,9 +78,21 @@ _Chart: TypeAlias = Annotated[Sequence[_Int32], AfterValidator(_check_chart)]
 _Progress: TypeAlias = Annotated[int, Field(ge=_INT32_MIN, le=100)]
 
 
-# The fields of a payload that the clock took beside a layout. It refused the
-# others with 422.
-_BESIDE_LAYOUT: Final = frozenset({"layout", "duration_ms", "repeat"})
+# The fields of a payload that the clock took beside a layout, in the order of
+# the error message: those of every payload, those of a pushed app and those of
+# a notification. It refused the others with 422.
+_BESIDE_LAYOUT: Final = (
+    "layout",
+    "duration_ms",
+    "repeat",
+    "lifetime_ms",
+    "lifetime_expiry",
+    "name",
+    "hold",
+    "stack",
+    "wakeup",
+    "sound",
+)
 
 
 def _check_payload(payload: "Payload") -> None:
@@ -105,10 +117,15 @@ def _check_payload(payload: "Payload") -> None:
             if name in Payload.model_fields and name not in _BESIDE_LAYOUT
         ]
         if beside:
+            allowed = [
+                name
+                for name in _BESIDE_LAYOUT
+                if name != "layout" and name in type(payload).model_fields
+            ]
             raise ValueError(
                 "layout cannot be set together with "
                 f"{', '.join(sorted(beside))}: the clock refused every field of "
-                "a payload beside a layout except duration_ms and repeat"
+                f"a payload beside a layout except {', '.join(allowed)}"
             )
     text = payload.text
     # An empty list of fragments has nothing that the color could not reach.
