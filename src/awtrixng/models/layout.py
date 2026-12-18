@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from typing import Annotated, Any, Literal, Self, TypeAlias
 
 from pydantic import (
+    AfterValidator,
     BeforeValidator,
     Field,
     SerializerFunctionWrapHandler,
@@ -16,7 +17,7 @@ from awtrixng.models.colors import ColorValue
 from awtrixng.models.draw import DrawValue
 from awtrixng.models.palette import PaletteValue
 from awtrixng.models.text import Scroll, ScrollMode, TextAlign, TextCase, TextFragment
-from awtrixng.models.types import _PaletteSpeed, _SpeedFactor
+from awtrixng.models.types import DurationValue, _PaletteSpeed, _SpeedFactor
 
 # The largest number that awtrix-linux took in a chart, as a value and as a
 # limit of the range. A larger one, a fraction, a ``str`` and a ``bool`` were
@@ -41,9 +42,20 @@ _PROGRESS_MAX = 100
 _ChartNumber: TypeAlias = Annotated[int, Field(ge=-_CHART_LIMIT, le=_CHART_LIMIT)]
 _Position: TypeAlias = Annotated[int, Field(ge=0, le=_BOX_LIMIT)]
 _Size: TypeAlias = Annotated[int, Field(ge=1, le=_BOX_LIMIT)]
-_Period: TypeAlias = Annotated[int, Field(ge=0, le=_PERIOD_MAX)]
+_Count: TypeAlias = Annotated[int, Field(ge=0, le=_PERIOD_MAX)]
 _Span: TypeAlias = Annotated[int, Field(ge=0, le=_SPAN_MAX)]
 _Progress: TypeAlias = Annotated[int, Field(ge=0, le=_PROGRESS_MAX)]
+
+
+def _check_region_period(milliseconds: int) -> int:
+    if not 0 <= milliseconds <= _PERIOD_MAX:
+        raise ValueError(f"a period must be from 0 to {_PERIOD_MAX} ms")
+    return milliseconds
+
+
+# The period of blinking or fading of a region, in milliseconds or as a
+# timedelta.
+_Period: TypeAlias = Annotated[DurationValue, AfterValidator(_check_region_period)]
 
 
 class LayoutBox(RequestModel):
@@ -185,7 +197,7 @@ class LayoutRegion(RequestModel):
     align: TextAlign | None = None
     valign: TextAlign | None = None
     scroll: ScrollMode | Scroll | None = None
-    repeat: _Period | None = None
+    repeat: _Count | None = None
 
     @model_validator(mode="after")
     def _check_fields_together(self) -> Self:
