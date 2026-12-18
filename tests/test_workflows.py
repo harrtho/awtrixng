@@ -239,6 +239,24 @@ def test_ci_checks_the_distributions_and_smoke_tests_the_wheel() -> None:
     assert "python -I" in smoke
 
 
+def test_ci_runs_the_unit_tests_on_windows() -> None:
+    jobs = _load("ci.yml")["jobs"]
+    windows = jobs["windows"]
+
+    assert windows["name"] == "Windows, Python 3.14"
+    assert windows["runs-on"] == "windows-latest"
+    assert windows["timeout-minutes"] == 30
+    assert "permissions" not in windows
+    assert [s["run"] for s in _steps(windows) if "run" in s] == [
+        "uv sync --locked",
+        "uv run pytest --ignore=tests/integration --ignore=tests/hardware",
+    ]
+    assert _uses(windows) == _uses(jobs["gate"])
+    checkout, setup_uv = (s for s in _steps(windows) if "uses" in s)
+    assert checkout["with"] == {"persist-credentials": False}
+    assert setup_uv["with"] == {"version": "0.13.10", "python-version": "3.14"}
+
+
 def test_the_release_jobs_need_each_other_in_a_chain() -> None:
     jobs = _load("release.yml")["jobs"]
 
