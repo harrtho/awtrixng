@@ -98,7 +98,7 @@ The chart starts after the icon and its gap. Numbers beyond 134217727 and below
 
 | Field | Wire name | Type and range | Notes |
 | --- | --- | --- | --- |
-| `progress` | `progress` | -2147483648 to 100 | The bar along the bottom row. 0 leaves the row in the track color, and a negative number switches the bar off. |
+| `progress` | `progress` | -2147483648 to 100 | The bar along the bottom row. 0 leaves the row in the track color, and a negative number switches the bar off. A negative number does not count as something to show in a notification or a pushed app. |
 | `progress_color` | `progressColor` | a color, or `"palette"` | The filled part. |
 | `progress_track_color` | `progressTrackColor` | a color | The rest of the row. The clock refuses `"palette"` here. |
 
@@ -218,8 +218,8 @@ A `LayoutRegion` has these fields, of which exactly one of the first five is set
 ## Fields of a notification
 
 A `Notification` has these fields as well. It needs something to show or play
-when it is sent: a value for `text`, `icon`, `icons`, a chart, `progress`, `draw`,
-`background_color`, `effect`, `overlay`, `layout` or `sound`.
+when it is sent: a value for `text`, `icon`, `icons`, a chart, a `progress` of 0
+or more, `draw`, `background_color`, `effect`, `overlay`, `layout` or `sound`.
 
 | Field | Wire name | Type and range | Notes |
 | --- | --- | --- | --- |
@@ -232,8 +232,8 @@ when it is sent: a value for `text`, `icon`, `icons`, a chart, `progress`, `draw
 ## Fields of a pushed app
 
 A `PushedApp` has these fields as well. It needs something to show when it is
-pushed: a value for `text`, `icon`, `icons`, a chart, `progress`, `draw`,
-`background_color`, `effect`, `overlay` or `layout`.
+pushed: a value for `text`, `icon`, `icons`, a chart, a `progress` of 0 or more,
+`draw`, `background_color`, `effect`, `overlay` or `layout`.
 
 | Field | Wire name | Type and range | Notes |
 | --- | --- | --- | --- |

@@ -30,7 +30,8 @@ class NotificationsResource:
         play is a value in ``text``, ``icon``, ``icons``, ``bar_chart``,
         ``line_chart``, ``progress``, ``draw``, ``background_color``,
         ``effect``, ``overlay``, ``layout`` or ``sound``. An empty text, list or
-        sound does not count, a number does, also 0. The notification is
+        sound does not count, and a negative ``progress``, which draws nothing,
+        does not either. Any other number does, also 0. The notification is
         checked again here, so a change in place or a failed assignment is
         found.
 
@@ -84,7 +85,8 @@ class AsyncNotificationsResource:
         play is a value in ``text``, ``icon``, ``icons``, ``bar_chart``,
         ``line_chart``, ``progress``, ``draw``, ``background_color``,
         ``effect``, ``overlay``, ``layout`` or ``sound``. An empty text, list or
-        sound does not count, a number does, also 0. The notification is
+        sound does not count, and a negative ``progress``, which draws nothing,
+        does not either. Any other number does, also 0. The notification is
         checked again here, so a change in place or a failed assignment is
         found.
 
