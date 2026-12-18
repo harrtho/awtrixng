@@ -201,8 +201,8 @@ A `LayoutRegion` has these fields, of which exactly one of the first five is set
 | `progress` | `progress` | 0 to 100 | |
 | `draw` | `draw` | a `Drawing`, or a list of commands | At least one command. |
 | `text_case` | `textCase` | `"inherit"`, `"upper"` or `"asTyped"` | Text only. |
-| `text_blink_ms` | `textBlinkMs` | 0 to 1000000 | Text only. Not together with `text_fade_ms`. |
-| `text_fade_ms` | `textFadeMs` | 0 to 1000000 | Text only. |
+| `text_blink_ms` | `textBlinkMs` | 0 to 1000000 ms, or a `timedelta` | Text only. Not together with `text_fade_ms`. |
+| `text_fade_ms` | `textFadeMs` | 0 to 1000000 ms, or a `timedelta` | Text only. |
 | `font` | `font` | `str` | Text and drawings only. |
 | `color` | `color` | a color or `"palette"` | Not on an icon. `"palette"` not on a drawing. |
 | `palette` | `palette` | as above | Not on an icon or a drawing. |

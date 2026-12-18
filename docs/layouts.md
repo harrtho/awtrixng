@@ -90,10 +90,11 @@ a `Scroll`, and a region that leaves it out takes the scroll setting of the
 clock. `None` is refused, as a choice of this library: on a short text that fits,
 a `null` and a missing `scroll` looked the same on awtrix-linux, so the field is
 left out instead. `repeat` is how often a scrolling text runs, and the
-blinking and the fading are `text_blink_ms` and `text_fade_ms`, each from 0 to
-1000000. They are not set together: by the upstream text guide, to which the
-layout guide refers, the fade wins over the blink, and on awtrix-linux the
-brightness faded without the steps of the blinking.
+blinking and the fading are `text_blink_ms` and `text_fade_ms`, each 0 to
+1000000 ms, as an `int` or a `timedelta` of whole milliseconds. They are not set
+together: by the upstream text guide, to which the layout guide refers, the fade
+wins over the blink, and on awtrix-linux the brightness faded without the steps
+of the blinking.
 
 ### Icons
 
