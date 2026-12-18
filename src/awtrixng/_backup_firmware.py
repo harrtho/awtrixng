@@ -412,6 +412,32 @@ def _map_system(
         mapping.contains_secrets = True
 
 
+def _map_scripts(mapping: _Mapping, prepared: Prepared) -> None:
+    """Map every script to its source, its store and its sounds.
+
+    The clock keeps the settings and the data of a script in one object, its
+    store, so both go into ``SCRIPTS/<script>.store.json``, which is left out if
+    both are empty. A key that is in both is taken from the settings, and
+    every script with such a key is counted once as the warning
+    ``store_key_conflict``. A script without a source
+    cannot run on the clock, so it is left out with all its parts and counted
+    as the warning ``script_without_source``. The sounds follow all scripts, as
+    in the backup of the web UI.
+    """
+    for name, script in prepared.scripts.items():
+        if script.source is None:
+            mapping.warn("scripts", "script_without_source")
+            continue
+        mapping.put("scripts", f"SCRIPTS/{name}.ax", script.source.encode())
+        if any(key in script.config for key in script.data):
+            mapping.warn("scripts", "store_key_conflict")
+        store = {**script.data, **script.config}
+        if store:
+            mapping.put("scripts", f"SCRIPTS/{name}.store.json", encode_json(store))
+        for sound, content in script.sounds.items():
+            mapping.put("sounds", f"SCRIPTS/{name}/{sound}", content)
+
+
 def map_entries(
     prepared: Prepared,
     wanted: Collection[str],
@@ -436,4 +462,6 @@ def map_entries(
     _map_files(mapping, prepared, wanted)
     if "icon_origins" in wanted:
         _map_icon_origins(mapping, prepared)
+    if "scripts" in wanted:
+        _map_scripts(mapping, prepared)
     return mapping.result()
