@@ -4,7 +4,12 @@ from typing import Annotated, Final, Literal, TypeAlias
 
 from pydantic import AfterValidator
 
-from awtrixng.models.payload import _CONTENT_FIELDS, Payload, _filled_fields
+from awtrixng.models.payload import (
+    _CONTENT_FIELDS,
+    Payload,
+    _content_names,
+    _filled_fields,
+)
 from awtrixng.models.types import DurationValue
 
 # What happens to a pushed app when its lifetime is over.
@@ -78,12 +83,13 @@ def _check_pushed_app_content(app: PushedApp) -> None:
     counts is a value in ``text``, ``icon``, ``icons``, ``bar_chart``,
     ``line_chart``, ``progress``, ``draw``, ``background_color``, ``effect``,
     ``overlay`` or ``layout``. An empty text, list or drawing does not, and
-    ``None`` does not, but a number does, also 0. ``duration_ms``, ``repeat``,
+    ``None`` does not, but a number does, also 0. A negative ``progress`` does
+    not, as the clock draws it as nothing. ``duration_ms``, ``repeat``,
     ``lifetime_ms`` and ``lifetime_expiry`` do not, as they only say how an app
     is handled.
     """
     if not _filled_fields(app, _PUSHED_APP_CONTENT):
         raise ValueError(
             "a pushed app must hold something to show: "
-            f"give a value for at least one of {', '.join(_PUSHED_APP_CONTENT)}"
+            f"give a value for at least one of {_content_names(_PUSHED_APP_CONTENT)}"
         )
