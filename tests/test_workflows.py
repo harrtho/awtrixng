@@ -437,6 +437,12 @@ def test_the_notes_fail_for_a_section_that_is_empty(tmp_path: Path) -> None:
     assert not (tmp_path / "notes.md").exists()
 
 
+# The step runs in bash on ubuntu-latest. On Windows, `bash` can be the launcher
+# of WSL, and the fake `gh` and the PATH with colons are made for Linux.
+_bash = pytest.mark.skipif(
+    sys.platform == "win32", reason="the release step runs in bash on Linux"
+)
+
 _FAKE_GH = """#!/bin/sh
 printf '%s\\n' "$*" >> "$GH_LOG"
 printf '%s\\n' "$#" >> "$GH_ARGC"
@@ -482,6 +488,7 @@ _CREATE = (
 )
 
 
+@_bash
 def test_the_release_is_created_without_files_and_then_the_files_are_uploaded(
     tmp_path: Path,
 ) -> None:
@@ -495,6 +502,7 @@ def test_the_release_is_created_without_files_and_then_the_files_are_uploaded(
     ]
 
 
+@_bash
 @pytest.mark.parametrize(
     "version", ["0.2.0rc1", "0.2.0.dev1", "0.2.0.dev0", "0.2.0a1", "0.2.0b2"]
 )
@@ -507,6 +515,7 @@ def test_a_pre_release_version_is_a_prerelease(version: str, tmp_path: Path) -> 
     )
 
 
+@_bash
 @pytest.mark.parametrize("version", ["0.2.0", "0.2.0.post1", "1.0.0", "0.10.3"])
 def test_a_final_or_post_release_version_is_no_prerelease(
     version: str, tmp_path: Path
@@ -517,6 +526,7 @@ def test_a_final_or_post_release_version_is_no_prerelease(
     assert calls[1] == _CREATE.format(tag=f"v{version}", version=version)
 
 
+@_bash
 def test_an_existing_release_is_not_created_again_but_gets_its_files(
     tmp_path: Path,
 ) -> None:
@@ -527,6 +537,7 @@ def test_an_existing_release_is_not_created_again_but_gets_its_files(
     assert "exists already" in result.stdout
 
 
+@_bash
 def test_a_failed_upload_fails_the_run(tmp_path: Path) -> None:
     result, calls = _run_create("v0.2.0", tmp_path, GH_FAIL_UPLOAD="1")
 
@@ -534,6 +545,7 @@ def test_a_failed_upload_fails_the_run(tmp_path: Path) -> None:
     assert calls[-1].startswith("release upload")
 
 
+@_bash
 def test_a_failed_view_leads_to_a_create_that_fails_loudly(tmp_path: Path) -> None:
     # `gh release view` fails for a missing release and for an error alike. The
     # create that follows then fails too, and nothing is uploaded.
@@ -543,6 +555,7 @@ def test_a_failed_view_leads_to_a_create_that_fails_loudly(tmp_path: Path) -> No
     assert [c.split()[1] for c in calls] == ["view", "create"]
 
 
+@_bash
 def test_the_tag_is_quoted_in_every_gh_call(tmp_path: Path) -> None:
     tag = "v0.2.0 --draft"
 
