@@ -2,6 +2,7 @@
 
 import copy
 import pickle
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
@@ -10,6 +11,7 @@ from pydantic import ValidationError
 
 import awtrixng
 from awtrixng import Backup, BackupSkipped, BackupWarning
+from awtrixng.models.backup import BACKUP_KINDS
 from tests.backup_archives import CREATED, a_backup
 
 _MARK = "BACKUPMARK-9027-wz"
@@ -17,6 +19,22 @@ _FILES = {
     f"ICONS/{_MARK}.gif": f"content {_MARK}".encode(),
     "system.json": f'{{"wifiPass":"{_MARK}"}}'.encode(),
 }
+_SKIPPED = BackupSkipped(kind="mp3", reason="unsupported")
+_WARNING = BackupWarning(kind="icons", code="too_large", count=1)
+# As many skipped kinds as there are kinds, and the most warnings.
+_ALL_SKIPPED = [
+    BackupSkipped.model_validate({"kind": kind, "reason": "unsupported"})
+    for kind in BACKUP_KINDS
+]
+_ALL_WARNINGS = [_WARNING] * 64
+
+
+class _OtherSkipped(BackupSkipped):
+    """A note of another class that looks like a skipped kind."""
+
+
+class _OtherWarning(BackupWarning):
+    """A note of another class that looks like a warning."""
 
 
 @pytest.mark.parametrize(
@@ -103,22 +121,85 @@ def test_the_entries_are_copied() -> None:
     assert Backup.from_bytes(backup.to_bytes()) == a_backup({"system.json": b"{}"})
 
 
+_SKIPPED_REFUSED = "skipped must hold BackupSkipped notes"
+_WARNINGS_REFUSED = "warnings must hold BackupWarning notes"
+
+
 @pytest.mark.parametrize(
-    "changes",
+    ("changes", "message"),
     [
-        {"created_at": datetime(2026, 1, 1)},
-        {"created_at": "2026-01-01"},
-        {"library_version": ""},
-        {"library_version": "x" * 65},
-        {"platform": "lin\nux"},
-        {"platform": "ü"},
-        {"platform": None},
-        {"firmware_version": 5},
-        {"contains_secrets": 1},
+        ({"created_at": datetime(2026, 1, 1)}, "must be"),
+        ({"created_at": "2026-01-01"}, "must be"),
+        ({"library_version": ""}, "must be"),
+        ({"library_version": "x" * 65}, "must be"),
+        ({"platform": "lin\nux"}, "must be"),
+        ({"platform": "ü"}, "must be"),
+        ({"platform": None}, "must be"),
+        ({"firmware_version": 5}, "must be"),
+        ({"contains_secrets": 1}, "must be"),
+        ({"skipped": ["oops"]}, _SKIPPED_REFUSED),
+        ({"skipped": "oops"}, _SKIPPED_REFUSED),
+        ({"skipped": 5}, _SKIPPED_REFUSED),
+        ({"skipped": [_WARNING]}, _SKIPPED_REFUSED),
+        (
+            {"skipped": [_OtherSkipped(kind="mp3", reason="unsupported")]},
+            _SKIPPED_REFUSED,
+        ),
+        ({"warnings": "oops"}, _WARNINGS_REFUSED),
+        ({"warnings": 5}, _WARNINGS_REFUSED),
+        ({"warnings": [_SKIPPED]}, _WARNINGS_REFUSED),
+        (
+            {"warnings": [_OtherWarning(kind="icons", code="too_large", count=1)]},
+            _WARNINGS_REFUSED,
+        ),
+        (
+            {"warnings": [{"kind": "icons", "code": "x", "count": 1}]},
+            _WARNINGS_REFUSED,
+        ),
     ],
 )
-def test_details_that_are_not_valid_are_refused(changes: dict[str, Any]) -> None:
-    with pytest.raises(ValueError, match="must be"):
+def test_details_that_are_not_valid_are_refused(
+    changes: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        a_backup(_FILES, **changes)
+
+
+def test_the_notes_can_come_from_a_generator() -> None:
+    def skipped() -> Iterator[BackupSkipped]:
+        yield _SKIPPED
+
+    def warnings() -> Iterator[BackupWarning]:
+        yield _WARNING
+
+    backup = a_backup(_FILES, skipped=skipped(), warnings=warnings())
+
+    assert backup.skipped == (_SKIPPED,)
+    assert backup.warnings == (_WARNING,)
+
+
+def test_the_most_notes_are_kept_and_read_again() -> None:
+    backup = a_backup(_FILES, skipped=_ALL_SKIPPED, warnings=_ALL_WARNINGS)
+
+    assert backup.skipped == tuple(_ALL_SKIPPED)
+    assert backup.warnings == tuple(_ALL_WARNINGS)
+    assert Backup.from_bytes(backup.to_bytes()) == backup
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"skipped": [*_ALL_SKIPPED, _SKIPPED]}, "skipped must hold at most 10 notes"),
+        (
+            {"warnings": [*_ALL_WARNINGS, _WARNING]},
+            "warnings must hold at most 64 notes",
+        ),
+    ],
+)
+def test_more_notes_than_the_format_holds_are_refused(
+    changes: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
         a_backup(_FILES, **changes)
 
 
@@ -132,6 +213,15 @@ def test_the_messages_of_a_refusal_hold_no_name() -> None:
         a_backup({f"../{_MARK}": b"x"})
 
     assert _MARK not in str(caught.value)
+
+
+@pytest.mark.parametrize("argument", ["skipped", "warnings"])
+def test_the_messages_of_a_refused_note_hold_no_value(argument: str) -> None:
+    with pytest.raises(ValueError) as caught:
+        a_backup(_FILES, **{argument: [_MARK]})
+
+    assert _MARK not in str(caught.value)
+    assert argument in str(caught.value)
 
 
 def test_a_note_checks_its_values() -> None:
