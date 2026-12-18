@@ -26,12 +26,13 @@ from typing import Final
 
 from pydantic import SecretStr
 
-from awtrixng._backup_restore import Prepared
+from awtrixng._backup_restore import Prepared, prepare
 from awtrixng._requests.apps import set_app_order
 from awtrixng._requests.audio import replace_stations
 from awtrixng._requests.base import encode_json
 from awtrixng._requests.settings import update_settings
 from awtrixng._requests.system import update_system
+from awtrixng.backup import Backup, FirmwareExport
 from awtrixng.models.backup import BackupKind, BackupWarning
 
 APP: Final = "awtrix-ng"
@@ -465,3 +466,21 @@ def map_entries(
     if "scripts" in wanted:
         _map_scripts(mapping, prepared)
     return mapping.result()
+
+
+def export_firmware(
+    backup: Backup, wanted: frozenset[str], *, wifi_password: SecretStr | None
+) -> FirmwareExport:
+    """Return the backup as a backup of the clock, for the kinds in ``wanted``.
+
+    The backup is checked as for a restore first, so ``BackupFormatError`` with
+    the reason ``"bad_content"`` is raised for an entry that cannot be sent.
+    """
+    mapping = map_entries(prepare(backup, wanted), wanted, wifi_password=wifi_password)
+    manifest = firmware_manifest(backup.created_at, mapping.categories)
+    return FirmwareExport(
+        data=write_stored_archive(manifest, mapping.entries),
+        categories=tuple(mapping.categories),
+        warnings=tuple(mapping.warnings),
+        contains_secrets=mapping.contains_secrets,
+    )
