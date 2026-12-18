@@ -51,6 +51,11 @@ MAX_MANIFEST_BYTES: Final = 2 * 1024 * 1024
 # The archive as it is read. A stored entry takes its own size, and every other
 # entry takes less than that, so this is the total plus the framing.
 MAX_ARCHIVE_BYTES: Final = MAX_TOTAL_BYTES + 16 * 1024 * 1024
+# The most notes of the kinds that a backup lacks: one for each kind.
+MAX_SKIPPED: Final = len(BACKUP_KINDS)
+# The most notes of what was left out inside a kind. The docstring of
+# ``Backup`` repeats the number.
+MAX_WARNINGS: Final = 64
 # The longest name of a file in a backup. The clock stores names up to 255 bytes.
 _MAX_NAME_CHARACTERS: Final = 128
 _FILE_FOLDERS: Final[Mapping[str, BackupKind]] = {
@@ -116,8 +121,8 @@ class _Manifest(BaseModel):
     firmware_version: str = Field(pattern=_TEXT)
     contains_secrets: bool
     entries: list[_Record] = Field(max_length=MAX_ENTRIES)
-    skipped: list[BackupSkipped] = Field(max_length=len(BACKUP_KINDS))
-    warnings: list[BackupWarning] = Field(max_length=64)
+    skipped: list[BackupSkipped] = Field(max_length=MAX_SKIPPED)
+    warnings: list[BackupWarning] = Field(max_length=MAX_WARNINGS)
 
 
 def entry_kind(name: str) -> BackupKind | None:
