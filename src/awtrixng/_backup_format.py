@@ -7,7 +7,9 @@ first entry is ``manifest.json``. The manifest names the format, which is
 The reader never trusts the archive: it refuses what the writer never produces
 before it reads any content, and it reads every entry with a limit, whatever the
 archive declares. The errors name the kind of the problem and never a name or a
-value of the archive.
+value of the archive. The names of the entries are judged as they are stored,
+because ``zipfile`` rewrites the name that it reports: it cuts it at a NUL,
+turns the separator of the system into ``/`` and takes a Unicode path field.
 """
 
 import hashlib
@@ -284,34 +286,44 @@ def _read_entry(archive: zipfile.ZipFile, info: zipfile.ZipInfo, limit: int) -> 
     return content
 
 
+def _stored_name(info: zipfile.ZipInfo) -> str:
+    """Return the name of an entry as the archive stores it.
+
+    ``filename`` is the name after the clean-up of ``zipfile``, which differs
+    between systems and versions of Python, so every name is judged by this one.
+    """
+    return info.orig_filename
+
+
 def _check_infos(infos: list[zipfile.ZipInfo]) -> None:
     """Check the entries of the archive, before any content is read."""
     if not infos:
         raise BackupFormatError("manifest_missing")
     if len(infos) > MAX_ENTRIES + 1:
         raise BackupFormatError("too_many_entries")
-    names = [info.filename for info in infos]
+    names = [_stored_name(info) for info in infos]
     if len(set(names)) != len(names):
         raise BackupFormatError("duplicate_entry")
-    if infos[0].filename != MANIFEST:
+    if names[0] != MANIFEST:
         raise BackupFormatError(
             "manifest_not_first" if MANIFEST in names else "manifest_missing"
         )
     total = 0
-    for info in infos:
+    for info, name in zip(infos, names, strict=True):
         if info.flag_bits & _ENCRYPTED:
             raise BackupFormatError("encrypted")
         mode = stat.S_IFMT(info.external_attr >> 16)
-        # The mode counts only if the archive says that a Unix system wrote it.
+        # The mode counts only if the archive says that a Unix system wrote it. A
+        # folder is a stored name that ends with "/", whatever zipfile reports.
         if (
-            info.is_dir()
+            name.endswith("/")
             or (info.create_system == _UNIX and mode not in (0, stat.S_IFREG))
             or info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
         ):
             raise BackupFormatError("unsupported_entry")
-        if info.filename != MANIFEST and entry_kind(info.filename) is None:
+        if name != MANIFEST and entry_kind(name) is None:
             raise BackupFormatError("bad_entry_name")
-        limit = MAX_MANIFEST_BYTES if info.filename == MANIFEST else MAX_ENTRY_BYTES
+        limit = MAX_MANIFEST_BYTES if name == MANIFEST else MAX_ENTRY_BYTES
         total += info.file_size
         if info.file_size > limit or total > MAX_TOTAL_BYTES + MAX_MANIFEST_BYTES:
             raise BackupFormatError("too_large")
@@ -368,20 +380,20 @@ def read_archive(
         _check_infos(infos)
         manifest = _parse_manifest(_read_entry(archive, infos[0], MAX_MANIFEST_BYTES))
         records = {record.name: record for record in manifest.entries}
-        names = [info.filename for info in infos[1:]]
+        names = [_stored_name(info) for info in infos[1:]]
         if len(records) != len(manifest.entries) or set(names) != set(records):
             raise BackupFormatError("entry_mismatch")
         if sum(record.size for record in records.values()) > MAX_TOTAL_BYTES:
             raise BackupFormatError("too_large")
         files: dict[str, bytes] = {}
         for info in infos[1:]:
-            record = records[info.filename]
+            record = records[_stored_name(info)]
             if info.file_size != record.size:
                 raise BackupFormatError("entry_mismatch")
             content = _read_entry(archive, info, record.size)
             if hashlib.sha256(content).hexdigest() != record.sha256:
                 raise BackupFormatError("entry_mismatch")
-            files[info.filename] = content
+            files[_stored_name(info)] = content
     moment: datetime | None = None
     try:
         moment = datetime.strptime(manifest.created_at, "%Y-%m-%dT%H:%M:%SZ").replace(
