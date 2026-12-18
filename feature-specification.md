@@ -450,20 +450,23 @@ unreachable, so the documentation must warn about it.
 | F85 | Restore built-in voice | `DELETE /api/v1/speech/voice` | `speech.delete_voice()` | T | 7 |
 | F86 | Read activation consent | `GET /api/v1/activation` | `activation.get()` | T | 7 |
 | F87 | Answer activation consent | `PUT /api/v1/activation` | `activation.set()` | T | 7 |
-| F88 | List script sign-ins | `GET /api/v1/oauth` | `oauth.list()` | T | 7 |
-| F89 | One sign-in | `GET /api/v1/oauth/{name}` | `oauth.get()` | T | 7 |
-| F90 | Save client ID and secret | `POST /api/v1/oauth/{name}` | `oauth.set_client()` | T | 7, D4 |
-| F91 | Start sign-in | `POST /api/v1/oauth/{name}/start` | `oauth.start()` | T | 7, D4 |
-| F92 | Finish sign-in | `POST /api/v1/oauth/{name}/code` | `oauth.finish()` | T | 7, D4 |
-| F93 | Sign out | `DELETE /api/v1/oauth/{name}` | `oauth.sign_out()` | T | 7, D4 |
-| F94 | Scripts that use API keys | `GET /api/v1/secrets` | `secrets.list()` | T | 7 |
-| F95 | Key status of a script | `GET /api/v1/secrets/{name}` | `secrets.get()` | T | 7 |
-| F96 | Save or erase keys | `PUT /api/v1/secrets/{name}` | `secrets.set()` | T | 7, D4 |
-| F97 | Erase one key | `DELETE /api/v1/secrets/{name}/{key}` | `secrets.delete()` | T | 7, D4 |
+| F88 | List script sign-ins | `GET /api/v1/oauth` | `oauth.list()` | T, L | 7 |
+| F89 | One sign-in | `GET /api/v1/oauth/{name}` | `oauth.get()` | T, L | 7 |
+| F90 | Save client ID and secret | `POST /api/v1/oauth/{name}` | `oauth.set_client()` | T, L | 7, D4 |
+| F91 | Start sign-in | `POST /api/v1/oauth/{name}/start` | `oauth.start()` | T, L | 7, D4 |
+| F92 | Finish sign-in | `POST /api/v1/oauth/{name}/code` | `oauth.finish()` | T, L | 7, D4 |
+| F93 | Sign out | `DELETE /api/v1/oauth/{name}` | `oauth.sign_out()` | T, L | 7, D4 |
+| F94 | Scripts that use API keys | `GET /api/v1/secrets` | `secrets.list()` | T, L | 7 |
+| F95 | Key status of a script | `GET /api/v1/secrets/{name}` | `secrets.get()` | T, L | 7 |
+| F96 | Save or erase keys | `PUT /api/v1/secrets/{name}` | `secrets.set()` | T, L | 7, D4 |
+| F97 | Erase one key | `DELETE /api/v1/secrets/{name}/{key}` | `secrets.delete()` | T, L | 7, D4 |
 
 The virtual gamepad also needs a UDP sender: 32-byte datagrams, at least every
 100 ms. Routes behind a capability flag answer `404` when the flag is missing.
-Report that as `UnsupportedFeatureError`.
+Report that as `UnsupportedFeatureError`. On E and S paired with a script host,
+the flags `oauth`, `secret` and `tcp` name the modules of the script host, not
+routes of the clock. So F88 to F97 check the platform (T, L) as well as the
+flag.
 
 ### 4.11 Library features
 
