@@ -167,8 +167,9 @@ class LayoutRegion(RequestModel):
     offered. ``"palette"`` takes the colors of a palette. ``scroll`` is a mode
     word or a ``Scroll``, and it cannot be ``None``: leave it out to take the
     setting of the layout or of the clock. ``text_blink_ms`` and
-    ``text_fade_ms`` are whole milliseconds, and ``repeat`` is a count of runs;
-    all three go from 0 to 1000000, and a ``timedelta`` is not taken.
+    ``text_fade_ms`` are in milliseconds or a ``timedelta`` of whole
+    milliseconds, and ``repeat`` is an ``int`` count of runs; all three go from
+    0 to 1000000. A ``float`` is refused.
 
     What lies outside the display or depends on the clock is not checked: the
     box, the names of fonts and palettes, the icon, the length of the text, the

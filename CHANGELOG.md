@@ -207,6 +207,12 @@ All notable changes to this package are listed here. The format follows
   error (upstream source), so such a span was sent and clamped silently. The
   layout models already had the same limit.
 
+- `LayoutRegion.text_blink_ms` and `LayoutRegion.text_fade_ms` take a
+  `timedelta` of whole milliseconds as well as `int` milliseconds, as the other
+  durations do, and are sent as milliseconds. A `timedelta` was refused with
+  "Input should be a valid integer" before. The range stays 0 to 1000000 ms.
+  `repeat` stays an `int` count.
+
 ## [0.6.0] - 2026-12-17
 
 This release adds layouts, an audio clip, an option for the client that lets the
