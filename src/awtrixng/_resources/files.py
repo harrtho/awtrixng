@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeAlias
 
+from awtrixng._reading import read_file
 from awtrixng._requests.files import (
     check_asset_folder,
     check_file_name,
@@ -62,7 +63,7 @@ def _read_source(
     """Return the data, the folder and the name, after reading a file completely."""
     resolved, checked_directory, name = _resolve_source(source, directory, filename)
     if isinstance(resolved, Path):
-        return resolved.read_bytes(), checked_directory, name
+        return read_file(resolved), checked_directory, name
     return resolved, checked_directory, name
 
 
@@ -72,7 +73,7 @@ async def _read_source_async(
     """Do what ``_read_source`` does, reading the file in a thread."""
     resolved, checked_directory, name = _resolve_source(source, directory, filename)
     if isinstance(resolved, Path):
-        return await asyncio.to_thread(resolved.read_bytes), checked_directory, name
+        return await asyncio.to_thread(read_file, resolved), checked_directory, name
     return resolved, checked_directory, name
 
 

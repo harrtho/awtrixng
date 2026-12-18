@@ -1292,7 +1292,7 @@ async def test_the_asynchronous_client_reads_a_file_in_a_thread(
         device.again()
         await client.maintenance.update_firmware(_IMAGE, confirm=True)
 
-    assert [function.__name__ for function in called] == ["read_bytes"]
+    assert [function.__name__ for function in called] == ["read_file"]
     assert len(device.uploads) == 2
 
 

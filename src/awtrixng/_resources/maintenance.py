@@ -18,6 +18,7 @@ from awtrixng._firmware import (
     firmware_name,
     may_have_started,
 )
+from awtrixng._reading import read_file
 from awtrixng._requests.device import get_state
 from awtrixng._requests.firmware import (
     check_firmware_name,
@@ -86,7 +87,7 @@ def _read_backup(backup: RestoreSource) -> tuple[bytes | bytearray | memoryview,
     """Return the data and the name, after reading a file completely."""
     resolved, name = _resolve_backup(backup)
     if isinstance(resolved, Path):
-        return resolved.read_bytes(), name
+        return read_file(resolved), name
     return resolved, name
 
 
@@ -96,7 +97,7 @@ async def _read_backup_async(
     """Do what ``_read_backup`` does, reading the file in a thread."""
     resolved, name = _resolve_backup(backup)
     if isinstance(resolved, Path):
-        return await asyncio.to_thread(resolved.read_bytes), name
+        return await asyncio.to_thread(read_file, resolved), name
     return resolved, name
 
 
@@ -168,7 +169,7 @@ def _read_image(
 ) -> bytes | bytearray | memoryview:
     """Return the data, after reading a file completely."""
     if isinstance(source, Path):
-        return source.read_bytes()
+        return read_file(source)
     return source
 
 
@@ -177,7 +178,7 @@ async def _read_image_async(
 ) -> bytes | bytearray | memoryview:
     """Do what ``_read_image`` does, reading the file in a thread."""
     if isinstance(source, Path):
-        return await asyncio.to_thread(source.read_bytes)
+        return await asyncio.to_thread(read_file, source)
     return source
 
 
