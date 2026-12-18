@@ -52,7 +52,7 @@ A Python library for the HTTP API of pixel clocks running
 | **E** | ESP32: Ulanzi TC001 and DIY | 32–128 × 8 | Buzzer, DFPlayer. Stores MP3s but does not play them |
 | **S** | ESP32-S3 DIY | 32–128 × 8 | Adds MP3, synthesizer and radio with PSRAM and an amplifier |
 | **T** | Ulanzi TC002 | 52 × 16 | Runs `awtrix-linux` on its real hardware (it reports the platform `tc002`). Speaker, speech, voice assistant, gamepads, layouts |
-| **L** | `awtrix-linux`, headless | configurable | The same program as on the TC002, built for Linux and run without hardware, for example in a container. No audio, Wi-Fi setup or updates there |
+| **L** | `awtrix-linux`, headless | configurable | The same program as on the TC002, built for Linux and run without hardware, for example in a container. No audio, Wi-Fi setup or updates there. Reboot, sleep, settings reset and factory reset end the process |
 
 `GET /api/v1/capabilities` reports the platform (`platform.id`: `esp32`,
 `esp32s3`, `tc002`, `linux`; the TC002 reports `tc002` although it runs
@@ -533,6 +533,13 @@ addresses and logins from environment variables, which are never committed.
   container.
 - It has no audio, sensors, Wi-Fi setup or firmware updates, so those need
   mocks or hardware.
+- Reboot, sleep, settings reset and factory reset end the process
+  (`device.sleep()` is refused there, F06), and a factory reset first empties
+  the data directory. A container needs a restart policy to come back. Tests
+  that restart the program, including those of `wait_until_online()`, start a
+  container of their own with `--restart unless-stopped`
+  (`tests/integration/containers.py`). The shared containers of
+  `tests/integration/run.sh` have none, and no test restarts them.
 - Factory reset, firmware upload, restore and system changes are never part of
   automated hardware tests.
 
