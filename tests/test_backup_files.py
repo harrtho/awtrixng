@@ -4,6 +4,7 @@ import errno
 import os
 import stat
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Self
 
@@ -151,6 +152,41 @@ def test_a_failure_to_move_the_file_leaves_nothing_behind(
     with pytest.raises(PermissionError) as caught:
         a_backup(_FILES).save(tmp_path / "backup.zip", overwrite=True)
 
+    assert _MARK not in _everything(caught.value)
+    assert _left_over(tmp_path) == []
+
+
+@pytest.mark.parametrize("overwrite", [False, True])
+def test_a_temporary_file_that_cannot_be_opened_is_closed_and_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, overwrite: bool
+) -> None:
+    handles: list[int] = []
+    closed: list[int] = []
+    real_mkstemp = tempfile.mkstemp
+    real_close = os.close
+
+    def making(*args: Any, **kwargs: Any) -> tuple[int, str]:
+        handle, name = real_mkstemp(*args, **kwargs)
+        handles.append(handle)
+        return handle, name
+
+    def closing(descriptor: int) -> None:
+        closed.append(descriptor)
+        real_close(descriptor)
+
+    def refusing(*args: Any, **kwargs: Any) -> Any:
+        raise PermissionError(errno.EACCES, "no", str(tmp_path / _MARK))
+
+    monkeypatch.setattr(tempfile, "mkstemp", making)
+    monkeypatch.setattr(os, "close", closing)
+    monkeypatch.setattr(os, "fdopen", refusing)
+    with pytest.raises(PermissionError) as caught:
+        a_backup(_FILES).save(tmp_path / "backup.zip", overwrite=overwrite)
+    monkeypatch.undo()
+
+    assert len(handles) == 1
+    assert closed.count(handles[0]) == 1
+    assert caught.value.errno == errno.EACCES
     assert _MARK not in _everything(caught.value)
     assert _left_over(tmp_path) == []
 
