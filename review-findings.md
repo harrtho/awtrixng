@@ -65,6 +65,7 @@ each created from `a1f9357`:
 | `fix/n02-directory-error-windows` | N-02 |
 | `fix/n03-backup-backslash-names` | N-03 |
 | `fix/n04-backup-load-folder` | N-04 |
+| `fix/n05-backup-load-fd-leak` | N-05 |
 | `docs/spec-corrections` | S-01 to S-12 |
 
 ## Method and baseline
@@ -78,6 +79,7 @@ each created from `a1f9357`:
 | Code review of all modules in `src/awtrixng/` | 9 code findings (C-01 to C-09), 3 documentation findings (D-01 to D-03) |
 | Checks on Windows 11 with CPython 3.14, made while planning the fixes | 2 code findings (N-02, N-04) |
 | Windows test run of T-01 (Windows 11, CPython 3.14) | 1 code finding (N-03) |
+| Checks made while the fixes were reviewed (Linux container, CPython 3.12.12) | 1 code finding (N-05) |
 
 Every finding below was checked against the code and the firmware docs or
 source. Findings from reading the firmware source only, without a test on a
@@ -100,6 +102,7 @@ are listed at the end, so they are not raised again.
 | [N-02](#n-02-a-folder-passed-as-a-file-raises-permissionerror-on-windows) | Bug | Low | A folder passed as a file raises `PermissionError` on Windows |
 | [N-03](#n-03-backup-entry-names-are-judged-after-zipfile-rewrites-them) | Bug | Low | Backup entry names are judged after `zipfile` rewrites them |
 | [N-04](#n-04-a-folder-given-to-backupload-raises-permissionerror-on-windows) | Bug | Low | A folder given to `Backup.load` raises `PermissionError` on Windows |
+| [N-05](#n-05-backupload-and-backupsave-can-leak-a-file-descriptor) | Bug | Low | `Backup.load` and `Backup.save` can leak a file descriptor |
 | [D-01](#d-01-the-docs-say-the-library-cannot-make-the-backup-zip-of-the-web-ui) | Documentation, decided: option B | Medium | The docs say the library cannot make the backup ZIP of the web UI |
 | [D-02](#d-02-layout-docstrings-give-the-tc001-a-52--16-display) | Documentation | Low | Layout docstrings give the TC001 a 52 × 16 display |
 | [D-03](#d-03-the-layout-error-message-names-too-few-allowed-fields) | Documentation | Low | The layout error message names too few allowed fields |
@@ -510,7 +513,9 @@ error on through `_nameless`, so both come without the path, but the class
 depends on the system. The same happens for `maintenance.restore_backup` with
 the path of a folder.
 [N-02](#n-02-a-folder-passed-as-a-file-raises-permissionerror-on-windows)
-covers the same case for other files, but not for the backup file.
+covers the same case for other files, but not for the backup file. The file
+descriptor that leaks on Linux in this case is a separate finding,
+[N-05](#n-05-backupload-and-backupsave-can-leak-a-file-descriptor).
 
 **Failure scenario:** On Windows, `Backup.load(<folder>)` or
 `clock.maintenance.restore_backup(<folder>, confirm=True)` raises
@@ -527,6 +532,57 @@ error of `load`. Add tests for `Backup.load` and for `restore_backup` (sync and
 async) with a simulated `PermissionError` on a folder, and correct the
 docstrings of `load` and `restore_backup` and the README (library backup
 section) to name `IsADirectoryError` for a folder.
+
+---
+
+### N-05: `Backup.load` and `Backup.save` can leak a file descriptor
+
+**Reproduced in a Linux container with CPython 3.12.12** (the `Backup.load`
+part). The `Backup.save` part was found in the code.
+
+**Where:** [src/awtrixng/backup.py:325-326](src/awtrixng/backup.py#L325-L326)
+(`Backup.load`), reached by `maintenance.restore_backup` through
+`_read_backup_of` at
+[src/awtrixng/_resources/maintenance.py:127](src/awtrixng/_resources/maintenance.py#L127)
+and its async twin (`maintenance.py:137`);
+[src/awtrixng/backup.py:92-107](src/awtrixng/backup.py#L92-L107)
+(`_write_atomically`, used by `Backup.save`)
+
+**Description:** On Linux, `os.open` on a folder succeeds and returns a
+descriptor. `os.fdopen(descriptor, "rb")` then raises `IsADirectoryError`
+without closing the descriptor it was given, and `load` does not close it
+either. Every call leaks one file descriptor. 50 calls of
+`Backup.load(<folder>)` left 50 more open descriptors in the process.
+`maintenance.restore_backup` with the path of a folder leaks the same way.
+
+`_write_atomically` in `Backup.save` has the same gap: `tempfile.mkstemp`
+returns an open handle of the temporary file, and if
+`os.fdopen(handle, "wb")` fails, the handle is not closed. The `finally` block
+then tries to unlink the temporary file. On Windows a file with an open handle
+cannot be removed, so the temporary file stays beside the target, and the
+handle leaks on every system.
+
+**Failure scenario:** A long-running program that tries a folder path again
+and again, for example from a user setting, runs out of file descriptors and
+then fails with `OSError [Errno 24]` (too many open files) in unrelated code.
+On Windows, a failed `os.fdopen` in `Backup.save` leaves a
+`.awtrixng-backup-*.tmp` file in the folder of the target.
+
+**Fix plan:** Close the descriptor when `os.fdopen` fails (or check it with
+`os.fstat` before it is wrapped, and close it for anything but a regular
+file), and pass the error on as today. Add a test that counts the open file
+descriptors of the process around repeated calls of `Backup.load` with a
+folder, on systems where they can be counted. In `_write_atomically`, close the
+handle when `os.fdopen` fails, before the temporary file is unlinked, and add a
+test that makes `os.fdopen` fail and checks that the handle is closed and the
+temporary file is gone. The branch `fix/n05-backup-load-fd-leak` does both.
+
+**Merge order:** the branches of N-04 and N-05 both change the `try` block of
+`Backup.load` (`backup.py:323-331`): `fix/n04-backup-load-folder` the `except`
+branch, `fix/n05-backup-load-fd-leak` the lines that open the file, which move
+into a helper. A trial merge of the two branch tips (3214e86 and 0d7a60e) with
+`git merge-tree` gave no conflict, so either can be merged first. The merged
+tree was not tested.
 
 ---
 
