@@ -8,7 +8,7 @@ import pytest
 from awtrixng import BackupRestoreError, BackupRestoreResult
 from tests.answers import ESP32_CAPABILITIES
 from tests.backup_archives import a_backup
-from tests.backup_clock import BackupClock, reply
+from tests.backup_clock import BackupClock, reply, storage
 from tests.clients import Connect, Driver, resolve
 
 _MARK = "SETTINGMARK-3380-vp"
@@ -241,3 +241,148 @@ async def test_an_order_is_not_sent_if_the_apps_that_are_off_cannot_be_read(
         ("app_order", "invalid_response")
     ]
     assert clock.apploop == b"not json"
+
+
+async def test_an_order_that_is_applied_but_not_saved_counts_as_applied(
+    connect: Connect,
+) -> None:
+    clock = BackupClock()
+    clock.set("PUT /api/v1/apps/order", storage("applied, not saved yet"))
+
+    result = await _restore(
+        connect(clock), a_backup({"apploop.json": _LOOP}), kinds=["app_order"]
+    )
+
+    assert result.applied == {"app_order": 1}
+    assert [(w.kind, w.code, w.count) for w in result.warnings] == [
+        ("app_order", "not_persisted", 1)
+    ]
+    assert result.failures == ()
+
+
+async def test_stations_that_are_applied_but_not_saved_count_as_applied(
+    connect: Connect,
+) -> None:
+    clock = BackupClock()
+    clock.stations = _stations("own", "same")
+    clock.set("PUT /api/v1/audio/stations", storage("applied, not saved yet"))
+
+    result = await _restore(
+        connect(clock),
+        a_backup({"radio.json": _radio("same", "new")}),
+        kinds=["radio_stations"],
+    )
+
+    assert result.applied == {"radio_stations": 2}
+    assert [(w.kind, w.code, w.count) for w in result.warnings] == [
+        ("radio_stations", "not_persisted", 1)
+    ]
+    assert result.failures == ()
+
+
+async def test_an_unsaved_order_and_refused_settings_are_both_in_the_result(
+    connect: Connect,
+) -> None:
+    clock = BackupClock()
+    clock.set(
+        "PATCH /api/v1/settings",
+        lambda r: reply(
+            422, {"error": {"code": "invalidValue", "message": _MARK, "field": "x"}}
+        ),
+    )
+    clock.set("PUT /api/v1/apps/order", storage("applied, not saved yet"))
+    files = {"settings.json": _SETTINGS, "apploop.json": _LOOP}
+
+    with pytest.raises(BackupRestoreError) as caught:
+        await _restore(connect(clock), a_backup(files), kinds=["settings", "app_order"])
+
+    result = caught.value.result
+    assert [(f.kind, f.reason, f.status) for f in result.failures] == [
+        ("settings", "rejected", 422)
+    ]
+    assert [(w.kind, w.code, w.count) for w in result.warnings] == [
+        ("app_order", "not_persisted", 1)
+    ]
+    assert result.applied == {"app_order": 1}
+
+
+async def test_stations_that_a_full_storage_refuses_are_a_failure(
+    connect: Connect,
+) -> None:
+    clock = BackupClock()
+    clock.set("PUT /api/v1/audio/stations", storage("storage full"))
+
+    with pytest.raises(BackupRestoreError) as caught:
+        await _restore(
+            connect(clock),
+            a_backup({"radio.json": _radio("new")}),
+            kinds=["radio_stations"],
+        )
+
+    result = caught.value.result
+    assert [(f.kind, f.reason, f.status) for f in result.failures] == [
+        ("radio_stations", "rejected", 507)
+    ]
+    assert result.applied == {}
+    assert result.warnings == ()
+
+
+async def test_an_order_that_a_full_storage_refuses_is_a_failure(
+    connect: Connect,
+) -> None:
+    clock = BackupClock()
+    clock.set("PUT /api/v1/apps/order", storage("storage full"))
+
+    with pytest.raises(BackupRestoreError) as caught:
+        await _restore(
+            connect(clock), a_backup({"apploop.json": _LOOP}), kinds=["app_order"]
+        )
+
+    result = caught.value.result
+    assert [(f.kind, f.reason, f.status) for f in result.failures] == [
+        ("app_order", "rejected", 507)
+    ]
+    assert result.applied == {}
+    assert result.warnings == ()
+
+
+async def test_an_unsaved_answer_to_the_read_of_the_order_is_a_failure(
+    connect: Connect,
+) -> None:
+    clock = BackupClock()
+    clock.set("GET /apploop.json", storage("applied, not saved yet"))
+
+    with pytest.raises(BackupRestoreError) as caught:
+        await _restore(
+            connect(clock), a_backup({"apploop.json": _LOOP}), kinds=["app_order"]
+        )
+
+    result = caught.value.result
+    assert [(f.kind, f.reason, f.status) for f in result.failures] == [
+        ("app_order", "rejected", 507)
+    ]
+    assert result.applied == {}
+    assert result.warnings == ()
+    assert "PUT /api/v1/apps/order" not in clock.keys
+
+
+async def test_an_unsaved_answer_to_the_read_of_the_stations_is_a_failure(
+    connect: Connect,
+) -> None:
+    clock = BackupClock()
+    clock.set("GET /api/v1/audio/stations", storage("applied, not saved yet"))
+
+    with pytest.raises(BackupRestoreError) as caught:
+        await _restore(
+            connect(clock),
+            a_backup({"radio.json": _radio("new")}),
+            kinds=["radio_stations"],
+        )
+
+    result = caught.value.result
+    assert [(f.kind, f.reason, f.status) for f in result.failures] == [
+        ("radio_stations", "rejected", 507)
+    ]
+    assert result.applied == {}
+    assert result.warnings == ()
+    assert "PUT /api/v1/audio/stations" not in clock.keys
