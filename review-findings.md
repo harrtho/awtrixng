@@ -23,7 +23,8 @@ The open decisions were taken, and one finding was withdrawn:
 - N-01: withdrawn, as it did not hold on a second check; the reason is under
   [Candidate findings that did not hold up](#candidate-findings-that-did-not-hold-up)
   at the end. The handling of a folder given to `Backup.load` gets its own
-  branch.
+  branch, see
+  [N-04](#n-04-a-folder-given-to-backupload-raises-permissionerror-on-windows).
 
 The findings are addressed on these branches (not merged into `development`),
 each created from `a1f9357`:
@@ -44,6 +45,7 @@ each created from `a1f9357`:
 | `fix/d03-layout-error-message` | D-03 |
 | `test/t01-windows-tests` | T-01 |
 | `fix/n02-directory-error-windows` | N-02 |
+| `fix/n04-backup-load-folder` | N-04 |
 | `docs/spec-corrections` | S-01 to S-12 |
 
 ## Method and baseline
@@ -55,7 +57,7 @@ each created from `a1f9357`:
 | Unit tests on Windows | Every test errors in setup, see [T-01](#t-01-the-unit-tests-cannot-run-on-windows) |
 | Spec sections 1 to 6 against the firmware docs | 12 findings (S-01 to S-12) |
 | Code review of all modules in `src/awtrixng/` | 9 code findings (C-01 to C-09), 3 documentation findings (D-01 to D-03) |
-| Checks on Windows 11 with CPython 3.14, made while planning the fixes | 1 code finding (N-02) |
+| Checks on Windows 11 with CPython 3.14, made while planning the fixes | 2 code findings (N-02, N-04) |
 
 Every finding below was checked against the code and the firmware docs or
 source. Findings from reading the firmware source only, without a test on a
@@ -76,6 +78,7 @@ are listed at the end, so they are not raised again.
 | [C-08](#c-08-the-basic-auth-password-is-not-kept-as-secretstr) | Spec deviation | Low | The Basic-auth password is not kept as `SecretStr` |
 | [C-09](#c-09-backup__init__-does-not-check-skipped-and-warnings) | Bug | Low | `Backup.__init__` does not check `skipped` and `warnings` |
 | [N-02](#n-02-a-folder-passed-as-a-file-raises-permissionerror-on-windows) | Bug | Low | A folder passed as a file raises `PermissionError` on Windows |
+| [N-04](#n-04-a-folder-given-to-backupload-raises-permissionerror-on-windows) | Bug | Low | A folder given to `Backup.load` raises `PermissionError` on Windows |
 | [D-01](#d-01-the-docs-say-the-library-cannot-make-the-backup-zip-of-the-web-ui) | Documentation, decided: option B | Medium | The docs say the library cannot make the backup ZIP of the web UI |
 | [D-02](#d-02-layout-docstrings-give-the-tc001-a-52--16-display) | Documentation | Low | Layout docstrings give the TC001 a 52 × 16 display |
 | [D-03](#d-03-the-layout-error-message-names-too-few-allowed-fields) | Documentation | Low | The layout error message names too few allowed fields |
@@ -403,6 +406,44 @@ path `is_dir()`; otherwise pass the `PermissionError` on. Checking after the
 failure avoids a race between a check and the read, and the path stays in the
 message as in the error of the system. Add tests for the sync and async
 methods.
+
+---
+
+### N-04: A folder given to `Backup.load` raises `PermissionError` on Windows
+
+**Reproduced on Windows 11 with CPython 3.14.**
+
+**Where:** [src/awtrixng/backup.py:324-331](src/awtrixng/backup.py#L324-L331)
+(`Backup.load`), reached by `maintenance.restore_backup` through
+`_read_backup_of` at
+[src/awtrixng/_resources/maintenance.py:127](src/awtrixng/_resources/maintenance.py#L127)
+and its async twin (`maintenance.py:137`)
+
+**Description:** `Backup.load` opens the path with `os.open` and wraps the
+descriptor with `os.fdopen(descriptor, "rb")`. For a folder, on Windows
+`os.open` raises `PermissionError [Errno 13]`; on Linux `os.open` succeeds and
+`os.fdopen` raises `IsADirectoryError`. The `except OSError` path passes the
+error on through `_nameless`, so both come without the path, but the class
+depends on the system. The same happens for `maintenance.restore_backup` with
+the path of a folder.
+[N-02](#n-02-a-folder-passed-as-a-file-raises-permissionerror-on-windows)
+covers the same case for other files, but not for the backup file.
+
+**Failure scenario:** On Windows, `Backup.load(<folder>)` or
+`clock.maintenance.restore_backup(<folder>, confirm=True)` raises
+`PermissionError`. A caller that catches `IsADirectoryError` for a folder, as
+Linux raises it and as the uploads document it, does not catch it.
+
+**Fix plan:** In the `except OSError` path of `load`, turn a `PermissionError`
+whose source `is_dir()` into a nameless
+`IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR))`, and pass every
+other error on as today. On Linux the error is already an `IsADirectoryError`,
+so nothing changes there. Checking after the failure avoids a race between a
+check and the open, and the message stays without the path, as for every other
+error of `load`. Add tests for `Backup.load` and for `restore_backup` (sync and
+async) with a simulated `PermissionError` on a folder, and correct the
+docstrings of `load` and `restore_backup` and the README (library backup
+section) to name `IsADirectoryError` for a folder.
 
 ---
 
