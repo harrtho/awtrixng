@@ -316,7 +316,7 @@ Payload features, shared by notifications and pushed apps (phase 2):
 | P07 | Palettes: name, color list or positioned stops | `palette`, `paletteBlend`, `paletteSpan`, `paletteSpeed` |
 | P08 | Drawing builder: `pixel`, `pixels`, `line`, `rect`, `rectFill`, `circle`, `circleFill`, `text`, `bitmap` | `draw` |
 | P09 | Notification options | `name`, `hold`, `stack`, `wakeup`, `sound` |
-| P10 | Layouts with up to 16 regions (T, phase 7) | `layout`: `version`, `regions`, background, effect, overlay, palette |
+| P10 | Layouts with up to 16 regions (T, phase 7) | `layout`: `version`, `regions`, `backgroundColor`, `effect`, `effectSpeed`, `overlay`, `palette`, `paletteBlend`, `paletteSpan`, `paletteSpeed` |
 
 `layout` replaces the visual keys. Next to it only `durationMs`, `repeat`,
 `lifetimeMs`, `lifetimeExpiry` and the notification options are allowed.
