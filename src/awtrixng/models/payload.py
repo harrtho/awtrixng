@@ -270,7 +270,8 @@ class Payload(RequestModel):
     and took a ``str``, a ``bool`` and ``None`` as off. So a number above 100,
     one below -2147483648 and a type other than ``int`` are refused here. With
     an icon, the bar started right after the icon, and ``icon_gap`` did not
-    move it.
+    move it. As a negative number draws nothing, it does not count as something
+    to show in a notification or a pushed app, while 0 does.
 
     ``progress_color`` is the color of the filled part, or ``"palette"`` for the
     colors of a palette in the payload, and ``progress_track_color`` is the color

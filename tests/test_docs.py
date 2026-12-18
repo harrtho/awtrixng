@@ -801,6 +801,7 @@ _CASES: list[_Case] = [
         for call in (
             lambda: send_notification(Notification()),
             lambda: send_notification(Notification(text="", duration_ms=1000)),
+            lambda: send_notification(Notification(progress=-1)),
         )
     ),
     *(
@@ -808,6 +809,7 @@ _CASES: list[_Case] = [
         for call in (
             lambda: push_app("a", PushedApp()),
             lambda: push_app("a", PushedApp(lifetime_ms=1000)),
+            lambda: push_app("a", PushedApp(progress=-1)),
         )
     ),
     *(

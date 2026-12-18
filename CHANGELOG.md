@@ -181,6 +181,14 @@ All notable changes to this package are listed here. The format follows
   the answers before and after it are kept. `discover_async()` was not
   affected.
 
+- A negative `progress` counted as something to show, so
+  `notifications.send(Notification(progress=-1))`, `apps.push` and
+  `apps.push_many` sent a notification or an app that the clock showed blank,
+  as a negative `progress` draws nothing. Such a notification or app raises
+  `ValueError` now, and nothing is sent. A `progress` of 0 still counts, and a
+  negative one beside other content is sent as before. The message of the
+  error names the field as `progress (0 or more)` in its list of fields.
+
 ## [0.6.0] - 2026-12-17
 
 This release adds layouts, an audio clip, an option for the client that lets the

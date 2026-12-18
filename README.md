@@ -248,13 +248,14 @@ Leave the name out to dismiss the notification that is shown.
 
 A notification must hold something to show or play: a value for `text`, `icon`,
 `icons`, a chart, `progress`, `draw`, `background_color`, `effect`, `overlay`,
-`layout` or `sound`. An empty text, list or sound does not count, a number does, and a
-black `background_color` does too, although it showed nothing on awtrix-linux.
-`send` raises `ValueError` otherwise, and it also raises it for the
-combinations that a payload refuses. `Notification()` itself can be built
-empty, so that it can be filled afterward. A `sound` is a name, a `Sound` or a
-list of up to four of them; a lone `Sound.station()` is refused on a
-notification.
+`layout` or `sound`. An empty text, list or sound does not count, and a negative
+`progress`, which drew nothing on awtrix-linux, does not either. Any other
+number does, also 0, and a black `background_color` does too, although it
+showed nothing on awtrix-linux. `send` raises `ValueError` otherwise, and it
+also raises it for the combinations that a payload refuses. `Notification()`
+itself can be built empty, so that it can be filled afterward. A `sound` is a
+name, a `Sound` or a list of up to four of them; a lone `Sound.station()` is
+refused on a notification.
 
 When a list mixes names and `Sound` values, annotate it as `list[str | Sound]`,
 or a type checker takes it for a list of `object`:
@@ -2218,8 +2219,8 @@ last column says where to read more.
 | A color with a channel outside 0 to 255, a packed number above 16777215, a hex string that is not `#RRGGBB` or `#RGB`, a saturation or value of `Hsv` outside 0 to 100, and a hue beyond 32 bits | `ValueError` | awtrix-linux refused some of these and changed others to another color. | Colors |
 | A list of sounds with no entry or with more than four | `ValueError` | awtrix-linux answered 422. | Notifications |
 | **Empty content** | | | |
-| `notifications.send` of a `Notification` that holds nothing to show or play | `ValueError` | awtrix-linux took it and showed a blank screen. | Notifications |
-| `apps.push` of a `PushedApp` that holds nothing to show | `ValueError` | awtrix-linux took it and made a blank app of it. | Pushed apps |
+| `notifications.send` of a `Notification` that holds nothing to show or play, also one with only a negative `progress` | `ValueError` | awtrix-linux took it and showed a blank screen; a negative `progress` alone drew no bar. | Notifications |
+| `apps.push` of a `PushedApp` that holds nothing to show, also one with only a negative `progress` | `ValueError` | awtrix-linux took it and made a blank app of it; a negative `progress` alone drew no bar. | Pushed apps |
 | `apps.push_many` with an empty list, or with anything but a list of `PushedApp` | `ValueError` | A choice of this library: there is nothing to push, and a text or a single app is no list. | Pushed apps |
 | `DrawPixels` without a point, and a `DrawBitmap` whose data is not `w * h * 3` bytes or `w * h` colors | `ValueError` | awtrix-linux refused the first, and left pixels unlit or dropped data for the second, without an error. | `docs/payload.md` |
 | **Types** | | | |
