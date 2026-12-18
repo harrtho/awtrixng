@@ -8,7 +8,7 @@ import pytest
 from awtrixng import AuthenticationError, BackupRestoreError, BackupRestoreResult
 from tests.answers import TC002_CAPABILITIES
 from tests.backup_archives import a_backup
-from tests.backup_clock import BackupClock, reply
+from tests.backup_clock import BackupClock, reply, storage
 from tests.clients import Connect, Driver, resolve
 
 _SECRET = "SYSTEMSECRET-9917-hw"
@@ -163,3 +163,66 @@ async def test_a_refused_login_while_the_capabilities_are_read_is_the_error_itse
 
     with pytest.raises(AuthenticationError):
         await _restore(connect(clock), a_backup({"system.json": _FULL}), system=True)
+
+
+async def test_a_configuration_that_is_applied_but_not_saved_counts_as_applied(
+    connect: Connect, caplog: pytest.LogCaptureFixture
+) -> None:
+    clock = BackupClock()
+    clock.set("PUT /api/v1/system", storage("applied, not saved yet"))
+    caplog.set_level(logging.DEBUG)
+
+    result = await _restore(
+        connect(clock), a_backup({"system.json": _FULL}), system=True
+    )
+
+    assert result.applied == {"system": 1}
+    assert result.login_changed is True
+    assert result.wifi_changed is True
+    assert result.restart_needed is True
+    assert [(w.kind, w.code, w.count) for w in result.warnings] == [
+        ("system", "not_persisted", 1)
+    ]
+    assert result.failures == ()
+    for text in (repr(result), caplog.text):
+        assert _SECRET not in text
+        assert "auth-pass-1" not in text
+
+
+async def test_a_full_storage_that_refuses_the_configuration_is_a_failure(
+    connect: Connect,
+) -> None:
+    clock = BackupClock()
+    clock.set("PUT /api/v1/system", storage("storage full"))
+
+    with pytest.raises(BackupRestoreError) as caught:
+        await _restore(connect(clock), a_backup({"system.json": _FULL}), system=True)
+
+    result = caught.value.result
+    assert [(f.kind, f.reason, f.status) for f in result.failures] == [
+        ("system", "rejected", 507)
+    ]
+    assert result.applied == {}
+    assert result.login_changed is False
+    assert result.wifi_changed is False
+    assert result.restart_needed is False
+    assert result.warnings == ()
+
+
+async def test_an_unsaved_answer_to_the_read_of_the_capabilities_is_a_failure(
+    connect: Connect,
+) -> None:
+    clock = BackupClock()
+    clock.set("GET /api/v1/capabilities", storage("applied, not saved yet"))
+
+    with pytest.raises(BackupRestoreError) as caught:
+        await _restore(connect(clock), a_backup({"system.json": _FULL}), system=True)
+
+    result = caught.value.result
+    assert [(f.kind, f.reason, f.status) for f in result.failures] == [
+        ("system", "rejected", 507)
+    ]
+    assert result.applied == {}
+    assert result.warnings == ()
+    assert result.restart_needed is False
+    assert _writes(clock) == []
