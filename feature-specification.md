@@ -437,8 +437,8 @@ unreachable, so the documentation must warn about it.
 | F72 | Gamepad state | `GET /api/v1/gamepad` | `gamepad.state()` | T, L | 7 |
 | F73 | Pair a gamepad | `POST /api/v1/gamepad/pair` | `gamepad.pair()` | T | 7 |
 | F74 | Forget a gamepad | `DELETE /api/v1/gamepad/{id}` | `gamepad.forget()` | T | 7 |
-| F75 | Start a virtual gamepad | `POST /api/v1/gamepad/remote` | `gamepad.start_remote()` | T | 7, optional |
-| F76 | End a virtual gamepad | `DELETE /api/v1/gamepad/remote/{session}` | `gamepad.stop_remote()` | T | 7, optional |
+| F75 | Start a virtual gamepad | `POST /api/v1/gamepad/remote` | `gamepad.start_remote()` | T, L | 7, optional |
+| F76 | End a virtual gamepad | `DELETE /api/v1/gamepad/remote/{session}` | `gamepad.stop_remote()` | T, L | 7, optional |
 | F77 | MQTT TLS trust state | `GET /api/v1/mqtt/tls` | `mqtt_tls.state()` | T, L | 7 |
 | F78 | Upload broker CA | `PUT /api/v1/mqtt/tls/ca` | `mqtt_tls.set_ca()` | T, L | 7 |
 | F79 | Delete broker CA | `DELETE /api/v1/mqtt/tls/ca` | `mqtt_tls.delete_ca()` | T, L | 7 |
