@@ -752,6 +752,26 @@ changed, and `tests/discovery_fake.py` stays as it is. The checks of the test
 
 ---
 
+### Follow-up to T-03: the fake clock paces its replies with a fixed sleep
+
+**Low. Recorded only: no branch, and no fix now.**
+
+**Where:** [tests/discovery_fake.py:172-176](tests/discovery_fake.py#L172-L176)
+(`FakeClock`)
+
+**Description:** The fake clock of the discovery tests sends its replies in a
+burst and waits a fixed 2 ms after every 16 replies, so that the reader keeps
+up. That is the same kind of race as in T-03: under load a fixed pause need
+not be long enough, and a reply can be dropped. The pause is reached:
+`test_a_flood_of_clocks_is_cut_at_the_limit` sends `range(1, MAX_RESULTS + 150)`
+replies, 405 with `MAX_RESULTS = 256` (`tests/test_discovery.py:85`,
+`tests/test_discovery_async.py:88`), so the pause runs about 25 times per run.
+The risk is still low, because those tests only check
+`len(found) == MAX_RESULTS`: up to 149 dropped replies are tolerated. The
+decision was to record it and not to change it now.
+
+---
+
 ## Part 4: Specification against the firmware docs
 
 ### S-01: The source links open a clock chooser
