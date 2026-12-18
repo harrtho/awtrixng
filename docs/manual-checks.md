@@ -4,7 +4,8 @@ This page is a checklist for the owner of a TC001 and a TC002 who wants to run
 the read-only steps of the system configuration, the Wi-Fi scan, the log, the
 status of the script host, the MQTT trust, the voice assistant and the discovery
 by hand, one reboot, the read and the restores of a library backup (on a TC001
-or a TC002) and, on a TC002, the steps of the gamepad, of the speech
+or a TC002), the refusal of the script sign-ins on a TC001 that is paired with a
+script host and, on a TC002, the steps of the gamepad, of the speech
 voice, of the activation, of the script sign-in, of the API keys and of the
 audio clip that change the clock or make a noise. It is not run by any test, agent or
 CI job.
@@ -55,7 +56,7 @@ in [platforms.md](platforms.md).
 The kinds follow from the text of each step. A step can be of more than one
 kind. No step has been run.
 
-- Read only: 1 to 9, 13 to 15, 19, 20, 24, 26, 30, 33, 36, 43, 44, 49 and 50.
+- Read only: 1 to 9, 13 to 15, 19, 20, 24, 26, 30, 33, 36, 43, 44, 49, 50 and 54.
   Step 8 is refused by the library for a `tc002`.
 - Change the clock or what it holds: 10 and 11 (the pairing), 12 (a restart), 16
   and 18 (the voice pack), 21 (a privacy choice), 25, 27 to 29, 31, 32 and 34
@@ -65,7 +66,8 @@ kind. No step has been run.
 - Make a noise: 17, 18 and 42. A person is next to the clock for these.
 - Never run: 22 and 23.
 - For a TC002 only: 9 to 11 and 13 to 48. The steps 1 to 7 and 12 are for both
-  clocks, and step 8 for a TC001. The steps 49 to 53 are for a TC001 or a TC002.
+  clocks, and the steps 8 and 54 for a TC001. The steps 49 to 53 are for a TC001
+  or a TC002.
 
 ## Read-only steps
 
@@ -518,6 +520,28 @@ Numbering continues after step 48, and nothing is renumbered.
     clock, and what the clock does after it is restarted by hand. The library
     does not restart it. A backup of another platform must be skipped with
     `platform_mismatch`.
+
+## Script sign-ins on a paired TC001
+
+This step needs a TC001 that is paired with a real script host, as for step 8.
+By the firmware source such a clock reports the modules of the script host in
+its capabilities, `oauth` and `secret` included, but has none of their routes:
+the library refuses the sign-ins and the API keys for the platforms `esp32` and
+`esp32s3`. The step uses an ordinary `AwtrixClient` in a session of Python,
+outside `tests/hardware`. It sends only the read of the capabilities. Numbering
+continues after step 53, and nothing is renumbered.
+
+54. Run `logging.basicConfig()` and
+    `logging.getLogger("awtrixng").setLevel(logging.DEBUG)` first. The
+    `awtrixng` logger then records the method, the path and the status of
+    every answered request, while `httpx` and `httpcore` stay at WARNING (see
+    Security in the README). Then `device.capabilities()`, then
+    `oauth.list()`. Note the platform id and whether `oauth` and `secret` were
+    reported as `True`. `oauth.list()` is expected to raise
+    `UnsupportedFeatureError` for the feature "the script sign-ins" at once,
+    and the log is expected to show no request to `/api/v1/oauth`, only the
+    read of `/api/v1/capabilities`. Note the feature and the platform of the
+    error and the paths in the log.
 
 ## Web UI routes
 

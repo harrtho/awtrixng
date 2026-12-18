@@ -153,6 +153,21 @@ All notable changes to this package are listed here. The format follows
   under Development names the systems that the tests run on and the tests that
   are skipped on Windows.
 
+### Fixed
+
+- The script sign-ins (`oauth`) and the API keys (`secrets`) were sent to an
+  ESP32 or ESP32-S3 clock that is paired with a script host. Such a clock reports
+  the modules of the script host in its capabilities, `oauth` and `secret`
+  included, but has none of their routes, so the request was answered with 404
+  (`NotFoundError`), and a client secret, a sign-in code or API keys could be
+  sent to a clock that cannot use them. Both now need the platform `tc002` or
+  `linux` besides the flag, and `UnsupportedFeatureError` is raised on `esp32`
+  and `esp32s3` before the request is sent. A platform that is not known is
+  still let through when the flag is true. The README, `docs/platforms.md` and
+  the docstrings describe the rule, and step 54 of `docs/manual-checks.md`
+  checks it on a TC001 that is paired with a script host. Nothing of it was seen
+  on a clock.
+
 ## [0.6.0] - 2026-12-17
 
 This release adds layouts, an audio clip, an option for the client that lets the
