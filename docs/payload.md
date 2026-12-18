@@ -125,7 +125,7 @@ display.
 | --- | --- | --- | --- |
 | `palette` | `palette` | a name, a list of colors, or a list of `PaletteStop` | Sent as `null` for `None`, which removed the palette. A list is either colors or stops. A `PaletteStop` has a `color` and a whole number `pos`, which the clock refuses outside 0 to 100. The clock refuses an unknown name, an empty list and more than 16 colors. |
 | `palette_blend` | `paletteBlend` | `bool` | `True` by default. With `False` the colors change in steps. |
-| `palette_span` | `paletteSpan` | 0 or more | The pixels that the palette spreads over. 0 stretches it over the text. |
+| `palette_span` | `paletteSpan` | 0 to 65535 | The pixels that the palette spreads over. 0 stretches it over the text. |
 | `palette_speed` | `paletteSpeed` | 0 to 10 | How fast the colors move. 0 keeps them still. |
 
 A palette only shows where something asks for it: `text_color`, `chart_color` or
