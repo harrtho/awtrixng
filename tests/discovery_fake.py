@@ -48,6 +48,12 @@ def guard_sends(monkeypatch: pytest.MonkeyPatch) -> list[object]:
     on the loopback network. The refused destinations are returned in a list, so
     that a test can fail even if the code under test swallowed the error. The
     sockets of TCP are not touched.
+
+    Windows has no ``sendmsg``, so it is patched only where it exists. The
+    datagram transports of the Proactor event loop on Windows send through
+    ``_overlapped`` and not through these methods, so they are not covered; no
+    code of the library sends that way (the asyncio endpoint of
+    ``discover_async`` only listens).
     """
     refused: list[object] = []
     real_sendto = socket.socket.sendto
@@ -55,7 +61,6 @@ def guard_sends(monkeypatch: pytest.MonkeyPatch) -> list[object]:
     real_connect_ex = socket.socket.connect_ex
     real_send = socket.socket.send
     real_sendall = socket.socket.sendall
-    real_sendmsg = socket.socket.sendmsg
 
     def refuse(destination: object) -> OSError:
         refused.append(destination)
@@ -96,18 +101,21 @@ def guard_sends(monkeypatch: pytest.MonkeyPatch) -> list[object]:
         check_peer(self)
         real_sendall(self, data, *arguments)
 
-    def sendmsg(self: socket.socket, buffers: Any, *arguments: Any) -> int:
-        # sendmsg(buffers, ancdata, flags, address): the address is the fourth
-        # argument and may be left out, so that the peer counts.
-        if len(arguments) >= 3 and arguments[2] is not None:
-            if not _is_loopback(arguments[2]):
-                raise refuse(arguments[2])
-        else:
-            check_peer(self)
-        return real_sendmsg(self, buffers, *arguments)
-
     monkeypatch.setattr(socket.socket, "sendto", sendto)
-    monkeypatch.setattr(socket.socket, "sendmsg", sendmsg)
+    if hasattr(socket.socket, "sendmsg"):
+        real_sendmsg = socket.socket.sendmsg
+
+        def sendmsg(self: socket.socket, buffers: Any, *arguments: Any) -> int:
+            # sendmsg(buffers, ancdata, flags, address): the address is the
+            # fourth argument and may be left out, so that the peer counts.
+            if len(arguments) >= 3 and arguments[2] is not None:
+                if not _is_loopback(arguments[2]):
+                    raise refuse(arguments[2])
+            else:
+                check_peer(self)
+            return real_sendmsg(self, buffers, *arguments)
+
+        monkeypatch.setattr(socket.socket, "sendmsg", sendmsg)
     monkeypatch.setattr(socket.socket, "connect", connect)
     monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
     monkeypatch.setattr(socket.socket, "send", send)

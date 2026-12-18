@@ -9,6 +9,10 @@ import pytest
 
 from tests.discovery_fake import datagram_receiver
 
+_sendmsg = pytest.mark.skipif(
+    not hasattr(socket.socket, "sendmsg"), reason="Windows has no sendmsg"
+)
+
 
 @pytest.mark.parametrize(
     "destination",
@@ -142,6 +146,7 @@ def test_the_fake_receiver_fails_if_too_few_datagrams_arrive() -> None:
         receiver.wait_for(1, limit=0.1)
 
 
+@_sendmsg
 @pytest.mark.parametrize(
     "destination",
     [("192.0.2.10", 9), ("255.255.255.255", 4210), ("224.0.0.251", 5353)],
@@ -159,6 +164,7 @@ def test_a_message_to_an_address_beyond_the_loopback_network_is_refused(
     refused_datagrams.clear()
 
 
+@_sendmsg
 def test_a_message_to_the_loopback_network_is_sent() -> None:
     with (
         datagram_receiver() as receiver,
@@ -171,6 +177,7 @@ def test_a_message_to_the_loopback_network_is_sent() -> None:
         assert receiver.wait_for(2) == [b"one", b"two"]
 
 
+@_sendmsg
 def test_a_message_without_an_address_on_an_unconnected_socket_fails() -> None:
     with (
         socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender,
