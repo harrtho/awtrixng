@@ -1531,8 +1531,8 @@ def test_a_blend_of_another_type_is_refused(blend: object) -> None:
         _payload(palette_blend=blend)
 
 
-@pytest.mark.parametrize("span", [0, 1, 24, 65535, 65536, 2**31, 2**32 + 5, 2**40])
-def test_a_span_of_zero_or_more_is_sent(span: int) -> None:
+@pytest.mark.parametrize("span", [0, 1, 24, 65535])
+def test_a_span_inside_the_range_is_sent(span: int) -> None:
     assert _wire_dump(Payload(palette_span=span)) == {"paletteSpan": span}
 
 

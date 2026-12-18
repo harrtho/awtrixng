@@ -56,8 +56,12 @@ _SpeedFactor: TypeAlias = Annotated[float, Field(ge=0.1, le=10, allow_inf_nan=Fa
 # Only request builders use it, which ruff does not see.
 _PaletteSpeed: TypeAlias = Annotated[float, Field(ge=0, le=10, allow_inf_nan=False)]  # noqa: PYI047
 
+# The largest span of a palette. The firmware keeps the span in 16 bits and
+# silently takes a larger one as 65535 (upstream PayloadParser.cpp).
+_PALETTE_SPAN_MAX: Final = 65535
+
 # A request field for the pixels that a palette spans, where 0 stretches it over
-# the text. On awtrix-linux, a negative number acted as 0. A larger one acted as
-# a longer span, also one beyond 32 bits, so there is no upper limit.
+# the text. On awtrix-linux, a negative number acted as 0. A span above
+# _PALETTE_SPAN_MAX is refused here because the firmware clamps it.
 # Only request builders use it, which ruff does not see.
-_PaletteSpan: TypeAlias = Annotated[int, Field(ge=0)]  # noqa: PYI047
+_PaletteSpan: TypeAlias = Annotated[int, Field(ge=0, le=_PALETTE_SPAN_MAX)]  # noqa: PYI047
