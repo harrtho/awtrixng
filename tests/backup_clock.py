@@ -26,6 +26,13 @@ def reply(status: int, body: Any, **headers: str) -> httpx.Response:
     return httpx.Response(status, json=body, headers=headers)
 
 
+def storage(message: str) -> Callable[[httpx.Request], httpx.Response]:
+    """Return a route that answers 507 ``insufficientStorage`` with ``message``."""
+    return lambda request: reply(
+        507, {"error": {"code": "insufficientStorage", "message": message}}
+    )
+
+
 def missing(request: httpx.Request | None = None) -> httpx.Response:
     """Return the answer of a clock to a route that does not know the file."""
     return reply(404, {"error": {"code": "notFound", "message": "file not found"}})
