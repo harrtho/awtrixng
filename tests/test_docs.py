@@ -189,6 +189,20 @@ def _bad(value: object) -> Any:
     return value
 
 
+def _unix_path(call: Callable[[], object]) -> Callable[[], object]:
+    """Return the call of a path with a backslash, which is skipped on Windows."""
+
+    def run() -> object:
+        if sys.platform == "win32":
+            pytest.skip(
+                "a backslash separates folders on Windows, so the file name "
+                "holds no backslash"
+            )
+        return call()
+
+    return run
+
+
 async def _discover_mdns_in_a_loop() -> object:
     """Call the blocking mDNS discovery from inside a running event loop."""
     return discover_mdns(0.1)
@@ -1082,7 +1096,7 @@ _CASES: list[_Case] = [
             lambda: read_backup(Path()),
             lambda: read_backup("a\nb.zip"),
             lambda: read_backup('a"b.zip'),
-            lambda: read_backup("a\\b.zip"),
+            _unix_path(lambda: read_backup("a\\b.zip")),
             lambda: restore_backup(_bad("text"), "backup.zip", confirm=True),
             lambda: restore_backup(b"x", "", confirm=True),
             lambda: restore_backup(b"x", _bad(None), confirm=True),
@@ -1115,7 +1129,7 @@ _CASES: list[_Case] = [
             lambda: resolve_image(Path(), None),
             lambda: resolve_image("a\nb.bin", None),
             lambda: resolve_image('a"b.bin', None),
-            lambda: resolve_image("a\\b.bin", None),
+            _unix_path(lambda: resolve_image("a\\b.bin", None)),
             lambda: resolve_image(b"x", ""),
             lambda: resolve_image(b"x", 'a"b'),
             lambda: resolve_image(b"x", _bad(5)),
