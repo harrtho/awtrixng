@@ -147,6 +147,15 @@ All notable changes to this package are listed here. The format follows
   hardware transport still refuses every request to `/api/v1/gamepad` and carries
   no datagram.
 
+### Fixed
+
+- A folder given as the file of `audio.mp3.upload`, `audio.play_clip`,
+  `files.upload`, `maintenance.restore`, `maintenance.update_firmware`,
+  `scripts.sounds.upload` and `speech.upload_voice` on both clients, and of
+  `icon_data_url`, raises `IsADirectoryError` on Windows too, as documented.
+  Windows raised `PermissionError`. On Linux a folder without read rights also
+  gives `IsADirectoryError` now.
+
 ## [0.6.0] - 2026-12-17
 
 This release adds layouts, an audio clip, an option for the client that lets the
