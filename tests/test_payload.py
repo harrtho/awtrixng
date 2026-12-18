@@ -1548,6 +1548,19 @@ def test_a_negative_span_is_refused(span: int) -> None:
     assert _wire_dump(payload) == {"paletteSpan": 3}
 
 
+@pytest.mark.parametrize("span", [65536, 2**31, 2**40])
+def test_a_span_above_the_limit_is_refused(span: int) -> None:
+    # The firmware takes a span above 65535 as 65535 without an error.
+    with pytest.raises(ValidationError):
+        Payload(palette_span=span)
+    payload = Payload(palette_span=65535)
+    with pytest.raises(ValidationError):
+        payload.palette_span = span
+    with pytest.raises(ValidationError):
+        payload.model_copy(update={"palette_span": span})
+    assert _wire_dump(payload) == {"paletteSpan": 65535}
+
+
 @pytest.mark.parametrize("span", [1.5, 24.0, "24", True, [24]])
 def test_a_span_of_another_type_is_refused(span: object) -> None:
     # awtrix-linux cut a fraction to a whole number and ignored the other types.
