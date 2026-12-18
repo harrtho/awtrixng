@@ -26,6 +26,25 @@ def free_udp_port() -> int:
         return int(probe.getsockname()[1])
 
 
+def free_udp_ports(count: int) -> list[int]:
+    """Return ``count`` different UDP ports of the loopback address.
+
+    All probes stay bound until every port is read, so no port comes twice. The
+    ports are free when they are returned, but another program can still take
+    one of them before the test binds it.
+    """
+    probes: list[socket.socket] = []
+    try:
+        for _ in range(count):
+            probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            probes.append(probe)
+            probe.bind((LOOPBACK, 0))
+        return [int(probe.getsockname()[1]) for probe in probes]
+    finally:
+        for probe in probes:
+            probe.close()
+
+
 def _is_loopback(destination: object) -> bool:
     """Tell whether a destination is an address of the IPv4 loopback network.
 

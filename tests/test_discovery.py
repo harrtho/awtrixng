@@ -13,6 +13,7 @@ from tests.discovery_fake import (
     LOOPBACK,
     fake_clock,
     free_udp_port,
+    free_udp_ports,
     record_sockets,
 )
 
@@ -178,11 +179,10 @@ def test_a_failing_send_raises_and_closes_the_socket(
         raise OSError(101, "Network is unreachable")
 
     monkeypatch.setattr(socket.socket, "sendto", sendto)
+    request_port, reply_port = free_udp_ports(2)
 
     with pytest.raises(DiscoveryError) as error:
-        discover(
-            0.2, LOOPBACK, request_port=free_udp_port(), reply_port=free_udp_port()
-        )
+        discover(0.2, LOOPBACK, request_port=request_port, reply_port=reply_port)
 
     assert "UDP port" in str(error.value)
     assert str(error.value).endswith("(OSError)")
@@ -213,10 +213,10 @@ def test_a_failing_read_raises_and_closes_the_socket(
         raise OSError(9, "Bad file descriptor")
 
     monkeypatch.setattr(socket.socket, "recvfrom", recvfrom)
-    reply_port = free_udp_port()
+    request_port, reply_port = free_udp_ports(2)
 
     with pytest.raises(DiscoveryError) as error:
-        discover(0.2, LOOPBACK, request_port=free_udp_port(), reply_port=reply_port)
+        discover(0.2, LOOPBACK, request_port=request_port, reply_port=reply_port)
 
     assert str(error.value) == (
         f"the discovery cannot listen on UDP port {reply_port} (OSError)"
