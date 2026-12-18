@@ -81,7 +81,11 @@ The library reads it instead of hard-coding these values.
 
 Failed requests answer `{"error": {"code", "message", "field"?}}`. `code` is
 stable, `message` may change, `field` is optional. `POST /api/v1/restore` is
-the exception: it answers `{"ok", "error"?, "applied", "warnings"}`.
+the exception: once the backup has arrived, it answers `{"ok", "error"?,
+"applied", "warnings"}` with `200` when the backup was restored and `400` when
+it was refused. `error` is then a plain message, not a code. Its other errors
+use the normal error body: no file or an interrupted upload (`400 badRequest`),
+`401`, `403` and `507` (restored, not saved yet).
 
 ### 2.4 Setup mode
 
