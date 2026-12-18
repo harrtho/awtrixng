@@ -19,6 +19,7 @@
 | Unit tests on Windows | Every test errors in setup, see [T-01](#t-01-the-unit-tests-cannot-run-on-windows) |
 | Spec sections 1 to 6 against the firmware docs | 12 findings (S-01 to S-12) |
 | Code review of all modules in `src/awtrixng/` | 9 code findings (C-01 to C-09), 3 documentation findings (D-01 to D-03) |
+| Checks on Windows 11 with CPython 3.14, made while planning the fixes | 2 code findings (N-01, N-02) |
 
 Every finding below was checked against the code and the firmware docs or
 source. Findings from reading the firmware source only, without a test on a
@@ -38,6 +39,8 @@ are listed at the end, so they are not raised again.
 | [C-07](#c-07-layout-region-periods-do-not-accept-a-timedelta) | Spec deviation | Low | Layout region periods do not accept a `timedelta` |
 | [C-08](#c-08-the-basic-auth-password-is-not-kept-as-secretstr) | Spec deviation | Low | The Basic-auth password is not kept as `SecretStr` |
 | [C-09](#c-09-backup__init__-does-not-check-skipped-and-warnings) | Bug | Low | `Backup.__init__` does not check `skipped` and `warnings` |
+| [N-01](#n-01-backupload-corrupts-a-backup-on-windows) | Bug | High (Windows) | `Backup.load` corrupts a backup on Windows |
+| [N-02](#n-02-a-folder-passed-as-a-file-raises-permissionerror-on-windows) | Bug | Low | A folder passed as a file raises `PermissionError` on Windows |
 | [D-01](#d-01-the-docs-say-the-library-cannot-make-the-backup-zip-of-the-web-ui) | Documentation, **decision needed** | Medium | The docs say the library cannot make the backup ZIP of the web UI |
 | [D-02](#d-02-layout-docstrings-give-the-tc001-a-52--16-display) | Documentation | Low | Layout docstrings give the TC001 a 52 × 16 display |
 | [D-03](#d-03-the-layout-error-message-names-too-few-allowed-fields) | Documentation | Low | The layout error message names too few allowed fields |
@@ -328,6 +331,68 @@ exception.
 
 **Fix plan:** Check that each item is a `BackupSkipped` or `BackupWarning`, and
 raise `TypeError` naming the argument otherwise. Add tests.
+
+---
+
+### N-01: `Backup.load` corrupts a backup on Windows
+
+**Reproduced on Windows 11 with CPython 3.14.**
+
+**Where:** [src/awtrixng/backup.py:325](src/awtrixng/backup.py#L325)
+
+**Description:** `Backup.load` opens the file with
+`os.open(source, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))`, without
+`os.O_BINARY`. On Windows the C runtime then opens the file in text mode: `\r\n`
+becomes `\n`, and the byte `0x1A` ends the read. A file holding
+`b"a\r\nb\x1ac"` is read as `b"a\nb"`. `Backup.save` is not affected, because
+`tempfile.mkstemp` opens the file in binary mode.
+
+**Failure scenario:** A backup whose ZIP data contains `\r\n` or `0x1A`, which
+is likely for any compressed entry, is saved on Windows and loaded again.
+`Backup.load` receives changed or truncated bytes, so reading the archive fails
+or the content differs from what was saved.
+
+**Fix plan:** Add `getattr(os, "O_BINARY", 0)` to the flags of `os.open`. A
+save and load round trip cannot show the bug on Linux, and the entries are
+deflated, so the test checks the exact bytes that `load` passes on for a file
+that contains `\r\n` and `\x1a`, and the flags passed to `os.open`. A native
+confirmation on Windows follows once the unit tests run there (T-01).
+
+---
+
+### N-02: A folder passed as a file raises `PermissionError` on Windows
+
+**Reproduced on Windows 11 with CPython 3.14.**
+
+**Where:**
+[src/awtrixng/_resources/audio.py:59-63](src/awtrixng/_resources/audio.py#L59-L63)
+(`_read_clip_file`),
+[src/awtrixng/_resources/audio.py:124](src/awtrixng/_resources/audio.py#L124),
+[src/awtrixng/_resources/files.py:65](src/awtrixng/_resources/files.py#L65),
+[src/awtrixng/_resources/maintenance.py:89](src/awtrixng/_resources/maintenance.py#L89)
+and
+[src/awtrixng/_resources/maintenance.py:171](src/awtrixng/_resources/maintenance.py#L171)
+for the sync reads, the async twins `asyncio.to_thread(resolved.read_bytes)` at
+`audio.py:134`, `files.py:75`, `maintenance.py:99` and `:180`, and
+`asyncio.to_thread(_read_clip_file, resolved)` at `audio.py:83`
+
+**Description:** Opening a folder for reading (`Path.read_bytes()`,
+`Path.open("rb")`) raises `PermissionError` on Windows. The docstrings of the
+uploads promise `IsADirectoryError` for a directory, which is what Linux
+raises. `_read_clip_file` is reached by `audio.play_clip` (`audio.py:466` sync,
+`:815` async) and `speech.upload_voice` (`speech.py:137`, `:254`), whose
+docstrings promise `IsADirectoryError` as well.
+
+**Failure scenario:** On Windows, a directory passed as the file of an upload,
+a clip or a voice raises `PermissionError`, so a caller that catches
+`IsADirectoryError` as documented does not catch it.
+
+**Fix plan:** Catch `PermissionError` around the read, and raise
+`IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), str(path))` if the
+path `is_dir()`; otherwise pass the `PermissionError` on. Checking after the
+failure avoids a race between a check and the read, and the path stays in the
+message as in the error of the system. Add tests for the sync and async
+methods.
 
 ---
 
