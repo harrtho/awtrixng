@@ -187,6 +187,38 @@ async def test_a_notification_without_content_is_refused(
     assert handler.requests == []
 
 
+@pytest.mark.parametrize("progress", [-1, -(2**31)])
+async def test_a_negative_progress_alone_is_refused(
+    connect: Connect, progress: int
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    with pytest.raises(ValueError, match="something to show or play"):
+        await _send(clock, Notification(progress=progress))
+
+    assert handler.requests == []
+
+
+@pytest.mark.parametrize(
+    ("fields", "body"),
+    [
+        ({"text": "Hi"}, b'{"text":"Hi","progress":-1}'),
+        ({"sound": "ding"}, b'{"progress":-1,"sound":"ding"}'),
+    ],
+)
+async def test_a_negative_progress_is_sent_with_other_content(
+    connect: Connect, fields: dict[str, Any], body: bytes
+) -> None:
+    handler = _Clock()
+    clock = connect(handler)
+
+    await _send(clock, Notification(progress=-1, **fields))
+
+    (request,) = handler.requests
+    assert request.read() == body
+
+
 async def test_the_fields_that_count_are_named(connect: Connect) -> None:
     clock = connect(_Clock())
 
@@ -194,6 +226,7 @@ async def test_the_fields_that_count_are_named(connect: Connect) -> None:
         await _send(clock, Notification())
 
     assert "sound" in str(caught.value)
+    assert "line_chart, progress (0 or more), draw" in str(caught.value)
 
 
 @pytest.mark.parametrize("value", [None, "text", {"text": "Hi"}, 1, Notification])
