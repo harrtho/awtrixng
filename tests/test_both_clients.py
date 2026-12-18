@@ -167,6 +167,33 @@ async def test_credentials_are_sent(
     assert script.requests[0].headers["Authorization"] == f"Basic {_BASIC}"
 
 
+async def test_credentials_are_sent_again_after_a_busy_answer(
+    connect: Connect,
+) -> None:
+    script = _Script(error_answer(503, "serviceBusy"))
+    clock = connect(script, username="admin", password=_PASSWORD)
+    await clock.send(_OPERATION)
+    await clock.send(_OPERATION)
+
+    assert len(script.requests) == 3
+    for request in script.requests:
+        assert request.headers["Authorization"] == f"Basic {_BASIC}"
+
+
+async def test_web_ui_operation_keeps_the_credentials(connect: Connect) -> None:
+    script = _Script()
+    operation = Operation(
+        method="POST", path="/a", parse=parse_ok, web_ui_header="X-Awtrix-Header"
+    )
+    clock = connect(
+        script, username="admin", password=_PASSWORD, allow_web_ui_routes=True
+    )
+    await clock.send(operation)
+
+    assert script.requests[0].headers["Authorization"] == f"Basic {_BASIC}"
+    assert script.requests[0].headers["X-Awtrix-Header"] == "1"
+
+
 async def test_no_credentials_are_sent_without_a_login(connect: Connect) -> None:
     script = _Script()
     clock = connect(script)
@@ -609,6 +636,22 @@ async def test_client_does_not_show_the_password(connect: Connect) -> None:
 
     assert _PASSWORD not in shown
     assert _BASIC not in shown
+
+
+async def test_client_keeps_no_encoded_password(connect: Connect) -> None:
+    script = _Script()
+    clock = connect(script, username="admin", password=_PASSWORD)
+    await clock.send(_OPERATION)
+    config = clock.client._config
+    assert config.auth is not None
+    stored = list(vars(config).values()) + list(vars(config.auth).values())
+    shown = repr(stored)
+
+    assert not any(isinstance(value, httpx.BasicAuth) for value in stored)
+    assert "Basic " not in shown
+    assert _BASIC not in shown
+    assert _PASSWORD not in shown
+    assert script.requests[0].headers["Authorization"] == f"Basic {_BASIC}"
 
 
 async def test_client_can_be_used_after_a_failure(connect: Connect) -> None:
