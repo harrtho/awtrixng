@@ -1,8 +1,10 @@
 """A fake clock for the tests of the UDP discovery, and a guard against the network.
 
-Everything here stays on the loopback address. The fake clock listens on a port
-that the system picks, and sends its answers to the port that the test names as
-the reply port. Nothing is sent to a broadcast address or to any other computer.
+Everything here sends on the loopback address only; the probes for free ports
+bind the wildcard address for a moment and send nothing. The fake clock listens
+on a port that the system picks, and sends its answers to the port that the test
+names as the reply port. Nothing is sent to a broadcast address or to any other
+computer.
 """
 
 import ipaddress
@@ -20,25 +22,30 @@ _LOOPBACK_NETWORK = ipaddress.IPv4Network("127.0.0.0/8")
 
 
 def free_udp_port() -> int:
-    """Return a UDP port of the loopback address that nothing uses now."""
+    """Return a UDP port that nothing uses now.
+
+    The probe binds the wildcard address, as the discovery binds its reply port
+    there, and sends nothing.
+    """
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.bind((LOOPBACK, 0))
+        probe.bind(("", 0))
         return int(probe.getsockname()[1])
 
 
 def free_udp_ports(count: int) -> list[int]:
-    """Return ``count`` different UDP ports of the loopback address.
+    """Return ``count`` different UDP ports that nothing uses now.
 
-    All probes stay bound until every port is read, so no port comes twice. The
-    ports are free when they are returned, but another program can still take
-    one of them before the test binds it.
+    All probes stay bound until every port is read, so no port comes twice. Like
+    ``free_udp_port``, they bind the wildcard address and send nothing. The ports
+    are free when they are returned, but another program can still take one of
+    them before the test binds it.
     """
     probes: list[socket.socket] = []
     try:
         for _ in range(count):
             probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             probes.append(probe)
-            probe.bind((LOOPBACK, 0))
+            probe.bind(("", 0))
         return [int(probe.getsockname()[1]) for probe in probes]
     finally:
         for probe in probes:
