@@ -24,11 +24,14 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Final
 
+from pydantic import SecretStr
+
 from awtrixng._backup_restore import Prepared
 from awtrixng._requests.apps import set_app_order
 from awtrixng._requests.audio import replace_stations
 from awtrixng._requests.base import encode_json
 from awtrixng._requests.settings import update_settings
+from awtrixng._requests.system import update_system
 from awtrixng.models.backup import BackupKind, BackupWarning
 
 APP: Final = "awtrix-ng"
@@ -95,6 +98,10 @@ _HUB_HOST: Final = re.compile(r"[A-Za-z0-9.-]+")
 _HUB_PORT: Final = re.compile(r"[0-9]{1,5}")
 _HUB_PATH: Final = re.compile(r"[A-Za-z0-9/._-]+")
 _HUB_REFUSED: Final = frozenset("@?#%\\")
+# The keys of the system configuration that go into the file of the Wi-Fi, and
+# those of the secrets that stay in the system configuration.
+_WIFI_KEYS: Final = ("wifiSsid", "wifiPass")
+_SYSTEM_SECRETS: Final = ("mqttPass", "authPass", "scriptHostKey")
 # The same time and mode as the backup of this library, so that the same backup
 # gives the same bytes.
 _ENTRY_TIME: Final = (1980, 1, 1, 0, 0, 0)
@@ -168,12 +175,14 @@ class FirmwareMapping:
     ``entries`` are the entries after the manifest, in the order of the web UI,
     and ``categories`` the categories of the web UI that they belong to, in its
     order. ``warnings`` count what was left out, by kind and code, and name no
-    entry. ``repr`` shows no entry.
+    entry. ``contains_secrets`` says that an entry holds a password or a key of
+    the system configuration. ``repr`` shows no entry.
     """
 
     entries: list[tuple[str, bytes]] = field(default_factory=list, repr=False)
     categories: list[str] = field(default_factory=list)
     warnings: list[BackupWarning] = field(default_factory=list)
+    contains_secrets: bool = False
 
 
 class _Mapping:
@@ -184,6 +193,7 @@ class _Mapping:
             part: [] for part, _ in _SECTIONS
         }
         self.warnings: Counter[tuple[BackupKind, str]] = Counter()
+        self.contains_secrets = False
 
     def __repr__(self) -> str:
         return f"_Mapping(entries={sum(len(part) for part in self.parts.values())})"
@@ -194,16 +204,17 @@ class _Mapping:
     def put(self, part: str, name: str, content: bytes) -> None:
         self.parts[part].append((name, content))
 
-    def put_json(self, part: str, kind: BackupKind, name: str, content: bytes) -> None:
-        """Keep a JSON entry, unless it is larger than the clock takes.
+    def put_json(self, part: str, kind: BackupKind, name: str, content: bytes) -> bool:
+        """Keep a JSON entry, unless it is larger than the clock takes, and say which.
 
         A larger one is left out and counted as the warning ``too_large``, as
         the clock would skip it.
         """
         if len(content) > MAX_METADATA_BYTES:
             self.warn(kind, "too_large")
-            return
+            return False
         self.put(part, name, content)
+        return True
 
     def result(self) -> FirmwareMapping:
         entries: list[tuple[str, bytes]] = []
@@ -219,6 +230,7 @@ class _Mapping:
                 BackupWarning(kind=kind, code=code, count=count)
                 for (kind, code), count in self.warnings.items()
             ],
+            contains_secrets=self.contains_secrets,
         )
 
 
@@ -349,13 +361,72 @@ def _map_icon_origins(mapping: _Mapping, prepared: Prepared) -> None:
         mapping.put("icon_origins", ICON_ORIGINS, content)
 
 
-def map_entries(prepared: Prepared, wanted: Collection[str]) -> FirmwareMapping:
+def _map_system(
+    mapping: _Mapping, prepared: Prepared, wifi_password: SecretStr | None
+) -> None:
+    """Map the system configuration to the files of the system and of the Wi-Fi.
+
+    The system file is the body that ``PUT /api/v1/system`` would get, without
+    the name and the password of the Wi-Fi, which the clock takes from the file
+    of the Wi-Fi only. That file is written only with a network name and a
+    password, as a clock that gets a network without its password can no longer
+    join any: the password is ``wifi_password`` if it is given, and else the one
+    of the backup. Without one the file is left out and counted as the warning
+    ``wifi_without_password``.
+
+    The clock checks the system file merged into its own configuration and
+    skips the whole file if the result breaks a rule that spans two keys. Two
+    such rules can break with a backup without secrets, which holds no
+    passwords and no key. A login that is switched on without a password is
+    refused by a clock that has none yet, so ``authEnabled`` is then left out
+    and counted as the warning ``login_without_password``; the name of the
+    user is kept, as a name without a login that is switched on is taken. A
+    script host without its key is refused by a clock that has no key, so
+    ``scriptHost`` is then left out and counted as the warning
+    ``script_host_without_key``.
+    """
+    if prepared.system is None:
+        return
+    sent = update_system(prepared.system).json_body
+    # The body of a change of the system configuration is always an object.
+    assert isinstance(sent, dict)
+    body = dict(sent)
+    ssid = body.pop("wifiSsid", None)
+    stored = body.pop("wifiPass", None)
+    if body.get("authEnabled") is True and not body.get("authPass"):
+        del body["authEnabled"]
+        mapping.warn("system", "login_without_password")
+    if body.get("scriptHost") and not body.get("scriptHostKey"):
+        del body["scriptHost"]
+        mapping.warn("system", "script_host_without_key")
+    if body and mapping.put_json("system", "system", SYSTEM, encode_json(body)):
+        mapping.contains_secrets = any(key in body for key in _SYSTEM_SECRETS)
+    if not isinstance(ssid, str) or not ssid:
+        return
+    password = wifi_password.get_secret_value() if wifi_password is not None else stored
+    if not isinstance(password, str) or not password:
+        mapping.warn("system", "wifi_without_password")
+        return
+    wifi = encode_json(dict(zip(_WIFI_KEYS, (ssid, password), strict=True)))
+    if mapping.put_json("wifi", "system", WIFI, wifi):
+        mapping.contains_secrets = True
+
+
+def map_entries(
+    prepared: Prepared,
+    wanted: Collection[str],
+    *,
+    wifi_password: SecretStr | None = None,
+) -> FirmwareMapping:
     """Map what a backup holds for the kinds in ``wanted`` to a backup of the clock.
 
     ``prepared`` is what ``prepare`` checked, so every part can be sent. What
     the clock would skip is left out and counted as a warning instead.
+    ``wifi_password`` is the password of the Wi-Fi, for a backup without it.
     """
     mapping = _Mapping()
+    if "system" in wanted:
+        _map_system(mapping, prepared, wifi_password)
     if "settings" in wanted:
         _map_settings(mapping, prepared)
     if "app_order" in wanted:
