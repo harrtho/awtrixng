@@ -15,6 +15,7 @@ description names no limit for the whole file.
 
 import io
 import json
+import re
 import stat
 import zipfile
 from collections import Counter
@@ -83,6 +84,17 @@ _FOLDERS: Final[tuple[tuple[BackupKind, str], ...]] = (
     ("palettes", "PALETTES"),
     ("mp3", "MP3"),
 )
+# The values of a link that the clock takes: the name of an icon, the slug and
+# the checksum. The address of the hub is checked by ``_is_hub``.
+_LINKED_ICON: Final = re.compile(r"[A-Za-z0-9_-]{1,32}\.(?:gif|jpg)")
+_SLUG: Final = re.compile(r"[a-z0-9_-]{1,32}")
+_SHA256: Final = re.compile(r"[0-9a-f]{64}")
+_HUB_SCHEME: Final = "https://"
+_HUB_END: Final = "/icons/"
+_HUB_HOST: Final = re.compile(r"[A-Za-z0-9.-]+")
+_HUB_PORT: Final = re.compile(r"[0-9]{1,5}")
+_HUB_PATH: Final = re.compile(r"[A-Za-z0-9/._-]+")
+_HUB_REFUSED: Final = frozenset("@?#%\\")
 # The same time and mode as the backup of this library, so that the same backup
 # gives the same bytes.
 _ENTRY_TIME: Final = (1980, 1, 1, 0, 0, 0)
@@ -247,6 +259,96 @@ def _map_files(mapping: _Mapping, prepared: Prepared, wanted: Collection[str]) -
             mapping.put(kind, f"{folder}/{name}", content)
 
 
+def _is_hub(hub: str) -> bool:
+    """Tell whether the clock takes ``hub`` as the address of the hub of a link.
+
+    That is an ``https://`` address of 16 to 240 printable ASCII characters
+    that ends in ``/icons/``, with a host name, an optional port of 1 to 65535,
+    and a path without empty or dot segments, and without user, query or
+    fragment.
+    """
+    if (
+        not 16 <= len(hub) <= 240
+        or not hub.startswith(_HUB_SCHEME)
+        or not hub.endswith(_HUB_END)
+        or any(not 32 < ord(char) < 127 or char in _HUB_REFUSED for char in hub)
+    ):
+        return False
+    slash = hub.find("/", len(_HUB_SCHEME))
+    if slash <= len(_HUB_SCHEME):
+        return False
+    host, colon, port = hub[len(_HUB_SCHEME) : slash].partition(":")
+    if (
+        _HUB_HOST.fullmatch(host) is None
+        or host[0] in ".-"
+        or host[-1] in ".-"
+        or ".." in host
+    ):
+        return False
+    if colon and (_HUB_PORT.fullmatch(port) is None or not 0 < int(port) <= 65535):
+        return False
+    path = hub[slash:]
+    return (
+        _HUB_PATH.fullmatch(path) is not None
+        and "//" not in path
+        and "/../" not in path
+        and "/./" not in path
+    )
+
+
+def _link_fault(link: dict[str, str], names: set[str]) -> str | None:
+    """Return the code of the warning for a link that the clock refuses, or ``None``.
+
+    A name that the clock cannot link, or the name of an icon in ``names``, the
+    icons of the links kept so far, is ``name_not_portable``. A hub, a slug or a
+    checksum that breaks the rules of the clock is ``invalid_link``.
+    """
+    if _LINKED_ICON.fullmatch(link["name"]) is None or link["name"] in names:
+        return "name_not_portable"
+    if (
+        not _is_hub(link["hub"])
+        or _SLUG.fullmatch(link["slug"]) is None
+        or _SHA256.fullmatch(link["sha256"]) is None
+    ):
+        return "invalid_link"
+    return None
+
+
+def _map_icon_origins(mapping: _Mapping, prepared: Prepared) -> None:
+    """Map the links of the icons to the one file of the clock that holds them all.
+
+    The clock skips the whole file if one link breaks its rules or names an
+    icon twice, so only such links are left out: a link with a name that the
+    clock cannot link, or with the icon of a link that is kept, is counted as
+    the warning ``name_not_portable``, and a link with a hub, a slug or a
+    checksum that breaks the rules of the clock as the warning
+    ``invalid_link``. The clock also skips the whole file if it is larger than
+    16 KiB or holds more than 64 links, so the file of the links that are kept
+    is then left out, and they are counted as the warning ``too_large``. A link
+    to an icon that is not in the backup is kept: the clock keeps it if it has
+    the icon and drops it otherwise.
+    """
+    links = prepared.origins
+    if not links:
+        return
+    kept: list[dict[str, str]] = []
+    names: set[str] = set()
+    for link in links:
+        fault = _link_fault(link, names)
+        if fault is None:
+            names.add(link["name"])
+            kept.append(link)
+        else:
+            mapping.warn("icon_origins", fault)
+    if not kept:
+        return
+    content = encode_json({"icons": kept})
+    if len(kept) > MAX_ICON_ORIGINS or len(content) > MAX_ICON_ORIGINS_BYTES:
+        mapping.warn("icon_origins", "too_large", len(kept))
+    else:
+        mapping.put("icon_origins", ICON_ORIGINS, content)
+
+
 def map_entries(prepared: Prepared, wanted: Collection[str]) -> FirmwareMapping:
     """Map what a backup holds for the kinds in ``wanted`` to a backup of the clock.
 
@@ -261,4 +363,6 @@ def map_entries(prepared: Prepared, wanted: Collection[str]) -> FirmwareMapping:
     if "radio_stations" in wanted:
         _map_stations(mapping, prepared)
     _map_files(mapping, prepared, wanted)
+    if "icon_origins" in wanted:
+        _map_icon_origins(mapping, prepared)
     return mapping.result()
