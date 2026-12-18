@@ -18,6 +18,7 @@ from tests.backup_archives import (
     make_archive,
     manifest_of,
     names_as_on_windows,
+    unicode_path_field,
 )
 from tests.backups import make_backup
 
@@ -248,6 +249,25 @@ def test_a_valid_backup_is_read_again_on_windows(
 
     for backup in backups:
         assert Backup.from_bytes(backup.to_bytes()) == backup
+
+
+@pytest.mark.parametrize("alternative", ["ICONS/b.gif", "../x"])
+def test_a_unicode_path_field_that_names_another_entry_is_ignored(
+    alternative: str,
+) -> None:
+    name = "ICONS/a.gif"
+    data = make_archive(
+        [(name, b"x")], extra={name: unicode_path_field(name, alternative)}
+    )
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        reported = archive.infolist()[1].filename
+    if reported == name:
+        pytest.skip("the zipfile of this Python ignores the Unicode path field")
+    assert reported == alternative
+
+    _, files = fmt.read_archive(data)
+
+    assert files == {name: b"x"}
 
 
 def test_the_kinds_of_the_names() -> None:

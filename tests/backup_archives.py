@@ -13,6 +13,7 @@ import stat
 import struct
 import warnings
 import zipfile
+import zlib
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -59,15 +60,17 @@ def make_archive(
     listed: Mapping[str, bytes] | None = None,
     mode: Mapping[str, int] | None = None,
     compression: int = zipfile.ZIP_DEFLATED,
+    extra: Mapping[str, bytes] | None = None,
 ) -> bytes:
     """Return a ZIP archive with the ``entries``, which are pairs of a name and data.
 
     The manifest is the right one for ``listed``, which is the entries unless it
     is given. ``manifest`` replaces it, and ``None`` leaves it out. ``mode`` gives
-    the Unix mode of an entry, ``flags`` the flag bits that are or-ed in.
-    Duplicate names are written. Every name is stored exactly as it is given: the
-    clean-up of ``zipfile``, which cuts a name at a NUL and turns the separator of
-    the system into ``/``, is bypassed on purpose.
+    the Unix mode of an entry and ``extra`` the extra field of an entry; flag
+    bits are set by ``flagged``. Duplicate names are written. Every name is
+    stored exactly as it is given: the clean-up of ``zipfile``, which cuts a name
+    at a NUL and turns the separator of the system into ``/``, is bypassed on
+    purpose.
     """
     pairs = list(entries)
     if manifest is ...:
@@ -94,6 +97,8 @@ def make_archive(
             info.external_attr = (
                 mode.get(name, stat.S_IFREG | 0o600) if mode else stat.S_IFREG | 0o600
             ) << 16
+            if extra and name in extra:
+                info.extra = extra[name]
             archive.writestr(info, content)
     return output.getvalue()
 
@@ -115,6 +120,16 @@ def names_as_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
         return infos
 
     monkeypatch.setattr(zipfile.ZipFile, "infolist", infolist)
+
+
+def unicode_path_field(name: str, alternative: str) -> bytes:
+    """Return a Unicode Path Extra Field (0x7075) that names ``alternative``.
+
+    The field belongs to an entry stored as ``name``: it holds version 1, the
+    CRC-32 of the stored name and the alternative name in UTF-8.
+    """
+    data = struct.pack("<BL", 1, zlib.crc32(name.encode())) + alternative.encode()
+    return struct.pack("<HH", 0x7075, len(data)) + data
 
 
 def flagged(data: bytes, name: str, bits: int) -> bytes:
