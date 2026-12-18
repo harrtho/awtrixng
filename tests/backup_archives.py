@@ -24,6 +24,7 @@ from awtrixng import Backup
 
 CREATED = datetime(2026, 12, 17, 9, 30, 15, tzinfo=UTC)
 # The local header of a ZIP entry and its entry in the central directory.
+_LOCAL = b"PK\x03\x04"
 _CENTRAL = b"PK\x01\x02"
 
 
@@ -132,14 +133,36 @@ def unicode_path_field(name: str, alternative: str) -> bytes:
     return struct.pack("<HH", 0x7075, len(data)) + data
 
 
-def flagged(data: bytes, name: str, bits: int) -> bytes:
+def flagged(data: bytes, name: str, bits: int, *, local: bool = False) -> bytes:
     """Return ``data`` with ``bits`` or-ed into the flags of the entry ``name``.
 
-    Only the central directory is changed, which is where a reader takes them from.
+    Only the central directory is changed, which is where a reader takes them
+    from. With ``local``, the local header of the entry is changed as well,
+    which is where a reader that walks the archive from the front, as the
+    clock does, takes them from.
     """
     position = _central_entry(data, name)
     old = struct.unpack_from("<H", data, position + 8)[0]
-    return data[: position + 8] + struct.pack("<H", old | bits) + data[position + 10 :]
+    data = data[: position + 8] + struct.pack("<H", old | bits) + data[position + 10 :]
+    if local:
+        position = local_header(data, name)
+        old = struct.unpack_from("<H", data, position + 6)[0]
+        data = (
+            data[: position + 6] + struct.pack("<H", old | bits) + data[position + 8 :]
+        )
+    return data
+
+
+def local_header(data: bytes, name: str) -> int:
+    """Return the position of the local header of the entry ``name``."""
+    encoded = name.encode()
+    position = 0
+    while (position := data.find(_LOCAL, position)) >= 0:
+        name_length = struct.unpack_from("<H", data, position + 26)[0]
+        if data[position + 30 : position + 30 + name_length] == encoded:
+            return position
+        position += 4
+    raise AssertionError("the entry is not in the archive")
 
 
 def _central_entry(data: bytes, name: str) -> int:
