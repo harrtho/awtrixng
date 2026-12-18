@@ -106,7 +106,7 @@ and `hostname`, reboot, and restore. Everything else answers `403`.
 | Q7 | Broken JSON on `PUT /api/v1/apps/active` is read as an app name | Always send a JSON object |
 | Q8 | `{}` as a script config patch restarts the script | Do not send empty patches |
 | Q9 | An empty body on `POST /api/v1/notifications` fails, `{}` queues an empty notification | Require content |
-| Q10 | `507 applied, not saved yet` means the change is active but will be lost on reboot | Separate exception subclass |
+| Q10 | `507` with `applied, not saved yet` (app order, app enabled, radio stations, system configuration) or `restored, not saved yet` (restore) means the change is active but not saved, so a reboot can lose it. T also retries saving by itself | Separate exception subclass for both messages |
 | Q11 | Wi-Fi scan answers `202` until done and delivers the result only once | Poll with a timeout and return the list |
 | Q12 | Reboot, sleep and reset answer before they act | Offer `wait_until_online()` |
 | Q13 | A successful firmware upload may drop the connection | Confirm by polling the version |
