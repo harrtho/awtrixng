@@ -26,7 +26,11 @@ def _check_lifetime(milliseconds: int) -> int:
 # vanish early, and 9223372036854775808 and 18446744073709551621 were ignored,
 # so the app stayed. A negative number, a float, a text, a bool and ``None`` are
 # refused here, as the clock answers none of them with an error. No upper limit
-# is set.
+# is set here. The ESP32 and TC002 builds of the upstream firmware keep the
+# lifetime in 32 bits, by their source, where a larger one is cut to 32 bits and
+# can turn negative or small. So the request builders refuse a lifetime above
+# 2147483647 for the platforms esp32, esp32s3 and tc002, see LONG_DURATIONS. The
+# model cannot know the platform.
 _Lifetime: TypeAlias = Annotated[DurationValue, AfterValidator(_check_lifetime)]
 
 # The fields that make a pushed app show something. Today these are those of the
@@ -45,8 +49,18 @@ class PushedApp(Payload):
       app for good. 0 and a missing field (the default) mean no limit. An
       explicit ``None`` is refused, as are a negative number, a ``float``, a
       ``str`` and a ``bool``, although awtrix-linux took a negative number as
-      no limit. No upper limit is set: nothing wrapped around on awtrix-linux,
-      and 9223372036854775808 was ignored there, so the app stayed.
+      no limit. The model sets no upper limit: nothing wrapped around on
+      awtrix-linux, and 9223372036854775808 was ignored there, so the app
+      stayed. The ESP32 and TC002 builds of the upstream firmware keep the
+      lifetime in 32 bits, by their source: a larger one is cut to 32 bits, so
+      it can turn negative (the app is kept for good) or small (it ends
+      early). This was not tried on a clock. So a lifetime above 2147483647 is
+      refused with ``UnsupportedFeatureError`` for a clock of the platform
+      ``esp32``, ``esp32s3`` or ``tc002``, after the platform has been read,
+      and the app is not sent. A clock of the platform ``linux``, and one
+      whose platform is not known, gets it; a ``linux`` clock on a 32-bit host
+      is not protected. The same holds for ``duration_ms``, except that a
+      duration that turns negative there makes the usual duration apply.
     - ``lifetime_expiry`` says what happens when the lifetime is over:
       ``"remove"`` deletes the app and ``"mark"`` keeps it. The clock used
       ``"remove"`` when it was left out. Other words, also another case, were

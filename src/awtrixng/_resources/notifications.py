@@ -45,6 +45,17 @@ class NotificationsResource:
         ``tc002`` or ``linux`` and to one whose platform is not known. For
         ``esp32`` and ``esp32s3``, ``UnsupportedFeatureError`` is raised after
         the platform has been read, and nothing is sent.
+
+        A ``duration_ms`` above 2147483647 is sent to a clock of the platform
+        ``linux`` and to one whose platform is not known. For ``esp32``,
+        ``esp32s3`` and ``tc002``, ``UnsupportedFeatureError`` is raised after
+        the platform has been read, and nothing is sent. By the source of the
+        upstream firmware, and not tried on a clock, these builds keep the
+        duration in 32 bits: it is cut to 32 bits, so it can turn negative (the
+        notification falls back to its default duration) or small (it ends
+        early). A ``linux`` clock on a 32-bit host is not protected. A duration
+        up to 2147483647 does not by itself make the client read the platform.
+        With a ``layout`` as well, the rule of layouts is checked first.
         """
         self._client._send(send_notification(notification))
 
@@ -99,6 +110,17 @@ class AsyncNotificationsResource:
         ``tc002`` or ``linux`` and to one whose platform is not known. For
         ``esp32`` and ``esp32s3``, ``UnsupportedFeatureError`` is raised after
         the platform has been read, and nothing is sent.
+
+        A ``duration_ms`` above 2147483647 is sent to a clock of the platform
+        ``linux`` and to one whose platform is not known. For ``esp32``,
+        ``esp32s3`` and ``tc002``, ``UnsupportedFeatureError`` is raised after
+        the platform has been read, and nothing is sent. By the source of the
+        upstream firmware, and not tried on a clock, these builds keep the
+        duration in 32 bits: it is cut to 32 bits, so it can turn negative (the
+        notification falls back to its default duration) or small (it ends
+        early). A ``linux`` clock on a 32-bit host is not protected. A duration
+        up to 2147483647 does not by itself make the client read the platform.
+        With a ``layout`` as well, the rule of layouts is checked first.
         """
         await self._client._send(send_notification(notification))
 

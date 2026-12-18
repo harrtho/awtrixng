@@ -82,6 +82,18 @@ class AppsResource:
         ``linux`` and to one whose platform is not known. For ``esp32`` and
         ``esp32s3``, ``UnsupportedFeatureError`` is raised after the platform
         has been read, and the app is not sent.
+
+        A ``duration_ms`` or a ``lifetime_ms`` above 2147483647 is sent to a
+        clock of the platform ``linux`` and to one whose platform is not known.
+        For ``esp32``, ``esp32s3`` and ``tc002``, ``UnsupportedFeatureError`` is
+        raised after the platform has been read, and the app is not sent. By
+        the source of the upstream firmware, and not tried on a clock, these
+        builds keep the value in 32 bits: it is cut to 32 bits, so a lifetime
+        can turn negative (the app is kept for good), a duration negative (the
+        usual duration applies), or either small (it ends early). A ``linux``
+        clock on a 32-bit host is not protected. A value up to 2147483647 does
+        not by itself make the client read the platform. With a ``layout`` as
+        well, the rule of layouts is checked first.
         """
         self._client._send(push_app(name, app))
 
@@ -95,7 +107,8 @@ class AppsResource:
         awtrix-linux, which also left the apps that were there before as they
         were. Together with the apps that are there, they count against the
         limit of 50 pushed apps, see ``push``. If any of the apps holds a
-        ``layout``, the platform rule of ``push`` applies to the whole list.
+        ``layout``, or a ``duration_ms`` or ``lifetime_ms`` above 2147483647,
+        the platform rules of ``push`` apply to the whole list.
 
         A push does not replace the apps of an earlier push as a set. Each app
         replaces the one of its name, but an app that has no counterpart is
@@ -463,6 +476,18 @@ class AsyncAppsResource:
         ``linux`` and to one whose platform is not known. For ``esp32`` and
         ``esp32s3``, ``UnsupportedFeatureError`` is raised after the platform
         has been read, and the app is not sent.
+
+        A ``duration_ms`` or a ``lifetime_ms`` above 2147483647 is sent to a
+        clock of the platform ``linux`` and to one whose platform is not known.
+        For ``esp32``, ``esp32s3`` and ``tc002``, ``UnsupportedFeatureError`` is
+        raised after the platform has been read, and the app is not sent. By
+        the source of the upstream firmware, and not tried on a clock, these
+        builds keep the value in 32 bits: it is cut to 32 bits, so a lifetime
+        can turn negative (the app is kept for good), a duration negative (the
+        usual duration applies), or either small (it ends early). A ``linux``
+        clock on a 32-bit host is not protected. A value up to 2147483647 does
+        not by itself make the client read the platform. With a ``layout`` as
+        well, the rule of layouts is checked first.
         """
         await self._client._send(push_app(name, app))
 
@@ -476,7 +501,8 @@ class AsyncAppsResource:
         awtrix-linux, which also left the apps that were there before as they
         were. Together with the apps that are there, they count against the
         limit of 50 pushed apps, see ``push``. If any of the apps holds a
-        ``layout``, the platform rule of ``push`` applies to the whole list.
+        ``layout``, or a ``duration_ms`` or ``lifetime_ms`` above 2147483647,
+        the platform rules of ``push`` apply to the whole list.
 
         A push does not replace the apps of an earlier push as a set. Each app
         replaces the one of its name, but an app that has no counterpart is
