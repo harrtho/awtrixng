@@ -61,13 +61,13 @@ def test_the_start_is_a_post_with_an_empty_object_and_the_marker() -> None:
     assert operation.success == {200}
 
 
-def test_the_start_needs_the_flag_oauth_and_no_platform() -> None:
+def test_the_start_needs_the_flag_oauth_and_tc002_or_linux() -> None:
     requirement = start_sign_in("script-a").requires
 
     assert requirement is not None
     assert requirement.feature == "the script sign-ins"
     assert requirement.flags == {"oauth"}
-    assert requirement.platforms == frozenset()
+    assert requirement.platforms == frozenset({"tc002", "linux"})
 
 
 def test_the_request_has_an_empty_object_and_the_headers_of_the_web_ui() -> None:

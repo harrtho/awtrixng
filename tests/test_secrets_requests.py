@@ -84,12 +84,12 @@ def test_the_list_is_a_get_without_a_body_a_query_or_a_header() -> None:
     assert arguments["headers"] == {}
 
 
-def test_the_list_needs_the_flag_secret_and_no_platform() -> None:
+def test_the_list_needs_the_flag_secret_and_tc002_or_linux() -> None:
     requirement = list_secret_apps().requires
 
     assert requirement is not None
     assert requirement.feature == "the API keys"
-    assert requirement.platforms == frozenset()
+    assert requirement.platforms == frozenset({"tc002", "linux"})
     assert requirement.flags == {"secret"}
 
 
@@ -110,18 +110,31 @@ def test_a_clock_without_the_flag_does_not_meet_the_requirement(
     assert not is_met(requirement, Capabilities.model_validate(answer))
 
 
-@pytest.mark.parametrize("platform", ["esp32", "esp32s3", "linux", "tc002", "other"])
-def test_the_flag_decides_and_the_platform_does_not(platform: str) -> None:
+@pytest.mark.parametrize(
+    ("platform", "met"),
+    [
+        ("esp32", False),
+        ("esp32s3", False),
+        ("tc002", True),
+        ("linux", True),
+        ("other", True),
+    ],
+)
+def test_the_platform_and_the_flag_decide(platform: str, met: bool) -> None:
     requirement = list_secret_apps().requires
     with_flag = Capabilities.model_validate(
         {**LINUX_CAPABILITIES, "secret": True, "platform": {"id": platform}}
     )
-    without_flag = Capabilities.model_validate(
-        {**TC002_CAPABILITIES, "secret": False, "platform": {"id": platform}}
-    )
 
     assert requirement is not None
-    assert is_met(requirement, with_flag)
+    assert is_met(requirement, with_flag) is met
+
+
+def test_tc002_without_the_flag_does_not_meet_the_requirement() -> None:
+    requirement = list_secret_apps().requires
+    without_flag = Capabilities.model_validate({**TC002_CAPABILITIES, "secret": False})
+
+    assert requirement is not None
     assert not is_met(requirement, without_flag)
 
 
@@ -235,12 +248,12 @@ def test_the_keys_of_one_script_are_a_get_without_a_body_a_query_or_a_header() -
     assert arguments["headers"] == {}
 
 
-def test_the_keys_of_one_script_need_the_flag_secret_and_no_platform() -> None:
+def test_the_keys_of_one_script_need_the_flag_secret_and_tc002_or_linux() -> None:
     requirement = get_secret_keys("script-a").requires
 
     assert requirement is not None
     assert requirement.feature == "the API keys"
-    assert requirement.platforms == frozenset()
+    assert requirement.platforms == frozenset({"tc002", "linux"})
     assert requirement.flags == {"secret"}
 
 

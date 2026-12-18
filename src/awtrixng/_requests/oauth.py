@@ -19,11 +19,18 @@ from awtrixng.models.names import check_app_name
 from awtrixng.models.oauth import OAuthList, OAuthStatus
 
 _PATH: Final = "/api/v1/oauth"
-# The routes exist only where the capability flag oauth is true, and no platform
-# is named, as the flag tells whether the clock has them. By the upstream
-# description they need scripting, and the flag is true only while it is on. The
-# upstream pages mark the routes for the tc002 only.
-_OAUTH: Final = Requirement("the script sign-ins", flags=frozenset({"oauth"}))
+# The flag oauth alone does not tell whether the clock has the routes: an esp32 or
+# esp32s3 clock paired with a script host reports the modules of the script host
+# in its capabilities, the flag oauth included, but has no route. The routes exist
+# only on awtrix-linux, which serves them only while scripting is on, and the
+# flag is true only then. The upstream pages mark the routes for the tc002. So
+# both are needed: the platform tc002 or linux, and the flag. A platform that is
+# not known sends the request when the flag is true.
+_OAUTH: Final = Requirement(
+    "the script sign-ins",
+    platforms=frozenset({"tc002", "linux"}),
+    flags=frozenset({"oauth"}),
+)
 # By the upstream description every route that changes a sign-in accepts only
 # requests with this marker header and an Origin header that names the clock, as
 # the web UI sends them.
@@ -54,7 +61,8 @@ def list_sign_ins() -> Operation[OAuthList]:
     read as an ``OAuthList``, which holds the redirect address and one
     ``OAuthStatus`` for each script with such a line, and none for a script
     without one. Neither a client secret nor a token is returned. The clock must
-    report the capability flag ``oauth``, and no platform is named.
+    report the capability flag ``oauth`` and have the platform ``tc002`` or
+    ``linux``.
     """
     return Operation(
         method="GET",
@@ -69,8 +77,8 @@ def get_sign_in(name: str) -> Operation[OAuthStatus]:
 
     The request is a ``GET`` without a body and without a query. The answer is
     read as an ``OAuthStatus``. Neither a client secret nor a token is returned.
-    The clock must report the capability flag ``oauth``, and no platform is
-    named.
+    The clock must report the capability flag ``oauth`` and have the platform
+    ``tc002`` or ``linux``.
 
     ``name`` must follow the rule of the name of an app: 1 to 32 letters, digits,
     underscores or hyphens, and none of ``active``, ``next``, ``previous`` and
@@ -100,8 +108,8 @@ def sign_out(name: str) -> Operation[None]:
     ``X-Awtrix-OAuth``, so a client sends the header with the value ``1`` and an
     ``Origin`` header only with ``allow_web_ui_routes=True``, and raises
     ``WebUiRoutesDisabledError`` without it, before anything is sent. The clock
-    must report the capability flag ``oauth``, and no platform is named. The
-    cached capabilities are kept.
+    must report the capability flag ``oauth`` and have the platform ``tc002`` or
+    ``linux``. The cached capabilities are kept.
 
     ``name`` must follow the rule of the name of an app, as for ``get_sign_in``.
     """
@@ -190,8 +198,8 @@ def set_client(
     ``X-Awtrix-OAuth``, so a client sends the header with the value ``1`` and an
     ``Origin`` header only with ``allow_web_ui_routes=True``, and raises
     ``WebUiRoutesDisabledError`` without it. The clock must report the capability
-    flag ``oauth``, and no platform is named. ``name`` must follow the rule of the
-    name of an app, as for ``get_sign_in``.
+    flag ``oauth`` and have the platform ``tc002`` or ``linux``. ``name`` must
+    follow the rule of the name of an app, as for ``get_sign_in``.
     """
     path = _sign_in_path(name)
     body: dict[str, object] = {}
@@ -274,8 +282,8 @@ def start_sign_in(name: str) -> Operation[str]:
     ``X-Awtrix-OAuth``, so a client sends the header with the value ``1`` and an
     ``Origin`` header only with ``allow_web_ui_routes=True``, and raises
     ``WebUiRoutesDisabledError`` without it. The clock must report the capability
-    flag ``oauth``, and no platform is named. ``name`` must follow the rule of the
-    name of an app, as for ``get_sign_in``.
+    flag ``oauth`` and have the platform ``tc002`` or ``linux``. ``name`` must
+    follow the rule of the name of an app, as for ``get_sign_in``.
     """
     return Operation(
         method="POST",
@@ -315,8 +323,8 @@ def finish_sign_in(
     ``X-Awtrix-OAuth``, so a client sends the header with the value ``1`` and an
     ``Origin`` header only with ``allow_web_ui_routes=True``, and raises
     ``WebUiRoutesDisabledError`` without it. The clock must report the capability
-    flag ``oauth``, and no platform is named. ``name`` must follow the rule of the
-    name of an app, as for ``get_sign_in``.
+    flag ``oauth`` and have the platform ``tc002`` or ``linux``. ``name`` must
+    follow the rule of the name of an app, as for ``get_sign_in``.
     """
     path = f"{_sign_in_path(name)}/code"
     body = {

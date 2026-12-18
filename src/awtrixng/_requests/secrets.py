@@ -19,11 +19,18 @@ from awtrixng.models.names import check_app_name
 from awtrixng.models.secrets import SecretStatus
 
 _PATH: Final = "/api/v1/secrets"
-# The routes exist only where the capability flag secret is true, and no platform
-# is named, as the flag tells whether the clock has them. By the upstream
-# description they need scripting, and the flag is true only while it is on. The
-# upstream pages mark the routes for the tc002 only.
-_SECRETS: Final = Requirement("the API keys", flags=frozenset({"secret"}))
+# The flag secret alone does not tell whether the clock has the routes: an esp32
+# or esp32s3 clock paired with a script host reports the modules of the script
+# host in its capabilities, the flag secret included, but has no route. The routes
+# exist only on awtrix-linux, which serves them only while scripting is on, and
+# the flag is true only then. The upstream pages mark the routes for the tc002. So
+# both are needed: the platform tc002 or linux, and the flag. A platform that is
+# not known sends the request when the flag is true.
+_SECRETS: Final = Requirement(
+    "the API keys",
+    platforms=frozenset({"tc002", "linux"}),
+    flags=frozenset({"secret"}),
+)
 # By the upstream description every route that changes a key accepts only requests
 # with this marker header and an Origin header that names the clock, as the web UI
 # sends them.
@@ -112,7 +119,7 @@ def list_secret_apps() -> Operation[list[str]]:
     read as the list of the names in ``apps``, in the order of the clock, which is
     not sorted. Nothing about a key is returned, and no value ever is. A script
     whose lines cannot be used is listed as well. The clock must report the
-    capability flag ``secret``, and no platform is named.
+    capability flag ``secret`` and have the platform ``tc002`` or ``linux``.
 
     The names are returned as the clock sends them and are not checked against
     the rule of the name of an app: ``InvalidResponseError`` is raised only if
@@ -134,7 +141,7 @@ def get_secret_keys(name: str) -> Operation[SecretStatus]:
     read as a ``SecretStatus``, which lists the keys with their label, help, hosts
     and whether a value is saved, or says in ``invalid`` why the ``@secret`` lines
     cannot be used. No value is ever returned. The clock must report the
-    capability flag ``secret``, and no platform is named.
+    capability flag ``secret`` and have the platform ``tc002`` or ``linux``.
 
     ``name`` must follow the rule of the name of an app: 1 to 32 letters, digits,
     underscores or hyphens, and none of ``active``, ``next``, ``previous`` and
@@ -163,8 +170,8 @@ def delete_secret(name: str, key: str) -> Operation[None]:
     ``X-Awtrix-Secret``, so a client sends the header with the value ``1`` and an
     ``Origin`` header only with ``allow_web_ui_routes=True``, and raises
     ``WebUiRoutesDisabledError`` without it, before anything is sent. The clock
-    must report the capability flag ``secret``, and no platform is named. The
-    cached capabilities are kept.
+    must report the capability flag ``secret`` and have the platform ``tc002`` or
+    ``linux``. The cached capabilities are kept.
 
     ``name`` must follow the rule of the name of an app, as for
     ``get_secret_keys``. ``key`` must be a ``str`` of 1 to 24 ASCII letters,
@@ -210,8 +217,8 @@ def set_secrets(name: str, values: Mapping[str, str | SecretStr]) -> Operation[N
     ``X-Awtrix-Secret``, so a client sends the header with the value ``1`` and an
     ``Origin`` header only with ``allow_web_ui_routes=True``, and raises
     ``WebUiRoutesDisabledError`` without it. The clock must report the capability
-    flag ``secret``, and no platform is named. ``name`` must follow the rule of
-    the name of an app, as for ``get_secret_keys``.
+    flag ``secret`` and have the platform ``tc002`` or ``linux``. ``name`` must
+    follow the rule of the name of an app, as for ``get_secret_keys``.
     """
     path = _secrets_path(name)
     if not isinstance(values, Mapping):
