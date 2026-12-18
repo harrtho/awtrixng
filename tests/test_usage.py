@@ -1391,6 +1391,15 @@ def test_payload_layout_is_sent() -> None:
     }
 
 
+def test_layout_region_periods_are_sent() -> None:
+    sent = [_wire_dump(region) for region in usage.layout_region_periods()]
+
+    assert sent == [
+        {"id": "blink", "box": [0, 0, 32, 8], "text": "Hi", "textBlinkMs": 400},
+        {"id": "fade", "box": [0, 0, 32, 8], "text": "Hi", "textFadeMs": 1000},
+    ]
+
+
 def test_payload_charts_are_sent() -> None:
     sent = [_wire_dump(payload) for payload in usage.payload_charts()]
 

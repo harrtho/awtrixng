@@ -1,5 +1,6 @@
 """Tests for the models of a layout."""
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -420,6 +421,62 @@ def test_the_ends_of_the_periods_and_the_repeat_are_taken(value: int) -> None:
 
     assert _dump(region)["textBlinkMs"] == value
     assert _dump(_region(text_fade_ms=value))["textFadeMs"] == value
+
+
+@pytest.mark.parametrize("name", ["text_blink_ms", "text_fade_ms"])
+def test_a_period_is_taken_as_a_timedelta(name: str) -> None:
+    region = _region(**{name: timedelta(milliseconds=500)})
+
+    assert _dump(region)[LayoutRegion.model_fields[name].alias] == 500
+
+
+@pytest.mark.parametrize("name", ["text_blink_ms", "text_fade_ms"])
+def test_the_largest_period_is_taken_as_a_timedelta(name: str) -> None:
+    region = _region(**{name: timedelta(milliseconds=1_000_000)})
+
+    assert _dump(region)[LayoutRegion.model_fields[name].alias] == 1_000_000
+
+
+@pytest.mark.parametrize("name", ["text_blink_ms", "text_fade_ms"])
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        (timedelta(milliseconds=1_000_001), "a period must be from 0 to 1000000 ms"),
+        (timedelta(milliseconds=-1), "a period must be from 0 to 1000000 ms"),
+        (timedelta(microseconds=500), "whole milliseconds"),
+        (timedelta(milliseconds=1, microseconds=1), "whole milliseconds"),
+        (500.0, "int milliseconds or a timedelta"),
+        (True, "int milliseconds or a timedelta"),
+    ],
+)
+def test_a_period_outside_its_range_or_type_is_refused(
+    name: str, value: Any, message: str
+) -> None:
+    with pytest.raises(ValidationError, match=message):
+        _region(**{name: value})
+
+
+def test_a_period_out_of_range_names_the_range() -> None:
+    with pytest.raises(ValidationError, match="a period must be from 0 to 1000000 ms"):
+        _region(text_blink_ms=timedelta(milliseconds=1_000_001))
+
+
+def test_a_period_is_converted_on_assignment_and_in_a_copy() -> None:
+    region = _region()
+    region.text_blink_ms = timedelta(milliseconds=250)
+    copied = _region().model_copy(update={"text_fade_ms": timedelta(seconds=2)})
+
+    assert region.text_blink_ms == 250
+    assert _dump(region)["textBlinkMs"] == 250
+    assert copied.text_fade_ms == 2000
+    assert _dump(copied)["textFadeMs"] == 2000
+    with pytest.raises(ValidationError):
+        region.text_blink_ms = timedelta(milliseconds=1_000_001)
+
+
+def test_a_repeat_as_a_timedelta_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        _region(repeat=timedelta(milliseconds=2))
 
 
 # The region: what is refused.
