@@ -58,7 +58,7 @@ def icon_data_url(source: bytes | os.PathLike[str]) -> str:
     ``ValueError`` is raised for any other kind of image, PNG included, and for
     more than 2 MiB, which only keeps a huge file from filling the memory. A
     file that cannot be read raises the ``OSError`` of the system, such as
-    ``FileNotFoundError``.
+    ``FileNotFoundError``, and a directory raises ``IsADirectoryError``.
 
     The picture itself is not looked at. Its size, whether it is whole and the
     limit of the clock for a request are not checked, so a cut-off image leads

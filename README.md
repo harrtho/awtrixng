@@ -1256,8 +1256,8 @@ Without it, `UnsupportedFeatureError` is raised before anything is sent. The siz
 is limited to 2 MiB (2097152 bytes) by the library: `PayloadTooLargeError` is
 raised before anything is sent for more, and a file is read for at most one byte
 more than that. Under Inputs that the library refuses are empty data and a source
-of another type. A file that does not exist raises `FileNotFoundError`. No
-confirmation is asked for.
+of another type. A file that does not exist raises `FileNotFoundError` and a
+directory `IsADirectoryError`. No confirmation is asked for.
 
 Seen on `awtrix-linux` 1.3.0 with probes that bypassed the check of the flag, as
 the program reports `"audio.clip"` as false, and not on a clock. The route answered
@@ -3581,7 +3581,8 @@ built in memory, so a pack read from a path or `bytes` is held twice, and a
 `bytearray` or `memoryview` three times, which is up to about 2 MiB for each copy.
 `ValueError` is raised for empty data, a `memoryview` that is not one-dimensional
 and a source of another type, with a message that shows neither the path nor the
-data. A missing file raises `FileNotFoundError`.
+data. A missing file raises `FileNotFoundError` and a directory
+`IsADirectoryError`.
 
 By the upstream description a pack that the clock cannot read is answered with 400,
 the code `validationFailed` and a message that says why (`BadRequestError`), a body
