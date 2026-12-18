@@ -53,6 +53,7 @@ from awtrixng import (
     DrawText,
     DrawValue,
     FileList,
+    FirmwareExport,
     FirmwareUpdateError,
     FirmwareUpdateResult,
     GamepadButton,
@@ -1315,6 +1316,30 @@ def read_a_backup_of_the_library(data: bytes) -> None:
     assert_type(Backup.load("backup.zip"), Backup)
     kind: BackupKind = backup.skipped[0].kind if backup.skipped else "mp3"
     assert_type(kind, BackupKind)
+
+
+def export_a_backup_for_the_clock(clock: AwtrixClient, backup: Backup) -> None:
+    export = backup.to_firmware_zip()
+    assert_type(export, FirmwareExport)
+    assert_type(export.data, bytes)
+    assert_type(export.categories, tuple[str, ...])
+    assert_type(export.warnings, tuple[BackupWarning, ...])
+    assert_type(export.contains_secrets, bool)
+    assert_type(export.save("backup.zip"), None)
+    assert_type(export.save(Path("backup.zip"), overwrite=True), None)
+    assert_type(
+        backup.to_firmware_zip(
+            kinds=["icons", "scripts"], system=True, wifi_password=SecretStr("pw-1")
+        ),
+        FirmwareExport,
+    )
+    assert_type(
+        backup.to_firmware_zip(system=True, wifi_password="pw-1"), FirmwareExport
+    )
+    assert_type(clock.maintenance.restore(export.data, confirm=True), RestoreResult)
+    backup.to_firmware_zip(["icons"])  # type: ignore[call-arg]
+    backup.to_firmware_zip(kinds=["files"])  # type: ignore[list-item]
+    export.data = b""  # type: ignore[misc]
 
 
 def describe_and_restore_a_backup(clock: AwtrixClient, backup: Backup) -> None:

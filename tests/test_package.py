@@ -31,6 +31,11 @@ def test_the_restore_names_are_exported() -> None:
     assert awtrixng.RestoreRejectedError.__module__ == "awtrixng.exceptions"
 
 
+def test_the_firmware_export_is_exported() -> None:
+    assert "FirmwareExport" in awtrixng.__all__
+    assert awtrixng.FirmwareExport.__module__ == "awtrixng.backup"
+
+
 def test_the_firmware_names_are_exported() -> None:
     for name in ("FirmwareUpdateResult", "FirmwareUpdateError"):
         assert name in awtrixng.__all__
