@@ -63,6 +63,7 @@ each created from `a1f9357`:
 | `fix/d03-layout-error-message` | D-03 |
 | `test/t01-windows-tests` | T-01 |
 | `test/t02-discovery-free-ports` | T-02 |
+| `test/t03-gamepad-burst` | T-03 |
 | `fix/n02-directory-error-windows` | N-02 |
 | `fix/n03-backup-backslash-names` | N-03 |
 | `fix/n04-backup-load-folder` | N-04 |
@@ -81,7 +82,7 @@ each created from `a1f9357`:
 | Checks on Windows 11 with CPython 3.14, made while planning the fixes | 2 code findings (N-02, N-04) |
 | Windows test run of T-01 (Windows 11, CPython 3.14) | 1 code finding (N-03) |
 | Checks made while the fixes were reviewed (Linux container, CPython 3.12.12) | 1 code finding (N-05) |
-| Gate runs of the fix branches (Linux container, Python 3.12) | 1 test finding (T-02) |
+| Gate runs of the fix branches (Linux container, Python 3.12) | 2 test findings (T-02, T-03) |
 
 Every finding below was checked against the code and the firmware docs or
 source. Findings from reading the firmware source only, without a test on a
@@ -110,6 +111,7 @@ are listed at the end, so they are not raised again.
 | [D-03](#d-03-the-layout-error-message-names-too-few-allowed-fields) | Documentation | Low | The layout error message names too few allowed fields |
 | [T-01](#t-01-the-unit-tests-cannot-run-on-windows) | Tests | Medium | The unit tests cannot run on Windows |
 | [T-02](#t-02-a-discovery-test-can-draw-the-same-port-twice) | Tests | Low | A discovery test can draw the same port twice |
+| [T-03](#t-03-a-gamepad-test-loses-datagrams-under-load) | Tests | Low | A gamepad test loses datagrams under load |
 | [S-01](#s-01-the-source-links-open-a-clock-chooser) | Spec | Low | The source links open a clock chooser |
 | [S-02](#s-02-restore-errors-also-use-the-normal-error-body-23) | Spec | Medium | Restore errors also use the normal error body (2.3) |
 | [S-03](#s-03-q10-does-not-name-the-restore-message) | Spec | Low | Q10 does not name the restore message |
@@ -718,6 +720,35 @@ again.
 for example by keeping the probe sockets bound until all ports are read, and
 use it wherever a test needs a request port and a reply port. Check the other
 callers of `free_udp_port` for the same pattern.
+
+---
+
+### T-03: A gamepad test loses datagrams under load
+
+**Seen in gate runs of the fix branches.**
+
+**Where:**
+[tests/test_virtual_gamepad_sender.py:470-492](tests/test_virtual_gamepad_sender.py#L470-L492)
+(`test_four_threads_send_unique_and_increasing_sequences`)
+
+**Description:** Four threads send 100 datagrams each, 400 in all, over the
+loopback address to a `DatagramReceiver`, without any pacing. Under the load
+of a gate run the receiver thread falls behind, the receive buffer of its
+socket fills up, and the system drops datagrams. UDP does not resend them, so
+fewer than 400 arrive and `receiver.wait_for(400)` fails.
+
+**Failure scenario:** A CI run or a gate run fails at random in this test, and
+passes when it runs again. The sender is not at fault: the datagrams are lost
+between the sender and the receiver of the test.
+
+**Fix plan:** Add flow control to the test (`_BATCH = 8`, `_WINDOW = 32`):
+after each batch of 8 sends, a thread waits until at most 32 of the datagrams
+up to its own last sequence number are missing. Four threads then keep up to
+`_WINDOW + 4 * _BATCH` = 64 datagrams in flight. The test also checks that no
+worker thread raised and that none hung, with a limit of 10 s for each wait
+and of 15 s for joining a thread. The receive buffer (`SO_RCVBUF`) is not
+changed, and `tests/discovery_fake.py` stays as it is. The checks of the test
+(unique and increasing sequence numbers, the order of arrival) stay the same.
 
 ---
 
