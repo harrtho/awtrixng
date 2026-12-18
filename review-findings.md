@@ -31,6 +31,19 @@ The open decisions were taken, and one finding was withdrawn:
   branch, see
   [N-04](#n-04-a-folder-given-to-backupload-raises-permissionerror-on-windows).
 
+These decisions were taken while the findings were fixed:
+
+- C-04: the error message names `progress (0 or more)`.
+- C-02: the `not_persisted` warning counts entries (files), while `applied`
+  counts scripts and stations.
+- C-09: `_check_notes` raises `ValueError`, as the constructor does for its
+  other arguments, requires the exact class (`type(note) is not kind`), and
+  limits the notes to `MAX_SKIPPED = len(BACKUP_KINDS)` and
+  `MAX_WARNINGS = 64`.
+- N-02: `icon_data_url` is included in the fix.
+- N-03: names are judged by `orig_filename`, a folder is a stored name that
+  ends in `/`, and a test covers the Unicode Path Extra Field (0x7075).
+
 The findings are addressed on these branches (not merged into `development`),
 each created from `a1f9357`:
 
@@ -176,8 +189,8 @@ behavior for `esp32` and `esp32s3`, so they did not catch it.
 `NotPersistedError`, and `_record` then records the entry as failed with the
 reason `"rejected"`. `_write` returns `done=False`, so `_restore_system` returns
 before it counts `applied["system"]` and sets `restart_needed`, `login_changed`
-and `wifi_changed`. The same mislabeling hits the app order and the radio
-stations.
+and `wifi_changed`. The same mislabeling hits the app order, the radio
+stations and, if the clock answers them so, the writes of scripts.
 
 The firmware answers `507 insufficientStorage, "applied, not saved yet"` when
 the change **is** active but could not be saved:
@@ -200,17 +213,18 @@ There is no test with a 507 in `tests/test_backup_restore_*.py`.
 
 **Fix plan:**
 
-1. In `_write` (or `_try`), treat `NotPersistedError` as applied: count the
-   entry as applied and go on with the follow-up flags.
-2. Record it as well, for example with a new failure reason or warning
-   `"not_persisted"` in the result model (`models/backup.py`), so the caller
+1. In `_write` and in `_script_write`, treat `NotPersistedError` as applied:
+   count the entry as applied and go on with the follow-up flags.
+2. Record it as well. The branch chose a warning `"not_persisted"` in the
+   result model (`models/backup.py`), not a failure reason, so the caller
    knows a reboot would undo it. Add the new value to the `Literal` and to the
    docs.
 3. In `_restore_system`, set `applied["system"]`, `restart_needed`,
    `login_changed` and `wifi_changed` also in this case.
-4. Tests: a 507 "applied, not saved yet" for system, app order and radio
-   stations, sync and async, checking the counts, flags and recorded reason. A
-   507 with another message (`storage full`) must still count as rejected.
+4. Tests: a 507 "applied, not saved yet" for system, app order, radio stations
+   and scripts, sync and async, checking the counts, flags and recorded
+   reason. A 507 with another message (`storage full`) must still count as
+   rejected.
 5. Document the behavior in README (library backup section) and CHANGELOG.
 
 ---
@@ -384,8 +398,10 @@ exception.
 `AttributeError: 'str' object has no attribute 'model_dump'` in
 `_backup_format.py`.
 
-**Fix plan:** Check that each item is a `BackupSkipped` or `BackupWarning`, and
-raise `TypeError` naming the argument otherwise. Add tests.
+**Fix plan:** Check that each item is exactly a `BackupSkipped` or
+`BackupWarning`, and that there are not too many of them, and raise
+`ValueError` naming the argument otherwise, as for the other arguments (see
+[Implementation](#implementation)). Add tests.
 
 ---
 
@@ -403,7 +419,9 @@ and
 [src/awtrixng/_resources/maintenance.py:171](src/awtrixng/_resources/maintenance.py#L171)
 for the sync reads, the async twins `asyncio.to_thread(resolved.read_bytes)` at
 `audio.py:134`, `files.py:75`, `maintenance.py:99` and `:180`, and
-`asyncio.to_thread(_read_clip_file, resolved)` at `audio.py:83`
+`asyncio.to_thread(_read_clip_file, resolved)` at `audio.py:83`; and
+[src/awtrixng/models/icons.py:38-40](src/awtrixng/models/icons.py#L38-L40)
+(`_read_file`, used by `icon_data_url`)
 
 **Description:** Opening a folder for reading (`Path.read_bytes()`,
 `Path.open("rb")`) raises `PermissionError` on Windows. The docstrings of the
