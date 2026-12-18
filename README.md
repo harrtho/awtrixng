@@ -268,6 +268,17 @@ What `hold`, `stack` and `wakeup` do on a clock, and whether a sound is played,
 was not observed here: `awtrix-linux` has no audio and the three follow the
 upstream documentation.
 
+A `duration_ms` above 2147483647 ms (about 24.8 days) is not sent to a clock
+of the platform `esp32`, `esp32s3` or `tc002`. The platform is read first, and
+`UnsupportedFeatureError` is raised, with nothing sent. The ESP32 and TC002
+builds of the upstream firmware keep the duration in 32 bits, by their source:
+a larger one is cut to 32 bits, so it can turn negative (the notification falls
+back to its default duration) or small (it ends early). This was not tried on a
+clock. A clock of the platform `linux`, and one whose platform is not known,
+gets the duration. `awtrix-linux` usually runs on a 64-bit host; one on a 32-bit
+host is not protected. A duration up to 2147483647 ms does not by itself make
+the client read the platform.
+
 ### Pushed apps
 
 A pushed app is an app that you send to the clock, which then shows it in its
@@ -305,6 +316,16 @@ marks it. The upstream description speaks of a thin frame in dark red; on
 `awtrix-linux`, a frame of `#6E0700` was seen, and none on a clock.
 `lifetime_expiry` can be set without a lifetime, where it did nothing that was
 seen.
+
+A `lifetime_ms` or a `duration_ms` above 2147483647 ms (about 24.8 days)
+follows the rule of Notifications: for a clock of the platform `esp32`,
+`esp32s3` or `tc002`, `push` and `push_many` read the platform and raise
+`UnsupportedFeatureError` without sending anything. By the source of the
+upstream firmware, and not tried on a clock, such a value is cut to 32 bits
+there, so a lifetime can turn negative (the app is kept for good), a duration
+negative (the usual duration applies), or either small (it ends early).
+`push_many` refuses the whole list if one app holds such a value. With a
+`layout` as well, the rule of layouts is checked first.
 
 ```python
 from awtrixng import PushedApp
@@ -2205,7 +2226,8 @@ last column says where to read more.
 | `scroll=None` in a `LayoutRegion` | `ValueError` | A choice of this library: awtrix-linux took null, so the field is left out to take the setting of the layout. | `docs/payload.md` |
 | **Ranges** | | | |
 | `text_blink_ms`, `text_fade_ms` and `repeat` outside 0 to 2147483647, and `speed`, `gap` and `hold_ms` of a `Scroll` above 2147483647 | `ValueError` | awtrix-linux wrapped a larger number around: 4294967298 acted as 2. A negative period turned the effect off, and a negative repeat gave varying times. | `docs/payload.md` |
-| `duration_ms` and `lifetime_ms` below 0 | `ValueError` | awtrix-linux used the usual duration for a negative one and kept the app for good. There is no upper limit. | `docs/payload.md`, Pushed apps |
+| `duration_ms` and `lifetime_ms` below 0 | `ValueError` | awtrix-linux used the usual duration for a negative one and kept the app for good. | `docs/payload.md`, Pushed apps |
+| A `duration_ms` or `lifetime_ms` above 2147483647 ms for a clock of the platform `esp32`, `esp32s3` or `tc002` | `UnsupportedFeatureError` | From the upstream firmware source, not tried on a clock: the ESP32 and TC002 builds keep both in 32 bits, so a larger value is cut to 32 bits, and a lifetime can turn negative (the app is kept for good), a duration negative (the usual duration applies), or either small (it ends early). awtrix-linux took values up to 2**63-1, and `linux` and a platform that is not known get them; a 32-bit `linux` host is not protected. | `docs/payload.md`, Pushed apps |
 | `progress` above 100 or below -2147483648 | `ValueError` | awtrix-linux drew a value above 100 as 100 and wrapped a number beyond 32 bits around. | `docs/payload.md` |
 | `bar_chart` and `line_chart` with more than 16 values, or a value beyond 32 bits | `ValueError` | awtrix-linux dropped the values after the 16th and wrapped a larger one around. | `docs/payload.md` |
 | An offset, a position, a size or a radius beyond 32 bits (-2147483648 to 2147483647), and a bitmap with a `w` or `h` below 1 | `ValueError` | awtrix-linux wrapped a larger number around, and a bitmap without a size drew nothing. | `docs/payload.md` |

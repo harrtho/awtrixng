@@ -27,6 +27,7 @@ from awtrixng import (
     AudioResource,
     AudioStationsResource,
     AwtrixClient,
+    Capabilities,
     Color,
     ConfirmationRequiredError,
     DeviceResource,
@@ -67,6 +68,7 @@ from awtrixng import (
     Sound,
     SpeechResource,
     TextFragment,
+    UnsupportedFeatureError,
     VoiceResource,
     VoiceUpdate,
     WebUiRoutesDisabledError,
@@ -100,7 +102,7 @@ from awtrixng._requests.audio import (
     stop_audio,
     upload_mp3,
 )
-from awtrixng._requests.base import BodyLimit, encode_json
+from awtrixng._requests.base import BodyLimit, Operation, encode_json
 from awtrixng._requests.device import sleep_device
 from awtrixng._requests.display import update_moodlight, update_overlay
 from awtrixng._requests.files import (
@@ -138,6 +140,7 @@ from awtrixng._requests.oauth import (
     sign_out,
     start_sign_in,
 )
+from awtrixng._requests.requirements import is_met, unsupported
 from awtrixng._requests.script_host import get_script_host
 from awtrixng._requests.scripts import (
     delete_script_sound,
@@ -171,6 +174,7 @@ from awtrixng.discovery import (
     discover_mdns_async,
 )
 from awtrixng.virtual_gamepad import _check_interval, _check_keepalive
+from tests.answers import ESP32_CAPABILITIES, TC002_CAPABILITIES
 from tests.pems import CA as _CA
 
 _ROOT = Path(__file__).parent.parent
@@ -267,6 +271,17 @@ def _sign_in_too_large() -> None:
     size = len(encode_json(operation.json_body))
     assert check_size(operation.body_limit, size).name == "REFUSE"
     raise payload_too_large(operation.body_limit, size)
+
+
+_ESP32S3 = {**ESP32_CAPABILITIES, "platform": {"id": "esp32s3"}}
+
+
+def _refused_on(capabilities: dict[str, Any], operation: Operation[None]) -> None:
+    """Raise what a client raises for an operation on a clock of these capabilities."""
+    clock = Capabilities.model_validate(capabilities)
+    for requirement in operation.requirements:
+        if not is_met(requirement, clock):
+            raise unsupported(requirement, clock)
 
 
 def _client_without_the_option() -> Any:
@@ -684,6 +699,31 @@ _CASES: list[_Case] = [
         for call in (
             lambda: Payload(duration_ms=-1),
             lambda: PushedApp(lifetime_ms=-1),
+        )
+    ),
+    *(
+        (
+            "A `duration_ms` or `lifetime_ms` above 2147483647 ms for a clock",
+            call,
+            UnsupportedFeatureError,
+        )
+        for call in (
+            lambda: _refused_on(
+                ESP32_CAPABILITIES,
+                push_app("a", PushedApp(text="a", duration_ms=2**31)),
+            ),
+            lambda: _refused_on(
+                _ESP32S3,
+                push_app("a", PushedApp(text="a", lifetime_ms=timedelta(days=25))),
+            ),
+            lambda: _refused_on(
+                TC002_CAPABILITIES,
+                push_apps("a", [_app(), PushedApp(text="a", lifetime_ms=2**31)]),
+            ),
+            lambda: _refused_on(
+                TC002_CAPABILITIES,
+                send_notification(Notification(text="a", duration_ms=2**31)),
+            ),
         )
     ),
     *(
