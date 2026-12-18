@@ -57,9 +57,10 @@ class LayoutBox(RequestModel):
     32767 and ``width`` and ``height`` from 1 to 32767, as awtrix-linux answered
     other numbers with 422. Whether the box lies inside the display is left to
     the clock, which answers a box that does not with 422. The display of a
-    TC001 or TC002 is 52 pixels wide and 16 high. A layout is not drawn on the
-    grid of 26 by 8 that the commands of a drawing use, so its boxes count real
-    pixels.
+    TC002 is 52 by 16 pixels; on awtrix-linux it is set by ``--width`` and
+    ``--height``, and layouts were seen only at its default of 52 by 16. A
+    layout is not drawn on the grid of 26 by 8 that the commands of a drawing
+    use, so its boxes count real pixels.
     """
 
     x: _Position
@@ -292,13 +293,14 @@ class Layout(RequestModel):
 
     Everything that depends on the clock is left to it and answered with 422,
     and a layout that was refused leaves the earlier content in place: the
-    size of the display, which is 52 by 16 pixels on a TC001 and a TC002 with
-    (0, 0) at the top left, the names of fonts, effects, overlays and palettes,
+    size of the display, the names of fonts, effects, overlays and palettes,
     the icons, the count of scrolling texts and icons, the length of the text
-    and the memory of the layout. The limits of a clock are in
-    ``capabilities.layouts.limits``. A layout is drawn on real pixels, not on
-    the grid of 26 by 8 that a drawing uses. ``palette`` cannot be ``None``;
-    leave it out instead.
+    and the memory of the layout. The display of a TC002 is 52 by 16 pixels
+    with (0, 0) at the top left; on awtrix-linux it is set by ``--width`` and
+    ``--height``, and layouts were seen only at its default of 52 by 16. The
+    limits of a clock are in ``capabilities.layouts.limits``. A layout is drawn
+    on real pixels, not on the grid of 26 by 8 that a drawing uses. ``palette``
+    cannot be ``None``; leave it out instead.
     """
 
     version: Annotated[Literal[1], BeforeValidator(_reject_bool)] = 1
