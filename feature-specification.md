@@ -4,8 +4,9 @@ A Python library for the HTTP API of pixel clocks running
 [AWTRIX NG](https://blueforcer.github.io/awtrix-ng/).
 
 - **Status:** version 0.6.0 implements phases 1 to 7 except the optional
-  features F71, F75 and F76. Phase 8 (the optional extras L11 to L13, the
-  interface review and 1.0.0) is open.
+  features F71, F75 and F76. The development branch also implements F75 and
+  F76 (virtual gamepad) and L12 (library backup), all experimental. L11, L13,
+  the interface review and 1.0.0 (phase 8) are open.
 - **Analyzed:** firmware 1.3.0, repository commit `8137cee` (2026-11-28)
 - **Sources:** the
   [HTTP API](https://blueforcer.github.io/awtrix-ng/tc002/reference/http/),
@@ -19,7 +20,9 @@ A Python library for the HTTP API of pixel clocks running
   are under `/esp32/` and `/esp32-s3/`, and a link without the clock opens a
   clock chooser. The files `docs/reference/*.md` of the repository hold all
   clocks in one file, with `<!-- only … -->` marks
-- **Not verified:** nothing here has been tested against a running device
+- **Observed:** [`docs/platforms.md`](docs/platforms.md) records what was seen
+  on `awtrix-linux` and in the hardware tests on a TC001 and a TC002. Nothing
+  of version 0.6.0 or later was seen on a clock
 
 ## 1. Goals and scope
 
