@@ -147,6 +147,13 @@ All notable changes to this package are listed here. The format follows
   hardware transport still refuses every request to `/api/v1/gamepad` and carries
   no datagram.
 
+### Fixed
+
+- The docstrings of `LayoutBox` and `Layout` gave a TC001 a display of 52 by
+  16 pixels. They give the display of a TC002 as 52 by 16 now, and that of
+  awtrix-linux as set by `--width` and `--height`, with layouts seen only at
+  its default of 52 by 16.
+
 ## [0.6.0] - 2026-12-17
 
 This release adds layouts, an audio clip, an option for the client that lets the
