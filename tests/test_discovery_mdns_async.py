@@ -23,7 +23,7 @@ from awtrixng.discovery import (
     discover,
     discover_mdns_async,
 )
-from tests.discovery_fake import free_udp_port
+from tests.discovery_fake import free_udp_ports
 from tests.mdns_fake import FakeMdns, FakeService, ServiceStateChange
 
 TIMEOUT = 0.3
@@ -511,11 +511,12 @@ async def test_a_missing_zeroconf_does_not_stop_the_udp_discovery(
     monkeypatch.setitem(sys.modules, "zeroconf", None)
     monkeypatch.setitem(sys.modules, "zeroconf.asyncio", None)
 
+    request_port, reply_port = free_udp_ports(2)
     found = discover(
         0.05,
         "127.0.0.1",
-        request_port=free_udp_port(),
-        reply_port=free_udp_port(),
+        request_port=request_port,
+        reply_port=reply_port,
     )
 
     assert found == []
