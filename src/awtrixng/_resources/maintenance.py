@@ -240,10 +240,12 @@ class MaintenanceResource:
         """Restore a backup of the clock, which overwrites what the backup holds.
 
         By the upstream description, a backup is the ZIP file that the web UI of
-        the clock makes. The clock has no route that makes a backup, so the library
-        makes no such file and sends the file as it is. A ``Backup`` of this
-        library is another format: this method does not take it and the clock
-        refuses it, and ``restore_backup`` does not take the file of the web UI.
+        the clock makes. The clock has no route that makes a backup, and
+        ``Backup.to_firmware_zip`` makes a file in the same layout from a backup
+        of this library, whose ``data`` this method takes. The file is sent as it
+        is. A ``Backup`` of this library is another format: this method does not
+        take it and the clock refuses it, and ``restore_backup`` does not take the
+        file of the web UI.
         ``backup`` is a path (``str`` or ``os.PathLike``) or the data itself as
         ``bytes``, ``bytearray`` or ``memoryview``. A ``str`` is always a path,
         never the content. A path is sent under the name of its file, and bytes
@@ -346,7 +348,9 @@ class MaintenanceResource:
         This only reads: nothing on the clock changes. The result is not the ZIP
         file that the web UI of a clock makes, which the clock has no route to
         make, but a format of this library (``Backup.to_bytes`` and ``save``),
-        which ``restore_backup`` takes back. ``kinds`` limits the backup to some
+        which ``restore_backup`` takes back. ``Backup.to_firmware_zip`` turns it
+        into a file in the layout of the web UI, which ``restore`` sends to the
+        clock, also to one in setup mode. ``kinds`` limits the backup to some
         of ``"settings"``, ``"system"``, ``"app_order"``, ``"radio_stations"``,
         ``"icons"``, ``"icon_origins"``, ``"melodies"``, ``"palettes"``,
         ``"mp3"`` and ``"scripts"``; ``None`` takes all. A kind that the clock
@@ -683,10 +687,12 @@ class AsyncMaintenanceResource:
         """Restore a backup of the clock, which overwrites what the backup holds.
 
         By the upstream description, a backup is the ZIP file that the web UI of
-        the clock makes. The clock has no route that makes a backup, so the library
-        makes no such file and sends the file as it is. A ``Backup`` of this
-        library is another format: this method does not take it and the clock
-        refuses it, and ``restore_backup`` does not take the file of the web UI.
+        the clock makes. The clock has no route that makes a backup, and
+        ``Backup.to_firmware_zip`` makes a file in the same layout from a backup
+        of this library, whose ``data`` this method takes. The file is sent as it
+        is. A ``Backup`` of this library is another format: this method does not
+        take it and the clock refuses it, and ``restore_backup`` does not take the
+        file of the web UI.
         ``backup`` is a path (``str`` or ``os.PathLike``) or the data itself as
         ``bytes``, ``bytearray`` or ``memoryview``. A ``str`` is always a path,
         never the content. A path is sent under the name of its file, and bytes
@@ -789,7 +795,9 @@ class AsyncMaintenanceResource:
         This only reads: nothing on the clock changes. The result is not the ZIP
         file that the web UI of a clock makes, which the clock has no route to
         make, but a format of this library (``Backup.to_bytes`` and ``save``),
-        which ``restore_backup`` takes back. ``kinds`` limits the backup to some
+        which ``restore_backup`` takes back. ``Backup.to_firmware_zip`` turns it
+        into a file in the layout of the web UI, which ``restore`` sends to the
+        clock, also to one in setup mode. ``kinds`` limits the backup to some
         of ``"settings"``, ``"system"``, ``"app_order"``, ``"radio_stations"``,
         ``"icons"``, ``"icon_origins"``, ``"melodies"``, ``"palettes"``,
         ``"mp3"`` and ``"scripts"``; ``None`` takes all. A kind that the clock
