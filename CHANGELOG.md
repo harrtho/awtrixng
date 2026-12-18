@@ -173,6 +173,14 @@ All notable changes to this package are listed here. The format follows
   checks it on a TC001 that is paired with a script host. Nothing of it was seen
   on a clock.
 
+- `discover()` on Windows no longer raises `DiscoveryError` when a datagram
+  longer than an answer reaches UDP port 4211. Windows reports such a datagram
+  as the error `WSAEMSGSIZE` (10040) instead of cutting it, so a single datagram
+  from any device of the network ended the call and the answers that had come
+  were lost. The datagram is ignored now, like any other malformed answer, and
+  the answers before and after it are kept. `discover_async()` was not
+  affected.
+
 ## [0.6.0] - 2026-12-17
 
 This release adds layouts, an audio clip, an option for the client that lets the

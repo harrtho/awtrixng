@@ -346,14 +346,15 @@ def discover(
 
     The result holds each address and web port once, the first answer winning,
     at most ``MAX_RESULTS`` (256) clocks, sorted by address and port. An answer
-    that is not ``host`` or ``host:port`` of at most 127 bytes is ignored. Any
-    datagram on port 4211 can be sent by anybody on the network, so the clocks
-    are hints and not authenticated: confirm one with ``device.version()`` before
-    you send it anything private. The hostname is untrusted text. Dropping the
-    doubles and the limit of 256 are no defense against spoofing: anybody on the
-    network can answer for any address it can send from, and can fill the list
-    with made-up clocks. Nothing is logged, and the errors hold no address and no
-    answer.
+    that is not ``host`` or ``host:port`` of at most 127 bytes is ignored, and a
+    datagram too long for an answer is ignored on every system, Windows
+    included. Any datagram on port 4211 can be sent by anybody on the network,
+    so the clocks are hints and not authenticated: confirm one with
+    ``device.version()`` before you send it anything private. The hostname is
+    untrusted text. Dropping the doubles and the limit of 256 are no defense
+    against spoofing: anybody on the network can answer for any address it can
+    send from, and can fill the list with made-up clocks. Nothing is logged, and
+    the errors hold no address and no answer.
 
     ``broadcast`` is the IPv4 address as text that the request goes to. Use the
     broadcast address of the subnet, such as ``192.0.2.255``, if a router or a
