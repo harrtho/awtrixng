@@ -380,7 +380,7 @@ class Payload(RequestModel):
     pixels that the palette is spread over, and ``0`` stretches it over the text.
     A negative span acted as 0 on ``awtrix-linux`` and a fraction was cut to a
     whole number, so a negative number and a ``float`` are refused here. A span
-    beyond 32 bits was not wrapped around, so there is no upper limit.
+    above 65535 is refused too, as the clock takes it as 65535 (upstream source).
     ``palette_speed`` is how fast the colors move, and ``0``, which is the same
     as leaving it out, keeps them still. A negative speed kept them still too, so
     it is refused here, and so is a speed above 10, which is outside the range

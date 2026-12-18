@@ -202,6 +202,11 @@ All notable changes to this package are listed here. The format follows
   `awtrix-linux` on a 32-bit host is not protected. A value up to 2147483647 ms
   does not by itself make the client read the platform.
 
+- `Payload` refuses a `palette_span` above 65535 with `ValueError`. The
+  firmware keeps the span in 16 bits and takes a larger one as 65535 without an
+  error (upstream source), so such a span was sent and clamped silently. The
+  layout models already had the same limit.
+
 ## [0.6.0] - 2026-12-17
 
 This release adds layouts, an audio clip, an option for the client that lets the

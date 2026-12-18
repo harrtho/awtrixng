@@ -766,6 +766,7 @@ _CASES: list[_Case] = [
             lambda: Payload(palette_speed=-1),
             lambda: Payload(palette_speed=10.1),
             lambda: Payload(palette_span=-1),
+            lambda: Payload(palette_span=65536),
         )
     ),
     *(
