@@ -1,8 +1,8 @@
 # Review findings: feature specification and source code
 
 - **Date:** 2026-12-18
-- **Reviewed:** `feature-specification.md` and `src/awtrixng/` at commit `a1f9357`
-  (branch `development`)
+- **Reviewed:** `feature-specification.md` and `src/awtrixng/` at commit
+  `a1f9357` (branch `development`)
 - **Reference:** AWTRIX NG firmware tag `v1.3.0` (commit `8137cee`, 2026-11-28).
   This is still the latest release. The website
   <https://blueforcer.github.io/awtrix-ng/> is generated from `docs/` of this
@@ -163,7 +163,8 @@ behavior for `esp32` and `esp32s3`, so they did not catch it.
 ### C-02: `restore_backup` records "applied, not saved yet" as "rejected"
 
 **Where:** [src/awtrixng/_backup_restore.py:390-414](src/awtrixng/_backup_restore.py#L390-L414)
-(`_try`, `_record`), [src/awtrixng/_backup_restore.py:808-817](src/awtrixng/_backup_restore.py#L808-L817)
+(`_try`, `_record`),
+[src/awtrixng/_backup_restore.py:808-817](src/awtrixng/_backup_restore.py#L808-L817)
 (`_restore_system`), and `_write` at line 435
 
 **Description:** `_try` catches every `ApiError`, including
@@ -177,8 +178,9 @@ The firmware answers `507 insufficientStorage, "applied, not saved yet"` when
 the change **is** active but could not be saved:
 
 - `PUT /api/v1/system`: firmware `src/persistence/SystemConfigApi.cpp:32-34`
-- app order, app enabled, radio stations: `src/persistence/CommandPersistence.h:9-13`
-  and `src/core/api/CommandResponse.cpp:10-12`
+- app order, app enabled, radio stations:
+  `src/persistence/CommandPersistence.h:9-13` and
+  `src/core/api/CommandResponse.cpp:10-12`
 - `docs/reference/errors.md:158-160`, spec Q10
 
 **Failure scenario:** The storage of the clock is full, and
@@ -229,7 +231,8 @@ invalid answers are ignored. `discover_async` is not affected.
 **Fix plan:**
 
 1. In the `except OSError` branch, `continue` when
-   `getattr(error, "winerror", None) == 10040` or `error.errno == errno.EMSGSIZE`.
+   `getattr(error, "winerror", None) == 10040` or
+   `error.errno == errno.EMSGSIZE`.
 2. Add a unit test that monkeypatches `recvfrom` to raise that error between
    two valid answers, and checks that both valid answers are returned. This also
    runs on Linux CI.
@@ -270,13 +273,14 @@ so the behavior is fixed by tests.
 **From source, not tried on a device.**
 
 **Where:** [src/awtrixng/models/payload.py:51](src/awtrixng/models/payload.py#L51)
-(`_Duration`, no maximum), [src/awtrixng/models/pushed_app.py:148](src/awtrixng/models/pushed_app.py#L148)
+(`_Duration`, no maximum),
+[src/awtrixng/models/pushed_app.py:148](src/awtrixng/models/pushed_app.py#L148)
 (`_Lifetime`, no maximum); docstrings `payload.py:307-309`,
 `pushed_app.py:166-167` say that there is no upper limit
 
 **Description:** The firmware stores `long durationMs` and `long lifetimeMs`
-(`src/core/payload/AppSpec.h:95,97`) and fills them with
-`static_cast<T>(v)` from a `long long` (`src/core/payload/PayloadParser.cpp:354-357`).
+(`src/core/payload/AppSpec.h:95,97`) and fills them with `static_cast<T>(v)`
+from a `long long` (`src/core/payload/PayloadParser.cpp:354-357`).
 `core/` is part of both ESP32 builds (`platformio.ini:118,180`), and `long` is
 32 bits on the ESP32 and ESP32-S3. The "no upper limit" finding in the
 docstrings was made on `awtrix-linux`, where `long` is 64 bits.
@@ -592,7 +596,8 @@ C-03 shows that Windows has its own failures that tests would catch.
 
 **Fix plan:**
 
-1. In `guard_sends`, patch `sendmsg` only if `hasattr(socket.socket, "sendmsg")`.
+1. In `guard_sends`, patch `sendmsg` only if
+   `hasattr(socket.socket, "sendmsg")`.
 2. Skip the `sendmsg` tests in `tests/test_datagram_guard.py` on Windows
    (`pytest.mark.skipif(not hasattr(socket.socket, "sendmsg"), ...)`).
 3. Add a `windows-latest` job (one Python version) to `.github/workflows/ci.yml`
@@ -608,8 +613,8 @@ C-03 shows that Windows has its own failures that tests would catch.
 **Spec lines 10-17 and 519-522.** The links such as
 `https://blueforcer.github.io/awtrix-ng/reference/http/` now open a page where
 the clock has to be selected first. The site is built per clock
-(`tools/docs/variants.py`), with the pages under `/esp32/…`, `/esp32-s3/…` and
-`/tc002/…`.
+(`tools/docs/variants.py`), with the pages under `/esp32/…`, `/esp32-s3/…`
+and `/tc002/…`.
 
 **Fix:** Link the per-clock pages, for example
 `https://blueforcer.github.io/awtrix-ng/tc002/reference/http/` and
@@ -623,10 +628,11 @@ same for "Building from source". Optionally mention that the firmware repo
 **Spec lines 78-80:** "`POST /api/v1/restore` is the exception: it answers
 `{"ok", "error"?, "applied", "warnings"}`."
 
-**Docs:** `errors.md:52-61`: the special body comes with 200 (`ok: true`) and 400
-(`ok: false`, backup refused). These use the normal error body: an upload
+**Docs:** `errors.md:52-61`: the special body comes with 200 (`ok: true`) and
+400 (`ok: false`, backup refused). These use the normal error body: an upload
 without a file (`400 badRequest`, "no file received"), `507` "restored, not
-saved yet", `401`. `http.md:3857-3871` adds `403`, and `404` (E, S) or `405` (T).
+saved yet", `401`. `http.md:3857-3871` adds `403`, and `404` (E, S) or `405`
+(T).
 
 **Fix:** "`POST /api/v1/restore` answers `{"ok", "error"?, "applied",
 "warnings"}` with 200, or with 400 when the backup is refused; `error` is then
@@ -651,8 +657,8 @@ already handled.
 
 **Spec lines 61-62:** "The port is 80 unless `webPort` was changed (E, S)."
 
-**Docs:** `http.md:33-35`: TC002 always uses port 80. `developers/linux/index.md:93`:
-`--port NUMBER`, default `8080`.
+**Docs:** `http.md:33-35`: TC002 always uses port 80.
+`developers/linux/index.md:93`: `--port NUMBER`, default `8080`.
 
 **Fix:** "… unless `webPort` was changed (E, S). T always uses 80. L uses its
 `--port` option (default 8080)."
@@ -691,10 +697,11 @@ Check that the docstring of `PayloadTooLargeError` and of
 
 **From source.** **Spec lines 431-432** give platform `T`.
 
-**Evidence:** `http.md:3245-3260`: the route exists while `gamepadRemote` is true,
-and it works without Bluetooth. `src/platform/linux/LinuxCapabilities.h:22`
-(`gamepadRemote_(scripting)`) and `src/platform/linux/ble/GamepadApi.cpp:47-59`
-serve `/gamepad/remote` without Bluetooth on every `awtrix-linux` build.
+**Evidence:** `http.md:3245-3260`: the route exists while `gamepadRemote` is
+true, and it works without Bluetooth.
+`src/platform/linux/LinuxCapabilities.h:22` (`gamepadRemote_(scripting)`) and
+`src/platform/linux/ble/GamepadApi.cpp:47-59` serve `/gamepad/remote` without
+Bluetooth on every `awtrix-linux` build.
 
 **Fix:** Platforms `T, L` for F75 and F76. The code checks the flag, not the
 platform, so no code change is needed. Optionally add an integration test of
@@ -746,10 +753,10 @@ with `station`. The code already prevents it (`Sound.station` has no `loop`, see
 **Spec line 310:** "`layout`: `version`, `regions`, background, effect,
 overlay, palette".
 
-**Docs:** `guides/layouts.md:262-270` and `openapi.yaml:3825-3868` (NativeLayout,
-`additionalProperties: false`): `backgroundColor`, `effect`, `effectSpeed`,
-`overlay`, `palette`, `paletteBlend`, `paletteSpan`, `paletteSpeed`. The code
-has `effect_speed` (`models/layout.py:310`).
+**Docs:** `guides/layouts.md:262-270` and `openapi.yaml:3825-3868`
+(NativeLayout, `additionalProperties: false`): `backgroundColor`, `effect`,
+`effectSpeed`, `overlay`, `palette`, `paletteBlend`, `paletteSpan`,
+`paletteSpeed`. The code has `effect_speed` (`models/layout.py:310`).
 
 **Fix:** List the keys exactly: "`layout`: `version`, `regions`,
 `backgroundColor`, `effect`, `effectSpeed`, `overlay`, `palette`,
