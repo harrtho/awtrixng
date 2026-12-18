@@ -15,7 +15,7 @@ from awtrixng import (
 )
 from awtrixng._backup_restore import _built, _Outcome, plan_restore_backup, prepare
 from tests.backup_archives import FULL_FILES, MP3, SOURCE, a_backup
-from tests.backup_clock import BackupClock, Script, reply
+from tests.backup_clock import BackupClock, Script, reply, storage
 from tests.clients import Connect, Driver, resolve
 
 _MARK = "RESTOREMARK-5521-qz"
@@ -232,6 +232,97 @@ async def test_a_clock_that_refuses_a_script_keeps_the_others(
     assert [(f.kind, f.reason) for f in result.failures] == [("scripts", "rejected")]
     assert "plain" in clock.scripts
     assert result.applied == {"scripts": 1}
+
+
+async def test_a_script_that_is_applied_but_not_saved_counts_as_applied(
+    connect: Connect,
+) -> None:
+    clock = _target()
+    clock.set("PUT /api/v1/apps/script/plain", storage("applied, not saved yet"))
+
+    result = await _restore(
+        connect(clock), a_backup({"scripts/plain/source.ax": b"y"}), kinds=["scripts"]
+    )
+
+    assert result.applied == {"scripts": 1}
+    assert [(w.kind, w.code, w.count) for w in result.warnings] == [
+        ("scripts", "not_persisted", 1)
+    ]
+    assert result.failures == ()
+
+
+async def test_each_unsaved_file_of_a_script_is_a_warning_and_the_script_counts_once(
+    connect: Connect,
+) -> None:
+    clock = _target()
+    clock.scripts = {
+        "clock": Script(
+            source="return 1", config=[_FIELD, _NUMBER], sounds={"ding.mp3": b"old"}
+        )
+    }
+    writes = [
+        "PUT /api/v1/apps/script/clock",
+        "PATCH /api/v1/apps/clock/config",
+        "PATCH /api/v1/apps/clock/data",
+        "POST /api/v1/apps/script/clock/sounds",
+    ]
+    for key in writes:
+        clock.set(key, storage("applied, not saved yet"))
+    files = {name: data for name, data in _FILES.items() if "scripts/clock/" in name}
+
+    result = await _restore(connect(clock), a_backup(files), kinds=["scripts"])
+
+    assert _writes(clock) == writes
+    assert result.applied == {"scripts": 1}
+    assert [(w.kind, w.code, w.count) for w in result.warnings] == [
+        ("scripts", "not_persisted", 4)
+    ]
+    assert result.failures == ()
+
+
+async def test_an_unsaved_sound_of_a_script_counts_as_applied(
+    connect: Connect,
+) -> None:
+    clock = _target()
+    clock.scripts = {"clock": Script(source=SOURCE, sounds={"ding.mp3": b"old"})}
+    clock.set(
+        "POST /api/v1/apps/script/clock/sounds", storage("applied, not saved yet")
+    )
+    files = {
+        "scripts/clock/source.ax": SOURCE.encode(),
+        "scripts/clock/sounds/ding.mp3": MP3,
+    }
+
+    result = await _restore(connect(clock), a_backup(files), kinds=["scripts"])
+
+    assert _writes(clock) == ["POST /api/v1/apps/script/clock/sounds"]
+    assert result.applied == {"scripts": 1}
+    assert [(w.kind, w.code, w.count) for w in result.warnings] == [
+        ("scripts", "not_persisted", 1)
+    ]
+    assert result.failures == ()
+
+
+async def test_an_unsaved_answer_to_the_read_of_a_script_is_a_failure(
+    connect: Connect,
+) -> None:
+    clock = _target()
+    clock.set("GET /api/v1/apps/script/plain", storage("applied, not saved yet"))
+
+    with pytest.raises(BackupRestoreError) as caught:
+        await _restore(
+            connect(clock),
+            a_backup({"scripts/plain/source.ax": b"y"}),
+            kinds=["scripts"],
+        )
+
+    result = caught.value.result
+    assert [(f.kind, f.reason, f.status) for f in result.failures] == [
+        ("scripts", "rejected", 507)
+    ]
+    assert result.applied == {}
+    assert result.warnings == ()
+    assert _writes(clock) == []
 
 
 @pytest.mark.parametrize(
