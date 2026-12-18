@@ -10,6 +10,39 @@
   `docs/api/openapi.yaml` and, where the docs say nothing, the firmware source
   were used as the authority.
 
+## Implementation
+
+The open decisions were taken:
+
+- D-01: option B. The library backup can be exported to the backup ZIP of the
+  web UI; the library format is kept.
+- C-05: the limit of 2147483647 ms applies only to `esp32` and `esp32s3`, from
+  the firmware source, without a hardware check. TC002 and `awtrix-linux`
+  accept longer values.
+- C-07 and C-08: change the code; the spec stays as it is.
+
+The findings are addressed on these branches (not merged into `development`),
+each created from `a1f9357`:
+
+| Branch | Findings |
+| --- | --- |
+| `fix/c01-oauth-secrets-platform` | C-01 |
+| `fix/c02-restore-not-persisted` | C-02 |
+| `fix/c03-discovery-oversized-datagram` | C-03 |
+| `fix/c04-progress-content` | C-04 |
+| `fix/c05-duration-limit` | C-05 |
+| `fix/c06-palette-span-limit` | C-06 |
+| `fix/c07-layout-period-timedelta` | C-07 |
+| `fix/c08-basic-auth-secretstr` | C-08 |
+| `fix/c09-backup-check-items` | C-09 |
+| `feat/d01-firmware-backup-export` | D-01 |
+| `docs/d02-layout-display-size` | D-02 |
+| `fix/d03-layout-error-message` | D-03 |
+| `test/t01-windows-tests` | T-01 |
+| `fix/n01-backup-load-binary` | N-01 |
+| `fix/n02-directory-error-windows` | N-02 |
+| `docs/spec-corrections` | S-01 to S-12 |
+
 ## Method and baseline
 
 | Check | Result |
@@ -41,7 +74,7 @@ are listed at the end, so they are not raised again.
 | [C-09](#c-09-backup__init__-does-not-check-skipped-and-warnings) | Bug | Low | `Backup.__init__` does not check `skipped` and `warnings` |
 | [N-01](#n-01-backupload-corrupts-a-backup-on-windows) | Bug | High (Windows) | `Backup.load` corrupts a backup on Windows |
 | [N-02](#n-02-a-folder-passed-as-a-file-raises-permissionerror-on-windows) | Bug | Low | A folder passed as a file raises `PermissionError` on Windows |
-| [D-01](#d-01-the-docs-say-the-library-cannot-make-the-backup-zip-of-the-web-ui) | Documentation, **decision needed** | Medium | The docs say the library cannot make the backup ZIP of the web UI |
+| [D-01](#d-01-the-docs-say-the-library-cannot-make-the-backup-zip-of-the-web-ui) | Documentation, decided: option B | Medium | The docs say the library cannot make the backup ZIP of the web UI |
 | [D-02](#d-02-layout-docstrings-give-the-tc001-a-52--16-display) | Documentation | Low | Layout docstrings give the TC001 a 52 × 16 display |
 | [D-03](#d-03-the-layout-error-message-names-too-few-allowed-fields) | Documentation | Low | The layout error message names too few allowed fields |
 | [T-01](#t-01-the-unit-tests-cannot-run-on-windows) | Tests | Medium | The unit tests cannot run on Windows |
@@ -58,8 +91,9 @@ are listed at the end, so they are not raised again.
 | [S-11](#s-11-the-p10-layout-keys-are-incomplete) | Spec | Low | The P10 layout keys are incomplete |
 | [S-12](#s-12-updateimage-comes-from-the-device-state-not-the-capabilities) | Spec | Low | `updateImage` comes from the device state, not the capabilities |
 
-Suggested order: C-01, C-02, C-03 and T-01 first, then decide D-01, then the
-rest. Spec findings can be done in one documentation change.
+Suggested order: C-01, C-02, C-03, N-01 and T-01 first, then D-01 (option B
+was chosen), then the rest. Spec findings can be done in one documentation
+change.
 
 ---
 
@@ -249,13 +283,14 @@ accepts silently.
 
 **Fix plan:**
 
-1. Confirm on the TC001 with a hardware test (write test, opt-in): push an app
-   with `lifetime_ms = 2**31` and check that it is still there after the
-   expected lifetime.
-2. If confirmed, add `le=2_147_483_647` to `_Duration` and `_Lifetime`. Either
-   for all platforms (simplest, and 24.8 days is enough), or only for
-   `esp32`/`esp32s3` in the request builder. All platforms is recommended,
-   because a model cannot know the platform.
+1. Not done and not required: confirm on the TC001 with a hardware test (write
+   test, opt-in) by pushing an app with `lifetime_ms = 2**31` and checking that
+   it is still there after the expected lifetime. The limit is implemented from
+   the firmware source, without a hardware check.
+2. Limit `duration_ms` and `lifetime_ms` to 2147483647 ms only for `esp32`
+   and `esp32s3`; TC002 and `awtrix-linux` accept longer values. The limit is
+   checked where the platform is known (the request builder, through the
+   capabilities), and a longer value raises `UnsupportedFeatureError`.
 3. Correct the docstrings and add tests for the boundary.
 
 ---
@@ -400,7 +435,7 @@ methods.
 
 ### D-01: The docs say the library cannot make the backup ZIP of the web UI
 
-**Decision needed, see [Open decisions](#open-decisions).**
+**Decided: option B, see [Decisions](#decisions).**
 
 **Where:** [README.md:2652-2656](README.md#L2652-L2656),
 [docs/maintenance.md:82-84](docs/maintenance.md#L82-L84)
@@ -428,17 +463,18 @@ writes (`restore_backup`). A clock in setup mode refuses those with 403 (spec
 2.4: only `POST /api/v1/restore` is a permitted write), so a factory-reset clock
 cannot get a library backup back until Wi-Fi is set up some other way.
 
-**Fix plan:** Depends on the decision.
+**Fix plan (option B chosen):**
 
-- **Option A (docs only):** correct the sentence to say that the library chose
-  its own format, and why. Mention the setup-mode limit.
-- **Option B (export):** add `Backup.to_firmware_zip()` (or a
+- **Option A (docs only), not chosen:** correct the sentence to say that the
+  library chose its own format, and why. Mention the setup-mode limit.
+- **Option B (export), chosen:** add `Backup.to_firmware_zip()` (or a
   `format="firmware"` option) that writes the documented layout: stored entries,
   `manifest.json` first, `config/…` names, `config/wifi.json` split from
   `config/system.json`. This lets `maintenance.restore(..., confirm=True)`
   restore a library backup in setup mode. Test it with the integration
   container (`POST /api/v1/restore` on `awtrix-linux`).
-- **Option C (both ways):** B, plus reading a web UI ZIP into a `Backup`.
+- **Option C (both ways), not chosen:** B, plus reading a web UI ZIP into a
+  `Backup`.
 
 ---
 
@@ -664,13 +700,15 @@ capability. The firmware puts `updateImage` in `GET /api/v1/device`
 
 ---
 
-## Open decisions
+## Decisions
 
-| # | Question | Options | Recommendation |
-| --- | --- | --- | --- |
-| 1 | D-01: Should the library also write (and read) the backup ZIP of the web UI, so `maintenance.restore()` can restore a library backup, also in setup mode? | A: docs only. B: export to the firmware format. C: export and import | B. It removes the setup-mode gap, and the format is documented upstream. C can follow later |
-| 2 | C-05: Limit `duration_ms` and `lifetime_ms` to 2147483647 for all platforms? | All platforms / ESP32 only / no limit | All platforms, after a hardware check on the TC001 |
-| 3 | C-07 and C-08: Change the code, or record the exceptions in the spec? | Change code / change spec | Change code. Both are small |
+All three decisions were taken, see [Implementation](#implementation).
+
+| # | Question | Options | Recommendation | Decision |
+| --- | --- | --- | --- | --- |
+| 1 | D-01: Should the library also write (and read) the backup ZIP of the web UI, so `maintenance.restore()` can restore a library backup, also in setup mode? | A: docs only. B: export to the firmware format. C: export and import | B. It removes the setup-mode gap, and the format is documented upstream. C can follow later | B: export, the library format is kept |
+| 2 | C-05: Limit `duration_ms` and `lifetime_ms` to 2147483647 for all platforms? | All platforms / ESP32 only / no limit | All platforms, after a hardware check on the TC001 | `esp32`/`esp32s3` only, from the firmware source, no hardware check |
+| 3 | C-07 and C-08: Change the code, or record the exceptions in the spec? | Change code / change spec | Change code. Both are small | Change code |
 
 ## Checked and found correct
 
