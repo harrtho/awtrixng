@@ -148,17 +148,28 @@ def _filled_fields(model: RequestModel, names: Sequence[str]) -> list[str]:
     """Return those of the named fields that hold a value, in the order given.
 
     ``None``, an empty text and an empty list or drawing hold none. A number
-    does, also 0, as does a color, also black. A request builder uses this to
-    tell whether a payload holds anything to show, as awtrix-linux took an
-    empty one and showed a blank screen for it.
+    does, also 0, except a negative ``progress``, which the clock draws as
+    nothing. A color does, also black. A request builder uses this to tell
+    whether a payload holds anything to show, as awtrix-linux took an empty one
+    and showed a blank screen for it.
     """
     filled = []
     for name in names:
         value = getattr(model, name, None)
         if value is None or (isinstance(value, Sized) and len(value) == 0):
             continue
+        if name == "progress" and isinstance(value, int) and value < 0:
+            continue
         filled.append(name)
     return filled
+
+
+def _content_names(names: Sequence[str]) -> str:
+    """Return the named content fields as a list for an error message.
+
+    ``progress`` is named with its range, as a negative one does not count.
+    """
+    return ", ".join("progress (0 or more)" if n == "progress" else n for n in names)
 
 
 class Payload(RequestModel):
