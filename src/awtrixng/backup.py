@@ -92,6 +92,13 @@ def _is_link(path: Path) -> bool:
         return False
 
 
+def _is_folder(path: Path) -> bool:
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
 def _put_without_replacing(temporary: str, target: Path) -> None:
     """Link ``temporary`` to ``target``, and raise ``FileExistsError`` if it exists."""
     try:
@@ -355,7 +362,12 @@ class Backup:
                 if not not_regular:
                     data = stream.read(MAX_ARCHIVE_BYTES + 1)
         except OSError as error:
-            failure = _nameless(error)
+            if isinstance(error, PermissionError) and _is_folder(source):
+                # Windows refuses to open a folder with a PermissionError, where
+                # other systems raise IsADirectoryError.
+                failure = IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR))
+            else:
+                failure = _nameless(error)
         if failure is not None:
             raise failure
         if not_regular:
