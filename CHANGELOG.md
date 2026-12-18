@@ -24,7 +24,10 @@ All notable changes to this package are listed here. The format follows
   encrypted entries and names that are not on its list. New names: `Backup`,
   `BackupDescription`, `BackupError`, `BackupFormatError`, `BackupKind`,
   `BackupFailure`, `BackupRestoreError`, `BackupRestoreResult`,
-  `BackupSkipped` and `BackupWarning`.
+  `BackupSkipped` and `BackupWarning`. The constructor of `Backup` raises
+  `ValueError` for `skipped` and `warnings` that hold anything but
+  `BackupSkipped` and `BackupWarning` notes, or more of them than the format
+  holds.
 - The file is not encrypted and is wholly sensitive. `contains_secrets` covers
   only the four secrets of the system configuration, which
   `include_secrets=True` writes in plain text; the source and data of scripts
