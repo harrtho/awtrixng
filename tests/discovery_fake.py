@@ -267,17 +267,17 @@ def send_from(address: str, data: bytes, port: int) -> bool:
 class DatagramReceiver:
     """A receiver on the loopback address that keeps the datagrams it gets.
 
-    The port is one that nothing used when the receiver was made. ``wait_for``
+    The system picks the port when the receiver is made. ``wait_for``
     returns once the number of datagrams that a test expects has come in, or
     fails after the limit.
     """
 
     def __init__(self) -> None:
-        self.port = free_udp_port()
         self.datagrams: list[bytes] = []
         self._changed = threading.Condition()
         self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self._socket.bind((LOOPBACK, self.port))
+        self._socket.bind((LOOPBACK, 0))
+        self.port: int = self._socket.getsockname()[1]
         self._socket.settimeout(0.05)
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
