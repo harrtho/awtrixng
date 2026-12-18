@@ -51,7 +51,9 @@ class BackupWarning(_BackupNote):
     ``"file_vanished"`` for a file that was listed and gone when it was read,
     ``"name_not_portable"`` for a file whose name this library cannot send again,
     ``"script_error"`` for a script that is stored with an error,
-    ``"too_large"`` for a file that is larger than a backup takes, and
+    ``"too_large"`` for a file that is larger than a backup takes,
+    ``"invalid_link"`` for a link of an icon that ``Backup.to_firmware_zip``
+    leaves out, as its hub, slug or checksum breaks the rules of the clock, and
     ``"not_persisted"`` for an entry of a restore that the clock applied but did
     not save. ``count`` is the number of entries, which for a script are its
     files and for the stations the one ``radio.json``: one script whose source

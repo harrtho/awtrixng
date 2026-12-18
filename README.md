@@ -85,9 +85,10 @@ upstream description a report that was sent cannot be taken back. No
 confirmation is asked for.
 
 Not implemented, deferred on purpose: the actions of the script host
-(`POST /api/v1/scripthost/act`), a command-line tool, the creation of the ZIP file
+(`POST /api/v1/scripthost/act`), a command-line tool, the reading of the ZIP file
 of the web UI, and the push again of the apps that were pushed. A backup of the
-library's own kind is described in the section Library backup (experimental).
+library's own kind, and its export to the ZIP file of the web UI, are described in
+the section Library backup (experimental).
 
 The rest of the API of the firmware is not covered, for example the features that
 are specific to a platform. By the rules of semantic versioning, the interface can
@@ -2674,10 +2675,11 @@ clock.maintenance.factory_reset(confirm=True)
 
 `maintenance.restore(backup, confirm=True)` restores a backup of the clock and
 returns a `RestoreResult`. By the upstream description, a backup is the ZIP file
-that the web UI of the clock makes. The clock has no route that makes a backup, so
-the library cannot make that file; its own backup is another format (see the
-section Library backup (experimental)), and each of the two restores
-refuses the file of the other. `backup` is a path
+that the web UI of the clock makes. The clock has no route that makes a backup:
+the web UI builds the file from reads of the API. The library makes a file in the
+same layout from a backup of its own with `Backup.to_firmware_zip()`, while its
+own backup is another format (see the section Library backup (experimental)), and
+each of the two restores refuses the file of the other. `backup` is a path
 (`str` or `os.PathLike`) or the data as `bytes`, `bytearray` or `memoryview`; a
 `str` is always a path, never the content. A path is sent under the name of its
 file, and bytes under `backup.zip`. The file is read completely into memory, and the
@@ -2738,19 +2740,20 @@ transport refuses every request to `/api/v1/restore`.
 ### Library backup (experimental)
 
 The clock has no route that makes a backup, so the library reads the clock
-piece by piece into a `Backup` of its own, and puts it back the same way. This
-is not the ZIP file of the web UI: `maintenance.restore` refuses a `Backup`
-(`BadRequestError`), and `Backup.from_bytes` refuses the ZIP file of the web
-UI. The format is a ZIP file whose first entry is `manifest.json` (`format` and
-`formatVersion` 1, the time, the version of the library, the platform id and
-the firmware version of the clock, whether it `contains_secrets`, the skipped
-kinds, the warnings, and a size and a SHA-256 for every entry). It holds no
-address or name of the clock it was read from, but it does hold addresses that
-the clock itself keeps, such as those of radio stations, of the system
-configuration and of an MQTT broker. The reader is bounded (at most 4096
-entries, 16 MiB for an entry, 64 MiB all together), refuses links, encrypted
-entries and names that are not on its list, and shows nothing of an archive
-that it refuses in the message of the error.
+piece by piece into a `Backup` of its own, and puts it back the same way. This is
+not the ZIP file of the web UI: `maintenance.restore` refuses a `Backup`
+(`BadRequestError`), and `Backup.from_bytes` refuses the ZIP file of the web UI.
+`Backup.to_firmware_zip()` writes a backup in the layout of that file (see Export
+to the format of the clock below). The format is a ZIP file whose first entry is
+`manifest.json` (`format` and `formatVersion` 1, the time, the version of the
+library, the platform id and the firmware version of the clock, whether it
+`contains_secrets`, the skipped kinds, the warnings, and a size and a SHA-256 for
+every entry). It holds no address or name of the clock it was read from, but it
+does hold addresses that the clock itself keeps, such as those of radio stations,
+of the system configuration and of an MQTT broker. The reader is bounded (at most
+4096 entries, 16 MiB for an entry, 64 MiB all together), refuses links, encrypted
+entries and names that are not on its list, and shows nothing of an archive that
+it refuses in the message of the error.
 
 ```python
 backup = clock.maintenance.create_backup()
@@ -2897,6 +2900,139 @@ restore of the system configuration by `restore_backup`. Neither 507 answer
 `restore_backup`. Nothing was seen on a hardware clock: the hardware
 transport stops `create_backup` at its first refused read and `restore_backup`
 at its first write, and no hardware test makes or restores one.
+
+#### Export to the format of the clock
+
+`Backup.to_firmware_zip(kinds=None, system=False, wifi_password=None)` writes a
+backup of the library in the layout of the ZIP file of the web UI and returns a
+`FirmwareExport`. Its `data` goes to `maintenance.restore`, and the clock restores
+it itself. By the upstream description, that route is the one write that a clock
+in setup mode takes, so a library backup can come back to a clock after a factory
+reset this way. The export only computes: nothing is sent and nothing is written,
+the backup stays as it is (`to_bytes` gives the same bytes), and
+`Backup.from_bytes` refuses the export. There is no asynchronous variant, as
+nothing waits.
+
+```python
+backup = Backup.load("clock.backup")
+export = backup.to_firmware_zip(system=True, wifi_password=wifi_password)
+print(export.categories, export.warnings)
+export.save("clock-restore.zip")
+
+result = clock.maintenance.restore(export.data, confirm=True)
+clock.device.reboot()
+```
+
+The entries are stored without compression. The first one is `manifest.json`
+with the `app` `awtrix-ng`, the `backupFormat` 1, the time of the backup as
+`createdAt`, and the `categories` of the web UI that the file holds (`wifi`,
+`settings`, `icons`, `melodies`, `palettes`, `mp3`, `radio`, `scripts` and
+`apporder`). It names no clock. The other entries follow in the order of the web
+UI:
+
+| Library backup | Export |
+| --- | --- |
+| `apploop.json` | `apploop.json` |
+| the network name and password of `system.json` | `config/wifi.json` |
+| the rest of `system.json` | `config/system.json` |
+| the settings | `config/settings.json`, the body of a change of the settings |
+| `ICONS/`, `MELODIES/`, `PALETTES/` and `MP3/` with their files | the same names |
+| `icon-origins.json` | `config/icon-origins.json`, as `{"icons": [...]}` |
+| `radio.json` | `radio.json` |
+| `scripts/<name>/source.ax` | `SCRIPTS/<name>.ax` |
+| `scripts/<name>/config.json` and `data.json` | `SCRIPTS/<name>.store.json`, one object |
+| `scripts/<name>/sounds/<sound>.mp3` | `SCRIPTS/<name>/<sound>.mp3`, after all scripts |
+
+`kinds` limits the export as it limits `create_backup`, and the system
+configuration and the Wi-Fi are in it only with `system=True`. `FirmwareExport`
+has `data`, `categories`, `warnings` (codes with counts, as in `BackupWarning`,
+never a name), `contains_secrets` (the password of the Wi-Fi, or a password or key
+of the system configuration, is in the file) and
+`FirmwareExport.save(path, overwrite=False)`, which writes as `Backup.save` does:
+mode 0600, no link, and no existing file without `overwrite=True`. Its `repr`
+shows no data, its values cannot be changed, and it cannot be pickled or copied.
+The data is as sensitive as the backup, whatever `contains_secrets` says.
+`ValueError` is raised for `kinds` that is a `str`, is empty or holds a value that
+is no kind, for a `system` that is no `bool`, for a `wifi_password` that is empty
+or neither a `str` nor a `SecretStr`, and for a `wifi_password` without
+`system=True`. A backup with an entry that cannot be sent raises
+`BackupFormatError` with the reason `bad_content`. No message holds a name or a
+value.
+
+What the export leaves out or changes:
+
+- **The Wi-Fi without its password.** `config/wifi.json` is written only with a
+  network name and a password: `wifi_password` if it is given, and else the
+  password of the backup, which `include_secrets=True` reads. A clock with a
+  network name and no password could join no network, so without a password the
+  file is left out with the warning `wifi_without_password`, and a clock in setup
+  mode stays in it. `wifi_password` without `system=True` raises `ValueError`.
+- **An open Wi-Fi.** A network without a password cannot be exported: a backup
+  leaves an empty password out, as for a backup without secrets, and an empty
+  `wifi_password` raises `ValueError`, so `config/wifi.json` is left out with the
+  warning `wifi_without_password`, and the clock keeps the network that it has.
+- **A login without its password.** A login that is switched on without its
+  password, as in a backup without secrets, would be refused by a clock that has
+  no password yet, so `authEnabled` is left out with the warning
+  `login_without_password`. The name of the user is kept, as the clock takes a
+  name without a login that is switched on.
+- **A script host without its key.** A backup without secrets holds the address
+  of a script host but not its key, and the clock refuses a script host without
+  a key, together with the whole system file. So `scriptHost` is left out with
+  the warning `script_host_without_key`, and the clock keeps the script host
+  that it has.
+- **Scripts on a clock with a script host.** On an ESP32 that is paired with a
+  script host, the web UI sends the sources and stores of the scripts
+  (`SCRIPTS/<name>.ax` and `SCRIPTS/<name>.store.json`) to the script host and the
+  rest to the clock. `maintenance.restore(export.data)` sends the whole file to
+  the clock. `restore_backup` reports such scripts as 409 `scriptsOnHost` instead.
+- **A replacement instead of a merge.** By the firmware source, the clock
+  takes `config/settings.json` as the whole settings, so a setting that the file
+  lacks goes back to its default, and the file of the order of the apps, of the
+  radio stations and of the links of the icons replaces what the clock has.
+  `restore_backup` merges instead.
+- **Sizes.** The clock skips a JSON entry over 64 KiB, so it is left out. The
+  clock refuses the whole file of the links for one link that breaks its rules, so
+  only such links are left out, each counted by its code: a link with a name that
+  the clock cannot link, or with the icon of an earlier link that is kept, as the
+  warning `name_not_portable`, and a link with a hub, a slug or a checksum that
+  the clock refuses as the warning `invalid_link`. The limits of 16 KiB and 64
+  links apply to the links that are kept: over them, the whole file is left out
+  with the warning `too_large`. A link to an icon that is not in the export stays
+  in the file, and the clock drops it at the restore if it does not have the icon.
+  The upstream description names no limit for the whole file, while `awtrix-linux`
+  answered a body of 9 MiB with 413 (see Restoring a backup), so a large backup is
+  better exported in parts with `kinds`.
+- **Scripts.** A script without its source is left out with all its parts
+  (`script_without_source`). Its settings and its data go into one store, and a
+  key that is in both is taken from the settings (`store_key_conflict`, counted
+  once for each script). A script that runs writes its store itself, so a restart
+  of the clock right after the restore (`device.reboot()`) keeps it from writing
+  over the restored store.
+- **The checks of the library.** The clock checks no platform, knows no `kinds`
+  and no dry run, and answers with its own `RestoreResult`. The details that the
+  library keeps about the backup (the versions, the platform, the skipped kinds
+  and the warnings) are not in the export.
+
+Which one to use:
+
+| | `maintenance.restore_backup(backup)` | `maintenance.restore(export.data)` |
+| --- | --- | --- |
+| Clock in setup mode | refused, as every write but a restore | taken |
+| Settings | changed as one change, the others stay | replaced as a whole |
+| Order of the apps, stations, links of icons | merged | replaced |
+| Scripts | written where they differ | written as files, then a restart |
+| System configuration | with `system=True`, to the platform of the backup only | with `system=True`, no check of the platform |
+| Wi-Fi | in the system configuration | only with its password |
+| `kinds` and dry run | when it is restored | `kinds` when it is exported, no dry run |
+| Result | `BackupRestoreResult`, a failure for each entry | `RestoreResult` of the clock |
+
+The export was checked with made-up clocks and with a reader of the tests that
+follows the upstream description of the format. The integration tests in
+`tests/integration/test_backup_firmware.py` restore an export into `awtrix-linux`
+containers: 8 passed and 2 were skipped. The two skipped runs are the synchronous
+and the asynchronous variant of the test of a clock in setup mode, as
+`awtrix-linux` has no setup mode. Nothing was seen on a hardware clock.
 
 ### Firmware upload
 

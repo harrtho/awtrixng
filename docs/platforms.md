@@ -105,6 +105,18 @@ their own, with the probes and with `tests/integration/test_backup.py`:
   `BadRequestError` (the integration test passed), and a probe showed the
   message that it is not a backup of the clock. Nothing changed.
 
+`Backup.to_firmware_zip` sends nothing: the file that it writes goes to
+`maintenance.restore` (`POST /api/v1/restore`, F69). The clock applies that file
+without a check of the platform by the library, as far as it knows the entries,
+and `kinds` and `system=True` only choose what goes into the file. The upstream
+description names no limit for the whole file, and `awtrix-linux` answered a body
+of 9 MiB with 413. The export was checked with made-up clocks and a reader of the
+tests that follows the upstream description of the format, and
+`tests/integration/test_backup_firmware.py` ran against `awtrix-linux`: 8 tests
+passed and 2 were skipped. The two skipped runs are the synchronous and the
+asynchronous variant of the test of a clock in setup mode, which `awtrix-linux`
+does not have.
+
 Not seen on `awtrix-linux`, so only tested with a made-up clock: a script host
 (409 `scriptsOnHost` or 503 for scripts), a platform that differs from the backup,
 a connection lost in the middle of a restore, more stations than the clock takes,
