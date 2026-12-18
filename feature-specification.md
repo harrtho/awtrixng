@@ -374,8 +374,8 @@ Settings groups to model:
 
 A sound object has exactly one source: `file`, `rtttl`, `song` (S, T),
 `speech` (T), `track` (E, S) or `station` (S, T), plus optional `loop`.
-`station` is not allowed in lists or notifications. `nextBar` is for scripts
-only and is not exposed.
+`station` is not allowed with `loop`, in lists or in notifications. `nextBar`
+is for scripts only and is not exposed.
 
 ### 4.7 Files and icons
 
