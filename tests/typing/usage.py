@@ -2469,6 +2469,18 @@ def payload_layout() -> list[Payload]:
     return [Payload(layout=layout, duration_ms=3000, repeat=2), assigned]
 
 
+def layout_region_periods() -> list[LayoutRegion]:
+    box = LayoutBox(x=0, y=0, width=32, height=8)
+    assigned = LayoutRegion(id="fade", box=box, text="Hi")
+    assigned.text_fade_ms = timedelta(seconds=1)
+    return [
+        LayoutRegion(
+            id="blink", box=box, text="Hi", text_blink_ms=timedelta(milliseconds=400)
+        ),
+        assigned,
+    ]
+
+
 def payload_data_url(path: Path, data: bytes) -> list[Payload]:
     from_file = icon_data_url(path)
     assert_type(from_file, str)
