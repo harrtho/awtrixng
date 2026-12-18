@@ -41,13 +41,17 @@ class OAuthResource:
         ``client_secret_set`` only says that a secret is saved. Nothing is
         changed.
 
-        The clock must report the capability flag ``oauth``, otherwise
-        ``UnsupportedFeatureError`` is raised before the request is sent. No
-        platform is named. The capabilities are read once and cached. By the
-        upstream description the flag is true only while scripting is on, and
-        the routes answer 404 otherwise, which raises ``NotFoundError`` and makes
-        the next call read the capabilities again. ``AuthenticationError`` is
-        raised for a wrong login, and a busy clock (503) is asked again.
+        The clock must report the capability flag ``oauth`` and have the
+        platform ``tc002`` or ``linux``, otherwise ``UnsupportedFeatureError``
+        is raised before the request is sent. On a paired ESP32 or ESP32-S3
+        clock the flag names the modules of the script host, which the clock
+        itself does not have, so ``UnsupportedFeatureError`` is raised there
+        before the request is sent. The capabilities are read once and cached.
+        By the upstream description the flag is true only while scripting is
+        on, and the routes answer 404 otherwise, which raises ``NotFoundError``
+        and makes the next call read the capabilities again.
+        ``AuthenticationError`` is raised for a wrong login, and a busy clock
+        (503) is asked again.
 
         Seen on awtrix-linux in a plain container: the capabilities reported
         ``oauth`` as true while scripting was on and had no such flag after a
@@ -77,12 +81,16 @@ class OAuthResource:
         before anything is sent; the message never holds the name, except one of
         the four reserved words.
 
-        The clock must report the capability flag ``oauth``, otherwise
-        ``UnsupportedFeatureError`` is raised before the request is sent. No
-        platform is named. A script that does not exist and a script without an
-        ``@oauth`` line are answered alike with 404 (``NotFoundError``), which
-        makes the next call read the capabilities again. ``AuthenticationError``
-        is raised for a wrong login, and a busy clock (503) is asked again.
+        The clock must report the capability flag ``oauth`` and have the
+        platform ``tc002`` or ``linux``, otherwise ``UnsupportedFeatureError``
+        is raised before the request is sent. On a paired ESP32 or ESP32-S3
+        clock the flag names the modules of the script host, which the clock
+        itself does not have, so ``UnsupportedFeatureError`` is raised there
+        before the request is sent. A script that does not exist and a script
+        without an ``@oauth`` line are answered alike with 404
+        (``NotFoundError``), which makes the next call read the capabilities
+        again. ``AuthenticationError`` is raised for a wrong login, and a busy
+        clock (503) is asked again.
 
         Seen on awtrix-linux in a plain container: a script with a line was
         answered with 200 and the keys of the list entry, and ``error`` only
@@ -140,8 +148,12 @@ class OAuthResource:
         ``name`` must follow the rule of the name of an app: 1 to 32 letters,
         digits, underscores or hyphens, and none of ``active``, ``next``,
         ``previous`` and ``order``. The clock must report the capability flag
-        ``oauth``, otherwise ``UnsupportedFeatureError`` is raised before the
-        request is sent. A script without an ``@oauth`` line is answered with 404
+        ``oauth`` and have the platform ``tc002`` or ``linux``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. On a
+        paired ESP32 or ESP32-S3 clock the flag names the modules of the script
+        host, which the clock itself does not have, so
+        ``UnsupportedFeatureError`` is raised there before the request is sent.
+        A script without an ``@oauth`` line is answered with 404
         (``NotFoundError``), which makes the next call read the capabilities
         again. ``AuthenticationError`` is raised for a wrong login, and a busy
         clock (503) is asked again with the same body.
@@ -202,8 +214,12 @@ class OAuthResource:
         ``name`` must follow the rule of the name of an app: 1 to 32 letters,
         digits, underscores or hyphens, and none of ``active``, ``next``,
         ``previous`` and ``order``. The clock must report the capability flag
-        ``oauth``, otherwise ``UnsupportedFeatureError`` is raised before the
-        request is sent. A script without an ``@oauth`` line is answered with 404
+        ``oauth`` and have the platform ``tc002`` or ``linux``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. On a
+        paired ESP32 or ESP32-S3 clock the flag names the modules of the script
+        host, which the clock itself does not have, so
+        ``UnsupportedFeatureError`` is raised there before the request is sent.
+        A script without an ``@oauth`` line is answered with 404
         (``NotFoundError``), which makes the next call read the capabilities
         again, while a script whose line cannot be used is answered with 422
         (``InvalidValueError``) and the message ``no @oauth line``.
@@ -272,8 +288,12 @@ class OAuthResource:
         ``name`` must follow the rule of the name of an app: 1 to 32 letters,
         digits, underscores or hyphens, and none of ``active``, ``next``,
         ``previous`` and ``order``. The clock must report the capability flag
-        ``oauth``, otherwise ``UnsupportedFeatureError`` is raised before the
-        request is sent. A script without an ``@oauth`` line is answered with 404
+        ``oauth`` and have the platform ``tc002`` or ``linux``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. On a
+        paired ESP32 or ESP32-S3 clock the flag names the modules of the script
+        host, which the clock itself does not have, so
+        ``UnsupportedFeatureError`` is raised there before the request is sent.
+        A script without an ``@oauth`` line is answered with 404
         (``NotFoundError``), which makes the next call read the capabilities
         again. ``AuthenticationError`` is raised for a wrong login, and a busy
         clock (503) is asked again with the same body.
@@ -329,12 +349,16 @@ class OAuthResource:
         before anything is sent; the message never holds the name, except one of
         the four reserved words.
 
-        The clock must report the capability flag ``oauth``, otherwise
-        ``UnsupportedFeatureError`` is raised before the request is sent. No
-        platform is named. A script that does not exist and a script without an
-        ``@oauth`` line are answered alike with 404 (``NotFoundError``), which
-        makes the next call read the capabilities again. ``AuthenticationError``
-        is raised for a wrong login, and a busy clock (503) is asked again.
+        The clock must report the capability flag ``oauth`` and have the
+        platform ``tc002`` or ``linux``, otherwise ``UnsupportedFeatureError``
+        is raised before the request is sent. On a paired ESP32 or ESP32-S3
+        clock the flag names the modules of the script host, which the clock
+        itself does not have, so ``UnsupportedFeatureError`` is raised there
+        before the request is sent. A script that does not exist and a script
+        without an ``@oauth`` line are answered alike with 404
+        (``NotFoundError``), which makes the next call read the capabilities
+        again. ``AuthenticationError`` is raised for a wrong login, and a busy
+        clock (503) is asked again.
 
         Seen on awtrix-linux in a plain container: a script with a line was
         answered with 200 and ``{"ok": true}``, also when nothing was signed in
@@ -369,13 +393,17 @@ class AsyncOAuthResource:
         ``client_secret_set`` only says that a secret is saved. Nothing is
         changed.
 
-        The clock must report the capability flag ``oauth``, otherwise
-        ``UnsupportedFeatureError`` is raised before the request is sent. No
-        platform is named. The capabilities are read once and cached. By the
-        upstream description the flag is true only while scripting is on, and
-        the routes answer 404 otherwise, which raises ``NotFoundError`` and makes
-        the next call read the capabilities again. ``AuthenticationError`` is
-        raised for a wrong login, and a busy clock (503) is asked again.
+        The clock must report the capability flag ``oauth`` and have the
+        platform ``tc002`` or ``linux``, otherwise ``UnsupportedFeatureError``
+        is raised before the request is sent. On a paired ESP32 or ESP32-S3
+        clock the flag names the modules of the script host, which the clock
+        itself does not have, so ``UnsupportedFeatureError`` is raised there
+        before the request is sent. The capabilities are read once and cached.
+        By the upstream description the flag is true only while scripting is
+        on, and the routes answer 404 otherwise, which raises ``NotFoundError``
+        and makes the next call read the capabilities again.
+        ``AuthenticationError`` is raised for a wrong login, and a busy clock
+        (503) is asked again.
 
         Seen on awtrix-linux in a plain container: the capabilities reported
         ``oauth`` as true while scripting was on and had no such flag after a
@@ -405,12 +433,16 @@ class AsyncOAuthResource:
         before anything is sent; the message never holds the name, except one of
         the four reserved words.
 
-        The clock must report the capability flag ``oauth``, otherwise
-        ``UnsupportedFeatureError`` is raised before the request is sent. No
-        platform is named. A script that does not exist and a script without an
-        ``@oauth`` line are answered alike with 404 (``NotFoundError``), which
-        makes the next call read the capabilities again. ``AuthenticationError``
-        is raised for a wrong login, and a busy clock (503) is asked again.
+        The clock must report the capability flag ``oauth`` and have the
+        platform ``tc002`` or ``linux``, otherwise ``UnsupportedFeatureError``
+        is raised before the request is sent. On a paired ESP32 or ESP32-S3
+        clock the flag names the modules of the script host, which the clock
+        itself does not have, so ``UnsupportedFeatureError`` is raised there
+        before the request is sent. A script that does not exist and a script
+        without an ``@oauth`` line are answered alike with 404
+        (``NotFoundError``), which makes the next call read the capabilities
+        again. ``AuthenticationError`` is raised for a wrong login, and a busy
+        clock (503) is asked again.
 
         Seen on awtrix-linux in a plain container: a script with a line was
         answered with 200 and the keys of the list entry, and ``error`` only
@@ -452,12 +484,16 @@ class AsyncOAuthResource:
         before anything is sent; the message never holds the name, except one of
         the four reserved words.
 
-        The clock must report the capability flag ``oauth``, otherwise
-        ``UnsupportedFeatureError`` is raised before the request is sent. No
-        platform is named. A script that does not exist and a script without an
-        ``@oauth`` line are answered alike with 404 (``NotFoundError``), which
-        makes the next call read the capabilities again. ``AuthenticationError``
-        is raised for a wrong login, and a busy clock (503) is asked again.
+        The clock must report the capability flag ``oauth`` and have the
+        platform ``tc002`` or ``linux``, otherwise ``UnsupportedFeatureError``
+        is raised before the request is sent. On a paired ESP32 or ESP32-S3
+        clock the flag names the modules of the script host, which the clock
+        itself does not have, so ``UnsupportedFeatureError`` is raised there
+        before the request is sent. A script that does not exist and a script
+        without an ``@oauth`` line are answered alike with 404
+        (``NotFoundError``), which makes the next call read the capabilities
+        again. ``AuthenticationError`` is raised for a wrong login, and a busy
+        clock (503) is asked again.
 
         Seen on awtrix-linux in a plain container: a script with a line was
         answered with 200 and ``{"ok": true}``, also when nothing was signed in
@@ -517,8 +553,12 @@ class AsyncOAuthResource:
         ``name`` must follow the rule of the name of an app: 1 to 32 letters,
         digits, underscores or hyphens, and none of ``active``, ``next``,
         ``previous`` and ``order``. The clock must report the capability flag
-        ``oauth``, otherwise ``UnsupportedFeatureError`` is raised before the
-        request is sent. A script without an ``@oauth`` line is answered with 404
+        ``oauth`` and have the platform ``tc002`` or ``linux``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. On a
+        paired ESP32 or ESP32-S3 clock the flag names the modules of the script
+        host, which the clock itself does not have, so
+        ``UnsupportedFeatureError`` is raised there before the request is sent.
+        A script without an ``@oauth`` line is answered with 404
         (``NotFoundError``), which makes the next call read the capabilities
         again. ``AuthenticationError`` is raised for a wrong login, and a busy
         clock (503) is asked again with the same body.
@@ -584,8 +624,12 @@ class AsyncOAuthResource:
         ``name`` must follow the rule of the name of an app: 1 to 32 letters,
         digits, underscores or hyphens, and none of ``active``, ``next``,
         ``previous`` and ``order``. The clock must report the capability flag
-        ``oauth``, otherwise ``UnsupportedFeatureError`` is raised before the
-        request is sent. A script without an ``@oauth`` line is answered with 404
+        ``oauth`` and have the platform ``tc002`` or ``linux``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. On a
+        paired ESP32 or ESP32-S3 clock the flag names the modules of the script
+        host, which the clock itself does not have, so
+        ``UnsupportedFeatureError`` is raised there before the request is sent.
+        A script without an ``@oauth`` line is answered with 404
         (``NotFoundError``), which makes the next call read the capabilities
         again, while a script whose line cannot be used is answered with 422
         (``InvalidValueError``) and the message ``no @oauth line``.
@@ -653,8 +697,12 @@ class AsyncOAuthResource:
         ``name`` must follow the rule of the name of an app: 1 to 32 letters,
         digits, underscores or hyphens, and none of ``active``, ``next``,
         ``previous`` and ``order``. The clock must report the capability flag
-        ``oauth``, otherwise ``UnsupportedFeatureError`` is raised before the
-        request is sent. A script without an ``@oauth`` line is answered with 404
+        ``oauth`` and have the platform ``tc002`` or ``linux``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. On a
+        paired ESP32 or ESP32-S3 clock the flag names the modules of the script
+        host, which the clock itself does not have, so
+        ``UnsupportedFeatureError`` is raised there before the request is sent.
+        A script without an ``@oauth`` line is answered with 404
         (``NotFoundError``), which makes the next call read the capabilities
         again. ``AuthenticationError`` is raised for a wrong login, and a busy
         clock (503) is asked again with the same body.

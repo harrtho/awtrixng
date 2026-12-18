@@ -308,7 +308,8 @@ all. The full manual test is planned before version 1.0.0.
   has no audio (TC002).
 - The script host status (`script_host.status`), step 8 of
   `docs/manual-checks.md`, with a clock that is paired with a real script host
-  (TC001), and the library refuses it for a TC002.
+  (TC001), and the library refuses it for a TC002. Step 54 checks on the same
+  clock that `oauth.list()` is refused without a request (TC001).
 - The gamepads (`gamepad.state`, `gamepad.pair` and `gamepad.forget`), the steps 9
   to 11, with a Bluetooth controller (TC002).
 - The MQTT trust (`mqtt_tls.state`), step 13 (TC002). `mqtt_tls.set_ca` and
@@ -337,7 +338,7 @@ all. The full manual test is planned before version 1.0.0.
   (TC001 or TC002). The hardware transport stops both at the first request that it
   refuses.
 
-The steps 8 to 53 of `docs/manual-checks.md` are run by hand by the owner, and no
+The steps 8 to 54 of `docs/manual-checks.md` are run by hand by the owner, and no
 agent and no CI job runs them.
 
 Write the results into the sections of the TC001 and the TC002 in

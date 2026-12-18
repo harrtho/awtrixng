@@ -40,15 +40,19 @@ class SecretsResource:
         and ``get`` tells why. No key and no value is part of the answer, and
         nothing is changed.
 
-        The clock must report the capability flag ``secret``, otherwise
-        ``UnsupportedFeatureError`` is raised before the request is sent. No
-        platform is named. The capabilities are read once and cached. By the
-        upstream description the flag is true only while scripting is on, and the
-        routes answer 404 otherwise, which raises ``NotFoundError`` and makes the
-        next call read the capabilities again. ``AuthenticationError`` is raised
-        for a wrong login, and a busy clock (503) is asked again. An answer that
-        is no object with a list of texts in ``apps`` raises
-        ``InvalidResponseError``, with no part of the answer.
+        The clock must report the capability flag ``secret`` and have the
+        platform ``tc002`` or ``linux``, otherwise ``UnsupportedFeatureError``
+        is raised before the request is sent. On a paired ESP32 or ESP32-S3
+        clock the flag names the modules of the script host, which the clock
+        itself does not have, so ``UnsupportedFeatureError`` is raised there
+        before the request is sent. The capabilities are read once and cached.
+        By the upstream description the flag is true only while scripting is
+        on, and the routes answer 404 otherwise, which raises ``NotFoundError``
+        and makes the next call read the capabilities again.
+        ``AuthenticationError`` is raised for a wrong login, and a busy clock
+        (503) is asked again. An answer that is no object with a list of texts
+        in ``apps`` raises ``InvalidResponseError``, with no part of the
+        answer.
 
         Seen on awtrix-linux in a plain container: the capabilities reported
         ``secret`` as true while scripting was on and had no such flag after a
@@ -80,12 +84,16 @@ class SecretsResource:
         before anything is sent; the message never holds the name, except one of
         the four reserved words.
 
-        The clock must report the capability flag ``secret``, otherwise
-        ``UnsupportedFeatureError`` is raised before the request is sent. No
-        platform is named. A script that does not exist and a script without an
-        ``@secret`` line are answered alike with 404 (``NotFoundError``), which
-        makes the next call read the capabilities again. ``AuthenticationError``
-        is raised for a wrong login, and a busy clock (503) is asked again.
+        The clock must report the capability flag ``secret`` and have the
+        platform ``tc002`` or ``linux``, otherwise ``UnsupportedFeatureError``
+        is raised before the request is sent. On a paired ESP32 or ESP32-S3
+        clock the flag names the modules of the script host, which the clock
+        itself does not have, so ``UnsupportedFeatureError`` is raised there
+        before the request is sent. A script that does not exist and a script
+        without an ``@secret`` line are answered alike with 404
+        (``NotFoundError``), which makes the next call read the capabilities
+        again. ``AuthenticationError`` is raised for a wrong login, and a busy
+        clock (503) is asked again.
 
         Seen on awtrix-linux in a plain container: a script with lines was
         answered with 200 and ``keys`` in the order of the lines, with ``label``
@@ -148,8 +156,12 @@ class SecretsResource:
         ``name`` must follow the rule of the name of an app: 1 to 32 letters,
         digits, underscores or hyphens, and none of ``active``, ``next``,
         ``previous`` and ``order``. The clock must report the capability flag
-        ``secret``, otherwise ``UnsupportedFeatureError`` is raised before the
-        request is sent. A script without an ``@secret`` line is answered with 404
+        ``secret`` and have the platform ``tc002`` or ``linux``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. On a
+        paired ESP32 or ESP32-S3 clock the flag names the modules of the script
+        host, which the clock itself does not have, so
+        ``UnsupportedFeatureError`` is raised there before the request is sent.
+        A script without an ``@secret`` line is answered with 404
         (``NotFoundError``), which makes the next call read the capabilities
         again. ``AuthenticationError`` is raised for a wrong login, and a busy
         clock (503) is asked again with the same body, which is safe, as the
@@ -212,13 +224,16 @@ class SecretsResource:
         ``X-Awtrix-Secret: 1`` and an ``Origin`` header that names the clock. The
         clock answers 403 (``ForbiddenError``) if they are not as it expects.
 
-        The clock must report the capability flag ``secret``, otherwise
-        ``UnsupportedFeatureError`` is raised before the request is sent. No
-        platform is named. A script without an ``@secret`` line is answered with
-        404 (``NotFoundError``), which makes the next call read the capabilities
-        again, while a script whose lines cannot be used is answered with 422 and
-        the reason of the line. ``AuthenticationError`` is raised for a wrong
-        login, and a busy clock (503) is asked again.
+        The clock must report the capability flag ``secret`` and have the
+        platform ``tc002`` or ``linux``, otherwise ``UnsupportedFeatureError``
+        is raised before the request is sent. On a paired ESP32 or ESP32-S3
+        clock the flag names the modules of the script host, which the clock
+        itself does not have, so ``UnsupportedFeatureError`` is raised there
+        before the request is sent. A script without an ``@secret`` line is
+        answered with 404 (``NotFoundError``), which makes the next call read
+        the capabilities again, while a script whose lines cannot be used is
+        answered with 422 and the reason of the line. ``AuthenticationError`` is
+        raised for a wrong login, and a busy clock (503) is asked again.
 
         Seen on awtrix-linux in a container with a data folder that the program
         could write to: a key with a value was erased, the next read showed
@@ -253,15 +268,19 @@ class AsyncSecretsResource:
         and ``get`` tells why. No key and no value is part of the answer, and
         nothing is changed.
 
-        The clock must report the capability flag ``secret``, otherwise
-        ``UnsupportedFeatureError`` is raised before the request is sent. No
-        platform is named. The capabilities are read once and cached. By the
-        upstream description the flag is true only while scripting is on, and the
-        routes answer 404 otherwise, which raises ``NotFoundError`` and makes the
-        next call read the capabilities again. ``AuthenticationError`` is raised
-        for a wrong login, and a busy clock (503) is asked again. An answer that
-        is no object with a list of texts in ``apps`` raises
-        ``InvalidResponseError``, with no part of the answer.
+        The clock must report the capability flag ``secret`` and have the
+        platform ``tc002`` or ``linux``, otherwise ``UnsupportedFeatureError``
+        is raised before the request is sent. On a paired ESP32 or ESP32-S3
+        clock the flag names the modules of the script host, which the clock
+        itself does not have, so ``UnsupportedFeatureError`` is raised there
+        before the request is sent. The capabilities are read once and cached.
+        By the upstream description the flag is true only while scripting is
+        on, and the routes answer 404 otherwise, which raises ``NotFoundError``
+        and makes the next call read the capabilities again.
+        ``AuthenticationError`` is raised for a wrong login, and a busy clock
+        (503) is asked again. An answer that is no object with a list of texts
+        in ``apps`` raises ``InvalidResponseError``, with no part of the
+        answer.
 
         Seen on awtrix-linux in a plain container: the capabilities reported
         ``secret`` as true while scripting was on and had no such flag after a
@@ -293,12 +312,16 @@ class AsyncSecretsResource:
         before anything is sent; the message never holds the name, except one of
         the four reserved words.
 
-        The clock must report the capability flag ``secret``, otherwise
-        ``UnsupportedFeatureError`` is raised before the request is sent. No
-        platform is named. A script that does not exist and a script without an
-        ``@secret`` line are answered alike with 404 (``NotFoundError``), which
-        makes the next call read the capabilities again. ``AuthenticationError``
-        is raised for a wrong login, and a busy clock (503) is asked again.
+        The clock must report the capability flag ``secret`` and have the
+        platform ``tc002`` or ``linux``, otherwise ``UnsupportedFeatureError``
+        is raised before the request is sent. On a paired ESP32 or ESP32-S3
+        clock the flag names the modules of the script host, which the clock
+        itself does not have, so ``UnsupportedFeatureError`` is raised there
+        before the request is sent. A script that does not exist and a script
+        without an ``@secret`` line are answered alike with 404
+        (``NotFoundError``), which makes the next call read the capabilities
+        again. ``AuthenticationError`` is raised for a wrong login, and a busy
+        clock (503) is asked again.
 
         Seen on awtrix-linux in a plain container: a script with lines was
         answered with 200 and ``keys`` in the order of the lines, with ``label``
@@ -362,8 +385,12 @@ class AsyncSecretsResource:
         ``name`` must follow the rule of the name of an app: 1 to 32 letters,
         digits, underscores or hyphens, and none of ``active``, ``next``,
         ``previous`` and ``order``. The clock must report the capability flag
-        ``secret``, otherwise ``UnsupportedFeatureError`` is raised before the
-        request is sent. A script without an ``@secret`` line is answered with 404
+        ``secret`` and have the platform ``tc002`` or ``linux``, otherwise
+        ``UnsupportedFeatureError`` is raised before the request is sent. On a
+        paired ESP32 or ESP32-S3 clock the flag names the modules of the script
+        host, which the clock itself does not have, so
+        ``UnsupportedFeatureError`` is raised there before the request is sent.
+        A script without an ``@secret`` line is answered with 404
         (``NotFoundError``), which makes the next call read the capabilities
         again. ``AuthenticationError`` is raised for a wrong login, and a busy
         clock (503) is asked again with the same body, which is safe, as the
@@ -426,13 +453,16 @@ class AsyncSecretsResource:
         ``X-Awtrix-Secret: 1`` and an ``Origin`` header that names the clock. The
         clock answers 403 (``ForbiddenError``) if they are not as it expects.
 
-        The clock must report the capability flag ``secret``, otherwise
-        ``UnsupportedFeatureError`` is raised before the request is sent. No
-        platform is named. A script without an ``@secret`` line is answered with
-        404 (``NotFoundError``), which makes the next call read the capabilities
-        again, while a script whose lines cannot be used is answered with 422 and
-        the reason of the line. ``AuthenticationError`` is raised for a wrong
-        login, and a busy clock (503) is asked again.
+        The clock must report the capability flag ``secret`` and have the
+        platform ``tc002`` or ``linux``, otherwise ``UnsupportedFeatureError``
+        is raised before the request is sent. On a paired ESP32 or ESP32-S3
+        clock the flag names the modules of the script host, which the clock
+        itself does not have, so ``UnsupportedFeatureError`` is raised there
+        before the request is sent. A script without an ``@secret`` line is
+        answered with 404 (``NotFoundError``), which makes the next call read
+        the capabilities again, while a script whose lines cannot be used is
+        answered with 422 and the reason of the line. ``AuthenticationError`` is
+        raised for a wrong login, and a busy clock (503) is asked again.
 
         Seen on awtrix-linux in a container with a data folder that the program
         could write to: a key with a value was erased, the next read showed

@@ -3724,13 +3724,16 @@ a mask in `repr`. The client ID is left out of the `repr` of an `OAuthStatus`,
 and the clock never returns the client secret or a token: `client_secret_set`
 only says that a secret is saved.
 
-The clock must report the capability flag `oauth`, otherwise
-`UnsupportedFeatureError` is raised before the request is sent, and no platform
-is named. By the upstream description the flag is true only while scripting is
-on. A script without an `@oauth` line is answered with 404 (`NotFoundError`),
-which makes the next call read the capabilities again. A script whose line cannot
-be used is listed with `invalid` set, and the clock answers 422 with `no @oauth
-line` to a change or a start for it.
+The clock must report the capability flag `oauth` and have the platform `tc002`
+or `linux`, otherwise `UnsupportedFeatureError` is raised before the request is
+sent. By the upstream description the flag is true only while scripting is on.
+An ESP32 or ESP32-S3 clock that is paired with a script host reports the modules
+of the script host in its capabilities, `oauth` included, but has none of the
+routes itself, so `UnsupportedFeatureError` is raised there before the request
+is sent. A script without an `@oauth` line is answered with 404
+(`NotFoundError`), which makes the next call read the capabilities again. A
+script whose line cannot be used is listed with `invalid` set, and the clock
+answers 422 with `no @oauth line` to a change or a start for it.
 
 A plain `awtrix-linux` container reported `oauth` as true while scripting was on,
 and no such flag after a restart with scripting off, when every route was
@@ -3813,9 +3816,13 @@ How the keys behave:
   (`NotFoundError`), which makes the next call read the capabilities again.
 - By the upstream description the keys are not part of a backup of the clock.
 
-The clock must report the capability flag `secret`, otherwise
-`UnsupportedFeatureError` is raised before the request is sent, and no platform
-is named. By the upstream description the flag is true only while scripting is on.
+The clock must report the capability flag `secret` and have the platform
+`tc002` or `linux`, otherwise `UnsupportedFeatureError` is raised before the
+request is sent. By the upstream description the flag is true only while
+scripting is on. An ESP32 or ESP32-S3 clock that is paired with a script host
+reports the modules of the script host in its capabilities, `secret` included,
+but has none of the routes itself, so `UnsupportedFeatureError` is raised there
+before the request is sent.
 
 A plain `awtrix-linux` container reported `secret` as true while scripting was
 on, and no such flag after a restart with scripting off, when every route was
