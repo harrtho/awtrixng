@@ -2,8 +2,10 @@
 
 import base64
 import os
+from pathlib import Path
 from typing import Final, Literal, TypeAlias
 
+from awtrixng._reading import read_file
 from awtrixng.models.base import RequestModel
 
 IconMode: TypeAlias = Literal["fixed", "pushOnce", "push"]
@@ -38,8 +40,8 @@ def _image_type(data: bytes) -> Literal["gif", "jpeg"] | None:
 
 
 def _read_file(path: str) -> bytes:
-    with open(path, "rb") as file:
-        return file.read(_MAX_IMAGE_BYTES + 1)
+    # One byte more than the limit is enough to see that an image is too large.
+    return read_file(Path(path), _MAX_IMAGE_BYTES + 1)
 
 
 def icon_data_url(source: bytes | os.PathLike[str]) -> str:

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, TypeAlias
 
+from awtrixng._reading import read_file
 from awtrixng._requests.audio import (
     check_mp3_name,
     delete_melody,
@@ -59,8 +60,7 @@ def _clip_path(source: ClipSource) -> Path | bytes | bytearray | memoryview:
 def _read_clip_file(path: Path) -> bytes:
     # One byte more than the limit is enough to see that a clip is too large, and
     # a file of any size is never read completely.
-    with path.open("rb") as file:
-        return file.read(LARGE_LIMIT + 1)
+    return read_file(path, LARGE_LIMIT + 1)
 
 
 def _read_clip(source: ClipSource) -> bytes | bytearray | memoryview:
@@ -121,7 +121,7 @@ def read_source(
     """
     resolved, checked = _resolve_source(source, name)
     if isinstance(resolved, Path):
-        return resolved.read_bytes(), checked
+        return read_file(resolved), checked
     return resolved, checked
 
 
@@ -131,7 +131,7 @@ async def read_source_async(
     """Do what ``read_source`` does, reading the file in a thread."""
     resolved, checked = _resolve_source(source, name)
     if isinstance(resolved, Path):
-        return await asyncio.to_thread(resolved.read_bytes), checked
+        return await asyncio.to_thread(read_file, resolved), checked
     return resolved, checked
 
 

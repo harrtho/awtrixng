@@ -407,7 +407,7 @@ async def test_the_asynchronous_client_reads_a_file_in_a_thread(
         await client.audio.mp3.upload(_DATA, "ding")
 
     # Only the path is read, and the read is that of the file.
-    assert [function.__name__ for function in called] == ["read_bytes"]
+    assert [function.__name__ for function in called] == ["read_file"]
     assert len(handler.requests) == 2
 
 
