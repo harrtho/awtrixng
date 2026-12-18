@@ -16,9 +16,14 @@ The open decisions were taken, and one finding was withdrawn:
 
 - D-01: option B. The library backup can be exported to the backup ZIP of the
   web UI; the library format is kept.
-- C-05: the limit of 2147483647 ms applies only to `esp32` and `esp32s3`, from
-  the firmware source, without a hardware check. TC002 and `awtrix-linux`
-  accept longer values.
+- C-05: the limit of 2147483647 ms applies to `esp32`, `esp32s3` and
+  `tc002`, from the firmware source, without a hardware check. The first
+  decision limited only `esp32` and `esp32s3`, on the assumption that TC002 and
+  `awtrix-linux` accept longer values. The firmware source shows that the TC002
+  build is 32-bit ARM (armv7l, `cmake/toolchains/tc002-common.cmake:11-12`),
+  where `long` (`src/core/payload/AppSpec.h:95,97`) is 32 bits as well, so the
+  decision now includes `tc002`. `linux` stays open: it normally runs on 64-bit
+  hosts, and a 32-bit `awtrix-linux` host is not protected by the limit.
 - C-07 and C-08: change the code; the spec stays as it is.
 - N-01: withdrawn, as it did not hold on a second check; the reason is under
   [Candidate findings that did not hold up](#candidate-findings-that-did-not-hold-up)
@@ -74,7 +79,7 @@ are listed at the end, so they are not raised again.
 | [C-02](#c-02-restore_backup-records-applied-not-saved-yet-as-rejected) | Bug | High | `restore_backup` records "applied, not saved yet" as "rejected" |
 | [C-03](#c-03-one-oversized-datagram-aborts-discover-on-windows) | Bug | High (Windows) | One oversized datagram aborts `discover()` on Windows |
 | [C-04](#c-04-a-negative-progress-counts-as-content-q9) | Bug | Medium | A negative `progress` counts as content (Q9) |
-| [C-05](#c-05-durations-above-2147483647-ms-wrap-around-on-esp32-clocks) | Bug | Medium | Durations above 2147483647 ms wrap around on ESP32 clocks (from source) |
+| [C-05](#c-05-durations-above-2147483647-ms-wrap-around-on-esp32-and-tc002-clocks) | Bug | Medium | Durations above 2147483647 ms wrap around on ESP32 and TC002 clocks (from source) |
 | [C-06](#c-06-palettespan-above-65535-is-clamped-silently) | Spec deviation | Low | `paletteSpan` above 65535 is clamped silently |
 | [C-07](#c-07-layout-region-periods-do-not-accept-a-timedelta) | Spec deviation | Low | Layout region periods do not accept a `timedelta` |
 | [C-08](#c-08-the-basic-auth-password-is-not-kept-as-secretstr) | Spec deviation | Low | The Basic-auth password is not kept as `SecretStr` |
@@ -268,7 +273,7 @@ so the behavior is fixed by tests.
 
 ---
 
-### C-05: Durations above 2147483647 ms wrap around on ESP32 clocks
+### C-05: Durations above 2147483647 ms wrap around on ESP32 and TC002 clocks
 
 **From source, not tried on a device.**
 
@@ -282,8 +287,10 @@ so the behavior is fixed by tests.
 (`src/core/payload/AppSpec.h:95,97`) and fills them with `static_cast<T>(v)`
 from a `long long` (`src/core/payload/PayloadParser.cpp:354-357`).
 `core/` is part of both ESP32 builds (`platformio.ini:118,180`), and `long` is
-32 bits on the ESP32 and ESP32-S3. The "no upper limit" finding in the
-docstrings was made on `awtrix-linux`, where `long` is 64 bits.
+32 bits on the ESP32 and ESP32-S3. The TC002 build is 32-bit ARM as well
+(`cmake/toolchains/tc002-common.cmake:11-12`), so `long` is 32 bits there too.
+The "no upper limit" finding in the docstrings was made on `awtrix-linux` on a
+64-bit host, where `long` is 64 bits.
 
 **Failure scenario:** `PushedApp(text="x", lifetime_ms=timedelta(days=25))`
 sends `2160000000`. On a TC001 that becomes a negative number, and
@@ -298,10 +305,12 @@ accepts silently.
    test, opt-in) by pushing an app with `lifetime_ms = 2**31` and checking that
    it is still there after the expected lifetime. The limit is implemented from
    the firmware source, without a hardware check.
-2. Limit `duration_ms` and `lifetime_ms` to 2147483647 ms only for `esp32`
-   and `esp32s3`; TC002 and `awtrix-linux` accept longer values. The limit is
-   checked where the platform is known (the request builder, through the
-   capabilities), and a longer value raises `UnsupportedFeatureError`.
+2. Limit `duration_ms` and `lifetime_ms` to 2147483647 ms for `esp32`,
+   `esp32s3` and `tc002`. `awtrix-linux` on a 64-bit host accepts longer
+   values; a 32-bit host is not covered (see [Implementation](#implementation)).
+   The limit is checked where the platform is known (the request builder,
+   through the capabilities), and a longer value raises
+   `UnsupportedFeatureError`.
 3. Correct the docstrings and add tests for the boundary.
 
 ---
@@ -782,7 +791,7 @@ All three decisions were taken, see [Implementation](#implementation).
 | # | Question | Options | Recommendation | Decision |
 | --- | --- | --- | --- | --- |
 | 1 | D-01: Should the library also write (and read) the backup ZIP of the web UI, so `maintenance.restore()` can restore a library backup, also in setup mode? | A: docs only. B: export to the firmware format. C: export and import | B. It removes the setup-mode gap, and the format is documented upstream. C can follow later | B: export, the library format is kept |
-| 2 | C-05: Limit `duration_ms` and `lifetime_ms` to 2147483647 for all platforms? | All platforms / ESP32 only / no limit | All platforms, after a hardware check on the TC001 | `esp32`/`esp32s3` only, from the firmware source, no hardware check |
+| 2 | C-05: Limit `duration_ms` and `lifetime_ms` to 2147483647 for all platforms? | All platforms / ESP32 only / no limit | All platforms, after a hardware check on the TC001 | `esp32`, `esp32s3` and `tc002`, from the firmware source, no hardware check (first `esp32`/`esp32s3` only; the TC002 build is 32-bit ARM) |
 | 3 | C-07 and C-08: Change the code, or record the exceptions in the spec? | Change code / change spec | Change code. Both are small | Change code |
 
 ## Checked and found correct
