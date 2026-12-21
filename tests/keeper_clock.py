@@ -13,6 +13,7 @@ from tests.clients import AsyncDriver, Driver, error_answer, ok_answer
 Keeper = PushedAppKeeper | AsyncPushedAppKeeper
 
 APPS = "/api/v1/apps"
+NOTIFICATIONS = "/api/v1/notifications"
 PUSHED = "/api/v1/apps/pushed/"
 VERSION = "/version"
 REBOOT = "/api/v1/device/reboot"
@@ -50,6 +51,14 @@ class Clock:
             (request.url.path.removeprefix(PUSHED), json.loads(request.content))
             for request in self.requests
             if request.method == "PUT" and request.url.path.startswith(PUSHED)
+        ]
+
+    def notified(self) -> list[Any]:
+        """Return the body of each notification that was sent, in order."""
+        return [
+            json.loads(request.content)
+            for request in self.requests
+            if request.method == "POST" and request.url.path == NOTIFICATIONS
         ]
 
     def pushed_names(self) -> list[str]:
