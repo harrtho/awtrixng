@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 
 from awtrixng import AsyncPushedAppKeeper, PushedAppKeeper
+from tests.answers import TC002_CAPABILITIES
 from tests.clients import AsyncDriver, Driver, error_answer, ok_answer
 
 Keeper = PushedAppKeeper | AsyncPushedAppKeeper
@@ -15,6 +16,7 @@ APPS = "/api/v1/apps"
 PUSHED = "/api/v1/apps/pushed/"
 VERSION = "/version"
 REBOOT = "/api/v1/device/reboot"
+CAPABILITIES = "/api/v1/capabilities"
 
 
 def keeper_of(driver: Driver) -> Keeper:
@@ -70,3 +72,53 @@ def refuse(
 
 def lose_the_connection(request: httpx.Request) -> httpx.Response:
     raise httpx.ConnectError("refused", request=request)
+
+
+class Restarting(Clock):
+    """A clock that is asked to restart, and answers ``/version`` in a script.
+
+    ``versions`` holds what the next requests of ``/version`` get, an answer or an
+    error to raise, and the last one stays. ``log`` holds the method and the path
+    of every request, in order.
+    """
+
+    def __init__(self, *versions: httpx.Response | Exception) -> None:
+        super().__init__()
+        self.versions = list(versions) or [self.back()]
+        self.log: list[tuple[str, str]] = []
+        self.capabilities_reads = 0
+
+    @staticmethod
+    def back() -> httpx.Response:
+        return httpx.Response(
+            200, content=b"1.3.0", headers={"Content-Type": "text/plain"}
+        )
+
+    @staticmethod
+    def gone() -> httpx.ConnectError:
+        return httpx.ConnectError("refused")
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.log.append((request.method, request.url.path))
+        if request.url.path == VERSION:
+            self.requests.append(request)
+            outcome = (
+                self.versions.pop(0) if len(self.versions) > 1 else self.versions[0]
+            )
+            if isinstance(outcome, Exception):
+                raise outcome
+            return httpx.Response(
+                outcome.status_code, content=outcome.content, headers=outcome.headers
+            )
+        if request.url.path == CAPABILITIES:
+            self.requests.append(request)
+            self.capabilities_reads += 1
+            return httpx.Response(200, json=TC002_CAPABILITIES)
+        return super().__call__(request)
+
+    def after(self, method: str, path: str) -> list[tuple[str, str]]:
+        """Return the requests that followed the last one of a method and path."""
+        last = max(
+            index for index, item in enumerate(self.log) if item == (method, path)
+        )
+        return self.log[last + 1 :]
