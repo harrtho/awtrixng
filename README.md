@@ -3334,7 +3334,9 @@ setup mode and the seconds since the start were not seen either.
 **EXPERIMENTAL.** `script_host.status()` reads the status of the script host that
 the clock is paired with, and returns a `ScriptHostStatus`. The route and its
 answer follow the upstream description and may still change. It is not the field
-`script_host` of `SystemConfig`, which holds the address that is set.
+`script_host` of `SystemConfig`, which holds the address that is set. The call
+that acts with the pairing key, `script_host.act()`, is described under Actions
+with the pairing key below.
 
 ```python
 from awtrixng import AwtrixClient
@@ -3408,6 +3410,86 @@ test reads the status. A check by hand with a real script host is in
 [`docs/manual-checks.md`](https://github.com/harrtho/awtrixng/blob/main/docs/manual-checks.md),
 and a short guide is in
 [`docs/scripts.md`](https://github.com/harrtho/awtrixng/blob/main/docs/scripts.md).
+
+#### Actions with the pairing key
+
+**EXPERIMENTAL and low level.** `script_host.act(key, act, /, **fields)` sends
+`POST /api/v1/scripthost/act` with the JSON body `{"act": act, ...fields}`, the
+fields in the order in which they were given, and returns `None`. This is the
+route that a script host uses to act for its scripts. The route follows the
+upstream description and may still change. The library only sends what it is
+given: the clock decides which acts and fields it knows, and nothing is checked
+beyond what would break the request or show the key.
+
+```python
+import os
+
+from awtrixng import AwtrixClient
+
+# The pairing key is a secret. It is read from the environment here, and it is
+# never written into code, a log or a note.
+key = os.environ["SCRIPT_HOST_KEY"]
+
+with AwtrixClient("awtrix.local") as clock:
+    clock.script_host.act(key, "next")
+    clock.script_host.act(key, "hold", hold=True)
+    clock.script_host.act(key, "show", app="Time")
+```
+
+By the upstream description, these are the acts and their fields:
+
+| `act` | Fields | Does |
+| --- | --- | --- |
+| `sound` | `script`, `action` (`play`, `effect`, `stop`, `stopMusic` or `release`), `sound` | plays or stops a sound for that script |
+| `notify` | `script`, `notification` | shows a notification for that script |
+| `next`, `previous` | none | moves the rotation on or back, and a hold stays |
+| `show` | `app` | shows that app |
+| `hold` | `hold` (`True` or `False`) | holds the rotation on the app shown, or lets it go |
+| `restart` | `app` | gives the app its full time again, if it is shown |
+| `press` | `app`, `button` (0 left, 1 select, 2 right) | does what the button does when no app takes it, if the app is shown |
+| `endSession` | `id` | ends the app that was started from the device menu |
+
+`key` is the pairing key, a `str` or a `SecretStr`, and `act` is the name of the
+action. Both can only be given by position, so that every keyword is a field of
+the body. A field cannot be called `act` or `key`. The key can be read with
+`script_host.status(include_secrets=True)`.
+
+The key is a secret. It is the only authentication of the request: it is sent as
+`Authorization: Bearer <key>`, and the login of the client is not sent with it.
+It is read once for the request and kept nowhere: it is not part of the body, an
+attribute, a `repr`, a log record, or the message, cause or context of an error.
+`TypeError` is raised for a `key` that is neither a `str` nor a `SecretStr` and
+for an `act` that is no `str`. `ValueError` is raised for an empty key, a key
+with a character other than visible ASCII (no space, line break or NUL), an empty
+`act`, a field called `act` or `key` and a value that cannot be written as JSON,
+with a message that names the argument and never the value. Nothing is sent then.
+
+The clock must be paired with a script host, and the platform must be an `esp32`,
+an `esp32s3` or `linux`: for a `tc002`, `UnsupportedFeatureError` is raised before
+the request is sent, and a platform that is not known is let through. No
+capability flag is needed. Before the first action, the library reads the
+capabilities of the clock once, with the login of the client and not with the key.
+A client that has only the pairing key and no login therefore gets
+`AuthenticationError` from that read on a clock that is protected by a login,
+before the action is sent. A busy clock (503) is asked again.
+
+| Answer | Error | Seen on `awtrix-linux` |
+| --- | --- | --- |
+| 400 `invalidJson` | `BadRequestError` | a body that is no JSON, an empty body |
+| 401 `unauthorized` | `AuthenticationError` | no key, a wrong key, a shorter key, another case of the scheme, a Basic login, two Authorization headers |
+| 404 `notFound` | `NotFoundError` | a clock that is not paired, a pairing that was not followed by a restart, `show` of an unknown app, `endSession` of an unknown id |
+| 405 `methodNotAllowed` | `ApiError` | a method other than `POST`, with the right key |
+| 422 `validationFailed` | `InvalidValueError` | an `act` that is missing, empty or not known, a missing or wrong field, an `action` that is not known |
+
+`restart` and `press` answer 200 and do nothing when the app is not the one that
+is shown, by the firmware source; `awtrix-linux` answered 200 for an app that does
+not exist. `notify` can also answer 400, 413, 422 and 507 by the firmware source.
+What an action does on the display was not read back. Seen on `awtrix-linux`
+1.3.0 only, after the pairing and a restart of the program, and checked by
+`tests/integration/test_script_host.py`; nothing was seen on a TC001, an ESP32 or
+a TC002. The hardware transport refuses every request that carries a Bearer
+token. A check by hand is step 56 of
+[`docs/manual-checks.md`](https://github.com/harrtho/awtrixng/blob/main/docs/manual-checks.md).
 
 ### Gamepad (experimental)
 

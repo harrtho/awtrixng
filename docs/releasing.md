@@ -322,6 +322,10 @@ all. The full manual test is planned before version 1.0.0.
   `gamepad.remote` and the senders of datagrams), the steps 44 to 48 of
   `docs/manual-checks.md`, with no phone (TC002). The hardware transport carries
   no UDP datagram, and `awtrix-linux` was the only target seen.
+- The actions of the script host (`script_host.act`), step 56 (TC001, paired with
+  a real script host), and step 57 (TC002, optional), which expects
+  `UnsupportedFeatureError` before any request. It was seen on `awtrix-linux`
+  only, and the key is never written down.
 - The pushed app keeper (`PushedAppKeeper.reboot`), step 55 (TC002): a restart
   of the clock with pushed apps and a held notification, and whether they are
   back. It was seen on `awtrix-linux` only.
@@ -345,7 +349,7 @@ all. The full manual test is planned before version 1.0.0.
   (TC001 or TC002). The hardware transport stops both at the first request that it
   refuses.
 
-The steps 8 to 55 of `docs/manual-checks.md` are run by hand by the owner, and no
+The steps 8 to 57 of `docs/manual-checks.md` are run by hand by the owner, and no
 agent and no CI job runs them.
 
 Write the results into the sections of the TC001 and the TC002 in

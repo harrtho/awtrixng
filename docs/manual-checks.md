@@ -5,7 +5,8 @@ the read-only steps of the system configuration, the Wi-Fi scan, the log, the
 status of the script host, the MQTT trust, the voice assistant and the discovery
 by hand, one reboot, the read and the restores of a library backup (on a TC001
 or a TC002), the refusal of the script sign-ins on a TC001 that is paired with a
-script host, the restart through a pushed app keeper on a TC002 and, on a TC002,
+script host, the actions of the script host on a TC001 that is paired with one,
+the restart through a pushed app keeper on a TC002 and, on a TC002,
 the steps of the gamepad, of the speech voice, of the activation, of the script
 sign-in, of the API keys and of the audio clip that change the clock or make a
 noise. It is not run by any test, agent or CI job.
@@ -56,19 +57,23 @@ in [platforms.md](platforms.md).
 The kinds follow from the text of each step. A step can be of more than one
 kind. No step has been run.
 
-- Read only: 1 to 9, 13 to 15, 19, 20, 24, 26, 30, 33, 36, 43, 44, 49, 50 and 54.
-  Step 8 is refused by the library for a `tc002`.
+- Read only: 1 to 9, 13 to 15, 19, 20, 24, 26, 30, 33, 36, 43, 44, 49, 50, 54
+  and 57. Step 8 is refused by the library for a `tc002`, and step 57 is refused
+  before the request.
 - Change the clock or what it holds: 10 and 11 (the pairing), 12 (a restart), 16
   and 18 (the voice pack), 21 (a privacy choice), 25, 27 to 29, 31, 32 and 34
   to 41 (the scripts, the sign-ins and the API keys, where step 37 lets a script
   call a real service), 45 to 48 (the sessions of the virtual gamepad), 51 to
-  53 (the restores of a library backup) and 55 (a restart, and the pushed apps
-  that follow it).
-- Make a noise: 17, 18 and 42. A person is next to the clock for these.
+  53 (the restores of a library backup), 55 (a restart, and the pushed apps
+  that follow it) and 56 (the rotation and the hold of the display, by the
+  actions of the script host).
+- Make a noise: 17, 18 and 42. A person is next to the clock for these. The
+  `sound` and `notify` acts of step 56 are optional, and only a harmless sound
+  is used.
 - Never run: 22 and 23.
-- For a TC002 only: 9 to 11, 13 to 48 and 55. The steps 1 to 7 and 12 are for
-  both clocks, and the steps 8 and 54 for a TC001. The steps 49 to 53 are for a
-  TC001 or a TC002.
+- For a TC002 only: 9 to 11, 13 to 48, 55 and 57. The steps 1 to 7 and 12 are
+  for both clocks, and the steps 8, 54 and 56 for a TC001. The steps 49 to 53
+  are for a TC001 or a TC002. Step 57 is optional.
 
 ## Read-only steps
 
@@ -568,6 +573,42 @@ the end.
     `keeper.delete`. Note whether `wait_for_offline` of 5 seconds, the default,
     was enough for the restart to be noticed, and whether `RequestTimeout` or
     `RepushError` was raised.
+
+## Script host actions
+
+These steps send the actions of the script host, which `script_host.act` takes
+as a low-level call. They are run by hand in a session of Python with an ordinary
+`AwtrixClient`, outside `tests/hardware`, never by an agent, a test or a CI job.
+The hardware transport refuses every request below `/api/v1/scripthost` and every
+request with a Bearer token. Numbering continues after step 55, and nothing is
+renumbered. Step 56 needs a TC001 that is paired with a real script host, as the
+route exists only on a paired clock.
+
+The pairing key is a secret. It is read with
+`script_host.status(include_secrets=True)` into a variable of the session, for
+example `key = status.key`, and it is never written down, printed or pasted
+anywhere. The `repr` of a `SecretStr` shows a
+mask, and the library keeps the key in no log record or error.
+
+56. On a TC001 that is paired with a script host, note the `platform` of the
+    clock from `capabilities.get()` first. Send `script_host.act(key, "hold",
+    hold=True)`, `script_host.act(key, "next")`, `script_host.act(key,
+    "previous")` and `script_host.act(key, "hold", hold=False)`, and look at the
+    display after each call. By the upstream description `next` and `previous`
+    move the rotation, and a hold stays. Then send `script_host.act(key, "show",
+    app=<name>)` with the name of an app that is in the rotation. Note, for each
+    call, whether it returned `None` and whether the display moved as described.
+    Send `script_host.act(key, "next")` with a wrong key, for example the key with
+    a letter changed, and note that `AuthenticationError` was raised. Send
+    `script_host.act(key, "show", app="no-such-app")` and note that `NotFoundError`
+    was raised. Use `sound` and `notify` only with a harmless sound and a short
+    notification, if at all. Note whether the route was reached with the login of
+    the clock switched on, which needs a client without a login for the key alone
+    and shows the `AuthenticationError` of the read of the capabilities.
+57. Optional, on a TC002. Send `script_host.act(key, "next")` with a made-up key,
+    and note that `UnsupportedFeatureError` was raised and that no request was
+    sent after the read of the capabilities. No key of a real script host is
+    needed, as the platform is refused first.
 
 ## Web UI routes
 

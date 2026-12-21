@@ -262,14 +262,28 @@ All notable changes to this package are listed here. The format follows
 
 - `script_host.act(key, act, /, **fields)` on both clients sends `POST
   /api/v1/scripthost/act` with the JSON body `{"act": act, ...fields}` and
-  returns `None`. It is a thin call: the clock decides which acts and fields it
-  knows, and the library only refuses what would break the request or leak the
-  key. The pairing key (`str` or `SecretStr`) is the only authentication of the
-  request, sent as `Authorization: Bearer <key>` instead of the login of the
-  client, and is kept nowhere: not in the body, a `repr`, a log record or an
-  error. The platform must be an `esp32`, an `esp32s3` or `linux`, and the
-  capabilities are read once with the login of the client, so a caller that has
-  only the key gets `AuthenticationError` from a clock with a login.
+  returns `None`. It is a thin, low-level call: the clock decides which acts and
+  fields it knows, and the library only refuses what would break the request or
+  show the key (`TypeError` for a `key` that is neither a `str` nor a
+  `SecretStr` and an `act` that is no `str`, `ValueError` for an empty key, a key
+  that is not visible ASCII, an empty `act`, a field called `act` or `key` and a
+  value that is no JSON).
+- The pairing key is the only authentication of the request: it is sent as
+  `Authorization: Bearer <key>` instead of the login of the client, and is kept
+  nowhere, so it is in no body, `repr`, log record or error. The platform must be
+  an `esp32`, an `esp32s3` or `linux`, and `UnsupportedFeatureError` is raised for
+  a `tc002` before any request. The capabilities are read once with the login of
+  the client, so a caller that has only the key gets `AuthenticationError` from a
+  clock with a login.
+- Seen on `awtrix-linux` after a pairing and a restart: 200 for the acts, 401
+  for a missing, wrong or differently written key, 404 for an unpaired clock
+  and for `show` of an unknown app, 422 for an unknown `act` and wrong fields,
+  and 400 for a body that is no JSON. It also took the Bearer token as a login
+  on the version, the device, the apps, the capabilities and the status of the
+  script host, with the login switched on, which the library never uses. The
+  effect on the display was not read back, and nothing was seen on a TC001, an
+  ESP32 or a TC002. Step 56 of `docs/manual-checks.md` is the check on a
+  TC001, by hand, and step 57 on a TC002.
 - The hardware transport of the tests refuses every request with a Bearer
   token, besides the paths of the script host.
 

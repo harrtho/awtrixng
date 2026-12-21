@@ -3066,6 +3066,51 @@ with every option.
 - `POST`, `PUT`, `PATCH` and `DELETE` were answered with 405 and `allowed: GET`,
   `HEAD` with 405 and an empty body, and `OPTIONS` with 204. A path with a slash at
   the end and one in another case were answered with 404.
+- Actions, `script_host.act`. The same platform rule applies as for the status:
+  `esp32`, `esp32s3` and `linux`, `UnsupportedFeatureError` on `tc002` before any
+  request, a platform that is not known let through, no flag. Before the first
+  action the library reads the capabilities once with the login of the client, so a
+  caller that has only the pairing key gets `AuthenticationError` from that read on a
+  clock with a login. The platforms are the upstream description, and `awtrix-linux`
+  served the route.
+- The route did not exist on a program that was not paired (404 `notFound`,
+  "unknown route", for any method and any header), nor on one that was paired and
+  not restarted. After the restart it answered at once, while `link` was still
+  `"down"`. With the login switched on and no pairing, a request without a login or
+  with a Bearer token was answered with 401 and one with the right login with 404.
+- With the right key, answered 200 and `{"ok":true}`: `next`, `previous`, `hold`
+  with `true` and `false`, `show` of `Time`, `Date` and a pushed app, `restart` and
+  `press` (button 0 to 2) of an app that exists and of one that does not, `sound`
+  with `stop`, `stopMusic` and `release`, and `notify` with a small notification.
+  Unknown top-level fields of `next` were ignored, and `press` took a `button` of
+  1.5. What an action does on the display could not be read back: the program has no
+  route for the app that is shown.
+- Errors: 404 `show` of an unknown app (field `app`) and `endSession` of an unknown
+  id (field `id`). 422 `validationFailed` for an `act` that was missing, empty, a
+  number, `null`, in another case or not known (field `act`), for a missing `app`,
+  `id` or `script` (`expected app`, `expected id`, `expected script`), a `hold` that
+  is no `bool`, a `button` outside 0 to 2 or not a number, an `action` that is not
+  known (field `action`) and an unknown field inside the `sound` object (field
+  `melody`). 400 `invalidJson` for a body that is no JSON, an empty body, text
+  behind the object and a `notify` without a `notification`. A JSON array, string
+  or `null` was answered with 422 `invalid act`, and a repeated `act` with 422.
+- The key: 401 `unauthorized` for no header, a wrong key, a shorter key, the key in
+  capital letters, the scheme in another case, two spaces, no scheme, a Basic login,
+  a Basic and a Bearer header together, and for two `Authorization` headers, also two
+  that held the right key. httpx refuses to send an empty or a trailing-space token
+  itself, so those were not seen on the wire. With the right key, a foreign `Origin`
+  or a `Sec-Fetch-Site` of `cross-site` was not refused, and neither a missing
+  `Content-Type` nor `text/plain`. `GET`, `PUT`, `PATCH`, `DELETE` and `HEAD` were
+  answered with 405 and `allowed: POST` (`HEAD` without a body) with the right key
+  and with 401 without it, and a slash at the end with 404.
+- With the login switched on and the program paired, the key alone was answered
+  with 200 and a login alone or no header with 401. The library therefore sends
+  the key and nothing else with an action.
+- `awtrix-linux` also took the Bearer token as a login on other routes. With the
+  login switched on, the version, the device, the apps, the capabilities and the
+  status of the script host were answered with 200 with the key. The library
+  sends a Bearer token only with `script_host.act`, never with another call. The
+  hardware transport refuses every request with one.
 - Not seen: the values `"resolving"` and `"up"` of `link`, a script host that was
   found and so an `offers` that is not empty (at most 4 entries, each heard in the
   last 90 seconds, by the upstream description). They are as the upstream
@@ -4298,10 +4343,10 @@ Still to check by hand on this clock, which no test has done yet:
   tests of the audio, the files and the icons"; the stations are refused locally
   on this platform with `UnsupportedFeatureError`, which was seen with mock data
   only;
-- the status of the script host (`script_host.status`), which the library lets
-  through for this platform, and the flags of the gamepad, the MQTT trust, the
-  voice assistant, the activation, the sign-in and the API keys, which nothing
-  has read from this clock;
+- the status and the actions of the script host (`script_host.status` and
+  `script_host.act`), which the library lets through for this platform, and the
+  flags of the gamepad, the MQTT trust, the voice assistant, the activation, the
+  sign-in and the API keys, which nothing has read from this clock;
 - the audio clip (take care, it makes a noise), if the clock reports the flag
   `audio.clip`;
 - the sound, as far as the capabilities say that the clock has audio (take care,
