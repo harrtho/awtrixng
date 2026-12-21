@@ -147,3 +147,39 @@ async def test_the_error_of_a_refused_argument_holds_no_text(
 
     assert _MARK not in str(caught.value)
     assert _MARK not in caplog.text
+
+
+async def _act(clock: Driver, key: str) -> object:
+    return await resolve(clock.client.script_host.act(key, "next"))
+
+
+async def test_the_log_of_an_act_holds_no_pairing_key(
+    connect: Connect, caplog: pytest.LogCaptureFixture
+) -> None:
+    clock = connect(_clock(httpx.Response(200, json={"ok": True})))
+    _levels(caplog)
+
+    await _act(clock, _KEY)
+
+    ours = [r for r in caplog.records if r.name.startswith("awtrixng")]
+    assert ours
+    assert _MARK not in caplog.text
+    assert not any(_MARK in record.getMessage() for record in caplog.records)
+    assert not any(_MARK in str(record.args) for record in caplog.records)
+    assert not any("Bearer" in record.getMessage() for record in caplog.records)
+
+
+@pytest.mark.parametrize("status", [400, 401, 404, 405, 422, 503])
+async def test_the_log_of_a_failed_act_holds_no_pairing_key(
+    connect: Connect, caplog: pytest.LogCaptureFixture, status: int
+) -> None:
+    body = {"error": {"code": "unauthorized", "message": "refused"}}
+    clock = connect(_clock(httpx.Response(status, json=body)), max_retries=0)
+    _levels(caplog)
+
+    with pytest.raises(AwtrixError):
+        await _act(clock, _KEY)
+
+    assert caplog.records
+    assert _MARK not in caplog.text
+    assert "Bearer" not in caplog.text
