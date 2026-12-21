@@ -212,6 +212,16 @@ All notable changes to this package are listed here. The format follows
   and the apps, the held notifications and the lifetimes of apps were gone
   afterwards; nothing was seen on a TC001 or a TC002. New names:
   `PushedAppKeeper`, `AsyncPushedAppKeeper`, `RepushResult` and `RepushError`.
+- An app with a `lifetime_ms` is pushed again with what is left of it, counted
+  from its push with the monotonic clock of the client, and at least 1
+  millisecond. An app whose lifetime is over is dropped from the memory and
+  counted in `RepushResult.expired`, unless its `lifetime_expiry` is `"mark"`:
+  the clock keeps such an app, marked, so it is pushed again with 1 millisecond
+  and stays in the memory. In a list of `push_many` an app whose lifetime is
+  over is pushed with 1 millisecond, as the clock names the apps by their index
+  and the others must keep their names; the list is dropped when none of its
+  apps has time left or is marked.
+  `names()` lists an entry until a push again drops it.
 
 ### Changed
 

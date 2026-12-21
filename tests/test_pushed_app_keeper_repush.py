@@ -157,7 +157,7 @@ async def test_no_name_or_content_is_in_a_text_of_the_result_or_the_error(
 def test_the_result_shows_counts_only() -> None:
     result = RepushResult(pushed=2, failed=1, aborted=True, failed_names=("x",))
 
-    assert repr(result) == "RepushResult(pushed=2, failed=1, aborted=True)"
+    assert repr(result) == "RepushResult(pushed=2, failed=1, expired=0, aborted=True)"
 
 
 def test_the_text_of_the_error_holds_numbers_only() -> None:

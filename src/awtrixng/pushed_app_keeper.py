@@ -24,6 +24,7 @@ or dumping a result or an error includes them.
 """
 
 import asyncio
+import math
 import threading
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -40,6 +41,7 @@ from awtrixng.exceptions import (
     RequestTimeout,
 )
 from awtrixng.models.pushed_app import PushedApp
+from awtrixng.models.types import _parse_duration
 
 # What ends a push again at once: the clock cannot be reached, or the login does
 # not work, so every further push would fail alike.
@@ -59,7 +61,9 @@ class RepushResult:
 
     ``pushed`` counts the entries that the clock took: an app, or the list of one
     ``push_many``, counts once. ``failed`` counts the entries that the clock
-    refused, and ``failed_names`` holds their names. ``aborted`` is true if the
+    refused, and ``failed_names`` holds their names. ``expired`` counts the
+    entries that were dropped from the memory because their lifetime was over,
+    see ``PushedAppKeeper.repush``. ``aborted`` is true if the
     push again was stopped before its end because the connection was lost, a
     request timed out or the login was refused; the entries after the one that
     stopped it were not tried. ``repr`` shows the counts only, as the names are
@@ -68,6 +72,7 @@ class RepushResult:
 
     pushed: int = 0
     failed: int = 0
+    expired: int = 0
     aborted: bool = False
     failed_names: tuple[str, ...] = field(default=(), repr=False)
 
@@ -103,6 +108,53 @@ class _Entry:
     kind: _Kind
     name: str
     apps: tuple[PushedApp, ...]
+    # The time of the push, from the monotonic clock of the client.
+    pushed_at: float
+
+    def due(self, now: float) -> "_Entry | None":
+        """Return what is to be pushed again at ``now``, or None if all is over.
+
+        An app that has a lifetime comes back with what is left of it, at least
+        1 millisecond. In a list, an app whose lifetime is over still takes its
+        place, with 1 millisecond, as the clock names the apps of a list by their
+        index: dropping it would give the others other names. The entry is
+        dropped if none of its apps has time left or is marked.
+        """
+        elapsed = (now - self.pushed_at) * 1000
+        left = [_remaining(app, elapsed) for app in self.apps]
+        if all(app is None for app in left):
+            return None
+        apps = tuple(
+            _briefly(original) if app is None else app
+            for app, original in zip(left, self.apps, strict=True)
+        )
+        return _Entry(self.kind, self.name, apps, self.pushed_at)
+
+
+def _remaining(app: PushedApp, elapsed: float) -> PushedApp | None:
+    """Return the app with the lifetime that is left, or None if it is gone.
+
+    An app without a lifetime is returned as it is. A lifetime of 0 means no
+    limit. An app whose time is over comes back with 1 millisecond if its
+    ``lifetime_expiry`` is ``"mark"``, which keeps it, and is gone otherwise.
+    """
+    if app.lifetime_ms is None:
+        return app
+    # The model holds milliseconds, also for what was given as a timedelta.
+    lifetime = _parse_duration(app.lifetime_ms)
+    if not lifetime:
+        return app
+    left = lifetime - elapsed
+    if left <= 0:
+        # An app that the clock marks when its lifetime ends stays there, so it
+        # is pushed again, for the shortest time.
+        return _briefly(app) if app.lifetime_expiry == "mark" else None
+    return app.model_copy(update={"lifetime_ms": max(1, math.ceil(left))})
+
+
+def _briefly(app: PushedApp) -> PushedApp:
+    """Return the app for the shortest lifetime, 1 millisecond."""
+    return app.model_copy(update={"lifetime_ms": 1})
 
 
 class _Memory:
@@ -133,15 +185,29 @@ class _Memory:
     def names(self) -> tuple[str, ...]:
         return tuple(dict.fromkeys(entry.name for entry in self._entries.values()))
 
-    def entries(self) -> list[_Entry]:
-        return list(self._entries.values())
+    def due(self, now: float) -> tuple[list[_Entry], int]:
+        """Return the entries to push again at ``now`` and how many expired.
+
+        An entry whose lifetime is over is dropped from the memory.
+        """
+        due: list[_Entry] = []
+        expired = 0
+        for key, entry in list(self._entries.items()):
+            current = entry.due(now)
+            if current is None:
+                del self._entries[key]
+                expired += 1
+            else:
+                due.append(current)
+        return due, expired
 
 
 class _Tally:
     """The count of a push again, which makes its result and its error."""
 
-    def __init__(self) -> None:
+    def __init__(self, expired: int = 0) -> None:
         self._pushed = 0
+        self._expired = expired
         self._failed: list[str] = []
 
     def pushed(self) -> None:
@@ -154,6 +220,7 @@ class _Tally:
         return RepushResult(
             pushed=self._pushed,
             failed=len(self._failed),
+            expired=self._expired,
             aborted=aborted,
             failed_names=tuple(self._failed),
         )
@@ -238,15 +305,17 @@ class PushedAppKeeper:
         """Push an app, like ``apps.push``, and remember it once the clock took it."""
         copy = _copy(app)
         with self._operations:
+            started = self._client._monotonic()
             self._client.apps.push(name, app)
-            self._remember(_Entry("app", name, (copy,)))
+            self._remember(_Entry("app", name, (copy,), started))
 
     def push_many(self, name: str, apps: Sequence[PushedApp]) -> None:
         """Push a list of apps, like ``apps.push_many``, and remember it as one entry."""
         copies = _copies(apps)
         with self._operations:
+            started = self._client._monotonic()
             self._client.apps.push_many(name, apps)
-            self._remember(_Entry("group", name, copies))
+            self._remember(_Entry("group", name, copies, started))
 
     def delete(self, name: str) -> None:
         """Delete the app of a name, like ``apps.delete``, and forget what was pushed.
@@ -282,8 +351,15 @@ class PushedAppKeeper:
         """Push the remembered entries to the clock again, in the order of the memory.
 
         One call to the clock is made for each entry, with a copy of what was
-        pushed. A refusal of the clock for an entry (any ``ApiError`` but a
-        refused login) is counted, and the next entry is tried. A connection
+        pushed. An app with a ``lifetime_ms`` comes back with what is left of it,
+        counted from the push, and at least 1 millisecond; an app whose lifetime is
+        over is dropped from the memory and counted in ``expired``, unless its
+        ``lifetime_expiry`` is ``"mark"``: the clock keeps such an app, marked,
+        so it is pushed again with 1 millisecond and stays in the memory. In a
+        list, an app whose lifetime is over is pushed with 1 millisecond, so that
+        the others keep their names, and the list is dropped when none of its
+        apps has time left or is marked. A refusal of the clock for an entry (any
+        ``ApiError`` but a refused login) is counted, and the next entry is tried. A connection
         that is lost, a request that times out and a login that is refused (401
         or 403) stop the push again, as every further push would fail alike.
         ``RepushError`` is raised if any entry failed or the push again was
@@ -340,9 +416,10 @@ class PushedAppKeeper:
             self._memory.remember(entry)
 
     def _replay(self) -> RepushResult:
+        now = self._client._monotonic()
         with self._memory_lock:
-            entries = self._memory.entries()
-        tally = _Tally()
+            entries, expired = self._memory.due(now)
+        tally = _Tally(expired)
         for entry in entries:
             try:
                 self._send(entry)
@@ -386,15 +463,17 @@ class AsyncPushedAppKeeper:
         """Push an app, like ``apps.push``, and remember it once the clock took it."""
         copy = _copy(app)
         async with self._operations:
+            started = self._client._monotonic()
             await self._client.apps.push(name, app)
-            self._memory.remember(_Entry("app", name, (copy,)))
+            self._memory.remember(_Entry("app", name, (copy,), started))
 
     async def push_many(self, name: str, apps: Sequence[PushedApp]) -> None:
         """Push a list of apps, like ``apps.push_many``, and remember it as one entry."""
         copies = _copies(apps)
         async with self._operations:
+            started = self._client._monotonic()
             await self._client.apps.push_many(name, apps)
-            self._memory.remember(_Entry("group", name, copies))
+            self._memory.remember(_Entry("group", name, copies, started))
 
     async def delete(self, name: str) -> None:
         """Delete the app of a name, like ``apps.delete``, and forget what was pushed.
@@ -455,8 +534,9 @@ class AsyncPushedAppKeeper:
             return await self._replay()
 
     async def _replay(self) -> RepushResult:
-        tally = _Tally()
-        for entry in self._memory.entries():
+        entries, expired = self._memory.due(self._client._monotonic())
+        tally = _Tally(expired)
+        for entry in entries:
             try:
                 await self._send(entry)
             except _ABORTING as error:

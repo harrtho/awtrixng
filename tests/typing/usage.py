@@ -1058,6 +1058,7 @@ def keep_pushed_apps(clock: AwtrixClient) -> RepushResult:
         assert_type(error.result, RepushResult)
         assert_type(error.result.pushed, int)
         assert_type(error.result.failed, int)
+        assert_type(error.result.expired, int)
         assert_type(error.result.aborted, bool)
         assert_type(error.result.failed_names, tuple[str, ...])
         return error.result
