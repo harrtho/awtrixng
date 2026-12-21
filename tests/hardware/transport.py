@@ -4,8 +4,8 @@ It wraps the transport of httpx and is passed to the clients, so it sits below
 the library and no test can go around it. A request that it refuses raises
 ``RefusedRequestError`` before one byte is sent.
 
-The rules are numbered. Rule 21 is applied first of all, before the path is
-read, and the others follow in the order of their numbers:
+The rules are numbered. Rules 21 and 27 are applied first of all, in that order
+and before the path is read, and the others follow in the order of their numbers:
 
 1. The path is normalized: percent-encoding is decoded, case is ignored, the
    query is dropped, and repeated slashes, trailing slashes and dot segments
@@ -160,8 +160,10 @@ read, and the others follow in the order of their numbers:
    option, before the table of routes and the list of forbidden words are looked
    at. Reading the status (F70) is refused, as it names the address of the host
    that the clock is paired with and, if asked for the secrets, the pairing key,
-   and the actions below the path (F71) change the pairing. The message of such
-   a refusal never holds the path or a query.
+   and the actions below the path (F71) act for the scripts of the host: they
+   play sounds, show notifications and move the rotation, and they are only
+   taken with the pairing key. The message of such a refusal never holds the path
+   or a query.
 19. The gamepads. Any request, with any method, whose normalized path starts with
    ``/api/v1/gamepad``, whatever follows, such as a slash, a dot, a space, a
    semicolon or more letters, is refused by a rule of its own, with every option,
@@ -229,6 +231,14 @@ read, and the others follow in the order of their numbers:
    name scripts and keys, and saving (F96) and deleting (F97) change what a script
    sends to a host as its login, which a test cannot restore. The message of such a
    refusal never holds the path, a query, a body or the name of a key.
+27. The pairing key. Any request that has an ``Authorization`` header whose scheme is
+   ``Bearer``, in any case of the name of the header and of the scheme, also one that
+   follows another scheme in the same value after a comma, is refused by a rule of its
+   own, with every option, written to be applied right after rule 21 and before the
+   path is read. The pairing key of a script host, sent that way, lets a caller act
+   for the scripts of the host (F71), and some clocks take it for the login on other
+   routes as well. No test sends it. The message of such a refusal never holds a
+   header, the value of one, the path, a query or a body.
 """
 
 import json
@@ -919,6 +929,16 @@ def _is_web_ui_header(name: str) -> bool:
     return lower == "origin" or lower.startswith("x-awtrix-")
 
 
+def _is_bearer(request: httpx.Request) -> bool:
+    """Tell whether any Authorization header of the request uses the Bearer scheme."""
+    # A header may hold several schemes, separated by commas.
+    for value in request.headers.get_list("authorization", split_commas=True):
+        parts = value.split(maxsplit=1)
+        if parts and parts[0].casefold() == "bearer":
+            return True
+    return False
+
+
 def check_request(request: httpx.Request, *, writes: bool) -> None:
     """Raise ``RefusedRequestError`` unless the request may be sent."""
     method = request.method.upper()
@@ -927,6 +947,12 @@ def check_request(request: httpx.Request, *, writes: bool) -> None:
     if any(_is_web_ui_header(name) for name in request.headers):
         raise RefusedRequestError(
             f"{method}: refused, the routes of the web UI are never used"
+        )
+    # Right after the web UI, for the same reason. The message names neither the
+    # header nor the key.
+    if _is_bearer(request):
+        raise RefusedRequestError(
+            f"{method}: refused, the pairing key of a script host is never sent"
         )
     try:
         path = normalize_path(request.url.raw_path)

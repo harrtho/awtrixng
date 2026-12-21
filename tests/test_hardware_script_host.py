@@ -266,3 +266,171 @@ async def test_no_script_host_call_reaches_the_transport_below_with_the_async_cl
     assert "/" not in str(error.value)
     assert "secrets" not in str(error.value)
     assert "?" not in str(error.value)
+
+
+_KEY_MARK = "KEY-MARKER-3371-pv"
+_BEARER_REASON = "the pairing key of a script host is never sent"
+_BEARER_HEADERS = [
+    {"Authorization": f"Bearer {_KEY_MARK}"},
+    {"authorization": f"Bearer {_KEY_MARK}"},
+    {"AUTHORIZATION": f"Bearer {_KEY_MARK}"},
+    {"Authorization": f"bearer {_KEY_MARK}"},
+    {"Authorization": f"BEARER {_KEY_MARK}"},
+    {"Authorization": f"BeArEr {_KEY_MARK}"},
+    {"Authorization": f"Bearer\t{_KEY_MARK}"},
+    {"Authorization": f"Bearer  {_KEY_MARK}"},
+    {"Authorization": "Bearer"},
+    {"Authorization": "Bearer "},
+]
+_BEARER_PATHS = [
+    "/api/v1/scripthost/act",
+    "/api/v1/device",
+    "/api/v1/apps",
+    "/api/v1/capabilities",
+    "/api/v1/notifications",
+    "/api/v1/voice",
+    "/api/v1/secrets/x",
+    "/version",
+    "/ICONS/a.gif",
+    "/elsewhere",
+    "/api/v1/%zz",
+]
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("method", _METHODS)
+@pytest.mark.parametrize("headers", _BEARER_HEADERS)
+@pytest.mark.parametrize("path", _BEARER_PATHS)
+def test_every_request_with_a_bearer_header_is_refused(
+    path: str, headers: dict[str, str], method: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=_BEARER_REASON):
+        _check(method, path, writes=writes, content=b"{}", headers=headers)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize("path", _BEARER_PATHS)
+def test_a_refusal_for_the_pairing_key_shows_no_header_path_query_or_body(
+    path: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError) as error:
+        _check(
+            "POST",
+            f"{path}?{_MARK}=1",
+            writes=writes,
+            content=_MARK.encode(),
+            headers={"Authorization": f"Bearer {_KEY_MARK}"},
+        )
+
+    message = str(error.value)
+    assert _KEY_MARK not in message
+    assert _MARK not in message
+    assert "authorization" not in message.casefold()
+    assert "bearer" not in message.casefold()
+    assert "/" not in message
+    assert "?" not in message
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize(
+    "value",
+    [
+        f"Basic dTpw, Bearer {_KEY_MARK}",
+        f"Basic dTpw,Bearer {_KEY_MARK}",
+        f"Digest realm=x , bearer {_KEY_MARK}",
+        f"Basic dTpw, Digest a=b, BEARER {_KEY_MARK}",
+    ],
+)
+def test_a_bearer_scheme_after_a_comma_in_one_value_is_refused(
+    value: str, writes: bool
+) -> None:
+    with pytest.raises(RefusedRequestError, match=_BEARER_REASON):
+        _check("GET", "/api/v1/device", writes=writes, headers={"Authorization": value})
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_a_bearer_header_among_several_is_refused(writes: bool) -> None:
+    request = httpx.Request(
+        "GET",
+        f"{_HOST}/api/v1/device",
+        headers=[
+            ("Authorization", "Basic dTpw"),
+            ("Authorization", f"Bearer {_KEY_MARK}"),
+        ],
+    )
+
+    with pytest.raises(RefusedRequestError, match=_BEARER_REASON):
+        check_request(request, writes=writes)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Authorization": "Basic dTpw"},
+        {"Authorization": "Digest realm=x"},
+        {"Authorization": f"Bearerx {_KEY_MARK}"},
+        {"Authorization": f"xBearer {_KEY_MARK}"},
+        {"Authorization": f"Token Bearer {_KEY_MARK}"},
+        {"X-Authorization": f"Bearer {_KEY_MARK}"},
+        {"Proxy-Authorization": f"Bearer {_KEY_MARK}"},
+        {"X-Other": "Bearer"},
+    ],
+)
+def test_other_authorization_headers_are_not_caught_by_the_rule(
+    headers: dict[str, str], writes: bool
+) -> None:
+    _check("GET", "/api/v1/device", writes=writes, headers=headers)
+
+
+def test_the_rule_for_the_pairing_key_is_checked_before_the_path_is_read() -> None:
+    # A path that cannot be read safely would be refused for another reason.
+    with pytest.raises(RefusedRequestError, match=_BEARER_REASON):
+        _check(
+            "GET",
+            "/api/v1/%zz",
+            writes=True,
+            headers={"Authorization": "Bearer x"},
+        )
+
+
+def test_the_rule_for_the_web_ui_is_checked_first_of_the_two() -> None:
+    with pytest.raises(RefusedRequestError, match="the routes of the web UI"):
+        _check(
+            "GET",
+            "/api/v1/device",
+            writes=True,
+            headers={"Authorization": "Bearer x", "Origin": _HOST},
+        )
+
+
+@pytest.mark.parametrize("kind", ["sync", "async"])
+async def test_a_bearer_header_does_not_reach_the_transport_below(kind: str) -> None:
+    sent: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(200, json={"ok": True})
+
+    request = httpx.Request(
+        "POST",
+        f"{_HOST}/api/v1/scripthost/act",
+        headers={"Authorization": f"Bearer {_KEY_MARK}"},
+        content=b'{"act":"next"}',
+    )
+    if kind == "sync":
+        with (
+            httpx.Client(
+                transport=SafeTransport(httpx.MockTransport(handler), writes=True)
+            ) as client,
+            pytest.raises(RefusedRequestError, match=_BEARER_REASON),
+        ):
+            client.send(request)
+    else:
+        async with httpx.AsyncClient(
+            transport=SafeAsyncTransport(httpx.MockTransport(handler), writes=True)
+        ) as async_client:
+            with pytest.raises(RefusedRequestError, match=_BEARER_REASON):
+                await async_client.send(request)
+
+    assert sent == []
