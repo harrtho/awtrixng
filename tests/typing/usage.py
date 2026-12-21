@@ -21,6 +21,7 @@ from awtrixng import (
     AsyncAwtrixClient,
     AsyncGamepadSender,
     AsyncGamepadSession,
+    AsyncPushedAppKeeper,
     AudioGroupState,
     AudioState,
     AwtrixClient,
@@ -88,8 +89,11 @@ from awtrixng import (
     Payload,
     PlacedIcon,
     PushedApp,
+    PushedAppKeeper,
     RadioState,
     RadioStation,
+    RepushError,
+    RepushResult,
     RequestModel,
     ResponseModel,
     RestoreApplied,
@@ -1032,6 +1036,52 @@ async def push_weather_to_async_clock(clock: AsyncAwtrixClient) -> None:
     await clock.apps.push("weather", weather_app())
     await clock.apps.push("clouds", PushedApp(text="Cloudy", lifetime_ms=60_000))
     await clock.apps.delete("weather")
+
+
+def keep_pushed_apps(clock: AwtrixClient) -> RepushResult:
+    keeper = PushedAppKeeper(clock)
+    assert_type(keeper.push("weather", weather_app()), None)
+    assert_type(
+        keeper.push_many("stocks", [PushedApp(text="A"), PushedApp(text="B")]), None
+    )
+    assert_type(keeper.delete("weather"), None)
+    assert_type(keeper.names(), tuple[str, ...])
+    assert_type(keeper.forget("stocks"), None)
+    assert_type(keeper.clear(), None)
+    try:
+        return keeper.repush()
+    except RepushError as error:
+        assert_type(error.result, RepushResult)
+        assert_type(error.result.pushed, int)
+        assert_type(error.result.failed, int)
+        assert_type(error.result.aborted, bool)
+        assert_type(error.result.failed_names, tuple[str, ...])
+        return error.result
+
+
+async def keep_pushed_apps_of_the_async_clock(
+    clock: AsyncAwtrixClient,
+) -> RepushResult:
+    keeper = AsyncPushedAppKeeper(clock)
+    assert_type(await keeper.push("weather", weather_app()), None)
+    assert_type(await keeper.push_many("stocks", [PushedApp(text="A")]), None)
+    assert_type(await keeper.delete("weather"), None)
+    assert_type(keeper.names(), tuple[str, ...])
+    assert_type(keeper.forget("stocks"), None)
+    assert_type(keeper.clear(), None)
+    return await keeper.repush()
+
+
+def keep_pushed_apps_with_the_wrong_types(
+    clock: AwtrixClient, async_clock: AsyncAwtrixClient
+) -> None:
+    PushedAppKeeper(async_clock)  # type: ignore[arg-type]
+    AsyncPushedAppKeeper(clock)  # type: ignore[arg-type]
+    keeper = PushedAppKeeper(clock)
+    keeper.push("weather", "21 C")  # type: ignore[arg-type]
+    keeper.push_many("stocks", PushedApp(text="A"))  # type: ignore[arg-type]
+    keeper.delete(5)  # type: ignore[arg-type]
+    keeper.repush(True)  # type: ignore[call-arg]
 
 
 def switch_apps(clock: AwtrixClient) -> None:

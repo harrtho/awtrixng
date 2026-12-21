@@ -86,7 +86,8 @@ confirmation is asked for.
 
 Not implemented, deferred on purpose: the actions of the script host
 (`POST /api/v1/scripthost/act`), a command-line tool, the reading of the ZIP file
-of the web UI, and the push again of the apps that were pushed. A backup of the
+of the web UI, and a push again of the apps that is done by the client itself:
+`PushedAppKeeper` pushes them again when it is asked to. A backup of the
 library's own kind, and its export to the ZIP file of the web UI, are described in
 the section Library backup (experimental).
 

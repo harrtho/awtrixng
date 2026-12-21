@@ -204,6 +204,12 @@ from awtrixng.models.text import (
 )
 from awtrixng.models.types import DurationValue
 from awtrixng.models.voice import VoiceConfig, VoiceState, VoiceUpdate
+from awtrixng.pushed_app_keeper import (
+    AsyncPushedAppKeeper,
+    PushedAppKeeper,
+    RepushError,
+    RepushResult,
+)
 from awtrixng.virtual_gamepad import (
     AsyncGamepadSender,
     AsyncGamepadSession,
@@ -242,6 +248,7 @@ __all__ = [
     "AsyncMqttTlsResource",
     "AsyncNotificationsResource",
     "AsyncOAuthResource",
+    "AsyncPushedAppKeeper",
     "AsyncScriptHostResource",
     "AsyncScriptSoundsResource",
     "AsyncScriptsResource",
@@ -369,8 +376,11 @@ __all__ = [
     "PlacedIcon",
     "PlatformInfo",
     "PushedApp",
+    "PushedAppKeeper",
     "RadioState",
     "RadioStation",
+    "RepushError",
+    "RepushResult",
     "RequestModel",
     "RequestTimeout",
     "ReservedPins",

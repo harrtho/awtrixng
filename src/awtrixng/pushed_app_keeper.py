@@ -1,0 +1,418 @@
+"""A helper that remembers pushed apps and pushes them again when asked.
+
+A clock keeps its pushed apps in memory only, so a restart removes them. A
+``PushedAppKeeper`` or an ``AsyncPushedAppKeeper`` wraps a client and remembers
+what was pushed through it. ``repush`` pushes the remembered apps again, in the
+order in which they were first pushed. Nothing else changes: the client itself
+remembers nothing, and an app that is pushed by ``client.apps.push`` is unknown
+to the keeper.
+
+The keeper starts no thread, task or timer, and watches nothing. It does not
+notice a restart. Only the calls of the keeper itself act on the clock.
+
+The memory lives in the process only. It is never written to a file, and the
+library backup does not hold it. The apps are copied when they are pushed, so a
+later change of an app object does not reach the memory.
+
+The messages and the ``repr`` of the keepers, of ``RepushResult`` and of
+``RepushError`` hold no name and no content of an app, and the keepers write no
+log line. Two things carry the path of a request, which holds the name of an
+app: the error that stopped a push again, which is chained as the ``__cause__``
+of ``RepushError``, and the debug log of the client. ``RepushResult`` holds the
+names of the entries that failed, in a field that ``repr`` leaves out; pickling
+or dumping a result or an error includes them.
+"""
+
+import asyncio
+import threading
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Final, Literal
+
+from awtrixng.aio import AsyncAwtrixClient
+from awtrixng.client import AwtrixClient
+from awtrixng.exceptions import (
+    AuthenticationError,
+    AwtrixError,
+    ConnectionFailed,
+    ForbiddenError,
+    RequestTimeout,
+)
+from awtrixng.models.pushed_app import PushedApp
+
+# What ends a push again at once: the clock cannot be reached, or the login does
+# not work, so every further push would fail alike.
+_ABORTING: Final = (
+    ConnectionFailed,
+    RequestTimeout,
+    AuthenticationError,
+    ForbiddenError,
+)
+
+_Kind = Literal["app", "group"]
+
+
+@dataclass(frozen=True)
+class RepushResult:
+    """What a push again of the remembered apps did.
+
+    ``pushed`` counts the entries that the clock took: an app, or the list of one
+    ``push_many``, counts once. ``failed`` counts the entries that the clock
+    refused, and ``failed_names`` holds their names. ``aborted`` is true if the
+    push again was stopped before its end because the connection was lost, a
+    request timed out or the login was refused; the entries after the one that
+    stopped it were not tried. ``repr`` shows the counts only, as the names are
+    part of the memory of the keeper and can name the content of an app.
+    """
+
+    pushed: int = 0
+    failed: int = 0
+    aborted: bool = False
+    failed_names: tuple[str, ...] = field(default=(), repr=False)
+
+
+class RepushError(AwtrixError):
+    """Remembered apps could not all be pushed again.
+
+    ``result`` is the ``RepushResult`` of what was done up to the end or to the
+    stop. What was pushed stays on the clock, and the memory of the keeper is
+    not changed by a failure, so ``repush`` can be called again. With
+    ``result.aborted``, ``__cause__`` is the error that stopped the push again,
+    and its text can carry the path of the request, which holds the name of an
+    app. The text of this error holds numbers only. ``result`` does carry the
+    names of the failed entries, so pickling the error, or dumping its
+    ``result``, includes them.
+    """
+
+    def __init__(self, result: RepushResult) -> None:
+        super().__init__(result)
+        self.result = result
+
+    def __str__(self) -> str:
+        text = f"{self.result.failed} remembered entries were not pushed again"
+        if self.result.aborted:
+            text = "the push again of the remembered apps was stopped, and " + text
+        return text
+
+
+@dataclass
+class _Entry:
+    """What one push left in the memory: an app, or the apps of a list."""
+
+    kind: _Kind
+    name: str
+    apps: tuple[PushedApp, ...]
+
+
+class _Memory:
+    """The pushed apps that a keeper remembers, in the order of their first push.
+
+    It does no locking and no I/O.
+    """
+
+    def __init__(self) -> None:
+        self._entries: dict[tuple[_Kind, str], _Entry] = {}
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def remember(self, entry: _Entry) -> None:
+        # The client refuses an empty list, so no entry is empty.
+        assert entry.apps
+        # An entry that is replaced keeps its place in the dict.
+        self._entries[(entry.kind, entry.name)] = entry
+
+    def forget(self, name: str) -> None:
+        for kind in ("app", "group"):
+            self._entries.pop((kind, name), None)
+
+    def clear(self) -> None:
+        self._entries.clear()
+
+    def names(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(entry.name for entry in self._entries.values()))
+
+    def entries(self) -> list[_Entry]:
+        return list(self._entries.values())
+
+
+class _Tally:
+    """The count of a push again, which makes its result and its error."""
+
+    def __init__(self) -> None:
+        self._pushed = 0
+        self._failed: list[str] = []
+
+    def pushed(self) -> None:
+        self._pushed += 1
+
+    def failed(self, name: str) -> None:
+        self._failed.append(name)
+
+    def result(self, *, aborted: bool = False) -> RepushResult:
+        return RepushResult(
+            pushed=self._pushed,
+            failed=len(self._failed),
+            aborted=aborted,
+            failed_names=tuple(self._failed),
+        )
+
+    def error(self) -> RepushError:
+        return RepushError(self.result())
+
+    def stopped(self) -> RepushError:
+        return RepushError(self.result(aborted=True))
+
+    @property
+    def has_failed(self) -> bool:
+        return bool(self._failed)
+
+
+def _copy(app: PushedApp) -> PushedApp:
+    """Return a deep copy of an app.
+
+    A value that is no ``PushedApp`` is returned as it is and left to the client,
+    which refuses it before anything is remembered.
+    """
+    return app.model_copy(deep=True) if isinstance(app, PushedApp) else app
+
+
+def _copies(apps: Sequence[PushedApp]) -> tuple[PushedApp, ...]:
+    """Return copies of the apps of a list.
+
+    Nothing that is no sequence of apps reaches the memory, as the client refuses
+    it, so the copy of one is empty.
+    """
+    if isinstance(apps, Sequence) and not isinstance(apps, str | bytes):
+        return tuple(_copy(app) for app in apps)
+    return ()
+
+
+class PushedAppKeeper:
+    """Remembers the apps pushed through it, and pushes them again when asked.
+
+    Use it with an ``AwtrixClient``: ``keeper = PushedAppKeeper(client)``, then
+    ``keeper.push``, ``keeper.push_many`` and ``keeper.delete`` instead of the
+    methods of ``client.apps``. They send the same request and take the same
+    arguments, and raise what the client raises. An app is remembered only after
+    the clock answered with success: a ``ValueError``, an error answer, a lost
+    connection and a timeout remember nothing. After a timeout the clock may
+    have taken the app all the same, which the keeper cannot tell.
+
+    ``push`` replaces the remembered app of the same name, which keeps its place
+    in the order. ``push_many`` remembers the whole list as one entry, and
+    ``delete`` forgets what was pushed under a name, by ``push`` and by
+    ``push_many``. An app that is deleted and pushed again goes to the end, as
+    it does on the clock.
+
+    The names that the clock derives for a list (``name0``, ``name1`` and so on)
+    are not reconciled with other pushes. Entries are kept by kind and name, so a
+    list must not share its base name with other pushed names: a later
+    ``push("x1")`` replaces the second app of the list ``x`` on the clock, while
+    the memory holds both entries, and pushing a shorter list again leaves ``x2``
+    on the clock but not in the memory.
+
+    ``repush`` pushes the remembered entries again, in order. ``forget``,
+    ``clear`` and ``names`` act on the memory only and send nothing.
+
+    The keeper is safe to use from several threads. The calls that send hold one
+    lock, so the order of the memory is the order of the requests. The client
+    stays usable on its own, and the keeper does not know what is pushed
+    through it.
+    """
+
+    def __init__(self, client: AwtrixClient) -> None:
+        self._client = client
+        self._memory = _Memory()
+        # Held while a request is under way, so that the memory and the clock see
+        # the calls in the same order. The memory has a short lock of its own.
+        self._operations = threading.Lock()
+        self._memory_lock = threading.Lock()
+
+    def __repr__(self) -> str:
+        with self._memory_lock:
+            return f"{type(self).__name__}(entries={len(self._memory)})"
+
+    def push(self, name: str, app: PushedApp) -> None:
+        """Push an app, like ``apps.push``, and remember it once the clock took it."""
+        copy = _copy(app)
+        with self._operations:
+            self._client.apps.push(name, app)
+            self._remember(_Entry("app", name, (copy,)))
+
+    def push_many(self, name: str, apps: Sequence[PushedApp]) -> None:
+        """Push a list of apps, like ``apps.push_many``, and remember it as one entry."""
+        copies = _copies(apps)
+        with self._operations:
+            self._client.apps.push_many(name, apps)
+            self._remember(_Entry("group", name, copies))
+
+    def delete(self, name: str) -> None:
+        """Delete the app of a name, like ``apps.delete``, and forget what was pushed.
+
+        What was pushed under the name by ``push`` and by ``push_many`` is
+        forgotten once the clock answered with success.
+        """
+        with self._operations:
+            self._client.apps.delete(name)
+            with self._memory_lock:
+                self._memory.forget(name)
+
+    def forget(self, name: str) -> None:
+        """Forget what was pushed under a name, and send nothing.
+
+        The clock keeps its app. Nothing happens for a name that is not
+        remembered.
+        """
+        with self._memory_lock:
+            self._memory.forget(name)
+
+    def clear(self) -> None:
+        """Forget everything, and send nothing."""
+        with self._memory_lock:
+            self._memory.clear()
+
+    def names(self) -> tuple[str, ...]:
+        """Return the names that are remembered, in the order of the memory."""
+        with self._memory_lock:
+            return self._memory.names()
+
+    def repush(self) -> RepushResult:
+        """Push the remembered entries to the clock again, in the order of the memory.
+
+        One call to the clock is made for each entry, with a copy of what was
+        pushed. A refusal of the clock for an entry (any ``ApiError`` but a
+        refused login) is counted, and the next entry is tried. A connection
+        that is lost, a request that times out and a login that is refused (401
+        or 403) stop the push again, as every further push would fail alike.
+        ``RepushError`` is raised if any entry failed or the push again was
+        stopped, and carries the ``RepushResult``. The memory is not changed by
+        a failure, so the call can be repeated. The number of apps that the
+        clock keeps is its own limit, which is not checked here.
+        """
+        with self._operations:
+            return self._replay()
+
+    def _remember(self, entry: _Entry) -> None:
+        with self._memory_lock:
+            self._memory.remember(entry)
+
+    def _replay(self) -> RepushResult:
+        with self._memory_lock:
+            entries = self._memory.entries()
+        tally = _Tally()
+        for entry in entries:
+            try:
+                self._send(entry)
+            except _ABORTING as error:
+                raise tally.stopped() from error
+            except AwtrixError:
+                tally.failed(entry.name)
+            else:
+                tally.pushed()
+        if tally.has_failed:
+            raise tally.error()
+        return tally.result()
+
+    def _send(self, entry: _Entry) -> None:
+        if entry.kind == "app":
+            self._client.apps.push(entry.name, entry.apps[0])
+        else:
+            self._client.apps.push_many(entry.name, entry.apps)
+
+
+class AsyncPushedAppKeeper:
+    """Remembers the apps pushed through it, and pushes them again when asked.
+
+    The same as ``PushedAppKeeper`` for an ``AsyncAwtrixClient``: the methods that
+    send are coroutines, and ``forget``, ``clear`` and ``names`` are plain
+    methods. The calls that send are serialised with one lock, so the order of
+    the memory is the order of the requests. A task that is cancelled while a
+    request is under way can have reached the clock without the keeper
+    remembering the app. The keeper is for the tasks of one event loop.
+    """
+
+    def __init__(self, client: AsyncAwtrixClient) -> None:
+        self._client = client
+        self._memory = _Memory()
+        self._operations = asyncio.Lock()
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}(entries={len(self._memory)})"
+
+    async def push(self, name: str, app: PushedApp) -> None:
+        """Push an app, like ``apps.push``, and remember it once the clock took it."""
+        copy = _copy(app)
+        async with self._operations:
+            await self._client.apps.push(name, app)
+            self._memory.remember(_Entry("app", name, (copy,)))
+
+    async def push_many(self, name: str, apps: Sequence[PushedApp]) -> None:
+        """Push a list of apps, like ``apps.push_many``, and remember it as one entry."""
+        copies = _copies(apps)
+        async with self._operations:
+            await self._client.apps.push_many(name, apps)
+            self._memory.remember(_Entry("group", name, copies))
+
+    async def delete(self, name: str) -> None:
+        """Delete the app of a name, like ``apps.delete``, and forget what was pushed.
+
+        What was pushed under the name by ``push`` and by ``push_many`` is
+        forgotten once the clock answered with success.
+        """
+        async with self._operations:
+            await self._client.apps.delete(name)
+            self._memory.forget(name)
+
+    def forget(self, name: str) -> None:
+        """Forget what was pushed under a name, and send nothing.
+
+        The clock keeps its app. Nothing happens for a name that is not
+        remembered.
+        """
+        self._memory.forget(name)
+
+    def clear(self) -> None:
+        """Forget everything, and send nothing."""
+        self._memory.clear()
+
+    def names(self) -> tuple[str, ...]:
+        """Return the names that are remembered, in the order of the memory."""
+        return self._memory.names()
+
+    async def repush(self) -> RepushResult:
+        """Push the remembered entries to the clock again, in the order of the memory.
+
+        Works like ``PushedAppKeeper.repush``, which describes the errors.
+        """
+        async with self._operations:
+            return await self._replay()
+
+    async def _replay(self) -> RepushResult:
+        tally = _Tally()
+        for entry in self._memory.entries():
+            try:
+                await self._send(entry)
+            except _ABORTING as error:
+                raise tally.stopped() from error
+            except AwtrixError:
+                tally.failed(entry.name)
+            else:
+                tally.pushed()
+        if tally.has_failed:
+            raise tally.error()
+        return tally.result()
+
+    async def _send(self, entry: _Entry) -> None:
+        if entry.kind == "app":
+            await self._client.apps.push(entry.name, entry.apps[0])
+        else:
+            await self._client.apps.push_many(entry.name, entry.apps)
+
+
+__all__ = [
+    "AsyncPushedAppKeeper",
+    "PushedAppKeeper",
+    "RepushError",
+    "RepushResult",
+]

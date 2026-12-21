@@ -170,6 +170,37 @@ All notable changes to this package are listed here. The format follows
   hardware transport still refuses every request to `/api/v1/gamepad` and carries
   no datagram.
 
+#### Pushed app keeper
+
+- `PushedAppKeeper(client)` and `AsyncPushedAppKeeper(client)` wrap a client and
+  remember the apps that are pushed through them, so that they can be pushed
+  again after a restart of the clock, which loses them. They are opt-in: the
+  clients themselves remember nothing and change nothing, and a call of
+  `client.apps.push` or `client.device.reboot` is unknown to a keeper. A keeper
+  starts no thread, task or timer and watches nothing.
+- `push`, `push_many` and `delete` of a keeper send what the methods of
+  `client.apps` send, take the same arguments and raise the same errors. An app
+  is copied and remembered only after the clock answered with success, so a
+  `ValueError`, an error answer, a lost connection and a timeout remember
+  nothing; after a timeout the clock may have taken the app all the same. A name
+  that is pushed again keeps its place, a list of `push_many` is one entry, and
+  `delete` forgets what was pushed under a name. `forget(name)`, `clear()` and
+  `names()` act on the memory only and send nothing.
+- `repush()` pushes the remembered entries again, in order, and returns a
+  `RepushResult` with the counts `pushed` and `failed`, `aborted` and the
+  `failed_names`, which `repr` leaves out. A refusal of the clock for one entry
+  is counted and the next entry is tried. A connection that is lost, a timeout
+  and a refused login (401 or 403) stop it. `RepushError` with the result is
+  raised if anything failed, and the memory is not changed by that. The memory
+  lives in the process, is never written to a file and is not part of the
+  library backup. The limit of 50 pushed apps is the clock's. The messages and
+  the `repr` of the keepers, of `RepushResult` and of `RepushError` hold no name
+  and no content of an app, and the keepers log nothing. The chained `__cause__`
+  of a `RepushError` that stopped a push again and the debug log of the client
+  carry the path of a request, which holds the name of an app. Pickling or
+  dumping a result or an error includes the names. New names:
+  `PushedAppKeeper`, `AsyncPushedAppKeeper`, `RepushResult` and `RepushError`.
+
 ### Changed
 
 - CI runs the unit tests on Windows with Python 3.14 as well, and the README
