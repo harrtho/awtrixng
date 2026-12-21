@@ -1,4 +1,4 @@
-"""Tests of ``script_host.status`` against awtrix-linux.
+"""Tests of ``script_host.status`` and ``script_host.act`` against awtrix-linux.
 
 Only what was seen on awtrix-linux is asserted, not what a clock does. Every
 test starts a container of its own from the image of the harness, published on a
@@ -16,6 +16,11 @@ for each run, and no test shows it: the tests compare the SHA-256 digest of what
 the program holds with the one of the key, so that a failed comparison prints no
 key. The states ``resolving`` and ``up`` and a list of offers that is not empty
 come from the upstream description and are not seen here, as no script host runs.
+
+The actions are sent to a clock that is paired and was restarted, as the route
+exists only then. What an action does to the display is not read back: awtrix-linux
+has no route that reads the app that is shown, so the tests check the answers only.
+The key is made up for each run and no test shows it, as above.
 """
 
 import hashlib
@@ -25,11 +30,14 @@ from collections.abc import AsyncIterator, Iterator
 
 import httpx
 import pytest
+from pydantic import SecretStr
 
 from awtrixng import (
     AsyncAwtrixClient,
     AuthenticationError,
     AwtrixClient,
+    InvalidValueError,
+    NotFoundError,
     ScriptHostStatus,
     SystemUpdate,
 )
@@ -329,3 +337,141 @@ async def test_a_login_is_needed_and_the_status_is_read_with_it(
         await _close(plain)
         await _close(login)
     assert box.put_system({"authEnabled": False}, auth=(_USER, _PASSWORD)) == 200
+
+
+async def _act(
+    clock: _Clock, key: str | SecretStr, act: str, /, **fields: object
+) -> object:
+    return await resolve(clock.script_host.act(key, act, **fields))
+
+
+def _paired_and_running(box: _Box) -> str:
+    """Pair a container with a host that refuses, restart it and return the key."""
+    key = _new_key()
+    box.pair(_REFUSED, key)
+    box.restart()
+    box.wait_for_link("down")
+    return key
+
+
+async def test_an_act_of_a_paired_and_restarted_clock_returns_none(
+    box: _Box, clock: _Clock
+) -> None:
+    # WRITE: pairs and restarts a container of its own.
+    key = _paired_and_running(box)
+
+    results = [
+        await _act(clock, key, "next"),
+        await _act(clock, key, "previous"),
+        await _act(clock, key, "hold", hold=True),
+        await _act(clock, key, "hold", hold=False),
+        await _act(clock, key, "show", app="Time"),
+        await _act(clock, key, "press", app="Time", button=1),
+        await _act(clock, key, "restart", app="Time"),
+    ]
+
+    assert results == [None] * 7
+
+
+async def test_an_act_with_a_secret_str_is_taken_as_well(
+    box: _Box, clock: _Clock
+) -> None:
+    # WRITE: pairs and restarts a container of its own.
+    key = _paired_and_running(box)
+
+    assert await _act(clock, SecretStr(key), "next") is None
+
+
+async def test_a_wrong_key_is_refused_with_an_authentication_error(
+    box: _Box, clock: _Clock
+) -> None:
+    # WRITE: pairs and restarts a container of its own.
+    key = _paired_and_running(box)
+
+    with pytest.raises(AuthenticationError) as caught:
+        await _act(clock, _new_key(), "next")
+
+    assert caught.value.status == 401
+    assert caught.value.code == "unauthorized"
+    shown = [str(caught.value), repr(caught.value)]
+    assert not any(key in text for text in shown)
+
+
+async def test_an_unknown_app_is_not_found(box: _Box, clock: _Clock) -> None:
+    # WRITE: pairs and restarts a container of its own.
+    key = _paired_and_running(box)
+
+    with pytest.raises(NotFoundError) as caught:
+        await _act(clock, key, "show", app="no-such-app")
+
+    assert (caught.value.status, caught.value.field) == (404, "app")
+
+
+async def test_an_act_that_is_not_known_or_lacks_a_field_is_invalid(
+    box: _Box, clock: _Clock
+) -> None:
+    # WRITE: pairs and restarts a container of its own.
+    key = _paired_and_running(box)
+
+    with pytest.raises(InvalidValueError) as unknown:
+        await _act(clock, key, "made-up-act")
+    with pytest.raises(InvalidValueError) as lacking:
+        await _act(clock, key, "hold")
+    with pytest.raises(InvalidValueError) as button:
+        await _act(clock, key, "press", app="Time", button=3)
+
+    assert (unknown.value.status, unknown.value.field) == (422, "act")
+    assert (lacking.value.status, lacking.value.field) == (422, "hold")
+    assert (button.value.status, button.value.field) == (422, "button")
+
+
+async def test_an_unpaired_clock_has_no_route_for_the_act(
+    box: _Box, clock: _Clock
+) -> None:
+    with pytest.raises(NotFoundError) as caught:
+        await _act(clock, _new_key(), "next")
+
+    assert caught.value.status == 404
+
+
+async def test_a_pairing_without_a_restart_has_no_route_yet(
+    box: _Box, clock: _Clock
+) -> None:
+    # WRITE: pairs a container of its own.
+    key = _new_key()
+    box.pair(_REFUSED, key)
+
+    with pytest.raises(NotFoundError):
+        await _act(clock, key, "next")
+
+
+async def test_a_login_of_the_client_does_not_go_with_the_key(
+    box: _Box, kind: str
+) -> None:
+    # WRITE: pairs, restarts and switches the login of a container of its own on.
+    key = _paired_and_running(box)
+    assert (
+        box.put_system({"authEnabled": True, "authUser": _USER, "authPass": _PASSWORD})
+        == 200
+    )
+    plain: _Clock
+    login: _Clock
+    if kind == "sync":
+        plain = AwtrixClient(box.url)
+        login = AwtrixClient(box.url, username=_USER, password=_PASSWORD)
+    else:
+        plain = AsyncAwtrixClient(box.url)
+        login = AsyncAwtrixClient(box.url, username=_USER, password=_PASSWORD)
+    try:
+        # The key and the login together were refused with 401 on this clock, so
+        # the success shows that only the key was sent with the act.
+        assert await _act(login, key, "next") is None
+        # The capabilities are read with the login of the client, and the
+        # clock wants one for that read, so a client without a login is refused
+        # before the act.
+        with pytest.raises(AuthenticationError):
+            await _act(plain, key, "next")
+    finally:
+        await _close(plain)
+        await _close(login)
+        assert box.put_system({"authEnabled": False}, auth=(_USER, _PASSWORD)) == 200
