@@ -1058,6 +1058,7 @@ def keep_pushed_apps(clock: AwtrixClient) -> RepushResult:
     assert_type(
         keeper.reboot(timeout=60.0, interval=0.5, wait_for_offline=3), RepushResult
     )
+    assert_type(keeper.repush(only_missing=True), RepushResult)
     try:
         return keeper.repush()
     except RepushError as error:
@@ -1065,6 +1066,8 @@ def keep_pushed_apps(clock: AwtrixClient) -> RepushResult:
         assert_type(error.result.pushed, int)
         assert_type(error.result.failed, int)
         assert_type(error.result.expired, int)
+        assert_type(error.result.skipped, int)
+        assert_type(error.result.unsent, int)
         assert_type(error.result.aborted, bool)
         assert_type(error.result.failed_names, tuple[str, ...])
         return error.result
@@ -1085,6 +1088,7 @@ async def keep_pushed_apps_of_the_async_clock(
     )
     assert_type(await keeper.dismiss("door"), None)
     assert_type(await keeper.reboot(interval=0.1), RepushResult)
+    assert_type(await keeper.repush(only_missing=True), RepushResult)
     return await keeper.repush()
 
 
@@ -1100,6 +1104,7 @@ def keep_pushed_apps_with_the_wrong_types(
     keeper.send(PushedApp(text="A"))  # type: ignore[arg-type]
     keeper.dismiss(5)  # type: ignore[arg-type]
     keeper.repush(True)  # type: ignore[call-arg]
+    keeper.repush(only_missing=1)  # type: ignore[arg-type]
     keeper.reboot(60.0)  # type: ignore[call-arg]
     keeper.reboot(interval="1")  # type: ignore[arg-type]
 

@@ -41,6 +41,7 @@ from awtrixng.exceptions import (
     NotFoundError,
     RequestTimeout,
 )
+from awtrixng.models.apps import AppInfo
 from awtrixng.models.notification import Notification, _check_notification_content
 from awtrixng.models.pushed_app import PushedApp
 from awtrixng.models.types import _parse_duration
@@ -65,16 +66,21 @@ class RepushResult:
     ``push_many``, counts once. ``failed`` counts the entries that the clock
     refused, and ``failed_names`` holds their names. ``expired`` counts the
     entries that were dropped from the memory because their lifetime was over,
-    see ``PushedAppKeeper.repush``. ``aborted`` is true if the
-    push again was stopped before its end because the connection was lost, a
-    request timed out or the login was refused; the entries after the one that
-    stopped it were not tried. ``repr`` shows the counts only, as the names are
-    part of the memory of the keeper and can name the content of an app.
+    see ``PushedAppKeeper.repush``. ``skipped`` counts the entries that
+    ``repush(only_missing=True)`` did not send. ``aborted`` is true if the push
+    again was stopped before its end because the connection was lost, a request
+    timed out or the login was refused; the entries after the one that stopped
+    it were not tried. ``unsent`` counts the entries that were not sent because
+    of the stop, the one that stopped it included, and is 0 for a push again
+    that was not stopped. ``repr`` shows the counts only, as the names are part
+    of the memory of the keeper and can name the content of an app.
     """
 
     pushed: int = 0
     failed: int = 0
     expired: int = 0
+    skipped: int = 0
+    unsent: int = 0
     aborted: bool = False
     failed_names: tuple[str, ...] = field(default=(), repr=False)
 
@@ -84,7 +90,8 @@ class RepushError(AwtrixError):
 
     ``result`` is the ``RepushResult`` of what was done up to the end or to the
     stop. What was pushed stays on the clock, and the memory of the keeper is
-    not changed by a failure, so ``repush`` can be called again. With
+    not changed by a failure, except by the entries that expired, so ``repush``
+    can be called again. With
     ``result.aborted``, ``__cause__`` is the error that stopped the push again,
     and its text can carry the path of the request, which holds the name of an
     app. The text of this error holds numbers only. ``result`` does carry the
@@ -97,7 +104,9 @@ class RepushError(AwtrixError):
         self.result = result
 
     def __str__(self) -> str:
-        text = f"{self.result.failed} remembered entries were not pushed again"
+        # An entry that a stop kept from being sent was not pushed either.
+        missing = self.result.failed + self.result.unsent
+        text = f"{missing} remembered entries were not pushed again"
         if self.result.aborted:
             text = "the push again of the remembered apps was stopped, and " + text
         return text
@@ -138,6 +147,36 @@ class _Entry:
             for app, original in zip(left, self.apps, strict=True)
         )
         return _Entry(self.kind, self.name, apps, self.pushed_at)
+
+
+def _left_alone(entry: _Entry, listed: set[str]) -> bool:
+    """Tell whether ``only_missing`` leaves an entry alone.
+
+    It does if the clock lists the app, or all apps of the list, which it names
+    by the name and the index. A held notification cannot be looked up, so it is
+    always left alone.
+    """
+    if entry.kind == "app":
+        return entry.name in listed
+    if entry.kind == "group":
+        return all(f"{entry.name}{index}" in listed for index in range(len(entry.apps)))
+    return True
+
+
+def _names(apps: Sequence[AppInfo]) -> set[str]:
+    """Return the names of the apps that the clock has, from ``apps.list``.
+
+    An entry with ``present`` false is a place that the clock holds for an app
+    that is away. One without the field counts as there.
+    """
+    return {app.name for app in apps if app.present is not False}
+
+
+def _check_only_missing(only_missing: object) -> None:
+    if type(only_missing) is not bool:
+        raise ValueError(
+            f"only_missing must be a bool, not {type(only_missing).__name__}"
+        )
 
 
 def _held(notification: Notification) -> Notification | None:
@@ -227,42 +266,53 @@ class _Memory:
             )
         )
 
-    def due(self, now: float) -> tuple[list[_Entry], int]:
-        """Return the entries to push again at ``now`` and how many expired.
+    def plan(self, now: float) -> tuple[list[_Entry], list[tuple[_Kind, str]]]:
+        """Return the entries to push again at ``now`` and the keys that expired.
 
-        An entry whose lifetime is over is dropped from the memory.
+        Nothing is dropped here, see ``drop``.
         """
         due: list[_Entry] = []
-        expired = 0
-        for key, entry in list(self._entries.items()):
+        expired: list[tuple[_Kind, str]] = []
+        for key, entry in self._entries.items():
             current = entry.due(now)
             if current is None:
-                del self._entries[key]
-                expired += 1
+                expired.append(key)
             else:
                 due.append(current)
         return due, expired
+
+    def drop(self, keys: list[tuple[_Kind, str]]) -> None:
+        for key in keys:
+            self._entries.pop(key, None)
 
 
 class _Tally:
     """The count of a push again, which makes its result and its error."""
 
-    def __init__(self, expired: int = 0) -> None:
+    def __init__(self, total: int, expired: int) -> None:
+        self._total = total
         self._pushed = 0
         self._expired = expired
+        self._skipped = 0
         self._failed: list[str] = []
 
     def pushed(self) -> None:
         self._pushed += 1
 
+    def skipped(self) -> None:
+        self._skipped += 1
+
     def failed(self, name: str) -> None:
         self._failed.append(name)
 
     def result(self, *, aborted: bool = False) -> RepushResult:
+        done = self._pushed + len(self._failed) + self._skipped
         return RepushResult(
             pushed=self._pushed,
             failed=len(self._failed),
             expired=self._expired,
+            skipped=self._skipped,
+            unsent=self._total - done if aborted else 0,
             aborted=aborted,
             failed_names=tuple(self._failed),
         )
@@ -433,28 +483,42 @@ class PushedAppKeeper:
         with self._memory_lock:
             return self._memory.names()
 
-    def repush(self) -> RepushResult:
+    def repush(self, *, only_missing: bool = False) -> RepushResult:
         """Push the remembered entries to the clock again, in the order of the memory.
 
         One call to the clock is made for each entry, with a copy of what was
         pushed. An app with a ``lifetime_ms`` comes back with what is left of it,
-        counted from the push, and at least 1 millisecond; an app whose lifetime is
-        over is dropped from the memory and counted in ``expired``, unless its
+        counted from the push, and at least 1 millisecond; an app whose lifetime
+        is over is dropped from the memory and counted in ``expired``, unless its
         ``lifetime_expiry`` is ``"mark"``: the clock keeps such an app, marked,
         so it is pushed again with 1 millisecond and stays in the memory. In a
         list, an app whose lifetime is over is pushed with 1 millisecond, so that
         the others keep their names, and the list is dropped when none of its
-        apps has time left or is marked. A refusal of the clock for an entry (any
-        ``ApiError`` but a refused login) is counted, and the next entry is tried. A connection
-        that is lost, a request that times out and a login that is refused (401
-        or 403) stop the push again, as every further push would fail alike.
+        apps has time left or is marked.
+
+        A refusal of the clock for an entry (any ``ApiError`` but a refused
+        login) is counted, and the next entry is tried. A connection that is
+        lost, a request that times out and a login that is refused (401 or 403)
+        stop the push again, as every further push would fail alike.
         ``RepushError`` is raised if any entry failed or the push again was
-        stopped, and carries the ``RepushResult``. The memory is not changed by
-        a failure, so the call can be repeated. The number of apps that the
-        clock keeps is its own limit, which is not checked here.
+        stopped, and carries the ``RepushResult``. A failure changes the memory
+        only by the entries that expired, so the call can be repeated. The number
+        of apps that the clock keeps is its own limit, which is not checked here.
+
+        With ``only_missing=True``, ``apps.list`` is read first, and an app, or a
+        list whose apps all have the names that the clock gave them (``name0``
+        and so on), that the clock still lists is left alone and counted in
+        ``skipped``. Only the names are compared, not the content. This is for a
+        program that noticed a restart by other means: the keeper still watches
+        nothing. A held notification cannot be looked up, so it is not sent and
+        is counted in ``skipped``. An error of the read of the list is raised as
+        it is, and nothing is sent and the memory is left as it was.
+        ``only_missing`` must be a ``bool``, otherwise ``ValueError`` is raised
+        and nothing is sent.
         """
+        _check_only_missing(only_missing)
         with self._operations:
-            return self._replay()
+            return self._replay(only_missing=only_missing)
 
     def reboot(
         self,
@@ -501,20 +565,29 @@ class PushedAppKeeper:
         with self._memory_lock:
             self._memory.remember(entry)
 
-    def _replay(self) -> RepushResult:
+    def _replay(self, *, only_missing: bool = False) -> RepushResult:
         now = self._client._monotonic()
         with self._memory_lock:
-            entries, expired = self._memory.due(now)
-        tally = _Tally(expired)
-        for entry in entries:
-            try:
-                self._send(entry)
-            except _ABORTING as error:
-                raise tally.stopped() from error
-            except AwtrixError:
-                tally.failed(entry.name)
-            else:
-                tally.pushed()
+            entries, expired = self._memory.plan(now)
+        # An error of the read leaves the memory as it was.
+        listed = _names(self._client.apps.list()) if only_missing else None
+        tally = _Tally(len(entries), len(expired))
+        try:
+            for entry in entries:
+                if listed is not None and _left_alone(entry, listed):
+                    tally.skipped()
+                    continue
+                try:
+                    self._send(entry)
+                except _ABORTING as error:
+                    raise tally.stopped() from error
+                except AwtrixError:
+                    tally.failed(entry.name)
+                else:
+                    tally.pushed()
+        finally:
+            with self._memory_lock:
+                self._memory.drop(expired)
         if tally.has_failed:
             raise tally.error()
         return tally.result()
@@ -620,13 +693,15 @@ class AsyncPushedAppKeeper:
         """Return the names that are remembered, in the order of the memory."""
         return self._memory.names()
 
-    async def repush(self) -> RepushResult:
+    async def repush(self, *, only_missing: bool = False) -> RepushResult:
         """Push the remembered entries to the clock again, in the order of the memory.
 
-        Works like ``PushedAppKeeper.repush``, which describes the errors.
+        Works like ``PushedAppKeeper.repush``, which describes the lifetimes, the
+        errors and ``only_missing``.
         """
+        _check_only_missing(only_missing)
         async with self._operations:
-            return await self._replay()
+            return await self._replay(only_missing=only_missing)
 
     async def reboot(
         self,
@@ -652,18 +727,26 @@ class AsyncPushedAppKeeper:
             )
             return await self._replay()
 
-    async def _replay(self) -> RepushResult:
-        entries, expired = self._memory.due(self._client._monotonic())
-        tally = _Tally(expired)
-        for entry in entries:
-            try:
-                await self._send(entry)
-            except _ABORTING as error:
-                raise tally.stopped() from error
-            except AwtrixError:
-                tally.failed(entry.name)
-            else:
-                tally.pushed()
+    async def _replay(self, *, only_missing: bool = False) -> RepushResult:
+        entries, expired = self._memory.plan(self._client._monotonic())
+        # An error of the read leaves the memory as it was.
+        listed = _names(await self._client.apps.list()) if only_missing else None
+        tally = _Tally(len(entries), len(expired))
+        try:
+            for entry in entries:
+                if listed is not None and _left_alone(entry, listed):
+                    tally.skipped()
+                    continue
+                try:
+                    await self._send(entry)
+                except _ABORTING as error:
+                    raise tally.stopped() from error
+                except AwtrixError:
+                    tally.failed(entry.name)
+                else:
+                    tally.pushed()
+        finally:
+            self._memory.drop(expired)
         if tally.has_failed:
             raise tally.error()
         return tally.result()

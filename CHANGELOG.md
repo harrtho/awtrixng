@@ -233,6 +233,20 @@ All notable changes to this package are listed here. The format follows
   without a name forgets nothing, as the entry that is shown is not known.
   `names()` and `forget(name)` deal with apps only, `clear()` with everything.
   A held notification was gone after a restart on `awtrix-linux`.
+- `repush(only_missing=True)` reads `apps.list` first and leaves alone an app,
+  or a list whose apps all have the names that the clock gave them (`name0` and
+  so on), that the clock still lists; they are counted in the new
+  `RepushResult.skipped`. Only the names are compared. It is for a program that
+  noticed a restart by other means, and the keeper still watches nothing. A held
+  notification cannot be looked up, so this call sends none and counts them in
+  `skipped`. An error of the read of the list is raised as it is, and nothing is
+  sent. `only_missing` must be a `bool`, otherwise `ValueError` is raised.
+- `RepushResult.unsent` counts the entries that a stopped push again did not
+  send, the one that stopped it included, and the text of `RepushError` counts
+  them as not pushed, so it never says 0 for a stop. Entries whose lifetime is
+  over are dropped from the memory after the push again has run, also if it
+  stopped; an error of the read of `apps.list` under `only_missing` leaves the
+  memory as it was.
 
 ### Changed
 

@@ -49,6 +49,7 @@ async def test_a_refused_entry_is_counted_and_the_others_go_on(
     assert clock.pushed_names() == ["a", "b", "c"]
     result = caught.value.result
     assert (result.pushed, result.failed, result.aborted) == (2, 1, False)
+    assert result.unsent == 0
     assert result.failed_names == ("b",)
     assert caught.value.__cause__ is None
     assert keeper.names() == ("a", "b", "c")
@@ -95,6 +96,9 @@ async def test_a_lost_connection_and_a_refused_login_stop_the_push_again(
     assert clock.pushed_names() == ["a", "b"]
     result = caught.value.result
     assert (result.pushed, result.failed, result.aborted) == (1, 0, True)
+    # The entry that was stopped and the one after it were not sent.
+    assert result.unsent == 2
+    assert "2 remembered" in str(caught.value)
     assert type(caught.value.__cause__) is cause
     assert keeper.names() == ("a", "b", "c")
 
@@ -112,6 +116,7 @@ async def test_a_timeout_stops_the_push_again(connect: Connect) -> None:
         await resolve(keeper.repush())
 
     assert (caught.value.result.pushed, caught.value.result.aborted) == (0, True)
+    assert caught.value.result.unsent == 2
     assert type(caught.value.__cause__) is RequestTimeout
 
 
@@ -157,18 +162,24 @@ async def test_no_name_or_content_is_in_a_text_of_the_result_or_the_error(
 def test_the_result_shows_counts_only() -> None:
     result = RepushResult(pushed=2, failed=1, aborted=True, failed_names=("x",))
 
-    assert repr(result) == "RepushResult(pushed=2, failed=1, expired=0, aborted=True)"
+    assert (
+        repr(result)
+        == "RepushResult(pushed=2, failed=1, expired=0, skipped=0, unsent=0, aborted=True)"
+    )
 
 
 def test_the_text_of_the_error_holds_numbers_only() -> None:
     failed = RepushError(RepushResult(pushed=1, failed=2, failed_names=("a", "b")))
-    stopped = RepushError(RepushResult(pushed=1, failed=1, aborted=True))
+    stopped = RepushError(RepushResult(pushed=1, failed=1, unsent=2, aborted=True))
+    only_stopped = RepushError(RepushResult(pushed=1, unsent=1, aborted=True))
 
     assert str(failed) == "2 remembered entries were not pushed again"
     assert str(stopped) == (
         "the push again of the remembered apps was stopped, "
-        "and 1 remembered entries were not pushed again"
+        "and 3 remembered entries were not pushed again"
     )
+    # A stop never says that nothing was left out.
+    assert str(only_stopped).endswith("and 1 remembered entries were not pushed again")
 
 
 def test_the_error_is_an_awtrix_error_that_survives_a_pickle() -> None:
