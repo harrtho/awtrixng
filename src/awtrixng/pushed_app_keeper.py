@@ -29,6 +29,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Final, Literal
 
+from awtrixng._waiting import check_arguments
 from awtrixng.aio import AsyncAwtrixClient
 from awtrixng.client import AwtrixClient
 from awtrixng.exceptions import (
@@ -293,6 +294,47 @@ class PushedAppKeeper:
         with self._operations:
             return self._replay()
 
+    def reboot(
+        self,
+        *,
+        timeout: float = 120.0,
+        interval: float = 1.0,
+        wait_for_offline: float = 5.0,
+    ) -> RepushResult:
+        """Restart the clock, wait until it is back and push the remembered entries again.
+
+        ``device.reboot`` is called, then ``device.wait_until_online`` with the
+        three arguments, and then the entries are pushed again as ``repush`` does,
+        with its result and its errors. The arguments are those of
+        ``wait_until_online``, and are checked before anything is sent
+        (``TypeError`` or ``ValueError``). ``wait_for_offline`` is 5 seconds here,
+        not 0: with 0 the wait would take the last answers of the old program for
+        a clock that is back, and the apps would be pushed to a program that is
+        about to end. It must be less than ``timeout``. A restart that is shorter
+        than ``interval`` is not noticed, and the wait then lasts the whole
+        ``wait_for_offline``: on awtrix-linux in a local container, which was
+        back within 0.2 to 0.6 seconds, an ``interval`` of 0.5 or more missed the
+        restart in that way, and 0.1 or less did not. A restart of a real clock
+        is expected to take seconds, which was not seen.
+
+        Only a restart that this call makes is known to the keeper. If the
+        restart fails, the error of ``device.reboot`` is raised and nothing is
+        pushed again. If the clock is not back in time, ``RequestTimeout`` is
+        raised and the memory is intact, so ``repush`` can be called once the
+        clock is back. The cached capabilities are dropped, as ``device.reboot``
+        does. A clock that answered but does not take the apps raises
+        ``RepushError``.
+        """
+        check_arguments(
+            timeout=timeout, interval=interval, wait_for_offline=wait_for_offline
+        )
+        with self._operations:
+            self._client.device.reboot()
+            self._client.device.wait_until_online(
+                timeout=timeout, interval=interval, wait_for_offline=wait_for_offline
+            )
+            return self._replay()
+
     def _remember(self, entry: _Entry) -> None:
         with self._memory_lock:
             self._memory.remember(entry)
@@ -386,6 +428,30 @@ class AsyncPushedAppKeeper:
         Works like ``PushedAppKeeper.repush``, which describes the errors.
         """
         async with self._operations:
+            return await self._replay()
+
+    async def reboot(
+        self,
+        *,
+        timeout: float = 120.0,
+        interval: float = 1.0,
+        wait_for_offline: float = 5.0,
+    ) -> RepushResult:
+        """Restart the clock, wait until it is back and push the remembered entries again.
+
+        Works like ``PushedAppKeeper.reboot``, which describes the arguments, the
+        errors and the limits of the wait. A task that is cancelled while the
+        restart is under way can still have reached the clock, which then restarts
+        without the entries being pushed again.
+        """
+        check_arguments(
+            timeout=timeout, interval=interval, wait_for_offline=wait_for_offline
+        )
+        async with self._operations:
+            await self._client.device.reboot()
+            await self._client.device.wait_until_online(
+                timeout=timeout, interval=interval, wait_for_offline=wait_for_offline
+            )
             return await self._replay()
 
     async def _replay(self) -> RepushResult:

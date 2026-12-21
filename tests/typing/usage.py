@@ -1048,6 +1048,10 @@ def keep_pushed_apps(clock: AwtrixClient) -> RepushResult:
     assert_type(keeper.names(), tuple[str, ...])
     assert_type(keeper.forget("stocks"), None)
     assert_type(keeper.clear(), None)
+    assert_type(keeper.reboot(), RepushResult)
+    assert_type(
+        keeper.reboot(timeout=60.0, interval=0.5, wait_for_offline=3), RepushResult
+    )
     try:
         return keeper.repush()
     except RepushError as error:
@@ -1069,6 +1073,7 @@ async def keep_pushed_apps_of_the_async_clock(
     assert_type(keeper.names(), tuple[str, ...])
     assert_type(keeper.forget("stocks"), None)
     assert_type(keeper.clear(), None)
+    assert_type(await keeper.reboot(interval=0.1), RepushResult)
     return await keeper.repush()
 
 
@@ -1082,6 +1087,8 @@ def keep_pushed_apps_with_the_wrong_types(
     keeper.push_many("stocks", PushedApp(text="A"))  # type: ignore[arg-type]
     keeper.delete(5)  # type: ignore[arg-type]
     keeper.repush(True)  # type: ignore[call-arg]
+    keeper.reboot(60.0)  # type: ignore[call-arg]
+    keeper.reboot(interval="1")  # type: ignore[arg-type]
 
 
 def switch_apps(clock: AwtrixClient) -> None:

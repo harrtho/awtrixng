@@ -193,12 +193,24 @@ All notable changes to this package are listed here. The format follows
   and a refused login (401 or 403) stop it. `RepushError` with the result is
   raised if anything failed, and the memory is not changed by that. The memory
   lives in the process, is never written to a file and is not part of the
-  library backup. The limit of 50 pushed apps is the clock's. The messages and
-  the `repr` of the keepers, of `RepushResult` and of `RepushError` hold no name
-  and no content of an app, and the keepers log nothing. The chained `__cause__`
-  of a `RepushError` that stopped a push again and the debug log of the client
-  carry the path of a request, which holds the name of an app. Pickling or
-  dumping a result or an error includes the names. New names:
+  library backup. The limit of 50 pushed apps is the clock's.
+- The messages and the `repr` of the keepers, of `RepushResult` and of
+  `RepushError` hold no name and no content of an app, and the keepers log
+  nothing. The chained `__cause__` of a `RepushError` that stopped a push again
+  and the debug log of the client carry the path of a request, which holds the
+  name of an app. Pickling or dumping a result or an error includes the names.
+- `reboot(*, timeout=120.0, interval=1.0, wait_for_offline=5.0)` of a keeper
+  calls `device.reboot`, then `device.wait_until_online` with the same arguments
+  and then pushes the entries again as `repush` does, with its result and its
+  errors. The arguments are checked before anything is sent.
+  `wait_for_offline` is 5 seconds, not 0, so that the last answers of the old
+  program are not taken for a clock that is back. A failed restart pushes
+  nothing; a clock that is not back in time raises `RequestTimeout` with the
+  memory intact, and `repush` can be called later. Only a restart made by this
+  call is known: a call of `client.device.reboot` is not tracked. Seen on
+  `awtrix-linux` in a local container, where a restart took 0.2 to 0.6 seconds
+  and the apps, the held notifications and the lifetimes of apps were gone
+  afterwards; nothing was seen on a TC001 or a TC002. New names:
   `PushedAppKeeper`, `AsyncPushedAppKeeper`, `RepushResult` and `RepushError`.
 
 ### Changed
