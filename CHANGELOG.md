@@ -222,6 +222,17 @@ All notable changes to this package are listed here. The format follows
   and the others must keep their names; the list is dropped when none of its
   apps has time left or is marked.
   `names()` lists an entry until a push again drops it.
+- `send(notification)` and `dismiss(name=None)` of a keeper send what
+  `notifications.send` and `notifications.dismiss` send. A notification with
+  `hold=True` and a `name` is remembered once the clock took it, and a push again
+  sends it again without its `sound` and its `wakeup`, so that nothing is played
+  and the display is not switched on. It is not remembered if nothing is left to
+  show without the sound. A notification that is not held, or has no name, is
+  sent and forgotten. Two held notifications of one name are one entry. `dismiss`
+  with a name forgets the entry, also if the clock answers 404; `dismiss()`
+  without a name forgets nothing, as the entry that is shown is not known.
+  `names()` and `forget(name)` deal with apps only, `clear()` with everything.
+  A held notification was gone after a restart on `awtrix-linux`.
 
 ### Changed
 

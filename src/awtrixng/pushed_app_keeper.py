@@ -1,11 +1,11 @@
 """A helper that remembers pushed apps and pushes them again when asked.
 
-A clock keeps its pushed apps in memory only, so a restart removes them. A
-``PushedAppKeeper`` or an ``AsyncPushedAppKeeper`` wraps a client and remembers
-what was pushed through it. ``repush`` pushes the remembered apps again, in the
-order in which they were first pushed. Nothing else changes: the client itself
-remembers nothing, and an app that is pushed by ``client.apps.push`` is unknown
-to the keeper.
+A clock keeps its pushed apps and its held notifications in memory only, so a
+restart removes them. A ``PushedAppKeeper`` or an ``AsyncPushedAppKeeper`` wraps
+a client and remembers what was pushed through it. ``repush`` pushes the
+remembered apps again, in the order in which they were first pushed. Nothing
+else changes: the client itself remembers nothing, and an app that is pushed by
+``client.apps.push`` is unknown to the keeper.
 
 The keeper starts no thread, task or timer, and watches nothing. It does not
 notice a restart. Only the calls of the keeper itself act on the clock.
@@ -38,8 +38,10 @@ from awtrixng.exceptions import (
     AwtrixError,
     ConnectionFailed,
     ForbiddenError,
+    NotFoundError,
     RequestTimeout,
 )
+from awtrixng.models.notification import Notification, _check_notification_content
 from awtrixng.models.pushed_app import PushedApp
 from awtrixng.models.types import _parse_duration
 
@@ -52,7 +54,7 @@ _ABORTING: Final = (
     ForbiddenError,
 )
 
-_Kind = Literal["app", "group"]
+_Kind = Literal["app", "group", "held"]
 
 
 @dataclass(frozen=True)
@@ -103,13 +105,18 @@ class RepushError(AwtrixError):
 
 @dataclass
 class _Entry:
-    """What one push left in the memory: an app, or the apps of a list."""
+    """What one call left in the memory.
+
+    It is an app, the apps of a list, or a held notification, which has no apps
+    but a ``notification``.
+    """
 
     kind: _Kind
     name: str
     apps: tuple[PushedApp, ...]
     # The time of the push, from the monotonic clock of the client.
     pushed_at: float
+    notification: Notification | None = None
 
     def due(self, now: float) -> "_Entry | None":
         """Return what is to be pushed again at ``now``, or None if all is over.
@@ -120,6 +127,8 @@ class _Entry:
         index: dropping it would give the others other names. The entry is
         dropped if none of its apps has time left or is marked.
         """
+        if self.notification is not None:
+            return self
         elapsed = (now - self.pushed_at) * 1000
         left = [_remaining(app, elapsed) for app in self.apps]
         if all(app is None for app in left):
@@ -129,6 +138,32 @@ class _Entry:
             for app, original in zip(left, self.apps, strict=True)
         )
         return _Entry(self.kind, self.name, apps, self.pushed_at)
+
+
+def _held(notification: Notification) -> Notification | None:
+    """Return the copy to push again of a held notification, or None.
+
+    Only a notification with ``hold`` and a ``name`` is remembered: without a name
+    it cannot be dismissed, and without ``hold`` it goes by itself. The copy has
+    no ``sound`` and no ``wakeup``, so that a push again does not make a noise or
+    switch the display on. It is None if nothing is left to show.
+    """
+    if not isinstance(notification, Notification):
+        return None
+    if notification.hold is not True or notification.name is None:
+        return None
+    copy = notification.model_copy(deep=True)
+    values = {
+        name: getattr(copy, name)
+        for name in copy.model_fields_set
+        if name not in ("sound", "wakeup")
+    }
+    quiet = Notification.model_validate(values, by_alias=False, by_name=True)
+    try:
+        _check_notification_content(quiet)
+    except ValueError:
+        return None
+    return quiet
 
 
 def _remaining(app: PushedApp, elapsed: float) -> PushedApp | None:
@@ -171,7 +206,7 @@ class _Memory:
 
     def remember(self, entry: _Entry) -> None:
         # The client refuses an empty list, so no entry is empty.
-        assert entry.apps
+        assert entry.apps or entry.notification is not None
         # An entry that is replaced keeps its place in the dict.
         self._entries[(entry.kind, entry.name)] = entry
 
@@ -179,11 +214,18 @@ class _Memory:
         for kind in ("app", "group"):
             self._entries.pop((kind, name), None)
 
+    def forget_held(self, name: str) -> None:
+        self._entries.pop(("held", name), None)
+
     def clear(self) -> None:
         self._entries.clear()
 
     def names(self) -> tuple[str, ...]:
-        return tuple(dict.fromkeys(entry.name for entry in self._entries.values()))
+        return tuple(
+            dict.fromkeys(
+                entry.name for entry in self._entries.values() if entry.kind != "held"
+            )
+        )
 
     def due(self, now: float) -> tuple[list[_Entry], int]:
         """Return the entries to push again at ``now`` and how many expired.
@@ -280,8 +322,10 @@ class PushedAppKeeper:
     the memory holds both entries, and pushing a shorter list again leaves ``x2``
     on the clock but not in the memory.
 
+    ``send`` and ``dismiss`` do the same for the notifications that are held.
     ``repush`` pushes the remembered entries again, in order. ``forget``,
-    ``clear`` and ``names`` act on the memory only and send nothing.
+    ``clear`` and ``names`` act on the memory only and send nothing. ``forget``
+    and ``names`` deal with apps, ``clear`` with everything.
 
     The keeper is safe to use from several threads. The calls that send hold one
     lock, so the order of the memory is the order of the requests. The client
@@ -327,6 +371,48 @@ class PushedAppKeeper:
             self._client.apps.delete(name)
             with self._memory_lock:
                 self._memory.forget(name)
+
+    def send(self, notification: Notification) -> None:
+        """Send a notification, like ``notifications.send``, and remember it if held.
+
+        A notification with ``hold=True`` and a ``name`` is remembered once the
+        clock took it, and ``repush`` and ``reboot`` send it again without its
+        ``sound`` and its ``wakeup``, so that nothing is played and the display
+        is not switched on. It is not remembered if nothing is left to show
+        without the sound. A notification that is not held, or has no name, is
+        sent and forgotten, as the clock lets it go by itself, or it cannot be
+        dismissed by name. Two held notifications of one name are one entry, and
+        the last one stays. ``names`` does not list them, and ``forget`` does not
+        forget them: ``dismiss`` and ``clear`` do.
+        """
+        held = _held(notification)
+        with self._operations:
+            started = self._client._monotonic()
+            self._client.notifications.send(notification)
+            if held is not None:
+                self._remember(_Entry("held", held.name or "", (), started, held))
+
+    def dismiss(self, name: str | None = None) -> None:
+        """Dismiss a notification, like ``notifications.dismiss``, and forget it.
+
+        With a name, the held notification of that name is forgotten once the
+        clock answered with success or with ``NotFoundError``: the clock holds
+        none of that name then, so it must not come back. Without a name the
+        clock dismisses the one that is shown, and the keeper cannot tell which
+        entry that is, so nothing is forgotten.
+        """
+        with self._operations:
+            try:
+                self._client.notifications.dismiss(name)
+            except NotFoundError:
+                self._forget_held(name)
+                raise
+            self._forget_held(name)
+
+    def _forget_held(self, name: str | None) -> None:
+        if name is not None:
+            with self._memory_lock:
+                self._memory.forget_held(name)
 
     def forget(self, name: str) -> None:
         """Forget what was pushed under a name, and send nothing.
@@ -434,7 +520,9 @@ class PushedAppKeeper:
         return tally.result()
 
     def _send(self, entry: _Entry) -> None:
-        if entry.kind == "app":
+        if entry.notification is not None:
+            self._client.notifications.send(entry.notification)
+        elif entry.kind == "app":
             self._client.apps.push(entry.name, entry.apps[0])
         else:
             self._client.apps.push_many(entry.name, entry.apps)
@@ -484,6 +572,37 @@ class AsyncPushedAppKeeper:
         async with self._operations:
             await self._client.apps.delete(name)
             self._memory.forget(name)
+
+    async def send(self, notification: Notification) -> None:
+        """Send a notification, like ``notifications.send``, and remember it if held.
+
+        Works like ``PushedAppKeeper.send``, which describes what is remembered.
+        """
+        held = _held(notification)
+        async with self._operations:
+            started = self._client._monotonic()
+            await self._client.notifications.send(notification)
+            if held is not None:
+                self._memory.remember(
+                    _Entry("held", held.name or "", (), started, held)
+                )
+
+    async def dismiss(self, name: str | None = None) -> None:
+        """Dismiss a notification, like ``notifications.dismiss``, and forget it.
+
+        Works like ``PushedAppKeeper.dismiss``, which describes what is forgotten.
+        """
+        async with self._operations:
+            try:
+                await self._client.notifications.dismiss(name)
+            except NotFoundError:
+                self._forget_held(name)
+                raise
+            self._forget_held(name)
+
+    def _forget_held(self, name: str | None) -> None:
+        if name is not None:
+            self._memory.forget_held(name)
 
     def forget(self, name: str) -> None:
         """Forget what was pushed under a name, and send nothing.
@@ -550,7 +669,9 @@ class AsyncPushedAppKeeper:
         return tally.result()
 
     async def _send(self, entry: _Entry) -> None:
-        if entry.kind == "app":
+        if entry.notification is not None:
+            await self._client.notifications.send(entry.notification)
+        elif entry.kind == "app":
             await self._client.apps.push(entry.name, entry.apps[0])
         else:
             await self._client.apps.push_many(entry.name, entry.apps)
