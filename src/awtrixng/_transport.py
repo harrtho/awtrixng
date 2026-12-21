@@ -283,8 +283,14 @@ def request_arguments(
         headers["Content-Type"] = operation.content.content_type
     elif operation.files:
         content, headers["Content-Type"] = encode_multipart(operation.files)
+    credentials = None
+    if operation.bearer is not None:
+        # The only authentication of the request: the login of the client is
+        # not sent to a host that is shown the pairing key.
+        headers["Authorization"] = "Bearer " + operation.bearer.get_secret_value()
+    else:
+        credentials = operation.auth if operation.auth is not None else config.auth
     _check_headers(headers)
-    credentials = operation.auth if operation.auth is not None else config.auth
     return RequestArguments(
         method=operation.method,
         url=config.base_url + operation.path,

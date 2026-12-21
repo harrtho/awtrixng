@@ -104,7 +104,11 @@ class Operation(Generic[_T_co]):
     ``path`` is already encoded, see ``quote_segment``. It starts with ``/``, has
     no query and no ``.`` or ``..`` segments. At most one of ``json_body``,
     ``content`` and ``files`` gives the body; more than one raises ``ValueError``.
-    Values that can hold secrets are left out of ``repr``.
+    ``bearer`` and ``auth`` exclude each other, and ``bearer`` excludes an
+    Authorization header in ``headers``, in any case of its name. A ``ValueError``
+    for a ``bearer`` that is not a ``SecretStr`` of a text that is not empty, or
+    for such a conflict, shows no value and no header name. Values that can hold
+    secrets are left out of ``repr``.
     """
 
     method: str
@@ -118,6 +122,11 @@ class Operation(Generic[_T_co]):
     headers: Mapping[str, str] = field(default_factory=dict, repr=False)
     # Used instead of the credentials of the client.
     auth: BasicAuth | None = None
+    # A pairing key that is sent as ``Authorization: Bearer <key>``, and nothing
+    # else is sent for authentication, not even the login of the client. It is
+    # read once, when the request is built. It excludes ``auth`` and an
+    # Authorization header.
+    bearer: SecretStr | None = field(default=None, repr=False)
     success: frozenset[int] = _SUCCESS
     map_error: ErrorHook | None = None
     requires: Requirement | None = None
@@ -165,6 +174,7 @@ class Operation(Generic[_T_co]):
             type(self.body_limit) is not int or self.body_limit <= 0
         ):
             raise ValueError("a body limit must be a BodyLimit or a positive int")
+        self._check_bearer()
         # The name is not shown, as the transport sends the marker with the value 1.
         if self.web_ui_header is not None and (
             type(self.web_ui_header) is not str
@@ -172,6 +182,23 @@ class Operation(Generic[_T_co]):
         ):
             raise ValueError(
                 "a web UI header must be a header name that starts with X-Awtrix-"
+            )
+
+    def _check_bearer(self) -> None:
+        if self.bearer is None:
+            return
+        if type(self.bearer) is not SecretStr or not isinstance(
+            self.bearer.get_secret_value(), str
+        ):
+            raise ValueError("a bearer key must be a SecretStr")
+        if not self.bearer.get_secret_value():
+            raise ValueError("a bearer key must not be empty")
+        if self.auth is not None:
+            raise ValueError("an operation takes a bearer key or a login, not both")
+        if any(name.casefold() == "authorization" for name in self.headers):
+            # The name is not shown, as it belongs to the caller.
+            raise ValueError(
+                "an operation with a bearer key sets no Authorization header"
             )
 
     @property
