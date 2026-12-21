@@ -54,6 +54,44 @@ after a reset of the settings, which restarts it. See
 [Pushed apps](../README.md#pushed-apps), and
 [payload.md](payload.md) for the fields of an app.
 
+## Pushing the apps again after a restart
+
+```python
+from awtrixng import AwtrixClient, PushedApp, PushedAppKeeper
+
+with AwtrixClient("awtrix.local") as clock:
+    keeper = PushedAppKeeper(clock)
+    keeper.push("weather", PushedApp(text="21 C"))
+    keeper.reboot()
+```
+
+A restart of the clock removes its pushed apps and its held notifications.
+`PushedAppKeeper` (and `AsyncPushedAppKeeper`) remembers what is pushed through
+it, and `reboot()` restarts the clock, waits until it is back and pushes the
+remembered entries again in their order. `repush()` does the push again alone,
+for a restart that the keeper did not make, and `repush(only_missing=True)`
+leaves alone the apps that the clock still lists. `forget(name)`, `clear()` and
+`names()` act on the memory only.
+
+What to keep in mind:
+
+- It is opt-in. The client remembers nothing, a call of `client.device.reboot()`
+  is not tracked, and nothing is pushed again after a factory reset.
+- Nothing watches the clock. The keeper starts no thread, task or timer, and it
+  pushes only when a method is called.
+- An app is remembered after the clock answered with success. After a timeout,
+  or a cancelled task, the clock may hold an app that the keeper does not know.
+- A held notification that is dismissed on the clock itself, and not with
+  `keeper.dismiss(name)`, is sent again by the next push again.
+- The memory is in the process only. It is not written to a file, and the
+  library backup does not include it.
+- An app with a lifetime comes back with what is left of it. One that is over is
+  dropped, unless it is marked when it ends, which the clock keeps.
+
+See [Pushing the apps again after a
+restart](../README.md#pushing-the-apps-again-after-a-restart) for the details,
+and [platforms.md](platforms.md) for what was seen.
+
 ## Showing an app
 
 ```python

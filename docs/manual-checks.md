@@ -5,10 +5,10 @@ the read-only steps of the system configuration, the Wi-Fi scan, the log, the
 status of the script host, the MQTT trust, the voice assistant and the discovery
 by hand, one reboot, the read and the restores of a library backup (on a TC001
 or a TC002), the refusal of the script sign-ins on a TC001 that is paired with a
-script host and, on a TC002, the steps of the gamepad, of the speech
-voice, of the activation, of the script sign-in, of the API keys and of the
-audio clip that change the clock or make a noise. It is not run by any test, agent or
-CI job.
+script host, the restart through a pushed app keeper on a TC002 and, on a TC002,
+the steps of the gamepad, of the speech voice, of the activation, of the script
+sign-in, of the API keys and of the audio clip that change the clock or make a
+noise. It is not run by any test, agent or CI job.
 *Upstream* is the documentation of the firmware.
 
 Nothing on this page was seen on a TC001 or a TC002. What each step is expected
@@ -61,13 +61,14 @@ kind. No step has been run.
 - Change the clock or what it holds: 10 and 11 (the pairing), 12 (a restart), 16
   and 18 (the voice pack), 21 (a privacy choice), 25, 27 to 29, 31, 32 and 34
   to 41 (the scripts, the sign-ins and the API keys, where step 37 lets a script
-  call a real service), 45 to 48 (the sessions of the virtual gamepad) and 51 to
-  53 (the restores of a library backup).
+  call a real service), 45 to 48 (the sessions of the virtual gamepad), 51 to
+  53 (the restores of a library backup) and 55 (a restart, and the pushed apps
+  that follow it).
 - Make a noise: 17, 18 and 42. A person is next to the clock for these.
 - Never run: 22 and 23.
-- For a TC002 only: 9 to 11 and 13 to 48. The steps 1 to 7 and 12 are for both
-  clocks, and the steps 8 and 54 for a TC001. The steps 49 to 53 are for a TC001
-  or a TC002.
+- For a TC002 only: 9 to 11, 13 to 48 and 55. The steps 1 to 7 and 12 are for
+  both clocks, and the steps 8 and 54 for a TC001. The steps 49 to 53 are for a
+  TC001 or a TC002.
 
 ## Read-only steps
 
@@ -542,6 +543,31 @@ continues after step 53, and nothing is renumbered.
     and the log is expected to show no request to `/api/v1/oauth`, only the
     read of `/api/v1/capabilities`. Note the feature and the platform of the
     error and the paths in the log.
+
+## Pushed app keeper
+
+This step restarts a TC002 through `PushedAppKeeper` and looks whether the apps
+are back. It is run by hand in a session of Python with an ordinary
+`AwtrixClient`, outside `tests/hardware`, never by an agent, a test or a CI job.
+The hardware transport refuses the route of the restart. Numbering continues
+after step 54, and nothing is renumbered. The apps that it pushes have names of
+their own, so that no app of the clock is touched, and they are deleted again at
+the end.
+
+55. Make a `PushedAppKeeper` of the client and push two apps with `keeper.push`
+    under names of their own, one of them with a `lifetime_ms` of 10 minutes,
+    and send a notification with `hold=True` and a `name` through `keeper.send`.
+    Read `apps.list()` and note the two names and their order. Call
+    `keeper.reboot()` with its defaults. By the upstream description the clock
+    restarts and is away for seconds, and the pushed apps and the held
+    notification are lost with the restart. Note whether the call returned,
+    after how long, and the numbers of the returned `RepushResult`. Read
+    `apps.list()` again and note whether the two names are back, in the same
+    order, and whether the held notification is on the display. Dismiss the
+    notification with `keeper.dismiss(name)`. Delete the two apps with
+    `keeper.delete`. Note whether `wait_for_offline` of 5 seconds, the default,
+    was enough for the restart to be noticed, and whether `RequestTimeout` or
+    `RepushError` was raised.
 
 ## Web UI routes
 

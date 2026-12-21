@@ -247,6 +247,16 @@ All notable changes to this package are listed here. The format follows
   over are dropped from the memory after the push again has run, also if it
   stopped; an error of the read of `apps.list` under `only_missing` leaves the
   memory as it was.
+- The README (under Pushed apps and under Restarting the clock),
+  `docs/apps.md`, `docs/platforms.md`, `docs/releasing.md` and
+  `docs/manual-checks.md` describe the keeper: what it remembers, the defaults of
+  `reboot`, what is not tracked (a restart by the client, a factory reset), that a
+  timeout or a cancelled task is not remembered, that the memory is in the process
+  only, and that nothing watches the clock. What was seen on `awtrix-linux` (the
+  loss with a restart, the timing, and the interval of 0.5 seconds or more that
+  can miss a short restart) is told apart from what the mock transport covers and
+  from what was not seen on a TC001 or a TC002. Step 55 of
+  `docs/manual-checks.md` is the check on a TC002, by hand.
 
 ### Changed
 

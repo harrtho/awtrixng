@@ -321,6 +321,9 @@ all. The full manual test is planned before version 1.0.0.
   `gamepad.remote` and the senders of datagrams), the steps 44 to 48 of
   `docs/manual-checks.md`, with no phone (TC002). The hardware transport carries
   no UDP datagram, and `awtrix-linux` was the only target seen.
+- The pushed app keeper (`PushedAppKeeper.reboot`), step 55 (TC002): a restart
+  of the clock with pushed apps and a held notification, and whether they are
+  back. It was seen on `awtrix-linux` only.
 - The voice assistant (`voice.state`), step 43 (TC002). `voice.update` and
   `voice.start` are not part of any step, and none of the routes was seen.
 - The speech voice (`speech.voice`, `speech.upload_voice` and
@@ -341,7 +344,7 @@ all. The full manual test is planned before version 1.0.0.
   (TC001 or TC002). The hardware transport stops both at the first request that it
   refuses.
 
-The steps 8 to 54 of `docs/manual-checks.md` are run by hand by the owner, and no
+The steps 8 to 55 of `docs/manual-checks.md` are run by hand by the owner, and no
 agent and no CI job runs them.
 
 Write the results into the sections of the TC001 and the TC002 in

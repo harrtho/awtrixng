@@ -2747,6 +2747,52 @@ transport refuses every request below `/api/v1/device/`, with every option.
 - Not seen: anything on a clock, a deep sleep, how long a real restart takes, the
   wake by a button, the setup mode, and the limit of the duration.
 
+#### Pushed app keeper
+
+Seen on `awtrix-linux` 1.3.0 with probes in containers of their own with the
+restart policy `unless-stopped`, and checked by
+`tests/integration/test_pushed_app_keeper.py`. The output of the probes is not
+part of the repository. Nothing here was seen on a TC001 or a TC002: the
+hardware transport refuses every request below `/api/v1/device/`, and what a
+real clock loses with a restart is the upstream description only.
+
+- Lost with a restart. After `POST /api/v1/device/reboot`, the list held no
+  pushed app, also not the apps of a `push_many` list and an app with a
+  lifetime. A held notification that could be dismissed by its name before the
+  restart was answered with 404 afterwards. An app with a lifetime of 2000
+  milliseconds was present at 0.5 seconds and gone at 2.5 seconds, before any
+  restart.
+- The restart took 0.2 to 0.6 seconds: the connection dropped about 0.03 seconds
+  after the answer, and the first answer came about 0.22 seconds after it. Later
+  restarts of one container took longer (0.23, 0.34 and 0.56 seconds).
+- The route of the apps was ready as soon as `wait_until_online` returned: in
+  three of three restarts after it, two pushes and then a list worked. In a
+  fourth restart, polled with plain requests and not with `wait_until_online`, a
+  push after the first answer worked.
+- The order of the list after a push again followed the order of the pushes,
+  after the built-in apps. An app that was deleted and pushed again went to the
+  end.
+- `wait_until_online` with a `wait_for_offline` of 3 seconds, started right
+  after `device.reboot()`: with an `interval` of 1.0 and 0.5 the restart was
+  missed, and the call returned after 3.0 seconds, with the clock back; with 0.1
+  and 0.05 it returned after about 0.23 seconds. With a pause of 0.2 seconds
+  after the request, every interval noticed the restart. So a short restart
+  needs an `interval` below about 0.5 seconds to end the wait early, and the
+  default `wait_for_offline` of the keeper is 5 seconds. A restart of a real
+  clock is expected to take seconds, which was not seen.
+- Through `keeper.reboot()` with an `interval` of 0.05, in a container of its
+  own for each test: the apps came back in the order of the memory, a list as
+  one entry, a held notification came back and could be dismissed by its name, a
+  dismissed one did not come back, and an app whose lifetime was over was not
+  pushed again.
+- Not seen: the lifetime that is pushed again, as the clock does not report it,
+  anything on a clock, a restart by a settings reset, a sleep or a firmware
+  update, and how a held notification behaves on a clock.
+- Only the mock transport: the abort on a lost connection, a timeout and a
+  refused login, the counts of a stopped push again, the lifetime of the members
+  of a list, `only_missing` against a listing, and the serialising of threads
+  and tasks.
+
 #### Factory reset
 
 Seen on `awtrix-linux` 1.3.0 with probes in containers of their own with the

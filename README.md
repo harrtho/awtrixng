@@ -348,6 +348,125 @@ The apps are in the memory of the clock, by the upstream description, and are go
 after a restart; this was not tried. What was seen of them is in
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md).
 
+#### Pushing the apps again after a restart
+
+The pushed apps and the held notifications are in the memory of the clock and
+are gone after a restart. On `awtrix-linux` they were: after `device.reboot()`
+the list held no pushed app, and a held notification could no longer be
+dismissed by its name. `PushedAppKeeper` and `AsyncPushedAppKeeper` are an
+opt-in helper that remembers what was pushed through it and pushes it again when
+it is asked to. The clients remember nothing and are not changed by it.
+
+```python
+from awtrixng import (
+    AwtrixClient,
+    Notification,
+    PushedApp,
+    PushedAppKeeper,
+    RepushError,
+)
+
+with AwtrixClient("awtrix.local") as clock:
+    keeper = PushedAppKeeper(clock)
+    keeper.push("weather", PushedApp(text="21 C", lifetime_ms=3_600_000))
+    stocks = [PushedApp(text="ABC 12"), PushedApp(text="XYZ 34")]
+    keeper.push_many("stocks", stocks)
+    door = Notification(text="Door open", hold=True, name="door", sound="ding")
+    keeper.send(door)
+
+    # Restarts the clock, waits until it is back, and pushes everything again.
+    result = keeper.reboot()
+    print(result.pushed, result.failed, result.expired)
+
+    # For a restart that the keeper did not make, such as a settings reset.
+    try:
+        keeper.repush(only_missing=True)
+    except RepushError as error:
+        print(error.result.failed, error.result.unsent, error.result.aborted)
+
+    keeper.dismiss("door")  # sends the dismissal, and forgets the notification
+    keeper.delete("stocks")  # sends the deletion, and forgets both apps
+```
+
+- `push`, `push_many` and `delete` take what `apps.push`, `apps.push_many` and
+  `apps.delete` take, send the same request and raise the same errors. An app is
+  copied and remembered only after the clock answered with success. A
+  `ValueError`, an error answer, a lost connection and a timeout remember
+  nothing, and after a timeout, or a task that was cancelled, the clock may hold
+  the app all the same. A later change of the app object does not reach the
+  memory. A name that is pushed again keeps its place, a `push_many` list is one
+  entry, and `delete` forgets what was pushed under the name. The names that the
+  clock derives for a list (`name0`, `name1`) are not reconciled with other
+  pushes: a list must not share its base name with other pushed names. A later
+  `push("x1")` replaces the second app of the list `x` on the clock while the
+  memory holds both entries, and pushing a shorter list again leaves `x2` on the
+  clock but not in the memory. An app that was deleted and is pushed again goes
+  to the end, as on the clock. The limit of 50 pushed apps is the clock's and is
+  not checked.
+- `send` and `dismiss` take what `notifications.send` and
+  `notifications.dismiss` take. A notification with `hold=True` and a `name` is
+  remembered once the clock took it, and a push again sends it again without its
+  `sound` and its `wakeup`, so that nothing is played and the display is not
+  switched on. One that is not held, or has no name, or holds only a sound, is
+  not remembered. `dismiss(name)` forgets the notification, also after a 404.
+  `dismiss()` without a name forgets nothing, as the keeper cannot tell which
+  one is shown. A notification that was dismissed on the clock itself, and not
+  through the keeper, is sent again by the next push again.
+- `reboot(*, timeout=120.0, interval=1.0, wait_for_offline=5.0)` calls
+  `device.reboot()`, then `device.wait_until_online()` with the same arguments,
+  then pushes the remembered entries again in the order of the memory, and
+  returns a `RepushResult`. The arguments are checked before anything is sent.
+  `wait_for_offline` is 5 seconds, not 0, so that the last answers of the old
+  program are not taken for a clock that is back. On `awtrix-linux` a restart
+  took 0.2 to 0.6 seconds, and an `interval` of 0.5 or more could miss it: the
+  wait then lasted the whole `wait_for_offline`, and the clock was back all the
+  same. A failed restart pushes nothing. A clock that is not back in time raises
+  `RequestTimeout`, and the memory stays, so `repush()` can be called later. A
+  restart that is made with `client.device.reboot()` is not known to the keeper,
+  and neither is a factory reset: nothing is pushed again after one.
+- `repush(*, only_missing=False)` pushes the remembered entries again, in order,
+  for any other restart of the clock, such as `settings.reset`, `sleep` and
+  `maintenance.update_firmware`. With `only_missing=True` the list of the apps
+  is read first, and an app, or a list whose apps all have their names (`name0`
+  and so on), that the clock still lists is left alone. Only names are compared.
+  A held notification cannot be looked up, so this call sends none. The keeper
+  does not notice a restart by itself: it starts no thread, task or timer, and
+  nothing runs between its calls.
+- An app with a `lifetime_ms` is pushed again with what is left of it, counted
+  from its push with the monotonic clock, and at least 1 millisecond. An app
+  whose lifetime is over is dropped from the memory and counted in `expired`.
+  With `lifetime_expiry="mark"` the clock keeps the app marked, so it is pushed
+  again with 1 millisecond and stays in the memory. In a `push_many` list an app
+  whose lifetime is over is pushed with 1 millisecond too, as the others would
+  get other names if it were left out; the list is dropped when none of its apps
+  has time left or is marked.
+- A refusal of the clock for one entry is counted and the next entry is tried. A
+  connection that is lost, a timeout and a refused login (401 or 403) stop the
+  push again. `RepushError` is raised if an entry failed or it was stopped, and
+  its `result` is a `RepushResult` with `pushed`, `failed`, `expired`,
+  `skipped`, `unsent` (the entries that a stop kept from being sent, the one
+  that stopped it included), `aborted` and `failed_names`. Entries that failed
+  or were not sent stay in the memory.
+- `names()`, `forget(name)` and `clear()` act on the memory only and send
+  nothing. `names()` and `forget(name)` deal with apps, in the order of the
+  memory, and `clear()` with everything, held notifications included.
+- The memory lives in the process. It is never written to a file, and the
+  library backup does not hold it. The messages and the `repr` of the keepers
+  and of `RepushResult` and `RepushError` hold no name and no content; the
+  chained `__cause__` of a stopped push again and the debug log of the client
+  carry the path of a request, which holds the name of an app, and
+  `failed_names` holds the names, so pickling or dumping a result includes them.
+  The keepers are safe to use from several threads (`PushedAppKeeper`) or tasks
+  (`AsyncPushedAppKeeper`), which are served one at a time.
+
+Seen on `awtrix-linux` in a container of its own that was restarted: the apps
+came back in the order of the memory, a list as one entry, a held notification
+came back and a dismissed one did not, and an app whose lifetime was over was
+not pushed again. The lifetime that is pushed again is not read back, as the
+clock does not report it. Nothing was seen on a TC001 or a TC002, and
+`keeper.reboot()` on a real clock is step 55 of
+[`docs/manual-checks.md`](https://github.com/harrtho/awtrixng/blob/main/docs/manual-checks.md).
+
 ### Layouts
 
 A `Layout` divides the display into rectangles, the regions, that each show one
@@ -2611,6 +2730,10 @@ was seen on a clock.
 ```python
 clock.device.reboot()
 ```
+
+A restart loses the pushed apps and the held notifications. A
+`PushedAppKeeper` pushes them again after `keeper.reboot()`, see Pushing the apps
+again after a restart under Pushed apps.
 
 `device.sleep(duration)` puts an ESP32 or an ESP32-S3 into deep sleep. `duration`
 is `int` milliseconds or a `timedelta` of whole milliseconds, from 1 ms to
