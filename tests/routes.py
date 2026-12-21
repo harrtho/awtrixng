@@ -87,7 +87,7 @@ from awtrixng._requests.oauth import (
     sign_out,
     start_sign_in,
 )
-from awtrixng._requests.script_host import get_script_host
+from awtrixng._requests.script_host import act_script_host, get_script_host
 from awtrixng._requests.scripts import (
     delete_script_sound,
     delete_script_sounds,
@@ -427,6 +427,15 @@ ROUTES: Final = (
         "/api/v1/scripthost",
         get_script_host,
         {"include_secrets": False},
+    ),
+    # Acts for the scripts of the host, with the pairing key of a made-up value. The
+    # hardware transport refuses it with every option.
+    Route(
+        "F71",
+        "POST",
+        "/api/v1/scripthost/act",
+        act_script_host,
+        {"key": "made-up-key-0001", "act": "next"},
     ),
     Route("F72", "GET", "/api/v1/gamepad", get_gamepad),
     Route("F73", "POST", "/api/v1/gamepad/pair", pair_gamepad),

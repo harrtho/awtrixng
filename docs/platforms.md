@@ -36,6 +36,7 @@ TC002.
 | Layouts | Layout in a pushed app and a notification | refused | refused | yes | yes | platform `tc002` or `linux`, a choice of this library | no | `awtrix-linux` only |
 | Long durations | `duration_ms` or `lifetime_ms` above 2147483647 ms in a pushed app and a notification | refused | refused | refused | yes | platform `linux`, from the upstream firmware source | no | `awtrix-linux` took values up to 2**63-1; the refusals are from the upstream firmware source and not seen; a 32-bit `linux` host is not protected |
 | F70 | Script host status | yes | yes | refused | yes | platform `esp32`, `esp32s3` or `linux` | yes | `awtrix-linux` only |
+| F71 | Actions of the script host, with the pairing key | yes | yes | refused | yes | platform `esp32`, `esp32s3` or `linux` | yes | `awtrix-linux` only |
 | F72 | Gamepad state | flag | flag | flag | flag | flag `gamepad` | yes | `awtrix-linux` only |
 | F73, F74 | Gamepad pairing and forgetting | flag | flag | flag | flag | flags `gamepad` and `ble` | yes | not seen, as `awtrix-linux` reports no `ble` |
 | F77 to F79 | MQTT trust | flag | flag | flag | flag | flag `mqttTls` | yes | `awtrix-linux` only; the upstream pages mark it for the `tc002` |
@@ -44,13 +45,12 @@ TC002.
 | F86, F87 | Activation | flag | flag | flag | flag | flag `activation` | yes | not seen; a plain `awtrix-linux` container answered 404 |
 | F88 to F93 | Script sign-in | refused | refused | flag | flag | platform `tc002` or `linux` and flag `oauth`; F90 to F93 also `allow_web_ui_routes` | yes | `awtrix-linux` only |
 | F94 to F97 | API keys | refused | refused | flag | flag | platform `tc002` or `linux` and flag `secret`; F96 and F97 also `allow_web_ui_routes` | yes | `awtrix-linux` only |
-| F71 | Actions of the script host | not implemented | not implemented | not implemented | not implemented | | | not seen |
 | F75, F76 | Virtual gamepad of a phone, start and end | flag | flag | flag | flag | flag `gamepadRemote` | yes | `awtrix-linux` only |
 
-The route of F71 is left out of the package on purpose. The hardware
-transport of the tests refuses the paths of the script host, the gamepads, the
-MQTT trust, the voice assistant, the speech voice, the activation, the sign-ins,
-the API keys and the audio clip.
+The hardware transport of the tests refuses the paths of the script host, the
+gamepads, the MQTT trust, the voice assistant, the speech voice, the activation,
+the sign-ins, the API keys and the audio clip, and every request with a Bearer
+token, which only the pairing key of F71 is.
 
 The UDP datagrams of the virtual gamepad (F75 and F76) are no route, and the
 hardware transport does not carry them. The package sends them only through
@@ -213,6 +213,7 @@ a restart of its container:
 | F68 | `POST /update` | uploads a firmware image, which the clock installs before it restarts; the install was not seen, and awtrix-linux answered 501 to every upload of a size that it takes; the hardware tests never send it |
 | F69 | `POST /api/v1/restore` | restores a backup ZIP file, entry by entry, and answers with the counts of what was applied and with warnings; the hardware tests never send it |
 | F70 | `GET /api/v1/scripthost` | reads the status of the script host that the clock is paired with: the mode, the address, the state of the link and the offers, and the pairing key for the query `secrets=1`; experimental; the hardware tests never send it |
+| F71 | `POST /api/v1/scripthost/act` | acts for the scripts of the script host with a JSON body of `act` and its fields, and answers `{"ok":true}`; takes only the pairing key as `Authorization: Bearer`; experimental; the hardware tests never send it |
 | F72 | `GET /api/v1/gamepad` | reads the state of the two slots for Bluetooth controllers and of the phones that play through the clock; experimental; needs the flag `gamepad`; the hardware tests never send it |
 | F73 | `POST /api/v1/gamepad/pair` | starts the search for a Bluetooth controller and answers with its slot; experimental; needs the flags `gamepad` and `ble`, which awtrix-linux does not report without Bluetooth; the hardware tests never send it |
 | F74 | `DELETE /api/v1/gamepad/{id}` | forgets the controller in the slot 1 or 2, also an empty one, by the upstream description; experimental; needs the flags `gamepad` and `ble`, which awtrix-linux does not report without Bluetooth; the hardware tests never send it |
@@ -4173,10 +4174,10 @@ No hardware test reads the log: the hardware transport refuses every request to 
 path that starts with `/api/v1/logs` (F08) with every option, whatever its method,
 body or query. What is known about the log was seen on `awtrix-linux` only.
 
-No hardware test reads the status of the script host: the hardware transport
-refuses every request to a path that starts with `/api/v1/scripthost` (F70) with
-every option, whatever its method, body or query. What is known about the script
-host was seen on `awtrix-linux` only.
+No hardware test reads the status of the script host or acts for it: the
+hardware transport refuses every request to a path that starts with
+`/api/v1/scripthost` (F70 and F71) with every option, whatever its method, body
+or query. What is known about the script host was seen on `awtrix-linux` only.
 
 No hardware test reads or changes the gamepads: the hardware transport refuses
 every request to a path that starts with `/api/v1/gamepad` (F72 to F76) with

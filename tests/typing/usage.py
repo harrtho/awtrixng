@@ -2970,6 +2970,27 @@ def set_up_a_new_clock_with_a_text_as_the_reboot(clock: AwtrixClient) -> None:
     clock.system.configure_wifi("net-a", None, reboot="yes")  # type: ignore[arg-type]
 
 
+def act_for_the_script_host(clock: AwtrixClient) -> None:
+    # Only checked by the type checker: it would send the pairing key.
+    assert_type(clock.script_host.act("made-up-key", "next"), None)
+    clock.script_host.act(SecretStr("made-up-key"), "hold", hold=True)
+    clock.script_host.act("made-up-key", "press", app="a", button=1)
+
+
+async def act_for_the_script_host_with_the_async_client(
+    clock: AsyncAwtrixClient,
+) -> None:
+    assert_type(await clock.script_host.act("made-up-key", "next"), None)
+    await clock.script_host.act(SecretStr("made-up-key"), "show", app="a")
+
+
+def act_for_the_script_host_with_the_wrong_types(clock: AwtrixClient) -> None:
+    clock.script_host.act(5, "next")  # type: ignore[arg-type]
+    clock.script_host.act("made-up-key", 5)  # type: ignore[arg-type]
+    clock.script_host.act()  # type: ignore[call-arg]
+    clock.script_host.act(key="made-up-key", act="next")  # type: ignore[call-arg]
+
+
 def find_clocks() -> list[str]:
     # Only checked by the type checker: it would send a broadcast.
     found = discover()

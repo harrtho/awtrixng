@@ -258,6 +258,21 @@ All notable changes to this package are listed here. The format follows
   from what was not seen on a TC001 or a TC002. Step 55 of
   `docs/manual-checks.md` is the check on a TC002, by hand.
 
+#### Script host actions (experimental)
+
+- `script_host.act(key, act, /, **fields)` on both clients sends `POST
+  /api/v1/scripthost/act` with the JSON body `{"act": act, ...fields}` and
+  returns `None`. It is a thin call: the clock decides which acts and fields it
+  knows, and the library only refuses what would break the request or leak the
+  key. The pairing key (`str` or `SecretStr`) is the only authentication of the
+  request, sent as `Authorization: Bearer <key>` instead of the login of the
+  client, and is kept nowhere: not in the body, a `repr`, a log record or an
+  error. The platform must be an `esp32`, an `esp32s3` or `linux`, and the
+  capabilities are read once with the login of the client, so a caller that has
+  only the key gets `AuthenticationError` from a clock with a login.
+- The hardware transport of the tests refuses every request with a Bearer
+  token, besides the paths of the script host.
+
 ### Changed
 
 - CI runs the unit tests on Windows with Python 3.14 as well, and the README

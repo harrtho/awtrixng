@@ -318,7 +318,9 @@ def test_only_web_ui_routes_send_the_web_ui_headers(
     names = {name.lower() for name in request_arguments(config, operation)["headers"]}
 
     if operation.web_ui_header is None:
-        assert names <= _OTHER_HEADERS
+        # A route with a pairing key sends it, and nothing else, as its login.
+        keyed = {"authorization"} if operation.bearer is not None else set()
+        assert names <= _OTHER_HEADERS | keyed
     else:
         assert names - _OTHER_HEADERS == {"origin", operation.web_ui_header.lower()}
 

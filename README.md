@@ -69,7 +69,8 @@ and a notification. `audio.play_clip` plays a WAV or MP3 recording once and
 the operations that act like the web page of the clock through. A body above
 2 MiB is sent to `awtrix-linux`, which took one, and is refused for the other
 platforms. The experimental group holds the status of the script host
-(`script_host.status`), the gamepads (`gamepad.state`, `gamepad.pair` and
+(`script_host.status`) and its actions with the pairing key (`script_host.act`),
+the gamepads (`gamepad.state`, `gamepad.pair` and
 `gamepad.forget`), the trust in the MQTT broker (`mqtt_tls.state`,
 `mqtt_tls.set_ca` and `mqtt_tls.delete_ca`), the state, the settings and the
 start of the voice assistant (`voice.state`, `voice.update` and `voice.start`),
@@ -84,10 +85,9 @@ still change.
 upstream description a report that was sent cannot be taken back. No
 confirmation is asked for.
 
-Not implemented, deferred on purpose: the actions of the script host
-(`POST /api/v1/scripthost/act`), a command-line tool, the reading of the ZIP file
-of the web UI, and a push again of the apps that is done by the client itself:
-`PushedAppKeeper` pushes them again when it is asked to. A backup of the
+Not implemented, deferred on purpose: a command-line tool, the reading of the ZIP
+file of the web UI, and a push again of the apps that is done by the client
+itself: `PushedAppKeeper` pushes them again when it is asked to. A backup of the
 library's own kind, and its export to the ZIP file of the web UI, are described in
 the section Library backup (experimental).
 
@@ -2461,6 +2461,7 @@ last column says where to read more.
 | A body of `scripts.update_data` or `scripts.update_config` of more than 2 MiB for a platform other than `linux`, or of more than 8192 bytes for the platforms `esp32` and `esp32s3` | `PayloadTooLargeError` | These sizes are the upstream ones, see Connections. awtrix-linux took a body of 8 MiB (8388608 bytes) and answered 413 for 8388609, so a body above 2 MiB is sent to it. | Connections, Data of a script and shared values |
 | **Script host** | | | |
 | An `include_secrets` of `script_host.status` that is no `bool`, such as `1`, `"yes"` or `None` | `ValueError` | A choice of this library: awtrix-linux took every value of `secrets` as a yes, so a value that only looks false must not be sent. | Script host |
+| An `act` of `script_host.act` that is no `str` (`TypeError`) or is empty, a `key` that is empty or has a character other than visible ASCII, and a field that is called `act` or `key` or holds a value that cannot be written as JSON (`ValueError`); a `key` that is neither a `str` nor a `SecretStr` (`TypeError`) | `TypeError`, `ValueError` | A choice of this library: the key becomes the value of a header, so a space, a line break or a letter beyond ASCII must not reach it, and no message shows the key. | Script host |
 | **Gamepad** | | | |
 | A `slot` of `gamepad.forget` that is no `int`, such as `True`, `1.0` or `"1"`, or that is not 1 or 2 | `ValueError` | A choice of this library: the clock has two slots, and a `bool` or a text must not be read as a number in the path. | Gamepad |
 | A `name` of `gamepad.start_remote` that is no `str` and not `None`, that is longer than 32 characters, or that holds a lone surrogate | `ValueError` | awtrix-linux answered 400 `invalidName` for 33 characters, counted as code points, and for a name that was no text; a lone surrogate has no UTF-8 form. | Gamepad |
@@ -4573,10 +4574,10 @@ No hardware test reads the log: the hardware transport refuses every request to 
 path that starts with `/api/v1/logs` (F08) with every option, whatever its method,
 body or query. What is known about the log was seen on `awtrix-linux` only.
 
-No hardware test reads the status of the script host: the hardware transport
-refuses every request to a path that starts with `/api/v1/scripthost` (F70) with
-every option, whatever its method, body or query. What is known about the script
-host was seen on `awtrix-linux` only.
+No hardware test reads the status of the script host or acts for it: the
+hardware transport refuses every request to a path that starts with
+`/api/v1/scripthost` (F70 and F71) with every option, whatever its method, body
+or query. What is known about the script host was seen on `awtrix-linux` only.
 
 No hardware test reads or changes the gamepads: the hardware transport refuses
 every request to a path that starts with `/api/v1/gamepad` (F72 to F76) with
@@ -4660,8 +4661,7 @@ uv run python -m scripts.check_upstream_routes path/to/openapi.yaml
 
 It lists the routes that only the file has and those that only the table has. Its
 exit status is 0 if there are no differences, 1 if there are some and 2 if the
-file cannot be used. One difference is expected, as the package does not have this
-route: `POST /api/v1/scripthost/act`. Any other difference is a gap.
+file cannot be used. No difference is expected: any difference is a gap.
 
 ### Releasing
 

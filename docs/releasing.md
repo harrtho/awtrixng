@@ -209,10 +209,11 @@ Run these on the commit that you will tag, in this order.
    method, body or query. What is known about the log was seen on `awtrix-linux`
    only.
 
-   No hardware test reads the status of the script host: the hardware transport
-   refuses every request to a path that starts with `/api/v1/scripthost` (F70)
-   with every option, whatever its method, body or query. What is known about the
-   script host was seen on `awtrix-linux` only.
+   No hardware test reads the status of the script host or acts for it: the
+   hardware transport refuses every request to a path that starts with
+   `/api/v1/scripthost` (F70 and F71) with every option, whatever its method,
+   body or query. What is known about the script host was seen on `awtrix-linux`
+   only.
 
    No hardware test reads or changes the gamepads: the hardware transport
    refuses every request to a path that starts with `/api/v1/gamepad` (F72 to

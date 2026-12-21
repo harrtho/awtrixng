@@ -59,6 +59,7 @@ from awtrixng import (
     PayloadTooLargeError,
     PushedApp,
     RadioStation,
+    ScriptHostResource,
     ScriptSoundsResource,
     Scroll,
     SecretsResource,
@@ -141,7 +142,7 @@ from awtrixng._requests.oauth import (
     start_sign_in,
 )
 from awtrixng._requests.requirements import is_met, unsupported
-from awtrixng._requests.script_host import get_script_host
+from awtrixng._requests.script_host import act_script_host, get_script_host
 from awtrixng._requests.scripts import (
     delete_script_sound,
     delete_script_sounds,
@@ -2143,6 +2144,29 @@ _CASES: list[_Case] = [
             lambda: get_script_host(include_secrets=_bad(None)),
         )
     ),
+    *(
+        (
+            "An `act` of `script_host.act` that is no `str`",
+            call,
+            error,
+        )
+        for call, error in (
+            (lambda: act_script_host(_bad(None), "next"), TypeError),
+            (lambda: act_script_host(_bad(b"key"), "next"), TypeError),
+            (lambda: act_script_host("key", _bad(None)), TypeError),
+            (lambda: act_script_host("key", _bad(5)), TypeError),
+            (lambda: act_script_host("", "next"), ValueError),
+            (lambda: act_script_host("a b", "next"), ValueError),
+            (lambda: act_script_host("a\nb", "next"), ValueError),
+            (lambda: act_script_host("a\x00b", "next"), ValueError),
+            (lambda: act_script_host("k\u00fc", "next"), ValueError),
+            (lambda: act_script_host("key", ""), ValueError),
+            (lambda: act_script_host("key", "next", {"act": "x"}), ValueError),
+            (lambda: act_script_host("key", "next", {"key": "x"}), ValueError),
+            (lambda: act_script_host("key", "next", {"x": object()}), ValueError),
+            (lambda: act_script_host("key", "next", {"x": float("nan")}), ValueError),
+        )
+    ),
     # Gamepad.
     *(
         (
@@ -2573,6 +2597,7 @@ _RESOURCES = {
     "display": DisplayResource,
     "files": FilesResource,
     "gamepad": GamepadResource,
+    "script_host": ScriptHostResource,
     "icons": IconsResource,
     "indicators": IndicatorsResource,
     "maintenance": MaintenanceResource,
