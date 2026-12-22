@@ -6,6 +6,21 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
+This release adds a backup of the library's own kind and its export to the
+layout of the ZIP file of the web UI, the push again of the apps after a
+restart, the virtual gamepad of a phone and the actions of the script host. It
+also fixes faults that a review of the specification and the code found: the
+platform rule of the script sign-ins and the API keys, the limits of durations
+and of the palette span, the client password kept as a `SecretStr`, the handling
+of a folder given as a file, and the checks of a `Backup`. CI runs the unit
+tests on Windows as well. The backup, the virtual gamepad and the actions of the
+script host are experimental. It is alpha software.
+
+What is listed here was seen on `awtrix-linux` at most. Nothing was seen on a
+TC001 or a TC002. The release ships without the manual hardware test. It is
+followed by a validation phase, in which every feature is to be proven on a
+TC001 and a TC002, and version 1.0.0 is released when those tests succeed.
+
 ### Added
 
 #### Library backup (experimental)
@@ -371,6 +386,13 @@ All notable changes to this package are listed here. The format follows
   16 pixels. They give the display of a TC002 as 52 by 16 now, and that of
   awtrix-linux as set by `--width` and `--height`, with layouts seen only at
   its default of 52 by 16.
+
+### Not implemented
+
+These features are left out of this release:
+
+- a command-line tool, which is planned for later, once the library is stable;
+- the reading of the ZIP file of the web UI: `Backup.from_bytes` refuses it.
 
 ## [0.6.0] - 2026-12-17
 
