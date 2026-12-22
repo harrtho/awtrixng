@@ -6,6 +6,8 @@ All notable changes to this package are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-22
+
 This release adds a backup of the library's own kind and its export to the
 layout of the ZIP file of the web UI, the push again of the apps after a
 restart, the virtual gamepad of a phone and the actions of the script host. It
@@ -2149,7 +2151,8 @@ were written without a remote and checked by tests that read the files only. The
 owner reported a successful dry run of the release workflow on 2026-12-07. A real
 release, with a tag, has not been made yet.
 
-[Unreleased]: https://github.com/harrtho/awtrixng/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/harrtho/awtrixng/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/harrtho/awtrixng/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/harrtho/awtrixng/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/harrtho/awtrixng/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/harrtho/awtrixng/compare/v0.3.0...v0.4.0
