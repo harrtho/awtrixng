@@ -148,6 +148,12 @@ Run these on the commit that you will tag, in this order.
    uv run python -m scripts.check_dist dist
    ```
 
+   The script `scripts.check_upstream_routes` of the README (under Routes) is
+   run with `docs/api/openapi.yaml` of the firmware repository, a file that is
+   kept outside of this repository. Exit status 0 means that there is no
+   difference in either list, neither a route that only the file has nor one
+   that only the table has, and none is expected.
+
 2. The integration tests against `awtrix-linux`: `tests/integration/run.sh`. It
    runs them on up to 4 containers at once; `AWTRIX_INTEGRATION_WORKERS=1` runs
    them in one container, one after the other. The round trip of a script is
@@ -268,13 +274,15 @@ Run these on the commit that you will tag, in this order.
 
 Each needs the clock named in brackets, and a person who looks at it.
 
-Version 0.6.0 is released without a run of these checks and without a run of the
+Version 0.7.0 is released without a run of these checks and without a run of the
 hardware tests on a TC002: the manual hardware test does not gate it. This
 deviates from the criterion of phase 7 of the specification that the features of
 the TC002 are checked on a TC002, and the features are marked experimental for
-that reason. Everything that the version adds was seen on `awtrix-linux` at most,
-and the voice assistant, the speech voice and the activation were not seen at
-all. The full manual test is planned before version 1.0.0.
+that reason. Everything that the version adds was seen on `awtrix-linux` at
+most.
+The checks are the validation phase (phase 8 of the specification): every
+feature is to be proven on a TC001 and a TC002, and version 1.0.0 is released
+when those checks succeed.
 
 - The screen picture matches what was sent, for a text, a drawing and a progress
   bar (both).
@@ -431,5 +439,5 @@ yet. Do not re-tag once the publish job has run.
 Bump `project.version` to the next version, add an empty `## [Unreleased]` section
 above the released one in `CHANGELOG.md` if it is not there, and update the
 compare links at its end. Between releases the version is a development version
-`X.Y.Z.devN`, for example `0.6.0.dev0`. Set the final version before tagging,
+`X.Y.Z.devN`, for example `0.8.0.dev0`. Set the final version before tagging,
 because the release check requires the tag to match `project.version`.
