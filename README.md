@@ -15,7 +15,7 @@ apps.
 
 ## Status
 
-This is version 0.6.0, and it is alpha software. It reads the state
+This is version 0.7.0, and it is alpha software. It reads the state
 (`device.state`), the firmware version (`device.version`) and the capabilities
 of a clock, sets and clears its indicators (`indicators.set`,
 `indicators.clear`), sends and dismisses notifications (`notifications.send`,
@@ -69,8 +69,7 @@ and a notification. `audio.play_clip` plays a WAV or MP3 recording once and
 the operations that act like the web page of the clock through. A body above
 2 MiB is sent to `awtrix-linux`, which took one, and is refused for the other
 platforms. The experimental group holds the status of the script host
-(`script_host.status`) and its actions with the pairing key (`script_host.act`),
-the gamepads (`gamepad.state`, `gamepad.pair` and
+(`script_host.status`), the gamepads (`gamepad.state`, `gamepad.pair` and
 `gamepad.forget`), the trust in the MQTT broker (`mqtt_tls.state`,
 `mqtt_tls.set_ca` and `mqtt_tls.delete_ca`), the state, the settings and the
 start of the voice assistant (`voice.state`, `voice.update` and `voice.start`),
@@ -85,11 +84,22 @@ still change.
 upstream description a report that was sent cannot be taken back. No
 confirmation is asked for.
 
-Not implemented, deferred on purpose: a command-line tool, the reading of the ZIP
-file of the web UI, and a push again of the apps that is done by the client
-itself: `PushedAppKeeper` pushes them again when it is asked to. A backup of the
-library's own kind, and its export to the ZIP file of the web UI, are described in
-the section Library backup (experimental).
+Version 0.7.0 adds a backup of the library's own kind
+(`maintenance.create_backup` and `maintenance.restore_backup`) and its export to
+the layout of the ZIP file of the web UI (`Backup.to_firmware_zip`), the push
+again of the apps after a restart (`PushedAppKeeper` and
+`AsyncPushedAppKeeper`), the virtual gamepad of a phone (`gamepad.start_remote`,
+`gamepad.stop_remote` and the module `awtrixng.virtual_gamepad`) and the actions
+of the script host with the pairing key (`script_host.act`). The backup, the
+virtual gamepad and the actions are experimental. The version also fixes several
+faults, which are listed in the changelog.
+
+Not implemented: a command-line tool, which is planned for later, once the
+library is stable, and the reading of the ZIP file of the web UI by
+`Backup.from_bytes`. A backup of the library's own kind, and its export to the
+ZIP file of the web UI, are described in the section Library backup
+(experimental). The apps that were pushed are pushed again by `PushedAppKeeper`
+when it is asked to.
 
 The rest of the API of the firmware is not covered, for example the features that
 are specific to a platform. By the rules of semantic versioning, the interface can
@@ -108,16 +118,16 @@ sound. Everything about the scripts was seen on `awtrix-linux` only, and no
 hardware test reads or writes a script. Everything about the system, the
 restart, the reset, the restore, the firmware upload, the log and the script host
 was seen on `awtrix-linux` only, and no hardware test reads or sends any of it,
-and nothing about the discovery was seen on a clock. Everything that version
-0.6.0 adds was seen on `awtrix-linux` at most, and nothing of it was seen on a
-TC001 or a TC002: the layouts, the script host, the gamepads, the MQTT trust, the
-sign-ins and the API keys were seen on `awtrix-linux`, the audio clip only as an
-answer 503, as `awtrix-linux` has no audio and no clip was ever played, and the
-voice assistant, the speech voice and the activation were not seen at all, as a
-plain `awtrix-linux` container does not offer them. Six hardware tests that only
-read the audio, the melodies, the MP3 files, the files and the icons were run on
-2026-12-13 with version 0.4.0, and the owner reported that they passed on a
-TC001 and a TC002, see Hardware tests below. See
+and nothing about the discovery was seen on a clock. Everything that versions
+0.6.0 and 0.7.0 add was seen on `awtrix-linux` at most, and nothing of it was
+seen on a TC001 or a TC002: the layouts, the script host, the gamepads, the MQTT
+trust, the sign-ins and the API keys were seen on `awtrix-linux`, the audio clip
+only as an answer 503, as `awtrix-linux` has no audio and no clip was ever
+played, and the voice assistant, the speech voice and the activation were not
+seen at all, as a plain `awtrix-linux` container does not offer them. Six
+hardware tests that only read the audio, the melodies, the MP3 files, the files
+and the icons were run on 2026-12-13 with version 0.4.0, and the owner reported
+that they passed on a TC001 and a TC002, see Hardware tests below. See
 [`docs/platforms.md`](https://github.com/harrtho/awtrixng/blob/main/docs/platforms.md)
 for what was seen on each. What the library refuses to send is listed under
 Inputs that the library refuses.

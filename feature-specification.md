@@ -3,10 +3,11 @@
 A Python library for the HTTP API of pixel clocks running
 [AWTRIX NG](https://blueforcer.github.io/awtrix-ng/).
 
-- **Status:** version 0.6.0 implements phases 1 to 7 except the optional
-  features F71, F75 and F76. The development branch also implements F75 and
-  F76 (virtual gamepad) and L12 (library backup), all experimental. L11, L13,
-  the interface review and 1.0.0 (phase 8) are open.
+- **Status:** the project is implemented: phases 1 to 7 and the optional
+  features F71, F75, F76, L12 and L13, of which F71, F75, F76 and L12 are
+  experimental. It is in a validation phase (phase 8): every feature is to be
+  proven on a TC001 and a TC002 before the interface review and 1.0.0. The
+  command line tool L11 is planned for later, once the library is stable.
 - **Analyzed:** firmware 1.3.0, repository commit `8137cee` (2026-11-28)
 - **Sources:** the
   [HTTP API](https://blueforcer.github.io/awtrix-ng/tc002/reference/http/),
@@ -488,9 +489,9 @@ flag.
 | L08 | Discovery: UDP broadcast (send `FIND_AWTRIXNG` to port 4210, receive on 4211) | 6 |
 | L09 | Discovery: mDNS `_awtrixng._tcp` (optional extra) | 6 |
 | L10 | Setup mode helper: scan, set Wi-Fi, reboot | 6 |
-| L11 | Command line tool `awtrixng` | 8, optional |
-| L12 | Backup creation from API reads (the API has no backup route) | 8, optional |
-| L13 | Re-push pushed apps after a reboot | 8, optional |
+| L11 | Command line tool `awtrixng` | Later, once the library is stable |
+| L12 | Backup creation from API reads (the API has no backup route) | Optional, done |
+| L13 | Re-push pushed apps after a reboot | Optional, done |
 
 ## 5. Implementation plan
 
@@ -506,7 +507,7 @@ Each phase ends with passing tests, type checks and updated documentation.
 | 5 | Scripts | F53–F64 | Install, configure, update and remove work | 0.4.0 |
 | 6 | System, maintenance, logs, discovery | F05–F08, F65–F69, L07–L10 | Mock tests pass, manual check on TC001 and TC002 | 0.5.0 |
 | 7 | TC002 and script host features, layouts | F35, F70–F97, P10 | TC002 features checked on a TC002, script host features on a TC001 with a script host | 0.6.0 |
-| 8 | Optional extras, stable interface | L11–L13 | Public interface reviewed and documented | 1.0.0 |
+| 8 | Hardware validation of every feature, stable interface | All features | Every feature proven on a TC001 and a TC002, public interface reviewed and documented | 1.0.0 |
 
 ## 6. Testing
 
